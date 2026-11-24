@@ -3,3 +3,5 @@ node_modules/
 dist/
 coverage/
 *.log
+# api local de esta rama, no subir. (facundo)
+/server-local/

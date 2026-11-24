@@ -6,7 +6,7 @@
 
 Pantalla de acceso responsive del sistema de votación digital de Carnavales Goyanos. Está construida con **React + Vite + CSS Modules** y reproduce la identidad visual definida para el portal: fondo rosa con plumas coral, tarjeta magenta superpuesta, tarjeta blanca translúcida, modales de error y código de acceso.
 
-> **Alcance actual:** la autenticación y el OTP son simulados en el cliente (`src/lib/auth.js`) porque el contrato de autenticación real todavía no está integrado. Este login no es una barrera de seguridad: la API y PostgreSQL siguen siendo la autoridad.
+> **Alcance actual:** el login se integra con la API local de `server-local/` (Node sin dependencias) para desarrollo. La autenticación es de demostración: cuenta fija y código de acceso impreso en la terminal. La API y PostgreSQL de producción siguen siendo la autoridad; este servidor local no implementa reglas de votación.
 
 ---
 
@@ -15,12 +15,19 @@ Pantalla de acceso responsive del sistema de votación digital de Carnavales Goy
 Requisitos: Node.js 22 LTS o superior (se recomienda una versión LTS; las dependencias de prueba declaran soporte para Node 22/24/26).
 
 ```bash
+# Terminal 1: API local
+cd server-local
+npm start          # http://127.0.0.1:4000
+
+# Terminal 2: cliente
 cd client
 npm install
-npm run dev        # servidor de desarrollo de Vite
+npm run dev        # Vite en http://localhost:5173 (proxy /api → 4000)
 npm test           # pruebas con Vitest + Testing Library
 npm run build      # bundle de producción (validado por CI)
 ```
+
+Vite reenvía `/api` a la API local. Para apuntar a otra API, definir `VITE_API_URL` al iniciar Vite (por ejemplo `VITE_API_URL=http://127.0.0.1:4000`). Si la API no está disponible, el formulario muestra un error de conexión y permite reintentar; no confirma el login localmente.
 
 ### Credenciales de demostración
 
@@ -29,7 +36,7 @@ npm run build      # bundle de producción (validado por CI)
 | Email | `jurado@carnavalesgoyanos.gob.ar` |
 | Contraseña | `carnaval2027` |
 
-Cualquier otra combinación válida abre el modal **Error**. El código de acceso de demostración acepta cinco dígitos cualesquiera y el reenvío simula un envío correcto. Reemplazar estas funciones por llamadas reales antes de producción.
+Cualquier otra combinación abre el modal **Error**. Con credenciales válidas se abre el modal de código: el código de cinco dígitos se imprime en la terminal de `server-local` (o se fija con `DEV_ACCESS_CODE`). Pedir reenvío respeta un cooldown de 60 segundos. La API local guarda desafíos y sesiones en memoria; reiniciarla los invalida.
 
 ---
 
@@ -51,9 +58,9 @@ client/
     │   ├── tokens.css          Fuente única de colores, radios, eco, opacidad y tipografía.
     │   └── global.css          Reset, fondo rosa, tipografía base y foco visible.
     ├── lib/
-    │   ├── auth.js             Validación de email, enmascaramiento y mocks de auth/OTP.
+    │   ├── auth.js             Cliente HTTP de auth/OTP, máscara y sesión en sessionStorage.
     │   ├── seededRandom.js     PRNG mulberry32 para distribuir plumas de forma estable.
-    │   └── auth.test.js        Pruebas de validación, máscara y credenciales demo.
+    │   └── auth.test.js        Pruebas de validación, máscara e integración HTTP simulada.
     ├── test/
     │   └── setup.js            Setup de Vitest: jest-dom y limpieza del DOM.
     ├── img/
@@ -68,8 +75,8 @@ client/
         │   ├── LoginPage.module.css     Layout de tarjetas superpuestas y comportamiento responsive.
         │   └── LoginPage.test.jsx       Pruebas de validación, modales, OTP y foco.
         ├── BrandPanel/
-        │   ├── BrandPanel.jsx           Tarjeta magenta opaca con logotipo y título amarillo.
-        │   └── BrandPanel.module.css    Fondo rosa, radio 50px y tipografía del título.
+        │   ├── BrandPanel.jsx           Tarjeta magenta opaca con logotipo, título y la tarjeta de acceso.
+        │   └── BrandPanel.module.css    Fondo rosa, composición en dos columnas y tipografía del título.
         ├── LoginCard/
         │   ├── LoginCard.jsx            Formulario Email/Contraseña, validación y envío.
         │   └── LoginCard.module.css     Tarjeta translúcida, campos blancos y bordes coral.
@@ -100,6 +107,7 @@ Todos los valores viven en `src/styles/tokens.css`. Los CSS Modules los consumen
 | `--color-coral` | `#ff5252` | Plumas, bordes de campos/modales, enlaces y botón de error |
 | `--color-blue` | `#3f51b5` | Botones Ingresar y Enviar |
 | `--color-yellow` | `#ffc107` | Título "Portal de votación" |
+| `--font-display` | `"Montserrat", …` | Título del portal (Montserrat, 20px) |
 | `--color-blue-dark` | `#283593` | Eco de los botones principales |
 | `--color-coral-dark` | `#c62828` | Eco del botón de error y texto de validación |
 | `--color-secondary-echo` | `#d8c5cb` | Eco del botón secundario blanco |
@@ -156,7 +164,8 @@ El isotipo conserva los colores de la ilustración original provista (incluye un
 
 - El email se valida con formato antes de llamar a la autenticación; los errores se muestran junto al campo con `role="alert"`.
 - Credenciales incorrectas → `ErrorModal` ("Error", "Email y/o contraseña incorrecto", enlace coral y botón Aceptar coral).
-- Credenciales correctas → `AccessCodeModal` con el email enmascarado (`a*****@*******.com`).
+- Credenciales correctas → `AccessCodeModal` con el email enmascarado (`a*****@*******.com`) y el desafío emitido por la API.
+- Si la API no responde, el formulario muestra un mensaje de conexión y no confirma el ingreso.
 - Las cinco casillas aceptan un dígito, avanzan el foco automáticamente, retroceden con Backspace, navegan con flechas y permiten pegar el código completo.
 - Los modales usan `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, overlay oscuro, cierre con Escape y foco atrapado; al cerrarse, restauran el foco en el disparador.
 - El botón de envío usa `aria-disabled` durante la espera para no perder el foco; el guard interno evita envíos duplicados.
@@ -165,6 +174,6 @@ El isotipo conserva los colores de la ilustración original provista (incluye un
 
 ### Pendientes explícitos
 
-- Integrar `authenticate`, `verifyAccessCode` y `resendAccessCode` con la API real y eliminar la cuenta demo.
+- Reemplazar la API local de `server-local/` por la API real y sus reglas de autenticación/roles; la cuenta demo y el OTP impreso en terminal son solo para desarrollo.
 - Definir el destino de los enlaces "¿Olvidaste tu contraseña?" y "No recibí el código" (hoy son anclas de demostración sin ruta). La recuperación de contraseña no está especificada en el reglamento funcional.
-- Conectar el éxito del OTP con la navegación posterior y la sesión autenticada. La autorización real no puede depender del frontend.
+- Conectar el éxito del OTP con la navegación posterior y la sesión autenticada del backend. La autorización real no puede depender del frontend.

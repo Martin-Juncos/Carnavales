@@ -34,13 +34,12 @@ export function LoginPage() {
 
       <div className={styles.content}>
         <div className={styles.brandSlot}>
-          <BrandPanel />
-        </div>
-        <div className={styles.loginSlot}>
-          <LoginCard
-            onAuthenticated={handleAuthenticated}
-            onInvalidCredentials={() => setErrorOpen(true)}
-          />
+          <BrandPanel>
+            <LoginCard
+              onAuthenticated={handleAuthenticated}
+              onInvalidCredentials={() => setErrorOpen(true)}
+            />
+          </BrandPanel>
         </div>
       </div>
 

@@ -5,9 +5,26 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LoginPage } from './LoginPage.jsx';
 import { DEMO_CREDENTIALS } from '../../lib/auth.js';
+
+// Simula la API para las pruebas de interfaz; la integración HTTP se prueba
+// por separado en src/lib/auth.test.js con fetch simulado.
+vi.mock('../../lib/auth.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    authenticate: vi.fn(async ({ email, password }) => {
+      return (
+        email.trim().toLowerCase() === actual.DEMO_CREDENTIALS.email &&
+        password === actual.DEMO_CREDENTIALS.password
+      );
+    }),
+    verifyAccessCode: vi.fn(async (code) => /^\d{5}$/.test(code)),
+    resendAccessCode: vi.fn(async () => true),
+  };
+});
 
 async function fillCredentials(user, { email, password }) {
   await user.type(screen.getByLabelText('Email'), email);

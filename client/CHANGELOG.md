@@ -6,6 +6,30 @@
 
 Formato: `fecha — archivo — cambio — motivo`.
 
+## 2026-11-24
+
+### Ajuste visual del portal
+
+- **`client/src/components/BrandPanel/BrandPanel.jsx`** — Modificado. Acepta `children` y contiene la tarjeta de acceso dentro de la tarjeta magenta.
+- **`client/src/components/BrandPanel/BrandPanel.module.css`** — Modificado. La tarjeta pasa a una grilla de dos columnas iguales; el acceso ocupa la columna derecha (la mitad del ancho) de borde a borde, con las esquinas derechas alineadas. El título usa Montserrat a 20px.
+- **`client/src/components/LoginPage/LoginPage.jsx` / `.module.css`** — Modificados. La tarjeta de acceso se renderiza dentro de `BrandPanel`; se elimina la composición de tarjetas superpuestas y se ajusta el ancho responsive.
+- **`client/src/styles/tokens.css`** — Modificado. Agrega `--font-display` (Montserrat) y elimina `--font-size-title`, que quedó sin uso.
+- **`client/index.html`** — Modificado. Carga Montserrat 800 desde Google Fonts.
+- **`client/README.md`** — Modificado. Actualiza la descripción de `BrandPanel` y la tabla de tokens.
+
+### Integración con la API local
+
+- **`client/src/lib/auth.js`** — Modificado. Reemplaza los mocks por llamadas `fetch` a `/api/auth/login`, `/api/auth/verify-code` y `/api/auth/resend-code`; agrega `getStoredSession`/`clearStoredSession` y guarda la sesión en `sessionStorage`.
+- **`client/src/lib/auth.test.js`** — Modificado. Prueba la integración HTTP con `fetch` simulado, el manejo de errores de red y el guardado de sesión; conserva las pruebas de email y máscara.
+- **`client/src/components/LoginCard/LoginCard.jsx`** — Modificado. Captura errores de conexión de la API y los muestra junto al formulario sin confirmar el ingreso.
+- **`client/src/components/LoginPage/LoginPage.test.jsx`** — Modificado. Simula el módulo de auth para aislar las pruebas de interfaz de la red.
+- **`client/vite.config.js`** — Modificado. Agrega proxy `/api` hacia `http://127.0.0.1:4000` para usar la API local durante `npm run dev`.
+- **`client/README.md`** — Modificado. Documenta el arranque conjunto con `server-local`, credenciales, código en terminal y límites del entorno local.
+
+### API local
+
+- **`server-local/`** — Creado. API Node sin dependencias con login, OTP de cinco dígitos, reenvío con cooldown, sesiones Bearer, rate limiting, CORS, pruebas de integración y configuración por entorno.
+
 ## 2026-11-18
 
 ### Configuración del cliente
