@@ -1,58 +1,114 @@
 # Carnavales 2027
 
-Sistema web para la operación del carnaval. La rama de trabajo implementa
-autenticación, administración y **votación por noche hasta P5**: configuración y
-apertura, planillas del Jurado con confirmación sin conexión, recepción
-idempotente, suplencias con traspaso auditado y cierre de noche por el Escribano.
+Sistema web para organizar la competencia y registrar la evaluación de las
+comparsas. Acompaña el trabajo de Administración, Jurado y Escribano: desde la
+configuración de una edición hasta el cierre y la publicación de resultados.
 
-El cierre de la votación completa, el cálculo y la publicación de resultados
-siguen pendientes. Publicar la rama no integra los cambios ni aplica las
-migraciones en un entorno.
+El proyecto incluye autenticación, administración, planillas con guardado local,
+recepción de votos, suplencias, cierres, penalizaciones y resultados versionados.
+Las actas oficiales PDF/CSV con SHA-256 siguen pendientes. Tener una funcionalidad
+implementada no significa que el sistema esté desplegado ni aprobado para operar
+en producción; esas verificaciones son un trabajo distinto.
 
-## Componentes
+## Cómo está organizado
 
-- `api/`: Node.js, Express, Better Auth y PostgreSQL; puede servir el cliente
-  compilado desde `client/dist/` si existe.
-- `client/`: React y Vite; reenvía las rutas de API durante el desarrollo.
-- `docs/`: guías de operación, contratos de API y decisiones de autenticación y
-  votación; los diseños históricos están identificados como tales.
+El sistema tiene tres partes con responsabilidades diferentes:
 
-## Inicio rápido
+| Parte | Responsabilidad | Tecnologías |
+|---|---|---|
+| Cliente | Presentar las pantallas y acompañar las acciones de la persona. | React, Vite y CSS Modules |
+| API | Autenticar, autorizar y aplicar las reglas de cada operación. | Node.js, Express y Better Auth |
+| Base de datos | Persistir la información y hacer cumplir las restricciones de integridad. | PostgreSQL |
 
-Requisitos: Node.js compatible con `--env-file-if-exists` y PostgreSQL.
+El cliente vive en [client/](client/README.md) y la API en
+[api/](api/README.md). Son proyectos npm separados: cada uno tiene sus dependencias,
+comandos y pruebas. Los contratos y las decisiones del sistema están en
+[docs/](docs/README.md).
 
-1. Configura `api/.env` a partir de [`api/.env.example`](api/.env.example).
-   Define `DATABASE_URL` y genera un `BETTER_AUTH_SECRET` propio de al menos
-   32 caracteres. No uses secretos de producción en desarrollo.
-2. Instala y ejecuta la API desde `api/`:
+Por ejemplo, cuando un jurado envía una planilla, la pantalla prepara la solicitud;
+la API comprueba quién la envía y si corresponde aceptarla; PostgreSQL conserva
+los datos dentro de una operación consistente. Validar un formulario en React
+ayuda a evitar errores, pero no reemplaza esas comprobaciones del servidor.
+
+## Dos ideas importantes para entender la votación
+
+**Guardar en el dispositivo no es recibir en el servidor.** Una planilla puede
+confirmarse localmente sin conexión. En ese caso queda bloqueada y pendiente de
+recepción: recién el acuse de la API confirma que fue recibida oficialmente.
+Hasta entonces, no se deben borrar los datos del navegador que conserva la copia.
+El guardado local no implica que toda la aplicación pueda iniciarse sin conexión.
+
+**Reintentar no debe duplicar una operación.** Una interrupción puede ocurrir
+después de que el servidor guardó la planilla y antes de que llegue su respuesta.
+El reenvío conserva el mismo identificador de operación; el servidor puede
+reconocerlo en lugar de registrar un segundo voto. A esta propiedad la llamamos
+idempotencia.
+
+Estos criterios explican por qué el sistema distingue estados, conserva evidencia
+y no ofrece una edición ordinaria de votos confirmados.
+
+## Preparar el entorno de desarrollo
+
+Necesitás Git, npm, PostgreSQL y una versión de Node.js compatible con el campo
+`engines` de [client/package.json](client/package.json). Usá bases y cuentas de
+desarrollo; no copies credenciales de producción.
+
+1. Copiá `api/.env.example` como `api/.env` y completá la configuración siguiendo
+   el [README de la API](api/README.md). Verificá el destino de `DATABASE_URL`
+   antes de ejecutar una migración.
+2. En una terminal, iniciá la API:
 
    ```sh
+   cd api
    npm ci
    npm run migrate
    npm run dev
    ```
 
-3. En otra terminal, inicia el cliente desde `client/`:
+3. Desde la raíz del repositorio, en otra terminal, iniciá el cliente:
 
    ```sh
+   cd client
    npm ci
    npm run dev
    ```
 
-El cliente reenvía `/api` y `/health` a `http://127.0.0.1:3000` por defecto.
-Consulta los README de [API](api/README.md) y [cliente](client/README.md) para
-configuración y comandos.
+La API escucha por defecto en `127.0.0.1:3000`. Durante el desarrollo, Vite
+reenvía `/api` y `/health` a ese servidor. Para entrar, necesitás una cuenta
+creada mediante el bootstrap inicial o una invitación; no hay un registro público.
 
-## Documentación y pruebas
+`npm ci` instala las versiones del lockfile. `npm run migrate` modifica el
+esquema de la base configurada: no es un requisito para leer el código ni un
+comando que deba ejecutarse automáticamente en cualquier entorno.
 
-- [Índice de documentación](docs/README.md)
-- [Guía de uso](docs/user-guide.md)
-- [Estado de autenticación](docs/authentication/README.md)
-- [API de autenticación](docs/authentication/api-reference.md)
-- [API de asignaciones y suplencias](docs/voting/asignaciones-api.md)
-- [API del Jurado](docs/voting/jurado-api.md)
-- [API de cierre de noche](docs/voting/cierre-noche-api.md)
+## Cómo trabajar sobre un cambio
 
-Las pruebas que usan PostgreSQL deben apuntar exclusivamente a una base
-descartable mediante `TEST_DATABASE_URL`. Las variables locales van en `api/.env`,
-que no se versiona.
+Antes de modificar código, identificá la funcionalidad y leé su contrato.
+Mantené la lógica propia del dominio junto a sus módulos; reservá lo compartido
+para aquello que realmente usan varias partes del sistema.
+
+Hacé cambios pequeños y verificá el comportamiento, no solamente que el código
+compile. Las pruebas de la API se ejecutan con `npm test` desde `api/`;
+las del cliente, con el mismo comando desde `client/`. Para las pruebas de
+integración, `TEST_DATABASE_URL` debe estar definida en el entorno de la terminal
+y apuntar a una base descartable. Una suite con pruebas omitidas no equivale a
+una validación completa.
+
+El build del cliente se genera con `npm run build` desde `client/`. Esto
+comprueba la compilación y produce archivos para servir, pero no verifica por sí
+solo permisos, reglas de puntuación ni condiciones de despliegue.
+
+`main` y `developer` son las ramas permanentes. Prepará cada tarea en una rama
+propia desde `developer`, revisá sus cambios y usá un PR para integrarla. No
+incluyas archivos `.env`, dependencias instaladas ni artefactos de compilación.
+
+## Dónde seguir leyendo
+
+- [Índice de documentación](docs/README.md): recorrido por guías, contratos y antecedentes.
+- [Guía de uso](docs/user-guide.md): operación del sistema por rol.
+- [API](api/README.md) y [cliente](client/README.md): organización y ejecución de cada proyecto.
+- [Reglas del repositorio](AGENTS.md): límites de integridad, seguridad y trabajo en equipo.
+
+Las guías técnicas describen lo implementado; no sustituyen un reglamento aprobado.
+Si una regla está pendiente, debe resolverse antes de implementar un comportamiento
+que dependa de ella.

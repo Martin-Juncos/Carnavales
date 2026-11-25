@@ -1,13 +1,33 @@
-# Documentación
+# Documentación del proyecto
 
-La votación está implementada **hasta cálculo, empates y publicación de resultados (P6C)**:
-configuración y apertura, planillas sin conexión, recepción oficial, suplencias,
-cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales
-(P6B) y cálculo versionado, resolución manual de empates y publicación oficial
-(P6C). La administración incluye además planillas por noche, consulta de
-resultados post-cierre y eliminación completa de ediciones; el retiro de
-ediciones está en la API, sin botón en el panel. Quedan pendientes únicamente
-las actas oficiales PDF/CSV con SHA-256 (P6D).
+La documentación cumple tres propósitos distintos: enseñar a usar el sistema,
+explicar los contratos que debe respetar el código y conservar las decisiones
+que llevaron al diseño actual. Separarlos evita tratar una propuesta antigua
+como si fuera una regla vigente.
+
+## Por dónde empezar
+
+Si te incorporás al desarrollo, empezá por el [README principal](../README.md).
+Después leé la organización de la [API](../api/README.md) y del
+[cliente](../client/README.md). Para entender el recorrido de una persona dentro
+del sistema, seguí la [guía de uso](user-guide.md).
+
+Antes de cambiar una funcionalidad, consultá su contrato: qué recibe, qué permite,
+qué devuelve y qué condiciones pueden impedir la operación. El código y las
+pruebas muestran cómo se implementa; el contrato ayuda a distinguir una mejora
+interna de un cambio de comportamiento.
+
+## Alcance documentado
+
+El sistema implementa configuración, autenticación, votación con guardado local,
+recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
+resolución manual de empates y publicación. Las actas oficiales PDF/CSV con
+SHA-256 todavía están pendientes. Las decisiones reglamentarias abiertas se
+mantienen en su registro: no quedan resueltas por aparecer una implementación.
+
+Los nombres de etapas, como P5 o P6C, se conservan en los documentos técnicos para
+relacionarlos con su historial. No hace falta conocerlos para usar el sistema ni
+para comprender su arquitectura general.
 
 ## Vigente: cómo usar y mantener el sistema
 
