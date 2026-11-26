@@ -22,12 +22,35 @@ con SHA-256 (P6D).
   [penalizaciones digitales](voting/penalizaciones-api.md) y
   [resultados y publicación](voting/resultados-api.md).
 - [Reglas generales del repositorio](../AGENTS.md): integridad, seguridad y auditoría.
+- [Glosario de dominio](../GLOSSARY.md): términos canónicos (cargo, sujeto
+  evaluable, rubro, clasificación, premio).
+
+## Mantenimiento de esta documentación
+
+Cuando un cambio toque comportamiento documentado, actualiza en el mismo
+cambio (no como tarea separada posterior):
+
+- El contrato de API afectado en `voting/` (rutas, campos, códigos de error).
+- La [guía de uso](user-guide.md) y el README del cliente si cambia una
+  pantalla o un flujo visible.
+- El índice de migraciones en `api/README.md` y el resumen de `MEMORY.md`
+  cuando cambie el esquema.
+- El estado vigente en el seguimiento de tareas (`.scratch/`) correspondiente.
+
+Un documento histórico o un borrador superado se anota como tal junto a un
+enlace al contrato vigente que lo reemplaza; no se reescribe silenciosamente
+para que parezca describir el comportamiento actual. Esta guía cubre la
+documentación; no sustituye la verificación de implementación, pruebas ni
+despliegue, que siguen siendo pasos distintos.
 
 ## Pendiente: decisiones antes de implementar
 
 - [Registro de decisiones](voting/decision-questions.md): distingue reglas
   confirmadas de preguntas abiertas, como el reglamento definitivo 2027, las
   impugnaciones y los formatos de importación asistida.
+- [Diseño de actas oficiales PDF/CSV (P6D)](voting/actas-diseno.md) y su
+  [contrato de API propuesto](voting/actas-api.md): borrador propuesto
+  pendiente de aprobación; no implementado; no autoriza migraciones.
 - [Reglamento 2027](voting/feat-reglamento-2027-pendiente.md): trabajo diferido hasta contar con el reglamento actualizado.
 - [Seguimiento de tareas](../.scratch/README.md): estado por funcionalidad
   y enlaces a los tickets originales. No es una referencia de la API.
