@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
+import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import panelStyles from "../../../escribano/PanelEscribano.module.css";
 import styles from "./ResultadosEdicion.module.css";
 
@@ -49,27 +50,8 @@ function puestoReina(bloque, activo, puesto) {
   return { ganadora: null, empatados, resuelta: false };
 }
 
-export function SeccionResultadosEscribano({ api, revisionEdiciones = 0 }) {
-  const [ediciones, setEdiciones] = useState(null);
-  const [seleccion, setSeleccion] = useState(null);
-  const [error, setError] = useState("");
-  const [intento, setIntento] = useState(0);
-
-  useEffect(() => {
-    let vigente = true;
-    api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
-      if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) {
-        setError("");
-        setEdiciones(cuerpo.items);
-      }
-    }).catch(() => {
-      if (vigente) setError("No se pudieron consultar las ediciones para resultados.");
-    });
-    return () => { vigente = false; };
-  }, [api, intento, revisionEdiciones]);
-
-  const edicion = ediciones?.find(({ id }) => id === seleccion);
+// Resultados del evento elegido en el panel del Escribano. Se habilitan con el cierre total.
+export function SeccionResultadosEscribano({ api, edicion }) {
   return (
     <section aria-labelledby="titulo-resultados-escribano" className={panelStyles.stageCard}>
       <div className={panelStyles.stageHeader}>
@@ -80,42 +62,14 @@ export function SeccionResultadosEscribano({ api, revisionEdiciones = 0 }) {
           </p>
         </div>
       </div>
-      {error ? (
-        <div className={panelStyles.actionsRow}>
-          <p role="alert" className={`${panelStyles.statusBanner} ${panelStyles.statusDanger}`}>{error}</p>
-          <button type="button" className={panelStyles.btnSecondary} onClick={() => { setError(""); setIntento(intento + 1); }}>
-            Reintentar
-          </button>
-        </div>
-      ) : !ediciones ? <p role="status">Cargando ediciones…</p> : !ediciones.length ? <p>No hay ediciones disponibles.</p> : (
-        <>
-          <ul className={panelStyles.selectorList}>
-            {ediciones.map((item) => {
-              const activa = seleccion === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={`${panelStyles.selectorBtn} ${activa ? panelStyles.selectorBtnActive : ""}`}
-                    aria-pressed={activa}
-                    onClick={() => setSeleccion(item.id)}
-                  >
-                    <span>{item.nombre} · {item.anio}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {edicion && (edicion.estado !== "CLOSED" ? (
-            <p role="status" className={`${panelStyles.statusBanner} ${panelStyles.statusWarn}`}>
-              Cierra la votación completa de la edición para habilitar el cálculo y la consulta de resultados.
-            </p>
-          ) : (
-            <div className={panelStyles.detailBox}>
-              <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar />
-            </div>
-          ))}
-        </>
+      {!edicion ? (
+        <p>Elegí un evento para consultar sus resultados.</p>
+      ) : edicion.estado !== "CLOSED" ? (
+        <p role="status" className={`${panelStyles.statusBanner} ${panelStyles.statusWarn}`}>
+          Cierra la votación completa de la edición para habilitar el cálculo y la consulta de resultados.
+        </p>
+      ) : (
+        <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar />
       )}
     </section>
   );
@@ -393,6 +347,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   const [enviando, setEnviando] = useState(false);
   const [errorEmision, setErrorEmision] = useState("");
   const [estados, setEstados] = useState({});
+  const { pulso } = useActualizacionEnVivo({ intervaloMs: 15_000, pausado: confirmarEmision || enviando });
 
   useEffect(() => {
     let vigente = true;
@@ -408,7 +363,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
       if (vigente) setErrorCarga("No se pudieron consultar las actas oficiales.");
     });
     return () => { vigente = false; };
-  }, [api, edicion.id, recarga]);
+  }, [api, edicion.id, recarga, pulso]);
 
   function abrirEmision() {
     setErrorEmision("");
@@ -605,6 +560,10 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [puntajes, setPuntajes] = useState(null);
   const [cargandoPuntajes, setCargandoPuntajes] = useState(false);
   const [errorPuntajes, setErrorPuntajes] = useState("");
+  const { pulso } = useActualizacionEnVivo({
+    intervaloMs: 15_000,
+    pausado: confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando,
+  });
 
   useEffect(() => {
     let vigente = true;
@@ -620,7 +579,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
       if (vigente) setErrorCarga("No se pudieron consultar los resultados.");
     });
     return () => { vigente = false; };
-  }, [api, edicion.id, calculoSeleccionado, recarga]);
+  }, [api, edicion.id, calculoSeleccionado, recarga, pulso]);
 
   const activo = datos?.activo ?? null;
   const snapshots = datos?.snapshots ?? [];

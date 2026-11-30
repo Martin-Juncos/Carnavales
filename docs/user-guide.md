@@ -166,11 +166,16 @@ constancia nueva.
    guardada en el dispositivo; **Recibida** significa que el servidor dio acuse
    y el navegador lo guardó. Para volver a abrirla usa el mismo perfil del
    navegador y necesita conexión.
-3. **Escribano:** en la **Mesa de Escribano** (con barra lateral por etapas),
-   entra en **Cierre de noche**, selecciona la noche y consulta su estado. Si
+3. **Escribano:** la **Mesa de Escribano** elige el evento una sola vez, arriba
+   (por defecto, el que tiene la votación sin cerrar), y abre en **Resumen**: los
+   pasos del evento en orden, con el actual destacado. En **Cierre de noche** ve
+   las noches de ese evento; la que está en votación queda elegida y su estado se
+   actualiza solo cada pocos segundos. Si
    falta un acuse, puede pulsar **Actualizar estado**. Cuando se habilite
    **Cerrar noche**, confirma la acción en el diálogo. El cierre no se puede
-   deshacer y no muestra puntajes ni conteos.
+   deshacer. Debajo del estado ve cuántas planillas esperadas recibió el
+   servidor y cuáles faltan, por jurado y especialidad (las pendientes primero);
+   nunca ve puntajes.
 
 ### Penalizaciones, cierre total, resultados y actas (P6A–P6D)
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
+import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "../../PanelEscribano.module.css";
 
 const etiquetasTipo = {
@@ -42,27 +43,8 @@ function describirItem(item) {
   return `${pts} (${item.minutos} min)`;
 }
 
-export function PenalizacionesEscribano({ api, revisionEdiciones = 0 }) {
-  const [ediciones, setEdiciones] = useState(null);
-  const [seleccion, setSeleccion] = useState(null);
-  const [error, setError] = useState("");
-  const [intento, setIntento] = useState(0);
-
-  useEffect(() => {
-    let vigente = true;
-    api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
-      if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) {
-        setError("");
-        setEdiciones(cuerpo.items);
-      }
-    }).catch(() => {
-      if (vigente) setError("No se pudieron consultar las ediciones para penalizaciones.");
-    });
-    return () => { vigente = false; };
-  }, [api, intento, revisionEdiciones]);
-
-  const edicion = ediciones?.find(({ id }) => id === seleccion);
+// Sección de penalizaciones del evento elegido en el panel del Escribano.
+export function PenalizacionesEscribano({ api, edicion, revisionEdiciones = 0 }) {
   return (
     <section aria-labelledby="titulo-penalizaciones" className={styles.stageCard}>
       <div className={styles.stageHeader}>
@@ -73,35 +55,9 @@ export function PenalizacionesEscribano({ api, revisionEdiciones = 0 }) {
           </p>
         </div>
       </div>
-      {error ? (
-        <div className={styles.actionsRow}>
-          <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{error}</p>
-          <button type="button" className={styles.btnSecondary} onClick={() => { setError(""); setIntento(intento + 1); }}>
-            Reintentar
-          </button>
-        </div>
-      ) : !ediciones ? <p role="status">Cargando ediciones…</p> : !ediciones.length ? <p>No hay ediciones disponibles.</p> : (
-        <>
-          <ul className={styles.selectorList}>
-            {ediciones.map((item) => {
-              const activa = seleccion === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={`${styles.selectorBtn} ${activa ? styles.selectorBtnActive : ""}`}
-                    aria-pressed={activa}
-                    onClick={() => setSeleccion(item.id)}
-                  >
-                    <span>{item.nombre} · {item.anio}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {edicion && <DetallePenalizaciones key={edicion.id} api={api} edicion={edicion} revisionEdiciones={revisionEdiciones} />}
-        </>
-      )}
+      {edicion
+        ? <DetallePenalizaciones key={edicion.id} api={api} edicion={edicion} revisionEdiciones={revisionEdiciones} />
+        : <p>Elegí un evento para registrar penalizaciones.</p>}
     </section>
   );
 }
@@ -128,6 +84,9 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
   const [actaAnulacion, setActaAnulacion] = useState("");
   const [errorAnulacion, setErrorAnulacion] = useState("");
+  // Las penalizaciones se vuelven a consultar solas (por ejemplo, las que registra otro escribano).
+  // Se pausa mientras se confirma un registro o una anulación.
+  const { pulso } = useActualizacionEnVivo({ pausado: pendienteRegistro !== null || aAnular !== null || enviando });
 
   useEffect(() => {
     let vigente = true;
@@ -148,7 +107,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       if (vigente) setErrorCarga("No se pudieron consultar las penalizaciones de la edición.");
     });
     return () => { vigente = false; };
-  }, [api, edicion.id, recarga, revisionEdiciones]);
+  }, [api, edicion.id, recarga, revisionEdiciones, pulso]);
 
   const estadoEdicion = contexto?.edicion?.estado ?? edicion.estado;
   const cerrada = estadoEdicion === "CLOSED";
@@ -249,11 +208,10 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
 
   if (errorCarga) {
     return (
-      <section>
-        <h3>{edicion.nombre} ({edicion.anio})</h3>
-        <p role="alert">{errorCarga}</p>
-        <button type="button" onClick={() => setRecarga((n) => n + 1)}>Reintentar</button>
-      </section>
+      <div className={styles.actionsRow}>
+        <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{errorCarga}</p>
+        <button type="button" className={styles.btnSecondary} onClick={() => setRecarga((n) => n + 1)}>Reintentar</button>
+      </div>
     );
   }
 
@@ -262,8 +220,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   }
 
   return (
-    <section className={styles.detailBox}>
-      <h3 className={styles.detailTitle}>{edicion.nombre} ({edicion.anio})</h3>
+    <div className={styles.stageBody}>
       {cerrada && <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Las penalizaciones quedaron congeladas por el cierre total.</p>}
       {!cerrada && !abierta && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>La edición todavía no está abierta para registrar penalizaciones.</p>}
 
@@ -412,6 +369,6 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           <button type="button" disabled={enviando} onClick={() => setAAnular(null)}>Cancelar</button>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }

@@ -184,8 +184,9 @@ congeladas.
   en **Asignaciones de jurado** registra y activa suplentes con traspaso
   auditado, y tras el cierre total puede consultar **Resultados** y puntajes
   detallados en solo lectura.
-- **Escribano:** la **Mesa de Escribano** incluye una barra lateral por etapas
-  con **Cierre de noche** (P5), **Penalizaciones digitales** (P6B), **Cierre
+- **Escribano:** la **Mesa de Escribano** elige el evento una sola vez en la
+  barra superior y abre en un **Resumen** con los pasos en orden. La barra
+  lateral por etapas incluye **Cierre de noche** (P5), **Penalizaciones digitales** (P6B), **Cierre
   total de la votación** (P6A) y **Resultados y publicación** (P6C: cálculo de
   snapshots versionados, resolución manual de empates con referencia de acta y
   publicación oficial). Ninguna vista expone puntajes antes del cierre total.
@@ -200,7 +201,7 @@ congeladas.
 - `src/main.jsx` monta la aplicacion; `src/App.jsx` coordina sesion y pantallas.
 - `src/features/<funcionalidad>/`: componentes y logica propios. Administracion agrupa subfuncionalidades (ediciones, usuarios, asignaciones).
 - Cada componente tiene carpeta PascalCase con su JSX y, cuando existen, CSS Module y prueba asociada. Dentro de cada feature se crean `components/`, `hooks/`, `api/` y `utils/` solo cuando hay contenido.
-- `src/components/`: UI reutilizable sin importar features; `src/shared/api/`: transporte/API compartida; `src/shared/utils/`: utilidades generales sin dependencias de features.
+- `src/components/`: UI reutilizable sin importar features; `src/shared/api/`: transporte/API compartida; `src/shared/utils/`: utilidades generales sin dependencias de features; `src/shared/hooks/`: hooks compartidos, como `useActualizacionEnVivo`, que vuelve a pedir los datos cada pocos segundos con la pestaña visible (y en el acto al volver a ella o al reconectar) para que los cambios hechos desde otros dispositivos aparezcan sin recargar. Cada vista agrega su `pulso` a las dependencias de su efecto de carga y lo pausa mientras confirma o guarda.
 - Hooks y utilidades usan archivos kebab-case; componentes usan PascalCase. Imports relativos explicitos, sin nuevas dependencias ni barrels masivos.
 - `src/assets/` y `src/styles/` conservan recursos y estilos globales. Los componentes extraidos del Jurado comparten el CSS Module del panel para conservar estilos y selectores.
 - Vitest ejecuta `src/**/*.test.{js,jsx}` con setup en `src/test/`; node:test ejecuta `test/**/*.test.js` agrupados por funcionalidad. `npm test` ejecuta ambos runners; no se migra uno al otro.
