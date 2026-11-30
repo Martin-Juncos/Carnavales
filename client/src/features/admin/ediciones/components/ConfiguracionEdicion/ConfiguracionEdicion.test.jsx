@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../../shared/api/cliente-api.js";
 import { PanelEdiciones } from "../PanelEdiciones/PanelEdiciones.jsx";
@@ -113,6 +113,57 @@ test("creates a specialty with the edition-scoped endpoint", async () => {
   escribir(especialidades, "Orden", "3");
   fireEvent.click(especialidades.getByRole("button", { name: "Agregar especialidad" }));
   expect(await especialidades.findByRole("cell", { name: "BAILE-ESCENICO-2" })).toBeVisible();
+});
+
+test("shows and retries a failed regulation-version lookup instead of claiming there is no version", async () => {
+  let llamadasVersiones = 0;
+  render(<PanelEdiciones api={{
+    listarEdiciones: async () => ({ ok: true, cuerpo: { items: [ediciones[0]] } }),
+    listarVersionesEdicion: async () => {
+      llamadasVersiones += 1;
+      return { ok: false, cuerpo: { mensaje: "No se pudo consultar el borrador." } };
+    },
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+  }} />);
+
+  const seccion = await configurar(2027);
+  expect(await seccion.findByRole("alert")).toHaveTextContent("No se pudo consultar el borrador.");
+  expect(seccion.getByRole("button", { name: "Reintentar carga del reglamento" })).toBeEnabled();
+
+  fireEvent.click(seccion.getByRole("button", { name: "Reintentar carga del reglamento" }));
+  await waitFor(() => expect(llamadasVersiones).toBeGreaterThanOrEqual(2));
+});
+
+test("replaces summary-only regulation metadata with the version id returned by the versions endpoint", async () => {
+  const edicionConVersionSinId = {
+    ...ediciones[0],
+    version: { numero: 1, estado: "BORRADOR" },
+  };
+  render(<PanelEdiciones api={{
+    listarEdiciones: async () => ({ ok: true, cuerpo: { items: [edicionConVersionSinId] } }),
+    listarVersionesEdicion: async () => ({
+      ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "BORRADOR" }] },
+    }),
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: [] } }),
+    obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+    obtenerChecklistPublicacion: async () => ({ ok: true, cuerpo: { publicable: true, bloqueantes: [], advertencias: [] } }),
+    obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+    publicarVersion: async () => ({ ok: true, cuerpo: { id: "v1", numero: 1, estado: "PUBLICADA" } }),
+  }} />);
+
+  const seccion = await configurar(2027);
+  fireEvent.click(seccion.getByRole("button", { name: /Categorías y rubros/ }));
+  expect(await seccion.findByRole("region", { name: "Rubros por categoría" })).toBeVisible();
+  expect(seccion.queryByText("Esta edición todavía no tiene una versión de reglamento disponible.")).toBeNull();
+
+  fireEvent.click(seccion.getByRole("button", { name: /Planilla y apertura/ }));
+  expect(await seccion.findByRole("button", { name: "Publicar reglamento" })).toBeEnabled();
 });
 
 test("retries a failed list and preserves the form when the API rejects a write", async () => {

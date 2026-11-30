@@ -133,7 +133,9 @@ lineal en 4 etapas:
    opcionales para agruparlos (alta con orden automático, borrado solo sin
    rubros asignados) y asignación de especialidades por rubro. La versión del
    reglamento se crea automáticamente; esta etapa es donde definís su contenido.
-   La escala `1–5` se aplica automáticamente; no hay que elegirla.
+   El asistente marca esta etapa completa cuando hay al menos un rubro y todos
+   tienen una especialidad asignada; no exige publicar todavía. La escala `1–5`
+   se aplica automáticamente; no hay que elegirla.
 3. **Comparsas y orden:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales

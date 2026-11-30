@@ -19,9 +19,11 @@ const edicion = {
 function apiCon(conteos) {
   return {
     listarEdiciones: vi.fn(async () => ({ ok: true, cuerpo: { items: [edicion] } })),
+    listarVersionesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "BORRADOR" }] } }),
     listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: Array(conteos.noches).fill({}) } }),
     listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: Array(conteos.especialidades).fill({}) } }),
     listarComparsas: async () => ({ ok: true, cuerpo: { items: Array(conteos.comparsas).fill({}) } }),
+    listarRubros: async () => ({ ok: true, cuerpo: { items: [{ especialidadIds: ["esp1"] }] } }),
     retirarEdicion: vi.fn(async () => ({ ok: true, cuerpo: {} })),
   };
 }
@@ -30,10 +32,10 @@ test("cada evento muestra cuántos pasos de configuración están completos seg�
   render(<PanelEdiciones api={apiCon({ noches: 3, especialidades: 5, comparsas: 0 })} />);
 
   const tarjeta = within(await screen.findByRole("article"));
-  expect(await tarjeta.findByText("1 de 4 pasos")).toBeVisible();
+  expect(await tarjeta.findByText("2 de 4 pasos")).toBeVisible();
   expect(tarjeta.getByText("En preparación")).toBeVisible();
   expect(await screen.findByRole("region", { name: "Siguiente paso" })).toHaveTextContent(
-    "Falta terminar la configuración de Carnaval 2027: 1 de 4 pasos completos.",
+    "Falta terminar la configuración de Carnaval 2027: 2 de 4 pasos completos.",
   );
 });
 

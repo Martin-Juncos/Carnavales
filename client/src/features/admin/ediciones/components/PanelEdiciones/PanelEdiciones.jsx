@@ -19,8 +19,6 @@ const ETIQUETA_ESTADO = {
   CLOSED: { texto: "Cerrada", clase: styles.pillCerrada },
 };
 
-const VERSIONES_PUBLICADAS = ["PUBLICADA", "CONGELADA"];
-
 function TarjetaEdicion({
   edicion, progreso, puedeRetirar, menuAbierto, alAlternarMenu, alConfigurar, alVerResultados,
   alRetirar, alEliminar, puedeVerResultados,
@@ -160,10 +158,21 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
   useEffect(() => {
     if (!datos?.items?.length) return undefined;
     const controlador = new AbortController();
-    Promise.all(datos.items.map(async (edicion) => [
-      edicion.id,
-      await cargarResumenEdicion(api, edicion.id, controlador.signal),
-    ])).then((pares) => {
+    Promise.all(datos.items.map(async (edicion) => {
+      let versionId = edicion.version?.id ?? null;
+      if (!versionId && typeof api.listarVersionesEdicion === "function") {
+        try {
+          const resultado = await api.listarVersionesEdicion(edicion.id, controlador.signal);
+          if (resultado.ok) versionId = resultado.cuerpo?.items?.[0]?.id ?? null;
+        } catch {
+          // Sin versión no se inventa el estado de configuración de rubros.
+        }
+      }
+      return [
+        edicion.id,
+        await cargarResumenEdicion(api, edicion.id, controlador.signal, versionId),
+      ];
+    })).then((pares) => {
       if (!controlador.signal.aborted) setResumenes(Object.fromEntries(pares));
     });
     return () => controlador.abort();
@@ -184,7 +193,6 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
     const pasos = estadosDePasos({
       estado: edicion.estado,
       ...resumen,
-      reglamentoPublicado: VERSIONES_PUBLICADAS.includes(edicion.version?.estado),
     });
     return pasos ? progresoDeEdicion(pasos) : null;
   }

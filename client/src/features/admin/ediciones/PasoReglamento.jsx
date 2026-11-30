@@ -50,7 +50,7 @@ function IconoMas() {
   );
 }
 
-export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura }) {
+export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion }) {
   const idRubros = useId();
   const idCategorias = useId();
   const [rubros, setRubros] = useState(null);
@@ -117,7 +117,11 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     return (
       <section className="admin-configuracion-grupo">
         <h3>Evaluación</h3>
-        <p>Esta edición todavía no tiene una versión de reglamento disponible.</p>
+        <p>
+          {errorVersion
+            ? "No se pudo cargar el borrador del reglamento. Revisá el aviso y reintentá."
+            : "Esta edición todavía no tiene una versión de reglamento disponible."}
+        </p>
       </section>
     );
   }
