@@ -207,11 +207,12 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             edicionId={edicion.id} titulo="Especialidades" nombreColeccion="especialidades" accion="Agregar especialidad"
             listar={api.listarEspecialidadesEdicion} crear={api.crearEspecialidadEdicion}
             alAgregar={alAgregar} alCargar={registrarEspecialidades}
+            ordenAutomatico
             soloLectura={soloLectura || congelado}
             columnas={["Orden", "Nombre", "Código", "Estado"]}
             celdas={(especialidad) => [especialidad.orden, especialidad.nombre, especialidad.codigo, especialidad.activa ? "Activa" : "Inactiva"]}
             construir={(_campos, nombre, items) => ({ codigo: codigoDeEspecialidad(nombre, items) })}
-            ayuda="El código se genera a partir del nombre y se muestra en el listado."
+            ayuda="El orden se asigna automáticamente. El código se genera a partir del nombre y se muestra en el listado."
           />
         </>
       )}
@@ -369,7 +370,9 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
         </div>
       ) : items === null ? <p role="status">Cargando {nombreColeccion}…</p> : (
         <>
-          {ordenAutomatico && <p>Las noches se agregan al final del calendario.</p>}
+          {ordenAutomatico && <p>{nombreColeccion === "noches"
+            ? "Las noches se agregan al final del calendario."
+            : "El orden se asigna automáticamente al agregar."}</p>}
           {ayuda && <p>{ayuda}</p>}
           {items.length === 0 ? <p>Todavía no hay {nombreColeccion} en esta edición.</p> : (
             <div className="admin-tabla" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>

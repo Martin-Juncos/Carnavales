@@ -98,23 +98,25 @@ test("creates a night under the selected edition and reloads it without leaking 
   expect(otra.queryByText("Primera noche")).toBeNull();
 });
 
-test("creates a specialty with the edition-scoped endpoint", async () => {
+test("creates specialties with automatic order using the edition-scoped endpoint", async () => {
   const { api, fetch } = preparar();
   render(<PanelEdiciones api={api} />);
   const especialidades = within((await configurar(2026)).getByRole("region", { name: "Especialidades" }));
   await especialidades.findByText("Todavía no hay especialidades en esta edición.");
   escribir(especialidades, "Nombre", "Baíle escénico");
   expect(especialidades.queryByRole("textbox", { name: "Código" })).toBeNull();
-  escribir(especialidades, "Orden", "2");
+  expect(especialidades.queryByRole("spinbutton", { name: "Orden" })).toBeNull();
   fireEvent.click(especialidades.getByRole("button", { name: "Agregar especialidad" }));
   expect(await especialidades.findByRole("cell", { name: "BAILE-ESCENICO" })).toBeVisible();
   expect(fetch).toHaveBeenCalledWith("/api/admin/ediciones/e2/especialidades", expect.objectContaining({
-    method: "POST", body: JSON.stringify({ nombre: "Baíle escénico", orden: 2, codigo: "BAILE-ESCENICO" }),
+    method: "POST", body: JSON.stringify({ nombre: "Baíle escénico", orden: 1, codigo: "BAILE-ESCENICO" }),
   }));
   escribir(especialidades, "Nombre", "Baile escénico");
-  escribir(especialidades, "Orden", "3");
   fireEvent.click(especialidades.getByRole("button", { name: "Agregar especialidad" }));
   expect(await especialidades.findByRole("cell", { name: "BAILE-ESCENICO-2" })).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith("/api/admin/ediciones/e2/especialidades", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ nombre: "Baile escénico", orden: 2, codigo: "BAILE-ESCENICO-2" }),
+  }));
 });
 
 test("shows and retries a failed regulation-version lookup instead of claiming there is no version", async () => {
