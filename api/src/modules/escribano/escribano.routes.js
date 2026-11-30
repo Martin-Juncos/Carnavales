@@ -1,6 +1,7 @@
 import express from "express";
 import { requerirEscribano } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { consultarAvancePlanillas } from "./avance-planillas.js";
 import { cerrarEdicion, cerrarNoche } from "./cierres.js";
 import {
   anularPenalizacion,
@@ -280,8 +281,10 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
         response.status(404).json({ error: "noche_inexistente", mensaje: "La noche competitiva no existe en la edición." });
         return;
       }
+      const avance = await consultarAvancePlanillas(pool, noche.id);
       response.json({ nocheId: noche.id, puedeCerrar: noche.motivo === null, motivo: noche.motivo,
         ...(noche.retirada_en ? { cerradaEn: noche.cerrada_en.toISOString() } : {}),
+        ...(avance ? { avance } : {}),
       });
     } catch (error) {
       next(error);
