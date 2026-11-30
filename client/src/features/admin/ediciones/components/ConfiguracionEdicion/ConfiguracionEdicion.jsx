@@ -254,7 +254,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           especialidades={especialidades}
           api={api}
           planillas={planillas}
-          soloLectura={soloLectura || congelado}
+          soloLectura={soloLectura}
           alPublicar={(publicada) => {
             if (publicada) setVersionActiva(publicada);
             alAgregar?.();

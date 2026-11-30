@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../../shared/api/cliente-api.js";
+import { ConfiguracionEdicion } from "./ConfiguracionEdicion.jsx";
 import { PanelEdiciones } from "../PanelEdiciones/PanelEdiciones.jsx";
 
 const ediciones = [
@@ -278,4 +280,55 @@ test("shows a freeze banner when at least one night is already OPEN", async () =
   }} />);
   const seccion = await configurar(2027);
   expect(await seccion.findByText(/quedan en solo lectura/)).toBeVisible();
+});
+
+test("keeps planilha configuration available for a DRAFT night after another night freezes the regulation", async () => {
+  render(<ConfiguracionEdicion
+    edicion={{
+      id: "e1", nombre: "Carnaval", anio: 2027, estado: "OPEN",
+      version: { id: "v1", numero: 1, estado: "CONGELADA" },
+    }}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: { items: [
+          { id: "n1", orden: 1, nombre: "Noche 01", tipo: "COMPETENCIA", estado: "OPEN" },
+          { id: "n2", orden: 2, nombre: "Noche 02", tipo: "COMPETENCIA", estado: "DRAFT" },
+        ] },
+      }),
+      listarEspecialidadesEdicion: async () => ({
+        ok: true, cuerpo: { items: [{ id: "esp1", nombre: "Música", activa: true }] },
+      }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: [] } }),
+      obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+      obtenerChecklistPublicacion: async () => ({
+        ok: true, cuerpo: { publicable: false, bloqueantes: [], advertencias: [] },
+      }),
+      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+    }}
+    planillas={{
+      listarVersiones: async () => ({
+        ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "CONGELADA" }] },
+      }),
+      obtenerSeleccion: async () => ({
+        ok: true, cuerpo: { configurada: false, filaIds: [] },
+      }),
+      listarCandidatas: async () => ({
+        ok: true, cuerpo: { items: [{ id: "f1", rubroNombre: "Vestuario", comparsaNombre: "Aramí" }] },
+      }),
+      guardarSeleccion: vi.fn(async () => ({
+        ok: true, cuerpo: { configurada: true, filaIds: ["f1"] },
+      })),
+    }}
+  />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Planilla y apertura/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Ajustar excepciones por noche/ }));
+  const planillas = within(await screen.findByRole("region", { name: "Planillas por noche" }));
+  await userEvent.selectOptions(planillas.getByLabelText("Noche competitiva"), "n2");
+
+  expect(await planillas.findByRole("checkbox", { name: "Vestuario · Aramí" })).toBeEnabled();
+  expect(planillas.getByRole("button", { name: "Guardar selección" })).toBeEnabled();
 });

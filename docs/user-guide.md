@@ -144,11 +144,13 @@ lineal en 4 etapas:
    salida por jornada en `DRAFT` (guardado protegido por modal).
 4. **Planilla y habilitación:** botón único **Preparar y sincronizar planillas**
     (crea automáticamente los sujetos de comparsa, genera la planilla base y
-    guarda las selecciones por noche), vista previa, acceso opcional para
-    **Ajustar excepciones por noche**, publicación de versión cuando el checklist
-    esté completo y apertura de edición y jornadas con confirmación en modal.
-    Al abrir la primera jornada se muestra un aviso persistente de congelación
-    del reglamento y padrón.
+     guarda las selecciones por noche), vista previa, acceso opcional para
+     **Ajustar excepciones por noche**, publicación de versión cuando el checklist
+     esté completo y apertura de edición y jornadas con confirmación en modal.
+     Al abrir la primera jornada se muestra un aviso persistente de congelación
+     del reglamento y padrón. Las selecciones de planilla de otras jornadas que
+     sigan en borrador se pueden completar desde **Ajustar excepciones por noche**;
+     una jornada ya abierta queda en solo lectura.
 
 Usa **Volver a ediciones** para cambiar de año. En **Ediciones**, **Eliminar**
 borra la edición completa tras confirmar en un modal. Se bloquea solo si una

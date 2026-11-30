@@ -60,7 +60,7 @@ export function PasoPlanillaYHabilitacion({
   }, [api, edicion.id, versionId, recarga, pulso]);
 
   async function prepararYSincronizar() {
-    if (sincronizando || !versionActiva) return;
+    if (sincronizando || !esBorrador) return;
     setSincronizando(true);
     setError("");
     setAviso("");
@@ -118,7 +118,7 @@ export function PasoPlanillaYHabilitacion({
             Sincronizá las planillas y revisá la vista previa. En este paso publicás la versión del reglamento que se creó para la edición y, después, habilitás la votación.
           </p>
         </div>
-        {checklist && (
+        {checklist && esBorrador && (
           <span className={checklist.publicable ? styles.badgeOk : styles.badgeDanger}>
             {checklist.publicable ? "Lista para publicar" : `${bloqueantes.length} pendiente(s)`}
           </span>
@@ -130,17 +130,21 @@ export function PasoPlanillaYHabilitacion({
 
       {!soloLectura && versionActiva && (
         <div className={styles.inlineActions} style={{ marginTop: "1rem", marginBottom: "1rem" }}>
-          <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
-            {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
-          </button>
-          {esBorrador && typeof api.publicarVersion === "function" && (
-            <button
-              type="button"
-              disabled={!checklist?.publicable || publicando || sincronizando}
-              onClick={() => setConfirmarPublicar(true)}
-            >
-              Publicar reglamento
-            </button>
+          {esBorrador && (
+            <>
+              <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
+                {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
+              </button>
+              {typeof api.publicarVersion === "function" && (
+                <button
+                  type="button"
+                  disabled={!checklist?.publicable || publicando || sincronizando}
+                  onClick={() => setConfirmarPublicar(true)}
+                >
+                  Publicar reglamento
+                </button>
+              )}
+            </>
           )}
           <button
             type="button"
