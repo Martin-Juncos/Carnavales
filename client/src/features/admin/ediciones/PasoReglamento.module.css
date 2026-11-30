@@ -1,0 +1,459 @@
+/*
+ * Paso «Categorías y rubros»: rubros agrupados por categoría, con el alta dentro de cada grupo.
+ * Consume exclusivamente tokens de styles/tokens.css. Los selectores llevan un nivel extra de
+ * especificidad donde deben ganar a las reglas genéricas de administracion.css.
+ */
+
+.paso {
+  padding-block: 1.25rem 0.5rem;
+  border-top: 1px solid var(--color-admin-border);
+}
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.paso .titulo,
+.nuevaCategoria .tituloSecundario {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.resumen {
+  margin: 0.2rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.resumenAlerta {
+  color: var(--color-jurado-warning);
+  font-weight: 600;
+}
+
+.escala {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--color-jurado-success-border);
+  border-radius: 999px;
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ayuda {
+  max-width: 68ch;
+  margin: 0.75rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.errorCarga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-danger-border);
+  border-radius: 0.75rem;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-echo);
+}
+
+.errorCarga p {
+  margin: 0;
+}
+
+.grupos {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+/* Grupo = una categoría: cabecera teñida y filas separadas por líneas, sin tarjetas anidadas. */
+.grupo {
+  overflow: hidden;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.875rem;
+  background: var(--color-jurado-surface);
+}
+
+.grupoCabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  background: var(--color-jurado-surface-subtle);
+  border-bottom: 1px solid var(--color-jurado-border);
+}
+
+.grupoNombre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  min-width: 0;
+}
+
+.grupo .grupoTitulo,
+.grupo .grupoTituloNeutro {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.grupo .grupoTitulo {
+  color: var(--color-admin-accent);
+}
+
+.grupo .grupoTituloNeutro {
+  color: var(--color-admin-muted);
+}
+
+.grupoCantidad {
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.grupoAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.vacio {
+  margin: 0;
+  padding: 1rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+}
+
+.filas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fila {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 0.75rem 0.875rem 1rem;
+}
+
+.fila + .fila {
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.filaCabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.filaTitulo {
+  margin: 0;
+  padding-top: 0.35rem;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.filaDetalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+
+.meta {
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* «Evalúa [select]» en línea: etiqueta y control compactos, no un campo de formulario completo. */
+.fila .tipoEnLinea {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+.fila .tipoEnLinea select {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0.25rem 2rem 0.25rem 0.625rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.especialidades {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.especialidadesEtiqueta {
+  margin-right: 0.25rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mensajeOk,
+.mensajeError {
+  margin: 0;
+  padding: 0.625rem 1rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.mensajeOk {
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+}
+
+.mensajeError {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-echo);
+}
+
+.nuevaCategoria .mensajeOk,
+.nuevaCategoria .mensajeError {
+  margin-top: 0.5rem;
+  border-radius: 0.5rem;
+}
+
+/* Botones: el alta es secundaria con ícono; eliminar es terciario y no compite con ella. */
+.grupo button.botonAgregar,
+.formulario button.botonSecundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border-color: var(--color-jurado-accent-border);
+  background: var(--color-jurado-surface);
+  color: var(--color-admin-accent);
+  font-size: var(--font-size-sm);
+}
+
+.grupo button.botonPeligro {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+}
+
+.grupo button.botonPeligro:not(:disabled):hover {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.icono {
+  flex: none;
+}
+
+/* Formulario de alta dentro del grupo. */
+.formulario {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem;
+  border-top: 1px solid var(--color-jurado-border);
+  background: var(--color-jurado-surface-subtle);
+}
+
+.grupo .formulario {
+  display: grid;
+  margin: 0;
+}
+
+.formularioTitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.formulario > label {
+  max-width: 32rem;
+}
+
+.campoAyuda {
+  display: block;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.formulario .campoCorto {
+  max-width: 16rem;
+}
+
+.opciones,
+.opcionesEspecialidad {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.opciones legend,
+.opcionesEspecialidad legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.opciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+  max-width: 32rem;
+}
+
+.formulario .opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-admin-border);
+  border-radius: 0.625rem;
+  background: var(--color-white);
+  cursor: pointer;
+  transition: border-color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.formulario .opcion:has(input:checked) {
+  border-color: var(--color-admin-accent);
+  background: var(--color-admin-accent-surface);
+}
+
+.formulario .opcion:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-outline);
+  outline-offset: 2px;
+}
+
+.formulario .opcion input[type="radio"] {
+  flex: none;
+  width: 1.1rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  min-height: 1.1rem;
+  margin: 0.15rem 0 0;
+  padding: 0;
+  accent-color: var(--color-admin-accent);
+}
+
+.opcion strong {
+  display: block;
+  font-size: var(--font-size-sm);
+}
+
+.formularioAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.formularioAcciones button {
+  min-width: 8rem;
+}
+
+/* Alta de categoría: barra compacta antes de los grupos, porque es el primer paso del flujo. */
+.nuevaCategoria {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 1.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px dashed var(--color-jurado-accent-border);
+  border-radius: 0.875rem;
+}
+
+.nuevaCategoria .tituloSecundario {
+  font-size: var(--font-size-sm);
+}
+
+.nuevaCategoria .campoAyuda {
+  margin: 0;
+}
+
+.paso .formCategoria {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin: 0.375rem 0 0;
+}
+
+.formCategoria label {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .fila .tipoEnLinea {
+    flex-wrap: wrap;
+  }
+
+  .formularioAcciones {
+    flex-direction: column-reverse;
+  }
+
+  .formularioAcciones button {
+    width: 100%;
+  }
+
+  .paso .formCategoria {
+    flex-direction: column;
+  }
+
+  .formCategoria label {
+    flex: none;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .formulario .opcion {
+    transition: none;
+  }
+}

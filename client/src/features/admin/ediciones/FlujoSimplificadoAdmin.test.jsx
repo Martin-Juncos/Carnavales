@@ -114,7 +114,7 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));
-  expect(await screen.findByText(/La versión del reglamento se crea automáticamente/)).toBeVisible();
+  expect(await screen.findByText(/El reglamento se publica en el paso 4/)).toBeVisible();
 
   // Paso 4 unificado: preparar en 1 clic + publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));

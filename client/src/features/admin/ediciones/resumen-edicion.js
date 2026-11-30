@@ -15,7 +15,7 @@ export const PASOS_EDICION = [
     id: "evaluacion",
     numero: 2,
     etiqueta: "Categorías y rubros",
-    descripcion: "Organizá las categorías y los rubros del reglamento. La versión se crea automáticamente y se publica en el paso 4; la escala es fija de 1 a 5.",
+    descripcion: "Creá una categoría, agregá sus rubros y marcá qué especialidad de jurado puntúa cada uno. El reglamento se publica en el paso 4.",
   },
   {
     id: "comparsas",

@@ -1,6 +1,6 @@
 /*
- * Pruebas del alta de integrantes en una comparsa: se elige la categoría del reglamento, se
- * escribe el nombre una sola vez y se marcan los rubros de esa categoría en los que está
+ * Pruebas del alta de integrantes en una comparsa: se abre la comparsa en el lugar, se escribe
+ * el nombre una sola vez y se marcan los rubros (agrupados por categoría) en los que está
  * nominado. El participante se crea una única vez. Depende de ConfiguracionEdicion,
  * Testing Library y vitest.
  */
@@ -25,11 +25,10 @@ const rubros = [
   { id: "r-bat", nombre: "Batería", tipoSujeto: "BATERIA", tipoRubro: "NOMINATIVO", categoriaId: "cat-reina", especialidadIds: ["esp1"] },
 ];
 
-function montar(extra = {}) {
-  let filasPlanilla = [];
+function montar(extra = {}, filasIniciales = []) {
+  let filasPlanilla = filasIniciales;
   const crearParticipante = vi.fn(async (_e, cuerpo) => ({ ok: true, cuerpo: { ...cuerpo, id: "p-ana" } }));
   const crearSujetoComparsa = vi.fn(async (_e, _c, cuerpo) => ({ ok: true, cuerpo: { ...cuerpo, id: "s-ana" } }));
-  const crearCategoriaRubro = vi.fn(async (_e, _v, cuerpo) => ({ ok: true, cuerpo: { ...cuerpo, id: "cat-porta" } }));
   const nominarEnRubro = vi.fn(async (_e, _v, rubroId, { sujetoId, especialidadId }) => {
     const fila = {
       id: `f-${rubroId}`, rubroId, sujetoId, sujetoNombre: "Ana Gómez", comparsaId: "c1",
@@ -50,7 +49,6 @@ function montar(extra = {}) {
         cuerpo: { items: [{ id: "c1", nombre: "Poramba", categoria: "PRIMERA", activa: true }] },
       }),
       listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: categorias } }),
-      crearCategoriaRubro,
       listarRubros: async () => ({ ok: true, cuerpo: { items: rubros } }),
       listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filasPlanilla } }),
       crearParticipante,
@@ -60,22 +58,19 @@ function montar(extra = {}) {
     }}
   />);
 
-  return { crearParticipante, crearSujetoComparsa, nominarEnRubro, crearCategoriaRubro };
+  return { crearParticipante, crearSujetoComparsa, nominarEnRubro };
 }
 
 async function abrirIntegrantes() {
   fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
-  return within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
+  const sec = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
+  fireEvent.click(await sec.findByRole("button", { name: "Agregar integrante a Poramba" }));
+  return sec;
 }
 
-// Escribe o elige la categoría del integrante por su nombre.
-function elegirCategoria(sec, nombre) {
-  fireEvent.change(sec.getByLabelText("Categoría"), { target: { value: nombre } });
-}
-
-test("elegir la categoría muestra solo sus rubros y el integrante se nomina en los marcados", async () => {
+test("el alta muestra los rubros de persona agrupados por categoría y nomina en los marcados", async () => {
   const { crearParticipante, crearSujetoComparsa, nominarEnRubro } = montar();
   const sec = await abrirIntegrantes();
 
@@ -83,21 +78,24 @@ test("elegir la categoría muestra solo sus rubros y el integrante se nomina en 
   expect(sec.queryByLabelText(/Nombre para/)).toBeNull();
 
   fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  elegirCategoria(sec, "Reina");
 
-  // Solo los rubros de la categoría Reina; Batería (de otro tipo) y Traje Femenino (sin categoría) no aparecen.
+  // Todos los rubros de persona están a la vista, sin elegir antes una categoría; Batería
+  // (que evalúa otro tipo de sujeto) no aparece.
   const rubrosDelIntegrante = within(sec.getByRole("group", { name: "Rubros en los que está nominado" }));
-  expect(rubrosDelIntegrante.queryByRole("checkbox", { name: "Mejor Traje Femenino" })).toBeNull();
+  expect(rubrosDelIntegrante.getByText("Reina")).toBeVisible();
+  expect(rubrosDelIntegrante.getByText("Sin categoría")).toBeVisible();
+  expect(rubrosDelIntegrante.getByRole("checkbox", { name: "Mejor Traje Femenino" })).toBeVisible();
   expect(rubrosDelIntegrante.queryByRole("checkbox", { name: "Batería" })).toBeNull();
   fireEvent.click(rubrosDelIntegrante.getByRole("checkbox", { name: "Reina de Comparsas" }));
   fireEvent.click(rubrosDelIntegrante.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
-  fireEvent.click(sec.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
 
   const grupoAna = within(await sec.findByRole("group", { name: "Rubros de Ana Gómez" }));
   expect(grupoAna.getByRole("checkbox", { name: "Reina de Comparsas" })).toBeChecked();
   expect(grupoAna.getByRole("checkbox", { name: "Mejor Porta Estandarte" })).toBeChecked();
-  // La categoría del integrante se deduce de los rubros en los que está nominado.
-  expect(sec.getByText("Reina", { selector: "p" })).toBeVisible();
+  expect(grupoAna.getByRole("checkbox", { name: "Mejor Traje Femenino" })).not.toBeChecked();
+  // El formulario queda abierto y vacío para el siguiente integrante.
+  expect(sec.getByLabelText("Nombre del integrante")).toHaveValue("");
 
   expect(crearParticipante).toHaveBeenCalledTimes(1);
   expect(crearParticipante).toHaveBeenCalledWith("e1", { nombreCompleto: "Ana Gómez", esMenor: false, activo: true });
@@ -107,18 +105,45 @@ test("elegir la categoría muestra solo sus rubros y el integrante se nomina en 
   expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" });
 });
 
-test("escribir una categoría que no existe la crea en el reglamento, sin rubros todavía", async () => {
-  const { crearCategoriaRubro } = montar();
+test("escribir el nombre de un integrante existente le suma rubros sin crear otro participante", async () => {
+  const filaAna = {
+    id: "f-r-reina", rubroId: "r-reina", sujetoId: "s-ana", sujetoNombre: "Ana Gómez", comparsaId: "c1",
+    comparsaNombre: "Poramba", especialidadId: "esp1", origen: "MANUAL", excluida: false,
+  };
+  const { crearParticipante, crearSujetoComparsa, nominarEnRubro } = montar({}, [filaAna]);
   const sec = await abrirIntegrantes();
 
-  elegirCategoria(sec, "Porta");
-  fireEvent.click(sec.getByRole("button", { name: "Crear categoría «Porta»" }));
+  fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "  ana gómez " } });
+  expect(sec.getByText(/ya es integrante de Poramba: se le suman los rubros que marques/)).toBeVisible();
 
-  expect(await screen.findByText(/Categoría «Porta» creada/)).toBeVisible();
-  expect(crearCategoriaRubro).toHaveBeenCalledWith("e1", "v1", { nombre: "Porta", orden: 2 });
-  // Sin rubros aún: la categoría nueva se completa en la etapa Categorías y rubros.
-  expect(sec.getByText(/Creá sus rubros en la etapa Categorías y rubros/)).toBeVisible();
-  expect(sec.queryByRole("checkbox", { name: "Reina de Comparsas" })).toBeNull();
+  const rubrosDelIntegrante = within(sec.getByRole("group", { name: "Rubros en los que está nominado" }));
+  const yaAsignado = rubrosDelIntegrante.getByRole("checkbox", { name: "Reina de Comparsas" });
+  expect(yaAsignado).toBeChecked();
+  expect(yaAsignado).toBeDisabled();
+  fireEvent.click(rubrosDelIntegrante.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  fireEvent.click(sec.getByRole("button", { name: "Sumar rubros" }));
+
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledTimes(1));
+  expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" });
+  expect(crearParticipante).not.toHaveBeenCalled();
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
+});
+
+test("un rubro de nominados con el cupo completo no se puede marcar en el alta", async () => {
+  const rubrosConCupo = [
+    ...rubros,
+    { id: "r-bast", nombre: "Bastonera", tipoSujeto: "PERSONA", tipoRubro: "ALEATORIO", nominadosMaximosPorComparsa: 1, categoriaId: null, especialidadIds: ["esp1"] },
+  ];
+  const filaLucia = {
+    id: "f-r-bast", rubroId: "r-bast", sujetoId: "s-lucia", sujetoNombre: "Lucía Benítez", comparsaId: "c1",
+    comparsaNombre: "Poramba", especialidadId: "esp1", origen: "MANUAL", excluida: false,
+  };
+  montar({ listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosConCupo } }) }, [filaLucia]);
+  const sec = await abrirIntegrantes();
+
+  expect(sec.getByText("1 de 1")).toBeVisible();
+  const rubrosDelIntegrante = within(sec.getByRole("group", { name: "Rubros en los que está nominado" }));
+  expect(rubrosDelIntegrante.getByRole("checkbox", { name: "Bastonera (cupo completo)" })).toBeDisabled();
 });
 
 test("no se puede agregar un integrante sin elegir al menos un rubro", async () => {
@@ -126,8 +151,7 @@ test("no se puede agregar un integrante sin elegir al menos un rubro", async () 
   const sec = await abrirIntegrantes();
 
   fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  elegirCategoria(sec, "Reina");
-  fireEvent.click(sec.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Elegí al menos un rubro para el integrante.");
   expect(crearParticipante).not.toHaveBeenCalled();
@@ -159,9 +183,8 @@ test("cada integrante muestra su representación y la puede editar", async () =>
 
   // Se nomina a Ana para que aparezca su tarjeta.
   fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  elegirCategoria(sec, "Reina");
   fireEvent.click(within(sec.getByRole("group", { name: "Rubros en los que está nominado" })).getByRole("checkbox", { name: "Reina de Comparsas" }));
-  fireEvent.click(sec.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
   await screen.findByRole("group", { name: "Rubros de Ana Gómez" });
 
   expect(await sec.findByText("Sin representación cargada.")).toBeVisible();
