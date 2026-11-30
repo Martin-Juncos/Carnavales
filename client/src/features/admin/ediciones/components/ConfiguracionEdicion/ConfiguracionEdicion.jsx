@@ -12,6 +12,8 @@ import {
   progresoDeEdicion,
 } from "../../resumen-edicion.js";
 import styles from "../../ConfiguracionEdicion.module.css";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 
 const planillasPorDefecto = crearClientePlanillasNoche();
 
@@ -52,6 +54,10 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   useEffect(() => { encabezado.current?.focus(); }, []);
 
+  // El progreso y el estado del reglamento se releen solos, para reflejar lo que cargan otros
+  // administradores. Cada paso refresca además sus propias listas.
+  const { pulso, enLinea } = useActualizacionEnVivo();
+
   // Relee los conteos al cambiar de etapa, para reflejar lo que se cargó en otra etapa (p. ej. comparsas).
   useEffect(() => {
     const controlador = new AbortController();
@@ -59,18 +65,25 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       if (!controlador.signal.aborted) setResumen(datos);
     });
     return () => controlador.abort();
-  }, [api, edicion.id, pasoActivo]);
+  }, [api, edicion.id, pasoActivo, pulso]);
 
+  // Versión del reglamento: se busca al abrir si la edición no la trae, y se relee en cada pulso
+  // para ver si otro administrador la publicó.
   useEffect(() => {
-    if (edicion.version?.id || typeof api.listarVersionesEdicion !== "function") return;
+    if (typeof api.listarVersionesEdicion !== "function") return;
+    if (edicion.version?.id && pulso === 0) return;
     const controlador = new AbortController();
     api.listarVersionesEdicion(edicion.id, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok && res.cuerpo?.items?.length) {
-        setVersionActiva(res.cuerpo.items[0]);
-      }
+      const items = res.ok ? res.cuerpo?.items ?? [] : [];
+      if (controlador.signal.aborted || items.length === 0) return;
+      setVersionActiva((actual) => {
+        const vigente = actual ? items.find((v) => v.id === actual.id) : null;
+        const siguiente = vigente ?? (actual ? actual : items[0]);
+        return actual && siguiente.id === actual.id && siguiente.estado === actual.estado ? actual : siguiente;
+      });
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id, edicion.version]);
+  }, [api, edicion.id, edicion.version, pulso]);
 
   const soloLectura = estadoActual === "CLOSED";
   const congelado = noches.some((n) => n.estado !== "DRAFT");
@@ -96,6 +109,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
               : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
           </p>
         </div>
+        <IndicadorEnVivo enLinea={enLinea} />
       </div>
 
       {congelado && !soloLectura && (
@@ -263,6 +277,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
   const [errorGuardado, setErrorGuardado] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const { pulso } = useActualizacionEnVivo({ pausado: guardando });
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -271,6 +286,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
         const resultado = await listar(edicionId, controlador.signal);
         if (controlador.signal.aborted) return;
         if (resultado.ok) {
+          setErrorCarga("");
           setItems(resultado.cuerpo.items);
           alCargar?.(resultado.cuerpo.items);
         } else {
@@ -282,7 +298,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
     }
     cargar();
     return () => controlador.abort();
-  }, [edicionId, listar, nombreColeccion, recarga, alCargar]);
+  }, [edicionId, listar, nombreColeccion, recarga, alCargar, pulso]);
 
   async function agregar(evento) {
     evento.preventDefault();

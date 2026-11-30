@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PlanillasNoche } from "./components/PlanillasNoche/PlanillasNoche.jsx";
 import { PasoOperacionEnVivo } from "./PasoOperacionEnVivo.jsx";
 import { sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
@@ -36,6 +37,8 @@ export function PasoPlanillaYHabilitacion({
 
   const versionId = versionActiva?.id ?? null;
   const esBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
+  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza o se publica.
+  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando || publicando || confirmarPublicar });
 
   useEffect(() => {
     if (!versionId || typeof api.obtenerChecklistPublicacion !== "function") return;
@@ -54,7 +57,7 @@ export function PasoPlanillaYHabilitacion({
       if (!controlador.signal.aborted) setError("No se pudo cargar la revisión. Revisá la conexión.");
     });
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, recarga]);
+  }, [api, edicion.id, versionId, recarga, pulso]);
 
   async function prepararYSincronizar() {
     if (sincronizando || !versionActiva) return;

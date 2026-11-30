@@ -33,6 +33,13 @@
   line-height: 1.45;
 }
 
+.cabeceraEstado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .contador {
   display: inline-flex;
   align-items: center;

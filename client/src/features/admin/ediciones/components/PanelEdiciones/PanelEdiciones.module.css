@@ -11,6 +11,13 @@
   gap: 12px;
 }
 
+.tituloGrupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .tituloSeccion {
   margin: 0;
   font-family: var(--font-display);

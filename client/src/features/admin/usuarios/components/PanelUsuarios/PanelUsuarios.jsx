@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { etiquetaDeRol, rolesDisponibles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import styles from "../../PersonasYAccesos.module.css";
 
 // Tamaño de página del listado. Debe respetar el máximo de la API (100).
@@ -26,8 +28,11 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
   const [eliminarId, setEliminarId] = useState(null);
   // Rol elegido para asignar, por usuario.
   const [rolElegido, setRolElegido] = useState({});
+  // El listado se vuelve a pedir solo, para ver altas, roles y sesiones de otros dispositivos.
+  // Se pausa mientras se confirma una eliminación.
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: eliminarId !== null });
 
-  // Cada cambio de página, búsqueda o acción vuelve a pedir el listado a la API.
+  // Cada cambio de página, búsqueda, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
     let cancelado = false;
     api.listarUsuarios({ pagina, limite, buscar: consulta }).then((resultado) => {
@@ -46,7 +51,7 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
     return () => {
       cancelado = true;
     };
-  }, [api, pagina, consulta, recargar]);
+  }, [api, pagina, consulta, recargar, pulso]);
 
   // Sin permiso de administrador no se muestra nada de administración.
   if (sinPermiso) {
@@ -96,11 +101,14 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
             Cuentas activas en el sistema. Asigná o quitá roles según la función que cumpla cada persona.
           </p>
         </div>
-        {datos && (
-          <span className={styles.contador}>
-            {datos.total} {datos.total === 1 ? "registrado" : "registrados"}
-          </span>
-        )}
+        <div className={styles.cabeceraEstado}>
+          <IndicadorEnVivo enLinea={enLinea} />
+          {datos && (
+            <span className={styles.contador}>
+              {datos.total} {datos.total === 1 ? "registrado" : "registrados"}
+            </span>
+          )}
+        </div>
       </div>
 
       <form className={styles.formBarra} onSubmit={buscarUsuarios}>

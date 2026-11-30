@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { etiquetaDeRol, roles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
 import styles from "../../PersonasYAccesos.module.css";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 
 // Tamaño de página del listado. Debe respetar el máximo de la API (100).
 const limite = 20;
@@ -38,8 +40,10 @@ export function PanelInvitaciones({ api }) {
   const [mensaje, setMensaje] = useState("");
   const [nuevoCorreo, setNuevoCorreo] = useState("");
   const [nuevoRol, setNuevoRol] = useState(roles[1].codigo);
+  // El listado se vuelve a pedir solo: así se ven las invitaciones aceptadas desde otro dispositivo.
+  const { pulso, enLinea } = useActualizacionEnVivo();
 
-  // Cada cambio de página, filtro o acción vuelve a pedir el listado a la API.
+  // Cada cambio de página, filtro, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
     let cancelado = false;
     api.listarInvitaciones({ pagina, limite, estado: consulta.estado, correo: consulta.correo }).then((resultado) => {
@@ -54,7 +58,7 @@ export function PanelInvitaciones({ api }) {
     return () => {
       cancelado = true;
     };
-  }, [api, pagina, consulta, recargar]);
+  }, [api, pagina, consulta, recargar, pulso]);
 
   // Sin permiso de administrador no se muestra nada de administración.
   if (sinPermiso) {
@@ -111,11 +115,14 @@ export function PanelInvitaciones({ api }) {
             Enviá enlaces de alta por correo y revisá el estado de las invitaciones emitidas.
           </p>
         </div>
-        {datos && (
-          <span className={styles.contador}>
-            {datos.total} {datos.total === 1 ? "invitación" : "invitaciones"}
-          </span>
-        )}
+        <div className={styles.cabeceraEstado}>
+          <IndicadorEnVivo enLinea={enLinea} />
+          {datos && (
+            <span className={styles.contador}>
+              {datos.total} {datos.total === 1 ? "invitación" : "invitaciones"}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className={styles.bloqueAlta}>

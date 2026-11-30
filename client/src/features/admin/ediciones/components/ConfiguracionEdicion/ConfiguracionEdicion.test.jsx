@@ -192,22 +192,25 @@ test("stepper opens Categorías y rubros, applies fixed scale 1-5, creates a rub
   const seccion = await configurar(2027);
   fireEvent.click(seccion.getByRole("button", { name: /Categorías y rubros/ }));
 
-  const regionRubros = within(await seccion.findByRole("region", { name: "Rubros y especialidades" }));
+  const regionRubros = within(await seccion.findByRole("region", { name: "Rubros por categoría" }));
   expect(regionRubros.getByText("Escala fija: 1 a 5")).toBeVisible();
   expect(regionRubros.queryByLabelText(/escala/i)).toBeNull();
   expect(guardarEscala).toHaveBeenCalledWith("e1", "v1", 1, 5);
 
+  fireEvent.click(await regionRubros.findByRole("button", { name: "Agregar rubro sin categoría" }));
   fireEvent.change(regionRubros.getByLabelText("Nombre del rubro"), { target: { value: "Batería de comparsa" } });
   fireEvent.change(regionRubros.getByLabelText("Tipo de sujeto"), { target: { value: "BATERIA" } });
-  fireEvent.click(regionRubros.getByRole("button", { name: "Agregar rubro" }));
-  expect(await regionRubros.findByText(/Batería de comparsa/)).toBeVisible();
+  fireEvent.click(regionRubros.getByRole("button", { name: "Guardar rubro" }));
+  expect(await regionRubros.findByText(/Rubro «Batería de comparsa» creado/)).toBeVisible();
+  expect(regionRubros.getByText("1. Batería de comparsa")).toBeVisible();
   expect(crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
     nombre: "Batería de comparsa",
     tipoSujeto: "BATERIA",
     tipoRubro: "NOMINATIVO",
   }));
 
-  fireEvent.click(regionRubros.getByRole("checkbox", { name: "Batería" }));
+  const especialidadesRubro = within(regionRubros.getByRole("group", { name: "Especialidades que puntúan Batería de comparsa" }));
+  fireEvent.click(especialidadesRubro.getByRole("checkbox", { name: "Batería" }));
   await seccion.findByText(/Especialidades actualizadas/);
   expect(asignarEspecialidadesRubro).toHaveBeenCalledWith("e1", "v1", "r1", ["esp1"]);
 });

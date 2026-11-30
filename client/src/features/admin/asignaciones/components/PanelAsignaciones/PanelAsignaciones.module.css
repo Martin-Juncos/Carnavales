@@ -31,3 +31,16 @@
   border-color: var(--color-blue);
   box-shadow: 0 0 0 3px var(--color-field-focus-ring);
 }
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.encabezado h2 {
+  margin: 0;
+}
