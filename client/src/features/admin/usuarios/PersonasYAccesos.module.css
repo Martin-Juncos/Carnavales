@@ -187,7 +187,7 @@
   padding: 2px 8px !important;
   border: 1px solid var(--color-admin-border) !important;
   border-radius: 999px !important;
-  background: var(--color-white) !important;
+  background: var(--color-surface) !important;
   color: var(--color-admin-muted) !important;
   font-size: 0.75rem !important;
   font-weight: 700 !important;
@@ -286,7 +286,7 @@
   margin: 0 !important;
   padding: 4px 12px !important;
   border-color: var(--color-danger-border) !important;
-  background: var(--color-white) !important;
+  background: var(--color-surface) !important;
   color: var(--color-danger) !important;
   font-size: var(--font-size-xs) !important;
 }

@@ -8,6 +8,7 @@ import { guardarPlanillaLocal as almacenamientoJurado } from "./features/jurado/
 import { RecuperarContrasena } from "./features/auth/components/RecuperarContrasena/RecuperarContrasena.jsx";
 import { RestablecerContrasena } from "./features/auth/components/RestablecerContrasena/RestablecerContrasena.jsx";
 import { SelectorRol } from "./components/SelectorRol/SelectorRol.jsx";
+import { ThemeToggle } from "./components/ThemeToggle/ThemeToggle.jsx";
 import { borrarRolGuardado, elegirRolInicial, guardarRol, leerRolGuardado, puedeCambiarRol } from "./shared/utils/rol-activo.js";
 import { etiquetaDeRol } from "./shared/utils/roles.js";
 import { esRutaAceptarInvitacion, esRutaRestablecerContrasena, tokenDeBusqueda, volverAlInicio } from "./features/auth/utils/ruta-invitacion.js";
@@ -167,6 +168,7 @@ function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onElegir,
       <section>
         <p>Bienvenido, {usuario.name || usuario.email}</p>
         <p>Tu cuenta no tiene roles asignados. Consultá con el administrador.</p>
+        <ThemeToggle />
         <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
       </section>
     );
@@ -176,6 +178,7 @@ function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onElegir,
       <section>
         <p>Bienvenido, {usuario.name || usuario.email}</p>
         <SelectorRol roles={roles} onElegir={onElegir} />
+        <ThemeToggle />
         <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
       </section>
     );

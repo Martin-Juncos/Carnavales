@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
@@ -218,6 +219,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
 
         {(onCambiarRol || onCerrarSesion) && (
           <div className={styles.sidebarFooter}>
+            <ThemeToggle />
             {onCambiarRol && (
               <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
                 Cambiar rol

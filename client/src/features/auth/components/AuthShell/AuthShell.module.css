@@ -12,7 +12,14 @@
   padding: var(--page-gutter);
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--color-rose);
+  background: var(--color-app-background);
+}
+
+.themeToggle {
+  position: fixed;
+  z-index: 4;
+  top: clamp(16px, 3vw, 28px);
+  right: clamp(16px, 3vw, 28px);
 }
 
 .card {
@@ -22,7 +29,7 @@
   padding: var(--card-padding);
   border: 1px solid var(--color-glass-border);
   border-radius: var(--radius-card);
-  background: linear-gradient(155deg, var(--color-white) 0%, var(--color-white) 48%, var(--color-admin-accent-surface) 100%);
+  background: linear-gradient(155deg, var(--color-surface) 0%, var(--color-surface) 48%, var(--color-admin-accent-surface) 100%);
   box-shadow: 0 24px 60px var(--color-card-shadow);
 }
 
