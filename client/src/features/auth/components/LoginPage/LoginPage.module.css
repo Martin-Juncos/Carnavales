@@ -11,7 +11,15 @@
   min-height: 100dvh;
   padding: var(--page-gutter);
   overflow: hidden;
-  background: var(--color-rose);
+  background: var(--color-app-background);
+}
+
+/* Selector flotante de tema: no interfere con la tarjeta ni con las plumas. */
+.themeToggle {
+  position: fixed;
+  z-index: 4;
+  top: clamp(16px, 3vw, 28px);
+  right: clamp(16px, 3vw, 28px);
 }
 
 .content {

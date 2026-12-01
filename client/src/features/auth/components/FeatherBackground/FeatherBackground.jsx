@@ -1,11 +1,12 @@
 /*
- * Fondo decorativo de plumas coral distribuidas sin superponerse.
- * La pluma original es magenta; se usa como máscara alfa y se pinta con
- * --feather-tint (#ff5252). La composición se recalcula si cambia la ventana.
- * Depende de pluma_magenta_fondo_patron.webp, feather-layout y su CSS Module.
+ * Fondo decorativo de plumas distribuidas sin superponerse.
+ * El recurso oficial depende del tema global: rojo salmón en claro y verde en
+ * oscuro, sin recolorear ni sustituir el WebP. La composición se recalcula si
+ * cambia la ventana. Depende de plumas.js, feather-layout y su CSS Module.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import featherImage from '../../../../assets/icons/pluma_magenta_fondo_patron.webp';
+import { useTema } from '../../../../shared/theme/ThemeProvider.jsx';
+import { plumaPorTema } from '../../../../shared/theme/plumas.js';
 import { construirPlumas } from '../../utils/feather-layout.js';
 import styles from './FeatherBackground.module.css';
 
@@ -23,6 +24,8 @@ function tamanioInicial() {
 
 export function FeatherBackground() {
   const layerRef = useRef(null);
+  const { tema } = useTema();
+  const imagen = plumaPorTema(tema);
   const [tamanio, setTamanio] = useState(tamanioInicial);
 
   useEffect(() => {
@@ -64,7 +67,7 @@ export function FeatherBackground() {
           key={feather.id}
           className={styles.feather}
           style={{
-            '--feather-image': `url("${featherImage}")`,
+            '--feather-image': `url("${imagen}")`,
             '--feather-left': `${feather.left}%`,
             '--feather-top': `${feather.top}%`,
             '--feather-size': `${feather.size}px`,

@@ -72,7 +72,7 @@ main:has(> .admin-contenido) > h1 {
   padding: clamp(0.875rem, 2.4vw, 1.5rem);
   border: 1px solid var(--color-admin-border);
   border-radius: 0.75rem;
-  background: var(--color-white);
+  background: var(--color-surface);
 }
 
 .admin-paneles h2 {
@@ -112,7 +112,7 @@ main:has(> .admin-contenido) > h1 {
   padding: 0.5rem 0.9rem;
   border: 1px solid var(--color-admin-border);
   border-radius: 0.5rem;
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-ink);
   font: inherit;
 }

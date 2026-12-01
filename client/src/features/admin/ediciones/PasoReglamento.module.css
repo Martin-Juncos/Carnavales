@@ -346,7 +346,7 @@
   padding: 0.75rem;
   border: 1px solid var(--color-admin-border);
   border-radius: 0.625rem;
-  background: var(--color-white);
+  background: var(--color-surface);
   cursor: pointer;
   transition: border-color 160ms ease-out, background-color 160ms ease-out;
 }

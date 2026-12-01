@@ -1,4 +1,5 @@
 import styles from "../PanelJurado/PanelJurado.module.css";
+import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 
 export function CabeceraJurado({ contexto, estadoPlanilla, enLinea, nombre, onCambiarRol, onCerrarSesion }) {
   return (
@@ -27,6 +28,7 @@ export function CabeceraJurado({ contexto, estadoPlanilla, enLinea, nombre, onCa
             <strong>{nombre}</strong> · Jurado
           </span>
         ) : null}
+        <ThemeToggle />
         {onCambiarRol ? (
           <button type="button" className={styles.topActionBtn} onClick={onCambiarRol}>
             Cambiar rol

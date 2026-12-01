@@ -23,21 +23,27 @@
   width: 50%;
   min-height: 680px;
   padding: var(--card-padding);
+  /* Ancho compartido por el logotipo y el título para que queden alineados. */
+  --brand-logo-width: clamp(220px, 22vw, 320px);
 }
 
 .logotype {
-  width: clamp(220px, 22vw, 320px);
+  width: var(--brand-logo-width);
   height: auto;
 }
 
 .title {
-  max-width: 9ch;
+  position: relative;
+  left: 30px;
+  width: var(--brand-logo-width);
+  max-width: none;
   margin: 0;
   color: var(--color-yellow);
-  font-size: var(--font-size-title);
+  font-size: 35px;
   font-weight: 800;
   line-height: 0.95;
-  letter-spacing: -0.035em;
+  letter-spacing: -.035em;
+  text-align: center;
   text-wrap: balance;
   /* Refuerza el borde de las letras sobre el rosa sin cambiar el color pedido. */
   text-shadow: 0 3px 0 var(--color-title-shadow);
@@ -60,10 +66,7 @@
 @media (max-width: 1024px) {
   .brand {
     gap: 28px;
-  }
-
-  .logotype {
-    width: min(280px, 80%);
+    --brand-logo-width: min(280px, 80%);
   }
 }
 
@@ -76,10 +79,7 @@
     width: 100%;
     min-height: 0;
     padding: 40px 32px 28px;
-  }
-
-  .logotype {
-    width: min(280px, 72%);
+    --brand-logo-width: min(280px, 72%);
   }
 
   .title {

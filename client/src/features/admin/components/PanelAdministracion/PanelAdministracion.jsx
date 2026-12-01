@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
 import { PanelEdiciones } from "../../ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
 import { PanelInvitaciones } from "../../usuarios/components/PanelInvitaciones/PanelInvitaciones.jsx";
@@ -131,6 +132,7 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
         </nav>
 
         <div className={styles.sidebarFooter}>
+          <ThemeToggle />
           {onCambiarRol && <button type="button" onClick={onCambiarRol}>Cambiar rol</button>}
           <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
         </div>

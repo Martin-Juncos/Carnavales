@@ -76,8 +76,8 @@
 }
 
 .secondary {
-  --button-bg: var(--color-secondary);
-  --button-fg: var(--color-ink);
-  --button-echo: var(--color-secondary-echo);
-  --button-border: var(--color-coral);
+  --button-bg: var(--color-white);
+  --button-fg: var(--color-black);
+  --button-echo: var(--color-gray);
+  --button-border: var(--color-gray);
 }
