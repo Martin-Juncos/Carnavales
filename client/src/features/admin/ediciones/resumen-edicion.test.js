@@ -18,15 +18,40 @@ describe("estadosDePasos", () => {
   it("marca completos los pasos cumplidos, el primero pendiente en curso y bloquea la apertura", () => {
     const pasos = estadosDePasos({
       estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 0, reglamentoPublicado: false,
+      rubros: 2, rubrosSinEspecialidad: 0,
     });
 
-    expect(estados(pasos)).toEqual(["completo", "en_curso", "pendiente", "bloqueado"]);
-    expect(progresoDeEdicion(pasos)).toEqual({ completos: 1, total: 4 });
+    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "bloqueado"]);
+    expect(progresoDeEdicion(pasos)).toEqual({ completos: 2, total: 4 });
+  });
+
+  it("el paso de reglamento queda completo antes de publicarlo si sus rubros están configurados", () => {
+    const pasos = estadosDePasos({
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 0, reglamentoPublicado: false,
+      rubros: 2, rubrosSinEspecialidad: 0,
+    });
+
+    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "bloqueado"]);
+  });
+
+  it("no completa la configuración del reglamento si falta una especialidad o no hay rubros", () => {
+    const sinEspecialidad = estadosDePasos({
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 0, reglamentoPublicado: false,
+      rubros: 2, rubrosSinEspecialidad: 1,
+    });
+    const sinRubros = estadosDePasos({
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 0, reglamentoPublicado: false,
+      rubros: 0, rubrosSinEspecialidad: 0,
+    });
+
+    expect(sinEspecialidad[1].estado).toBe("en_curso");
+    expect(sinRubros[1].estado).toBe("en_curso");
   });
 
   it("una edición con todo cargado queda lista para abrir, sin bloqueo", () => {
     const pasos = estadosDePasos({
-      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 4, reglamentoPublicado: true,
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
+      rubros: 2, rubrosSinEspecialidad: 0,
     });
 
     expect(estados(pasos)).toEqual(["completo", "completo", "completo", "en_curso"]);
@@ -34,7 +59,8 @@ describe("estadosDePasos", () => {
 
   it("una edición abierta o cerrada tiene la planilla y apertura completa", () => {
     const pasos = estadosDePasos({
-      estado: "OPEN", noches: 3, especialidades: 5, comparsas: 4, reglamentoPublicado: true,
+      estado: "OPEN", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
+      rubros: 2, rubrosSinEspecialidad: 0,
     });
 
     expect(progresoDeEdicion(pasos)).toEqual({ completos: 4, total: 4 });
@@ -50,7 +76,21 @@ describe("cargarResumenEdicion", () => {
 
     const resumen = await cargarResumenEdicion(api, "e1");
 
-    expect(resumen).toEqual({ noches: 2, especialidades: null, comparsas: null });
+    expect(resumen).toEqual({ noches: 2, especialidades: null, comparsas: null, rubros: null, rubrosSinEspecialidad: null });
     expect(api.listarNochesEdicion).toHaveBeenCalledWith("e1", undefined);
+  });
+
+  it("obtiene el estado de los rubros del borrador sin exigir su publicación", async () => {
+    const resumen = await cargarResumenEdicion({
+      listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "n1" }] } }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "esp1" }] } }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarRubros: async () => ({
+        ok: true,
+        cuerpo: { items: [{ especialidadIds: ["esp1"] }, { especialidadIds: [] }] },
+      }),
+    }, "e1", undefined, "v1");
+
+    expect(resumen).toMatchObject({ rubros: 2, rubrosSinEspecialidad: 1 });
   });
 });

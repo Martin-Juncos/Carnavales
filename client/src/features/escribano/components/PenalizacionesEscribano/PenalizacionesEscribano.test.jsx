@@ -72,8 +72,8 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   };
 
   render(<PanelEscribano api={api} />);
-  const seccionPenalizaciones = screen.getByRole("region", { name: "Penalizaciones" });
-  fireEvent.click(await within(seccionPenalizaciones).findByRole("button", { name: /Carnaval 2027 · 2027/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
+  const seccionPenalizaciones = await screen.findByRole("region", { name: "Penalizaciones" });
 
   await within(seccionPenalizaciones).findByText("Todavía no hay penalizaciones registradas.");
   fireEvent.change(within(seccionPenalizaciones).getByLabelText("Minutos"), { target: { value: "35" } });
@@ -135,8 +135,8 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
   };
 
   render(<PanelEscribano api={api} />);
-  const seccion = screen.getByRole("region", { name: "Penalizaciones" });
-  fireEvent.click(await within(seccion).findByRole("button", { name: /Carnaval 2027 · 2027/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
+  const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Las penalizaciones quedaron congeladas por el cierre total.");
   expect(within(seccion).queryByRole("button", { name: "Registrar penalización" })).toBeNull();
   expect(within(seccion).queryByRole("button", { name: "Anular" })).toBeNull();
@@ -167,8 +167,8 @@ test("failed penalty confirmation renders a single alert inside the modal and cl
   };
 
   render(<PanelEscribano api={api} />);
-  const seccion = screen.getByRole("region", { name: "Penalizaciones" });
-  fireEvent.click(await within(seccion).findByRole("button", { name: /Carnaval 2027 · 2027/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
+  const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Todavía no hay penalizaciones registradas.");
   fireEvent.change(within(seccion).getByLabelText("Motivo"), { target: { value: "Demora" } });
   fireEvent.change(within(seccion).getByLabelText("Referencia de acta"), { target: { value: "Acta 99" } });

@@ -36,7 +36,7 @@ excepcionales (D12, aún sin procedimiento aprobado).
 | `operationId` estable generado en cliente, nunca timestamps | Regla confirmada | `AGENTS.md` §4, §5 | Clave de idempotencia del envío de la planilla. |
 | Escala `1..5`, `0` = «No se presentó» separado | Regla confirmada | `AGENTS.md` §2, D22 | Validación de cada puntaje. |
 | Planilla incompleta no se confirma | Regla confirmada | D23 | Regla de completitud antes del alta local y antes de recibir. |
-| Sin puntajes numéricos antes del cierre total | Regla confirmada | D15, specs | La API no entrega valores. **Entregar además conteos sería una ampliación propuesta.** |
+| Sin puntajes numéricos antes del cierre total | Regla confirmada | D15, specs | La API no entrega valores. Desde 2026-11-30 el cierre de noche informa al Escribano el estado de recepción por jurado y los conteos, sin puntajes. |
 
 El catálogo, las planillas recibidas, los endpoints del Jurado y el cierre de
 noche se implementaron con migraciones versionadas. La migración
@@ -115,7 +115,8 @@ Nunca se deduplica por timestamp. Nunca se sobrescribe un voto.
   `CLOSED` solo por acción del Escribano y con todos los acuses esperados.
 
 Antes del cierre total, la API no entrega valores numéricos a ningún rol (D15).
-P5 devuelve **solo estados y motivos de bloqueo**, sin conteos. No se crea
+P5 devuelve estados y motivos de bloqueo y, desde 2026-11-30, el avance de
+recepción por jurado (ver `cierre-noche-api.md`), sin puntajes. No se crea
 `FISCAL` ni se usa `COMISARIO` como alias (ver conflicto 4).
 
 ## 4. Decisiones aplicadas al diseño
@@ -142,7 +143,8 @@ P5 devuelve **solo estados y motivos de bloqueo**, sin conteos. No se crea
   futura debe conservar el voto original y registrarse por separado, nunca con
   `UPDATE`.
 - **D15 (alcance):** está confirmado que no se muestran puntajes antes del cierre
-  total; mostrar conteos sería una ampliación no aprobada.
+  total. Mostrar conteos y el estado de recepción por jurado en el cierre de
+  noche se aprobó el 2026-11-30; los puntajes siguen ocultos.
 
 ## 5. Conflictos de diseño que deben resolverse antes de la migración
 

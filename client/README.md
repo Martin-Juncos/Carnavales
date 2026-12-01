@@ -57,14 +57,19 @@ client/
     │   └── icons/              Recursos gráficos del login (isotipo, logotipo blanco, pluma).
     ├── components/
     │   ├── Button/             Botón reutilizable con variantes primary/error/secondary.
+    │   ├── ThemeToggle/        Interruptor píldora de tema claro/oscuro con eco 3D.
     │   └── Modal/              Modal accesible (portal, overlay, Escape y focus trap) y ErrorModal.
+    ├── shared/
+    │   └── theme/              Fuente única del tema: tema.js, plumas.js y ThemeProvider.
     └── features/
         ├── auth/               LoginPage, BrandPanel, LoginCard, FeatherBackground, AccessCodeModal,
         │                       invitaciones, recuperación/restablecimiento y cliente de auth real.
         ├── admin/              PanelAdministracion con barra lateral y tres vistas: Panel de control
         │   │                   (Mis eventos), Asignaciones y Personas y accesos.
-        │   ├── ediciones/      Asistente en 4 etapas (ConfiguracionEdicion, PasoReglamento, PasoPadron,
-        │   │                   PasoOrdenSalida, PasoPlanillaYHabilitacion, PasoOperacionEnVivo) y PlanillasNoche.
+        │   ├── ediciones/      Asistente en 4 etapas (ConfiguracionEdicion, PasoReglamento —incluye
+        │   │                   categorías de rubro—, PasoPadron —incluye integrantes de sujetos GRUPO
+        │   │                   y representación textual del sujeto—, PasoOrdenSalida,
+        │   │                   PasoPlanillaYHabilitacion, PasoOperacionEnVivo) y PlanillasNoche.
         │   ├── asignaciones/   PanelAsignaciones (altas, revocaciones, suplencias y relevos) en su propia vista.
         │   └── usuarios/       PanelUsuarios y PanelInvitaciones en Personas y accesos.
         ├── jurado/             PanelJurado (flujo paso a paso con confirmación por voto y logo de comparsa),
@@ -79,50 +84,46 @@ client/
 
 ## Design tokens
 
-Todos los valores viven en `src/styles/tokens.css`. Los CSS Modules los consumen mediante `var(--token)`; no se declaran colores literales en los componentes.
+Todos los valores viven en `src/styles/tokens.css`. Los CSS Modules los consumen mediante `var(--token)`; no se declaran colores literales en los componentes. El tema activo se aplica al elemento raíz con `data-theme="claro|oscuro"` y el bloque `:root[data-theme="oscuro"]` redefine las superficies, los textos y los estados.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--color-rose` | `#e91e63` | Fondo general y tarjeta magenta opaca |
-| `--color-coral` | `#ff5252` | Plumas, bordes de campos/modales, enlaces y botón de error |
-| `--color-blue` | `#3f51b5` | Botones Ingresar y Enviar |
-| `--color-yellow` | `#ffc107` | Título "Portal de votación" |
-| `--color-blue-dark` | `#283593` | Eco de los botones principales |
-| `--color-coral-dark` | `#c62828` | Eco del botón de error y texto de validación |
-| `--color-secondary-echo` | `#d8c5cb` | Eco del botón secundario blanco |
-| `--color-ink` | `#2b1520` | Texto principal sobre superficies claras |
-| `--color-ink-placeholder` | `#8a6a76` | Placeholder `email@example.com` |
-| `--glass-card-alpha` | `0.6` | Opacidad ajustable de la tarjeta blanca |
-| `--color-glass-card` | `rgba(255,255,255,0.6)` | Fondo translúcido de la tarjeta de login |
-| `--color-overlay` | `rgba(48,8,26,0.62)` | Capa oscura detrás de los modales |
-| `--font-size-link` | `1.1875rem` (19px) | Enlaces coral en negrita; habilita el umbral AA de texto grande |
+| `--color-rose` | `#e91e63` | Magenta de identidad, acciones generales y switch de tema |
+| `--color-blue` | `#3f51b5` | Acciones principales |
+| `--color-green` | `#8bc34a` | Confirmaciones y éxito |
+| `--color-coral` | `#ff5252` | Errores, advertencias críticas y pluma clara |
+| `--color-yellow` | `#ffc107` | Advertencias |
+| `--color-white` | `#ffffff` | Texto sobre colores y superficies claras |
+| `--color-black` | `#000000` | Fondos oscuros, textos claros y ecos |
+| `--color-gray` | `#807c7c` | Bordes y elementos secundarios |
+| `--color-app-background` | magenta en claro, negro en oscuro | Fondo general de la aplicación |
+| `--color-surface` | blanco en claro, negro en oscuro | Tarjetas, modales, tablas y campos |
+| `--color-ink` | negro en claro, blanco en oscuro | Texto principal |
 | `--radius-card` | `50px` | Tarjetas y modales |
-| `--radius-button` | `12px` | Todos los botones |
-| `--radius-field` | `12px` | Campos Email y Contraseña |
-| `--radius-code-cell` | `12px` | Casillas del código de acceso |
-| `--echo-offset` | `4px` | Desplazamiento X/Y del eco de botones |
-| `--echo-offset-x` / `--echo-offset-y` | `4px` / `4px` | Ejes del `box-shadow` sólido |
+| `--radius-button` | `21px` | Botones |
+| `--radius-field` | `12px` | Campos de formulario |
+| `--echo-offset` | `4px` | Desplazamiento del eco de botones |
 | `--page-gutter` | `clamp(20px, 4vw, 56px)` | Margen exterior responsive |
 | `--card-padding` | `clamp(28px, 3.4vw, 52px)` | Padding interno de tarjetas y modales |
 
-Los radios se expresan siempre en píxeles, nunca en porcentaje, para que escalen con el diseño.
+Los tintes translúcidos se expresan como opacidades de los colores oficiales, no como colores nuevos. Los radios se expresan siempre en píxeles, nunca en porcentaje.
 
 ---
 
-## Cómo se aplica #ff5252 a la pluma
+## Tema claro/oscuro y plumas oficiales
 
-La pluma original es magenta y **no se edita el archivo**. `FeatherBackground` la utiliza como **máscara alfa**:
+`ThemeProvider` es la única fuente de verdad del tema. Se monta en `main.jsx`, aplica `data-theme` al documento antes del primer render, persiste la elección en `localStorage` (`carnavales:tema`) y expone `useTema()` a toda la aplicación. `ThemeToggle` es el interruptor píldora reutilizable: fondo magenta, iconos de sol/luna y eco 3D de `-5px 5px`.
 
-```css
-background-color: var(--feather-tint); /* #ff5252 */
--webkit-mask-image: url('pluma_magenta_fondo_patron.webp');
-mask-image: url('pluma_magenta_fondo_patron.webp');
-mask-size: contain;
-```
+`plumas.js` elige el WebP según el tema global:
 
-El WebP tiene fondo transparente. La máscara conserva únicamente la silueta y el relleno se pinta con `#ff5252`; por eso el magenta del archivo nunca aparece en pantalla. Se incluyen las propiedades `-webkit-mask-*` para navegadores basados en WebKit.
+| Tema | Archivo | Tratamiento |
+| --- | --- | --- |
+| Claro | `pluma_rojo_salmon_ff5252.webp` | Se muestra tal cual |
+| Oscuro | `pluma_verde_8bc34a.webp` | Se muestra tal cual |
 
-La distribución de las 30 plumas se genera con un PRNG mulberry32 de semilla fija (`seededRandom.js`). Esto produce una composición que parece aleatoria (tamaños, rotaciones, volteos y opacidades variables) pero es estable entre renders y pruebas. Las posiciones van de `-8%` a `108%` para que algunas plumas queden cortadas por los bordes, como pide el diseño.
+`FeatherBackground` usa el archivo como `background-image`, conservando proporciones, transparencia y color originales. No hay recoloreado por máscara ni condiciones de tema dentro de cada pantalla. La distribución determinista de las 30 plumas se mantiene igual en ambos temas.
+
+Los controles de tema están disponibles en el acceso, las pantallas de invitación/recuperación, el panel de administración, la cabecera del Jurado y la Mesa de Escribano. El cambio no recarga la aplicación.
 
 ---
 
@@ -132,7 +133,9 @@ La distribución de las 30 plumas se genera con un PRNG mulberry32 de semilla fi
 | --- | --- | --- |
 | `isotipo.webp` | Parte superior de la tarjeta blanca, centrado | Se muestra tal cual, con `alt=""` decorativo |
 | `logotipo_monocromatico_blanco.webp` | Tarjeta magenta izquierda, encima del título | Se muestra tal cual, blanco |
-| `pluma_magenta_fondo_patron.webp` | Fondo de toda la pantalla | Máscara alfa recoloreada a `#ff5252` |
+| `pluma_rojo_salmon_ff5252.webp` | Fondo de las pantallas de acceso en modo claro y `AuthShell` | Se muestra tal cual |
+| `pluma_verde_8bc34a.webp` | Fondo de las pantallas de acceso en modo oscuro | Se muestra tal cual |
+| `icono_modo_claro_sol_blanco.webp` / `icono_modo_oscuro_luna_blanco.webp` | `ThemeToggle` | Se muestran tal cual |
 | `logotipo.webp` | **No se usa** | El logotipo completo a color no forma parte del login |
 
 El isotipo conserva los colores de la ilustración original provista (incluye un verde); no se recolorea porque la especificación solo exige el cambio de la pluma.
@@ -182,12 +185,16 @@ congeladas.
   en **Asignaciones de jurado** registra y activa suplentes con traspaso
   auditado, y tras el cierre total puede consultar **Resultados** y puntajes
   detallados en solo lectura.
-- **Escribano:** la **Mesa de Escribano** incluye una barra lateral por etapas
-  con **Cierre de noche** (P5), **Penalizaciones digitales** (P6B), **Cierre
+- **Escribano:** la **Mesa de Escribano** elige el evento una sola vez en la
+  barra superior y abre en un **Resumen** con los pasos en orden. La barra
+  lateral por etapas incluye **Cierre de noche** (P5), **Penalizaciones digitales** (P6B), **Cierre
   total de la votación** (P6A) y **Resultados y publicación** (P6C: cálculo de
   snapshots versionados, resolución manual de empates con referencia de acta y
   publicación oficial). Ninguna vista expone puntajes antes del cierre total.
-  Las actas oficiales PDF/CSV con SHA-256 (P6D) siguen pendientes. Ver la
+- **Actas oficiales (P6D):** la vista de resultados permite emitir versiones
+  PDF/CSV con `operationId` estable, listarlas, descargarlas y verificar su
+  hash SHA-256; la emisión y la verificación están disponibles según el rol de
+  la sesión. Ver la
   [guía de operación](../docs/user-guide.md#6-operar-una-noche-de-votación).
 
 ## Estructura y convenciones
@@ -195,7 +202,7 @@ congeladas.
 - `src/main.jsx` monta la aplicacion; `src/App.jsx` coordina sesion y pantallas.
 - `src/features/<funcionalidad>/`: componentes y logica propios. Administracion agrupa subfuncionalidades (ediciones, usuarios, asignaciones).
 - Cada componente tiene carpeta PascalCase con su JSX y, cuando existen, CSS Module y prueba asociada. Dentro de cada feature se crean `components/`, `hooks/`, `api/` y `utils/` solo cuando hay contenido.
-- `src/components/`: UI reutilizable sin importar features; `src/shared/api/`: transporte/API compartida; `src/shared/utils/`: utilidades generales sin dependencias de features.
+- `src/components/`: UI reutilizable sin importar features; `src/shared/api/`: transporte/API compartida; `src/shared/utils/`: utilidades generales sin dependencias de features; `src/shared/hooks/`: hooks compartidos, como `useActualizacionEnVivo`, que vuelve a pedir los datos cada pocos segundos con la pestaña visible (y en el acto al volver a ella o al reconectar) para que los cambios hechos desde otros dispositivos aparezcan sin recargar. Cada vista agrega su `pulso` a las dependencias de su efecto de carga y lo pausa mientras confirma o guarda.
 - Hooks y utilidades usan archivos kebab-case; componentes usan PascalCase. Imports relativos explicitos, sin nuevas dependencias ni barrels masivos.
 - `src/assets/` y `src/styles/` conservan recursos y estilos globales. Los componentes extraidos del Jurado comparten el CSS Module del panel para conservar estilos y selectores.
 - Vitest ejecuta `src/**/*.test.{js,jsx}` con setup en `src/test/`; node:test ejecuta `test/**/*.test.js` agrupados por funcionalidad. `npm test` ejecuta ambos runners; no se migra uno al otro.

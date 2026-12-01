@@ -1,0 +1,484 @@
+/*
+ * Paso «Comparsas y orden de salida», bloque de comparsas: lista desplegable donde cada comparsa
+ * abre en el lugar su panel de integrantes. Consume exclusivamente tokens de styles/tokens.css y
+ * agrega especificidad donde debe ganar a las reglas genéricas de administracion.css.
+ */
+
+.paso {
+  display: grid;
+  gap: 1rem;
+}
+
+.encabezado {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.paso .titulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.ayuda,
+.ayudaBloque {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.vacio {
+  margin: 0;
+  color: var(--color-admin-muted);
+}
+
+.mensajeOk,
+.mensajeError {
+  margin: 0;
+  padding: 0.625rem 1rem;
+  border-radius: 0.625rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.mensajeOk {
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+}
+
+.mensajeError {
+  background: var(--color-danger-soft);
+  color: var(--color-danger-echo);
+}
+
+/* Lista de comparsas: cada una es una fila; la abierta crece en el lugar con su panel. */
+.comparsas {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comparsa,
+.comparsaAbierta {
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.875rem;
+  background: var(--color-jurado-surface);
+  transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+.comparsaAbierta {
+  border-color: var(--color-jurado-accent-border);
+  box-shadow: 0 6px 18px -10px var(--color-jurado-shadow);
+}
+
+.comparsaFila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+}
+
+.comparsaAbierta .comparsaFila {
+  border-bottom: 1px solid var(--color-jurado-border);
+  background: var(--color-jurado-surface-subtle);
+  border-radius: 0.875rem 0.875rem 0 0;
+}
+
+.comparsaIdentidad {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.logo,
+.logoVacio {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 999px;
+  background: var(--color-jurado-surface-subtle);
+  object-fit: cover;
+}
+
+.logoVacio {
+  display: inline-grid;
+  place-items: center;
+  background: var(--color-jurado-rose-soft);
+  color: var(--color-admin-accent);
+  font-weight: 800;
+}
+
+.comparsaTexto {
+  min-width: 0;
+}
+
+.comparsaNombre {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.comparsaMeta {
+  margin: 0.1rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.metaAlerta {
+  color: var(--color-jurado-warning);
+  font-weight: 700;
+}
+
+.comparsaAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+/* Botones locales: abrir es secundario, eliminar terciario; ninguno compite con el guardado. */
+.paso button.botonAbrir,
+.paso button.botonAbierto,
+.paso button.botonAgregar,
+.paso button.botonNuevo,
+.paso button.botonSecundario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border-color: var(--color-jurado-accent-border);
+  background: var(--color-jurado-surface);
+  color: var(--color-admin-accent);
+  font-size: var(--font-size-sm);
+}
+
+.paso button.botonAbierto {
+  border-color: var(--color-admin-accent);
+  background: var(--color-admin-accent-surface);
+}
+
+.paso button.botonNuevo {
+  justify-self: start;
+  border-style: dashed;
+}
+
+.chevron {
+  transition: transform 180ms ease-out;
+}
+
+.botonAbierto .chevron {
+  transform: rotate(180deg);
+}
+
+.icono {
+  flex: none;
+}
+
+.paso button.botonPeligro {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+}
+
+.paso button.botonPeligro:not(:disabled):hover {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Panel de la comparsa abierta: bloques separados por líneas, sin tarjetas anidadas. */
+.panel {
+  display: grid;
+  gap: 0;
+  padding: 0.25rem 1rem 1rem;
+}
+
+.panel > .mensajeOk,
+.panel > .mensajeError {
+  margin-top: 0.75rem;
+}
+
+.bloque {
+  display: grid;
+  gap: 0.875rem;
+  padding-block: 1rem;
+}
+
+.bloque + .bloque {
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.bloqueCabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.panel .bloqueTitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+
+.cobertura {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coberturaOk,
+.coberturaFalta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.coberturaOk {
+  border-color: var(--color-jurado-success-border);
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+}
+
+.coberturaFalta {
+  border-color: var(--color-jurado-warning-border);
+  background: var(--color-jurado-warning-bg);
+  color: var(--color-jurado-warning);
+}
+
+.integrantes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.75rem;
+}
+
+.integrante {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+}
+
+.integrante + .integrante {
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.integranteNombre {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.integranteRubros {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.grupoChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+
+.grupoEtiqueta {
+  min-width: 6.5rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+/* La representación es secundaria: texto chico y acción compacta. */
+.representacion :is(p) {
+  margin: 0;
+}
+
+.paso .representacion button {
+  min-height: 2.25rem;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.75rem;
+  font-size: var(--font-size-xs);
+}
+
+/* Formularios de alta. */
+.formulario,
+.formularioComparsa {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--color-jurado-accent-border);
+  border-radius: 0.75rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
+.paso .formulario,
+.paso .formularioComparsa {
+  margin: 0;
+}
+
+.formularioTitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.filaCampos,
+.filaLogo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+
+.filaCampos .campoNombre {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.filaCampos .campoCorto {
+  flex: 0 1 14rem;
+}
+
+.filaLogo .campoArchivo {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 0.25rem;
+  max-width: 28rem;
+}
+
+.campoAyuda {
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.logoPrevia {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.paso .casilla {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  font-weight: 600;
+}
+
+.paso .casilla input[type="checkbox"] {
+  width: 1.1rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  min-height: 1.1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-admin-accent);
+}
+
+.aviso {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--color-info-soft);
+  color: var(--color-blue-dark);
+  font-size: var(--font-size-sm);
+}
+
+.rubrosFieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rubrosFieldset legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.formularioAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.formularioAcciones button {
+  min-width: 8rem;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .comparsaAcciones {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .panel {
+    padding-inline: 0.75rem;
+  }
+
+  .grupoEtiqueta {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .formularioAcciones {
+    flex-direction: column-reverse;
+  }
+
+  .formularioAcciones button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comparsa,
+  .comparsaAbierta,
+  .chevron {
+    transition: none;
+  }
+}

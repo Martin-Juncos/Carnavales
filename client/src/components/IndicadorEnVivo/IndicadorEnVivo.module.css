@@ -1,0 +1,63 @@
+/* Indicador «En vivo». Consume exclusivamente tokens de styles/tokens.css. */
+
+.enVivo,
+.sinConexion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.enVivo {
+  border-color: var(--color-jurado-success-border);
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+}
+
+.sinConexion {
+  border-color: var(--color-jurado-warning-border);
+  background: var(--color-jurado-warning-bg);
+  color: var(--color-jurado-warning);
+  white-space: normal;
+}
+
+.punto {
+  position: relative;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+/* Un único latido suave en el punto: indica actividad sin distraer. */
+.enVivo .punto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  animation: latido 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes latido {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enVivo .punto::after {
+    animation: none;
+  }
+}

@@ -19,7 +19,7 @@
   padding: 0 14px;
   border: 1px solid var(--color-field-border);
   border-radius: var(--radius-field);
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: var(--font-size-md);
@@ -30,4 +30,17 @@
   outline: none;
   border-color: var(--color-blue);
   box-shadow: 0 0 0 3px var(--color-field-focus-ring);
+}
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.encabezado h2 {
+  margin: 0;
 }

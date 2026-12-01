@@ -1,6 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
-import styles from "./ConfiguracionEdicion.module.css";
+import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
+import styles from "./PasoReglamento.module.css";
+import controles from "./ControlesEdicion.module.css";
 
 export const TIPOS_SUJETO = [
   { codigo: "COMPARSA", etiqueta: "Comparsa" },
@@ -15,6 +17,9 @@ export const TIPOS_SUJETO = [
   { codigo: "TEMA_INEDITO", etiqueta: "Tema inédito" },
 ];
 
+// Rubros sin categoría forman su propio grupo, siempre al final.
+const SIN_CATEGORIA = "sin-categoria";
+
 function codigoDesdeNombre(nombre, existentes) {
   const base = nombre.normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "") || "RUBRO";
@@ -24,29 +29,52 @@ function codigoDesdeNombre(nombre, existentes) {
   return codigo;
 }
 
-export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura }) {
+function etiquetaTipoSujeto(codigo) {
+  return TIPOS_SUJETO.find((t) => t.codigo === codigo)?.etiqueta ?? codigo;
+}
+
+function describirParticipacion(rubro) {
+  if (rubro.tipoRubro !== "ALEATORIO") return "Compiten todas las comparsas";
+  if (rubro.nominadosMaximosPorComparsa) {
+    return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
+  }
+  if (rubro.nominadosMaximos) return `Solo nominados (hasta ${rubro.nominadosMaximos} en total)`;
+  return "Solo nominados";
+}
+
+function IconoMas() {
+  return (
+    <svg className={styles.icono} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion }) {
   const idRubros = useId();
-  const [escala, setEscala] = useState(null);
-  const [rubros, setRubros] = useState(null);
-  const [error, setError] = useState("");
-  const [aviso, setAviso] = useState("");
-  const [guardando, setGuardando] = useState(false);
-  const [tipoSujetoForm, setTipoSujetoForm] = useState("COMPARSA");
-  const [tipoRubro, setTipoRubro] = useState("NOMINATIVO");
-  const [rubroAEliminar, setRubroAEliminar] = useState(null);
-  const [recarga, setRecarga] = useState(0);
-  const [categorias, setCategorias] = useState(null);
-  const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
   const idCategorias = useId();
+  const [rubros, setRubros] = useState(null);
+  const [categorias, setCategorias] = useState(null);
+  const [errorCarga, setErrorCarga] = useState("");
+  const [recarga, setRecarga] = useState(0);
+  const [guardando, setGuardando] = useState(false);
+  // Grupo (categoría) donde está abierto el formulario de alta de rubro.
+  const [formularioEn, setFormularioEn] = useState(null);
+  // Cada aviso se muestra junto al grupo donde ocurrió la acción, no al principio de la página.
+  const [mensaje, setMensaje] = useState(null);
+  const [rubroAEliminar, setRubroAEliminar] = useState(null);
+  const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
 
   const versionId = versionActiva?.id ?? null;
   const editable = !soloLectura && versionActiva?.estado === "BORRADOR";
+  // Rubros y categorías se vuelven a pedir solos (cambios de otro administrador); en pausa mientras se guarda.
+  const { pulso } = useActualizacionEnVivo({ pausado: guardando || rubroAEliminar !== null || categoriaAEliminar !== null });
 
   useEffect(() => {
     if (!versionId || typeof api.listarRubros !== "function") return;
     const controlador = new AbortController();
     async function cargar() {
-      setError("");
+      setErrorCarga("");
       try {
         const [resRubros, resEscala] = await Promise.all([
           api.listarRubros(edicion.id, versionId, controlador.signal),
@@ -56,28 +84,26 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
         ]);
         if (controlador.signal.aborted) return;
         if (resRubros.ok) setRubros(resRubros.cuerpo.items ?? []);
-        else setError(resRubros.cuerpo?.mensaje ?? "No se pudieron cargar los rubros.");
+        else setErrorCarga(resRubros.cuerpo?.mensaje ?? "No se pudieron cargar los rubros.");
 
         if (resEscala.ok) {
           const actual = resEscala.cuerpo ?? null;
           if (!actual?.minimo && editable && typeof api.guardarEscala === "function") {
             const guardada = await api.guardarEscala(edicion.id, versionId, 1, 5);
-            if (!controlador.signal.aborted && guardada.ok) {
-              setEscala(guardada.cuerpo ?? { minimo: 1, maximo: 5 });
+            if (!controlador.signal.aborted && !guardada.ok) {
+              setErrorCarga(guardada.cuerpo?.mensaje ?? "No se pudo aplicar la escala fija de 1 a 5.");
             }
-          } else {
-            setEscala(actual);
           }
         }
       } catch {
-        if (!controlador.signal.aborted) setError("No se pudo cargar la evaluación. Revisá la conexión.");
+        if (!controlador.signal.aborted) setErrorCarga("No se pudo cargar la evaluación. Revisá la conexión.");
       }
     }
     cargar();
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, editable, recarga]);
+  }, [api, edicion.id, versionId, editable, recarga, pulso]);
 
-  // Categorías del reglamento: agrupan rubros de esta versión (solo agrupan, no cambian puntajes).
+  // Las categorías solo agrupan rubros de esta versión; no cambian puntajes.
   useEffect(() => {
     if (!versionId || typeof api.listarCategoriasRubro !== "function") return;
     const controlador = new AbortController();
@@ -85,38 +111,66 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       if (!controlador.signal.aborted && res.ok) setCategorias(res.cuerpo.items ?? []);
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, recarga]);
+  }, [api, edicion.id, versionId, recarga, pulso]);
 
   if (!versionId) {
     return (
       <section className="admin-configuracion-grupo">
         <h3>Evaluación</h3>
-        <p>Esta edición todavía no tiene una versión de reglamento disponible.</p>
+        <p>
+          {errorVersion
+            ? "No se pudo cargar el borrador del reglamento. Revisá el aviso y reintentá."
+            : "Esta edición todavía no tiene una versión de reglamento disponible."}
+        </p>
       </section>
     );
   }
 
-  // Escribe el nombre de la categoría; después se crean sus rubros desde el formulario de rubros.
+  function avisar(grupo, texto, tipo = "ok") {
+    setMensaje({ grupo, texto, tipo });
+  }
+
+  const listaCategorias = categorias ?? [];
+  const idsCategorias = new Set(listaCategorias.map((c) => c.id));
+  const grupoDe = (rubro) => (rubro.categoriaId && idsCategorias.has(rubro.categoriaId) ? rubro.categoriaId : SIN_CATEGORIA);
+  const ordenados = [...(rubros ?? [])].sort((a, b) => a.orden - b.orden);
+  const sinCategoria = ordenados.filter((r) => grupoDe(r) === SIN_CATEGORIA);
+  const grupos = [
+    ...listaCategorias.map((categoria) => ({
+      clave: categoria.id,
+      nombre: categoria.nombre,
+      categoria,
+      rubros: ordenados.filter((r) => grupoDe(r) === categoria.id),
+    })),
+    // El grupo sin categoría se muestra si tiene rubros o si no hay ninguna categoría todavía.
+    ...(sinCategoria.length > 0 || listaCategorias.length === 0
+      ? [{ clave: SIN_CATEGORIA, nombre: "Sin categoría", categoria: null, rubros: sinCategoria }]
+      : []),
+  ];
+  const sinEspecialidad = ordenados.filter((r) => (r.especialidadIds ?? []).length === 0).length;
+
   async function crearCategoria(evento) {
     evento.preventDefault();
     if (guardando || typeof api.crearCategoriaRubro !== "function") return;
     const form = evento.currentTarget;
     const nombre = String(new FormData(form).get("nombre") ?? "").trim();
-    const orden = (categorias ?? []).reduce((maximo, c) => Math.max(maximo, c.orden ?? 0), 0) + 1;
+    if (!nombre) return;
+    const orden = listaCategorias.reduce((maximo, c) => Math.max(maximo, c.orden ?? 0), 0) + 1;
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
       const res = await api.crearCategoriaRubro(edicion.id, versionId, { nombre, orden });
       if (res.ok) {
         setCategorias((prev) => [...(prev ?? []), res.cuerpo].sort((a, b) => a.orden - b.orden));
         form.reset();
-        setAviso(`Categoría «${res.cuerpo.nombre}» creada. Ahora podés crear sus rubros.`);
+        // El paso siguiente natural es cargar sus rubros: se abre el formulario dentro de la categoría.
+        setFormularioEn(res.cuerpo.id);
+        avisar(res.cuerpo.id, `Categoría «${res.cuerpo.nombre}» creada. Agregá su primer rubro.`);
       } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo crear la categoría.");
+        avisar("categorias", res.cuerpo?.mensaje ?? "No se pudo crear la categoría.", "error");
       }
     } catch {
-      setError("No se pudo crear la categoría. Revisá la conexión.");
+      avisar("categorias", "No se pudo crear la categoría. Revisá la conexión.", "error");
     } finally {
       setGuardando(false);
     }
@@ -124,67 +178,72 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
 
   async function confirmarBorradoCategoria() {
     if (!categoriaAEliminar || guardando || typeof api.eliminarCategoriaRubro !== "function") return;
+    const categoria = categoriaAEliminar;
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
-      const res = await api.eliminarCategoriaRubro(edicion.id, versionId, categoriaAEliminar.id);
+      const res = await api.eliminarCategoriaRubro(edicion.id, versionId, categoria.id);
       if (res.ok) {
-        setCategorias((prev) => (prev ?? []).filter((c) => c.id !== categoriaAEliminar.id));
-        setAviso(`Categoría «${categoriaAEliminar.nombre}» eliminada.`);
+        setCategorias((prev) => (prev ?? []).filter((c) => c.id !== categoria.id));
+        if (formularioEn === categoria.id) setFormularioEn(null);
+        avisar("categorias", `Categoría «${categoria.nombre}» eliminada.`);
       } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo eliminar la categoría.");
+        avisar(categoria.id, res.cuerpo?.mensaje ?? "No se pudo eliminar la categoría.", "error");
       }
-      setCategoriaAEliminar(null);
     } catch {
-      setError("No se pudo eliminar la categoría.");
-      setCategoriaAEliminar(null);
+      avisar(categoria.id, "No se pudo eliminar la categoría. Revisá la conexión.", "error");
     } finally {
+      setCategoriaAEliminar(null);
       setGuardando(false);
     }
   }
 
-  async function crearRubro(evento) {
-    evento.preventDefault();
-    if (guardando || typeof api.crearRubro !== "function") return;
-    const form = evento.currentTarget;
-    const datos = new FormData(form);
-    const nombre = String(datos.get("nombre") ?? "").trim();
-    const tipoSujeto = tipoSujetoForm;
-    const tipo = String(datos.get("tipoRubro") ?? "NOMINATIVO");
-    const nominadosPorComparsaRaw = datos.get("nominadosMaximosPorComparsa");
+  // Crea el rubro en el grupo indicado y, si se eligieron especialidades, las asigna a continuación.
+  async function crearRubro(grupo, datos) {
+    if (guardando || typeof api.crearRubro !== "function") return false;
     const orden = (rubros ?? []).reduce((max, r) => Math.max(max, r.orden ?? 0), 0) + 1;
-    const codigo = codigoDesdeNombre(nombre, rubros ?? []);
-
     const cuerpo = {
-      nombre,
-      codigo,
+      nombre: datos.nombre,
+      codigo: codigoDesdeNombre(datos.nombre, rubros ?? []),
       orden,
-      tipoSujeto,
-      tipoRubro: tipo,
+      tipoSujeto: datos.tipoSujeto,
+      tipoRubro: datos.tipoRubro,
       evaluable: true,
-      categoriaId: String(datos.get("categoriaId") ?? "") || null,
-      ...(tipo === "ALEATORIO" && nominadosPorComparsaRaw
-        ? { nominadosMaximosPorComparsa: Number(nominadosPorComparsaRaw) }
+      categoriaId: grupo === SIN_CATEGORIA ? null : grupo,
+      ...(datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa
+        ? { nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa }
         : {}),
     };
 
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
       const res = await api.crearRubro(edicion.id, versionId, cuerpo);
-      if (res.ok) {
-        setRubros((prev) => [...(prev ?? []), res.cuerpo].sort((a, b) => a.orden - b.orden));
-        form.reset();
-        setTipoSujetoForm("COMPARSA");
-        setTipoRubro("NOMINATIVO");
-        setAviso(`Rubro «${res.cuerpo.nombre}» creado.`);
-      } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo crear el rubro.");
+      if (!res.ok) {
+        avisar(grupo, res.cuerpo?.mensaje ?? "No se pudo crear el rubro.", "error");
+        return false;
       }
+      let creado = { especialidadIds: [], ...res.cuerpo };
+      let avisoEspecialidades = "";
+      if (datos.especialidadIds.length > 0 && typeof api.asignarEspecialidadesRubro === "function") {
+        try {
+          const asignadas = await api.asignarEspecialidadesRubro(edicion.id, versionId, creado.id, datos.especialidadIds);
+          if (asignadas.ok) creado = { ...creado, especialidadIds: datos.especialidadIds };
+          else avisoEspecialidades = " No se pudieron asignar las especialidades: marcalas en la lista.";
+        } catch {
+          avisoEspecialidades = " No se pudieron asignar las especialidades: marcalas en la lista.";
+        }
+      }
+      setRubros((prev) => [...(prev ?? []), creado].sort((a, b) => a.orden - b.orden));
+      avisar(
+        grupo,
+        `Rubro «${creado.nombre}» creado.${avisoEspecialidades}`,
+        avisoEspecialidades ? "error" : "ok",
+      );
+      return true;
     } catch {
-      setError("No se pudo crear el rubro. Revisá la conexión.");
+      avisar(grupo, "No se pudo crear el rubro. Revisá la conexión.", "error");
+      return false;
     } finally {
       setGuardando(false);
     }
@@ -196,46 +255,40 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     if (actuales.has(especialidadId)) actuales.delete(especialidadId);
     else actuales.add(especialidadId);
     const siguiente = [...actuales];
+    const grupo = grupoDe(rubro);
 
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
       const res = await api.asignarEspecialidadesRubro(edicion.id, versionId, rubro.id, siguiente);
       if (res.ok) {
         setRubros((prev) => prev.map((r) => (r.id === rubro.id ? { ...r, especialidadIds: siguiente } : r)));
-        setAviso(`Especialidades actualizadas para «${rubro.nombre}».`);
+        avisar(grupo, `Especialidades actualizadas para «${rubro.nombre}».`);
       } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudieron actualizar las especialidades del rubro.");
+        avisar(grupo, res.cuerpo?.mensaje ?? "No se pudieron actualizar las especialidades del rubro.", "error");
       }
     } catch {
-      setError("No se pudo actualizar el rubro. Revisá la conexión.");
+      avisar(grupo, "No se pudo actualizar el rubro. Revisá la conexión.", "error");
     } finally {
       setGuardando(false);
     }
   }
 
-  async function alternarRequiereParticipante(rubro) {
-    if (!editable || guardando || typeof api.actualizarRubro !== "function") return;
-    const siguienteTipo = rubro.tipoSujeto === "PERSONA" ? "COMPARSA" : "PERSONA";
-
+  async function cambiarTipoSujeto(rubro, tipoSujeto) {
+    if (!editable || guardando || tipoSujeto === rubro.tipoSujeto || typeof api.actualizarRubro !== "function") return;
+    const grupo = grupoDe(rubro);
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
-      const res = await api.actualizarRubro(edicion.id, versionId, rubro.id, { tipoSujeto: siguienteTipo });
+      const res = await api.actualizarRubro(edicion.id, versionId, rubro.id, { tipoSujeto });
       if (res.ok) {
-        setRubros((prev) => prev.map((r) => (r.id === rubro.id ? { ...r, ...res.cuerpo } : r)));
-        setAviso(
-          siguienteTipo === "PERSONA"
-            ? `«${rubro.nombre}» ahora requiere nombre de participante.`
-            : `«${rubro.nombre}» ahora evalúa a la comparsa sin nombre individual.`,
-        );
+        setRubros((prev) => prev.map((r) => (r.id === rubro.id ? { ...r, tipoSujeto, ...res.cuerpo } : r)));
+        avisar(grupo, `«${rubro.nombre}» ahora evalúa: ${etiquetaTipoSujeto(tipoSujeto)}.`);
       } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo actualizar el rubro.");
+        avisar(grupo, res.cuerpo?.mensaje ?? "No se pudo actualizar el rubro.", "error");
       }
     } catch {
-      setError("No se pudo actualizar el rubro. Revisá la conexión.");
+      avisar(grupo, "No se pudo actualizar el rubro. Revisá la conexión.", "error");
     } finally {
       setGuardando(false);
     }
@@ -243,258 +296,124 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
 
   async function confirmarBorradoRubro() {
     if (!rubroAEliminar || guardando || typeof api.eliminarRubro !== "function") return;
+    const rubro = rubroAEliminar;
+    const grupo = grupoDe(rubro);
     setGuardando(true);
-    setError("");
-    setAviso("");
+    setMensaje(null);
     try {
-      const res = await api.eliminarRubro(edicion.id, versionId, rubroAEliminar.id);
+      const res = await api.eliminarRubro(edicion.id, versionId, rubro.id);
       if (res.ok) {
         // Los rubros que quedan se renumeran 1, 2, 3… sin huecos, y se guarda solo lo que cambió de número.
-        const restantes = (rubros ?? [])
-          .filter((r) => r.id !== rubroAEliminar.id)
-          .sort((a, b) => a.orden - b.orden);
+        const restantes = (rubros ?? []).filter((r) => r.id !== rubro.id).sort((a, b) => a.orden - b.orden);
         const numerados = restantes.map((r, indice) => ({ ...r, orden: indice + 1 }));
         const cambios = numerados
           .filter((r, indice) => restantes[indice].orden !== r.orden)
           .map((r) => ({ rubroId: r.id, orden: r.orden }));
         setRubros(numerados);
-        setAviso(`Rubro «${rubroAEliminar.nombre}» eliminado.`);
+        avisar(grupo, `Rubro «${rubro.nombre}» eliminado.`);
         if (cambios.length > 0 && typeof api.reordenarRubros === "function") {
           const renumerado = await api.reordenarRubros(edicion.id, versionId, cambios);
           if (!renumerado.ok) {
-            setError(renumerado.cuerpo?.mensaje ?? "El rubro se eliminó, pero no se pudo renumerar la lista.");
+            avisar(grupo, renumerado.cuerpo?.mensaje ?? "El rubro se eliminó, pero no se pudo renumerar la lista.", "error");
           }
         }
       } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo eliminar el rubro.");
+        avisar(grupo, res.cuerpo?.mensaje ?? "No se pudo eliminar el rubro.", "error");
       }
-      setRubroAEliminar(null);
     } catch {
-      setError("No se pudo eliminar el rubro. Revisá la conexión.");
-      setRubroAEliminar(null);
+      avisar(grupo, "No se pudo eliminar el rubro. Revisá la conexión.", "error");
     } finally {
+      setRubroAEliminar(null);
       setGuardando(false);
     }
   }
 
+  const puedeCrearRubros = editable && typeof api.crearRubro === "function";
+  const puedeCrearCategorias = editable && typeof api.crearCategoriaRubro === "function";
+
   return (
     <>
-      {error && <p className="admin-aviso" role="alert">{error}</p>}
-      {aviso && <p role="status">{aviso}</p>}
-
-      <section aria-labelledby={idCategorias} className="admin-configuracion-grupo">
-        <h3 id={idCategorias}>Categorías</h3>
-        <p className={styles.itemMeta}>
-          Escribí el nombre de la categoría (por ejemplo, Reina) y después creá sus rubros. Sirve para agrupar rubros y elegir la categoría de cada integrante.
-        </p>
-
-        {categorias === null ? (
-          <p role="status">Cargando categorías…</p>
-        ) : categorias.length === 0 ? (
-          <p>Todavía no hay categorías. Creá la primera para agrupar rubros.</p>
-        ) : (
-          <ul className={styles.cardList} style={{ listStyle: "none", padding: 0 }}>
-            {categorias.map((categoria) => {
-              const cantidad = (rubros ?? []).filter((r) => r.categoriaId === categoria.id).length;
-              return (
-                <li key={categoria.id} className={styles.itemCard}>
-                  <div className={styles.itemCardHeader}>
-                    <div>
-                      <h4 className={styles.itemTitle}>{categoria.nombre}</h4>
-                      <p className={styles.itemMeta}>{cantidad} rubro(s)</p>
-                    </div>
-                    {editable && typeof api.eliminarCategoriaRubro === "function" && (
-                      <button
-                        type="button"
-                        disabled={guardando}
-                        aria-label={`Eliminar categoría ${categoria.nombre}`}
-                        onClick={() => setCategoriaAEliminar(categoria)}
-                      >
-                        Eliminar
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {editable && typeof api.crearCategoriaRubro === "function" && (
-          <form onSubmit={crearCategoria} aria-busy={guardando}>
-            <label>
-              Nombre de la categoría
-              <input name="nombre" required disabled={guardando} />
-            </label>
-            <button type="submit" disabled={guardando}>
-              {guardando ? "Guardando…" : "Agregar categoría"}
-            </button>
-          </form>
-        )}
-      </section>
-
-      <section aria-labelledby={idRubros} className="admin-configuracion-grupo">
-        <div className={styles.itemCardHeader} style={{ marginBottom: "0.75rem" }}>
+      <section aria-labelledby={idRubros} className={styles.paso}>
+        <div className={styles.encabezado}>
           <div>
-            <h3 id={idRubros}>Rubros y especialidades</h3>
-            <p className={styles.itemMeta}>
-              Definí qué ítems se evalúan y marcá qué especialidad de jurado puntúa cada uno.
+            <h3 id={idRubros} className={styles.titulo}>Rubros por categoría</h3>
+            <p className={styles.resumen}>
+              {rubros === null
+                ? "Cargando rubros…"
+                : `${ordenados.length} ${ordenados.length === 1 ? "rubro" : "rubros"} · ${listaCategorias.length} ${listaCategorias.length === 1 ? "categoría" : "categorías"}`}
+              {sinEspecialidad > 0 && (
+                <span className={styles.resumenAlerta}>
+                  {" · "}{sinEspecialidad} sin especialidad
+                </span>
+              )}
             </p>
           </div>
-          <span className={styles.badgeOk}>
-            {escala?.minimo && escala?.maximo ? `Escala: ${escala.minimo} a ${escala.maximo}` : "Escala 1 a 5 (automática)"}
-          </span>
+          <span className={styles.escala}>Escala fija: 1 a 5</span>
         </div>
+        <p className={styles.ayuda}>
+          Cada rubro es un ítem de la planilla; el número indica su orden. Marcá qué especialidad de jurado
+          lo puntúa: un rubro sin especialidad no aparece en ninguna planilla.
+        </p>
 
-        {rubros === null ? (
-          <p role="status">Cargando rubros…</p>
-        ) : (
-          <>
-            {rubros.length === 0 ? (
-              <p>Todavía no hay rubros cargados.</p>
-            ) : (
-              <div className={styles.cardList}>
-                {rubros.map((rubro) => (
-                  <article key={rubro.id} className={styles.itemCard}>
-                    <div className={styles.itemCardHeader}>
-                      <div>
-                        <h4 className={styles.itemTitle}>
-                          {rubro.orden}. {rubro.nombre}
-                        </h4>
-                        <p className={styles.itemMeta}>
-                          {categorias?.find((c) => c.id === rubro.categoriaId)?.nombre
-                            ? `Categoría: ${categorias.find((c) => c.id === rubro.categoriaId).nombre} · `
-                            : ""}
-                          Evalúa: {rubro.tipoSujeto} ·{" "}
-                          {rubro.tipoRubro === "ALEATORIO"
-                            ? rubro.nominadosMaximosPorComparsa
-                              ? `Aleatorio (máx. ${rubro.nominadosMaximosPorComparsa} por comparsa)`
-                              : `Aleatorio (máx. ${rubro.nominadosMaximos} en total)`
-                            : "Nominativo"}
-                        </p>
-                      </div>
-                      {editable && typeof api.eliminarRubro === "function" && (
-                        <button
-                          type="button"
-                          disabled={guardando}
-                          aria-label={`Eliminar rubro ${rubro.nombre}`}
-                          onClick={() => setRubroAEliminar(rubro)}
-                        >
-                          Eliminar
-                        </button>
-                      )}
-                    </div>
-
-                    <div className={styles.chipGroup} role="group" aria-label={`Especialidades de ${rubro.nombre}`}>
-                      {especialidades.length === 0 ? (
-                        <span className={styles.itemMeta}>Primero agregá especialidades en la etapa 1.</span>
-                      ) : (
-                        especialidades.map((esp) => {
-                          const marcada = (rubro.especialidadIds ?? []).includes(esp.id);
-                          return (
-                            <label key={esp.id} className={styles.chipLabel}>
-                              <input
-                                type="checkbox"
-                                checked={marcada}
-                                disabled={!editable || guardando}
-                                onChange={() => alternarEspecialidad(rubro, esp.id)}
-                              />
-                              <span>{esp.nombre}</span>
-                            </label>
-                          );
-                        })
-                      )}
-                    </div>
-                    {editable && typeof api.actualizarRubro === "function" && (
-                      <label className="admin-casilla" style={{ marginTop: "0.5rem" }}>
-                        <input
-                          type="checkbox"
-                          checked={rubro.tipoSujeto === "PERSONA"}
-                          disabled={guardando}
-                          onChange={() => alternarRequiereParticipante(rubro)}
-                        />
-                        Requiere nombre de participante
-                      </label>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-
-            {editable && typeof api.crearRubro === "function" && (
-              <form onSubmit={crearRubro} aria-busy={guardando}>
-                <label>
-                  Nombre del rubro
-                  <input name="nombre" required disabled={guardando} />
-                </label>
-                <label>
-                  Categoría
-                  <select name="categoriaId" defaultValue="" disabled={guardando}>
-                    <option value="">Sin categoría</option>
-                    {(categorias ?? []).map((categoria) => (
-                      <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Qué evalúa
-                  <select
-                    name="tipoSujeto"
-                    aria-label="Tipo de sujeto"
-                    value={tipoSujetoForm}
-                    onChange={(e) => setTipoSujetoForm(e.target.value)}
-                    disabled={guardando}
-                  >
-                    {TIPOS_SUJETO.map((t) => (
-                      <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="admin-casilla">
-                  <input
-                    type="checkbox"
-                    checked={tipoSujetoForm === "PERSONA"}
-                    disabled={guardando}
-                    onChange={(e) => setTipoSujetoForm(e.target.checked ? "PERSONA" : "COMPARSA")}
-                  />
-                  Requiere nombre de participante
-                </label>
-                <label>
-                  Modalidad
-                  <select
-                    name="tipoRubro"
-                    value={tipoRubro}
-                    onChange={(e) => setTipoRubro(e.target.value)}
-                    disabled={guardando}
-                  >
-                    <option value="NOMINATIVO">Nominativo (todas las comparsas)</option>
-                    <option value="ALEATORIO">Aleatorio (nominados)</option>
-                  </select>
-                </label>
-                {tipoRubro === "ALEATORIO" && (
-                  <label>
-                    Máximo de nominados por comparsa
-                    <input name="nominadosMaximosPorComparsa" type="number" min="1" step="1" required disabled={guardando} />
-                  </label>
-                )}
-                <button type="submit" disabled={guardando}>
-                  {guardando ? "Guardando…" : "Agregar rubro"}
-                </button>
-              </form>
-            )}
-          </>
+        {errorCarga && (
+          <div className={styles.errorCarga} role="alert">
+            <p>{errorCarga}</p>
+            <button type="button" onClick={() => setRecarga((n) => n + 1)}>Reintentar carga</button>
+          </div>
         )}
-        {error && (
-          <button type="button" onClick={() => setRecarga((n) => n + 1)}>
-            Reintentar carga
-          </button>
+
+        {puedeCrearCategorias && (
+          <section aria-labelledby={idCategorias} className={styles.nuevaCategoria}>
+            <h4 id={idCategorias} className={styles.tituloSecundario}>Nueva categoría</h4>
+            <p className={styles.campoAyuda}>
+              Agrupa rubros relacionados, como Reina o Batería. Al crearla se abre el alta de su primer rubro.
+            </p>
+            <form onSubmit={crearCategoria} aria-busy={guardando} className={styles.formCategoria}>
+              <label>
+                <span className={styles.oculto}>Nombre de la categoría</span>
+                <input name="nombre" required disabled={guardando} autoComplete="off" placeholder="Ej.: Reina" />
+              </label>
+              <button type="submit" disabled={guardando}>
+                {guardando ? "Guardando…" : "Agregar categoría"}
+              </button>
+            </form>
+            {mensaje?.grupo === "categorias" && <Mensaje mensaje={mensaje} />}
+          </section>
+        )}
+
+        {rubros !== null && (
+          <div className={styles.grupos}>
+            {grupos.map((grupo) => (
+              <GrupoRubros
+                key={grupo.clave}
+                grupo={grupo}
+                especialidades={especialidades}
+                editable={editable}
+                guardando={guardando}
+                puedeCrear={puedeCrearRubros}
+                puedeEliminarRubro={editable && typeof api.eliminarRubro === "function"}
+                puedeEliminarCategoria={editable && typeof api.eliminarCategoriaRubro === "function"}
+                puedeCambiarTipo={editable && typeof api.actualizarRubro === "function"}
+                formularioAbierto={formularioEn === grupo.clave}
+                mensaje={mensaje?.grupo === grupo.clave ? mensaje : null}
+                alAbrirFormulario={() => { setMensaje(null); setFormularioEn(grupo.clave); }}
+                alCerrarFormulario={() => setFormularioEn(null)}
+                alCrearRubro={(datos) => crearRubro(grupo.clave, datos)}
+                alAlternarEspecialidad={alternarEspecialidad}
+                alCambiarTipo={cambiarTipoSujeto}
+                alEliminarRubro={setRubroAEliminar}
+                alEliminarCategoria={setCategoriaAEliminar}
+              />
+            ))}
+          </div>
         )}
       </section>
 
       {categoriaAEliminar && (
         <Modal title="Eliminar categoría" onClose={() => setCategoriaAEliminar(null)}>
           <p>
-            ¿Confirmás eliminar la categoría <strong>{categoriaAEliminar.nombre}</strong>? Solo se puede si no tiene rubros.
+            ¿Confirmás eliminar la categoría <strong>{categoriaAEliminar.nombre}</strong>? No tiene rubros, así que
+            no se pierde ningún ítem de la planilla.
           </p>
           <button type="button" onClick={() => setCategoriaAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoCategoria}>
@@ -506,7 +425,8 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       {rubroAEliminar && (
         <Modal title="Eliminar rubro" onClose={() => setRubroAEliminar(null)}>
           <p>
-            ¿Confirmás eliminar el rubro <strong>{rubroAEliminar.nombre}</strong>?
+            ¿Confirmás eliminar el rubro <strong>{rubroAEliminar.nombre}</strong>? Los rubros siguientes se
+            renumeran para no dejar huecos.
           </p>
           <button type="button" onClick={() => setRubroAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoRubro}>
@@ -515,5 +435,339 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
         </Modal>
       )}
     </>
+  );
+}
+
+function Mensaje({ mensaje }) {
+  return (
+    <p
+      className={mensaje.tipo === "error" ? styles.mensajeError : styles.mensajeOk}
+      role={mensaje.tipo === "error" ? "alert" : "status"}
+    >
+      {mensaje.texto}
+    </p>
+  );
+}
+
+function GrupoRubros({
+  grupo, especialidades, editable, guardando, puedeCrear, puedeEliminarRubro, puedeEliminarCategoria,
+  puedeCambiarTipo, formularioAbierto, mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro,
+  alAlternarEspecialidad, alCambiarTipo, alEliminarRubro, alEliminarCategoria,
+}) {
+  const idTitulo = useId();
+  const cantidad = grupo.rubros.length;
+  const destino = grupo.categoria ? `en ${grupo.nombre}` : "sin categoría";
+
+  return (
+    <section aria-labelledby={idTitulo} className={styles.grupo}>
+      <header className={styles.grupoCabecera}>
+        <div className={styles.grupoNombre}>
+          <h4 id={idTitulo} className={grupo.categoria ? styles.grupoTitulo : styles.grupoTituloNeutro}>
+            {grupo.nombre}
+          </h4>
+          <span className={styles.grupoCantidad}>
+            {cantidad} {cantidad === 1 ? "rubro" : "rubros"}
+          </span>
+        </div>
+        <div className={styles.grupoAcciones}>
+          {grupo.categoria && cantidad === 0 && puedeEliminarCategoria && (
+            <button
+              type="button"
+              className={styles.botonPeligro}
+              disabled={guardando}
+              aria-label={`Eliminar categoría ${grupo.nombre}`}
+              onClick={() => alEliminarCategoria(grupo.categoria)}
+            >
+              Eliminar
+            </button>
+          )}
+          {puedeCrear && !formularioAbierto && (
+            <button
+              type="button"
+              className={styles.botonAgregar}
+              disabled={guardando}
+              aria-label={`Agregar rubro ${destino}`}
+              onClick={alAbrirFormulario}
+            >
+              <IconoMas />
+              Agregar rubro
+            </button>
+          )}
+        </div>
+      </header>
+
+      {mensaje && <Mensaje mensaje={mensaje} />}
+
+      {cantidad === 0 && !formularioAbierto && (
+        <p className={styles.vacio}>
+          {grupo.categoria ? "Esta categoría todavía no tiene rubros." : "Todavía no hay rubros cargados."}
+        </p>
+      )}
+
+      {cantidad > 0 && (
+        <ol className={styles.filas}>
+          {grupo.rubros.map((rubro) => (
+            <FilaRubro
+              key={rubro.id}
+              rubro={rubro}
+              especialidades={especialidades}
+              editable={editable}
+              guardando={guardando}
+              puedeEliminar={puedeEliminarRubro}
+              puedeCambiarTipo={puedeCambiarTipo}
+              alAlternarEspecialidad={alAlternarEspecialidad}
+              alCambiarTipo={alCambiarTipo}
+              alEliminar={alEliminarRubro}
+            />
+          ))}
+        </ol>
+      )}
+
+      {formularioAbierto && (
+        <FormularioRubro
+          destino={destino}
+          especialidades={especialidades}
+          guardando={guardando}
+          alEnviar={alCrearRubro}
+          alCerrar={alCerrarFormulario}
+        />
+      )}
+    </section>
+  );
+}
+
+function FilaRubro({
+  rubro, especialidades, editable, guardando, puedeEliminar, puedeCambiarTipo,
+  alAlternarEspecialidad, alCambiarTipo, alEliminar,
+}) {
+  const marcadas = rubro.especialidadIds ?? [];
+  return (
+    <li className={styles.fila}>
+      <div className={styles.filaCabecera}>
+        <p className={styles.filaTitulo}>
+          {rubro.orden}. {rubro.nombre}
+        </p>
+        {puedeEliminar && (
+          <button
+            type="button"
+            className={styles.botonPeligro}
+            disabled={guardando}
+            aria-label={`Eliminar rubro ${rubro.nombre}`}
+            onClick={() => alEliminar(rubro)}
+          >
+            Eliminar
+          </button>
+        )}
+      </div>
+
+      <div className={styles.filaDetalle}>
+        {puedeCambiarTipo ? (
+          <label className={styles.tipoEnLinea}>
+            <span>Evalúa</span>
+            <select
+              value={rubro.tipoSujeto}
+              disabled={guardando}
+              aria-label={`Qué evalúa ${rubro.nombre}`}
+              onChange={(e) => alCambiarTipo(rubro, e.target.value)}
+            >
+              {TIPOS_SUJETO.map((t) => (
+                <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className={styles.meta}>Evalúa: {etiquetaTipoSujeto(rubro.tipoSujeto)}</span>
+        )}
+        <span className={styles.meta}>{describirParticipacion(rubro)}</span>
+      </div>
+
+      <div className={`${styles.especialidades} ${controles.chips}`} role="group" aria-label={`Especialidades que puntúan ${rubro.nombre}`}>
+        <span className={styles.especialidadesEtiqueta}>Lo puntúa</span>
+        {especialidades.length === 0 ? (
+          <span className={styles.meta}>Primero agregá especialidades en el paso 1.</span>
+        ) : (
+          especialidades.map((esp) => (
+            <label key={esp.id} className={controles.chip}>
+              <input
+                type="checkbox"
+                checked={marcadas.includes(esp.id)}
+                disabled={!editable || guardando}
+                onChange={() => alAlternarEspecialidad(rubro, esp.id)}
+              />
+              <span>{esp.nombre}</span>
+            </label>
+          ))
+        )}
+        {especialidades.length > 0 && marcadas.length === 0 && (
+          <span className={controles.alerta}>Ningún jurado lo puntúa</span>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const FORMULARIO_INICIAL = {
+  nombre: "",
+  tipoSujeto: "COMPARSA",
+  tipoRubro: "NOMINATIVO",
+  nominadosMaximosPorComparsa: "",
+  especialidadIds: [],
+};
+
+function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerrar }) {
+  const idTitulo = useId();
+  const idAyudaTipo = useId();
+  const nombreRef = useRef(null);
+  const [datos, setDatos] = useState(FORMULARIO_INICIAL);
+
+  useEffect(() => { nombreRef.current?.focus(); }, []);
+
+  function actualizar(campo, valor) {
+    setDatos((previo) => ({ ...previo, [campo]: valor }));
+  }
+
+  function alternarEspecialidad(id) {
+    setDatos((previo) => ({
+      ...previo,
+      especialidadIds: previo.especialidadIds.includes(id)
+        ? previo.especialidadIds.filter((e) => e !== id)
+        : [...previo.especialidadIds, id],
+    }));
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const nombre = datos.nombre.trim();
+    if (!nombre) return;
+    const creado = await alEnviar({
+      ...datos,
+      nombre,
+      nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa ? Number(datos.nominadosMaximosPorComparsa) : null,
+    });
+    // El formulario queda abierto para cargar el siguiente rubro de la misma categoría.
+    if (creado) {
+      setDatos(FORMULARIO_INICIAL);
+      nombreRef.current?.focus();
+    }
+  }
+
+  return (
+    <form
+      className={styles.formulario}
+      onSubmit={enviar}
+      aria-busy={guardando}
+      aria-labelledby={idTitulo}
+      onKeyDown={(e) => { if (e.key === "Escape") alCerrar(); }}
+    >
+      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo rubro {destino}</p>
+
+      <label>
+        Nombre del rubro
+        <input
+          ref={nombreRef}
+          name="nombre"
+          required
+          autoComplete="off"
+          value={datos.nombre}
+          disabled={guardando}
+          onChange={(e) => actualizar("nombre", e.target.value)}
+        />
+      </label>
+
+      <label>
+        Qué evalúa
+        <select
+          name="tipoSujeto"
+          aria-label="Tipo de sujeto"
+          aria-describedby={idAyudaTipo}
+          value={datos.tipoSujeto}
+          disabled={guardando}
+          onChange={(e) => actualizar("tipoSujeto", e.target.value)}
+        >
+          {TIPOS_SUJETO.map((t) => (
+            <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
+          ))}
+        </select>
+        <span id={idAyudaTipo} className={styles.campoAyuda}>
+          Elegí «Persona» si se puntúa a alguien con nombre, como una reina o una bastonera.
+        </span>
+      </label>
+
+      <fieldset className={styles.opciones} disabled={guardando}>
+        <legend>Quién compite</legend>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubro"
+            value="NOMINATIVO"
+            checked={datos.tipoRubro === "NOMINATIVO"}
+            onChange={() => actualizar("tipoRubro", "NOMINATIVO")}
+          />
+          <span>
+            <strong>Todas las comparsas</strong>
+            <span className={styles.campoAyuda}>El jurado puntúa a cada comparsa.</span>
+          </span>
+        </label>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubro"
+            value="ALEATORIO"
+            checked={datos.tipoRubro === "ALEATORIO"}
+            onChange={() => actualizar("tipoRubro", "ALEATORIO")}
+          />
+          <span>
+            <strong>Solo nominados</strong>
+            <span className={styles.campoAyuda}>Cada comparsa presenta candidatos.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      {datos.tipoRubro === "ALEATORIO" && (
+        <label className={styles.campoCorto}>
+          Máximo de nominados por comparsa
+          <input
+            name="nominadosMaximosPorComparsa"
+            type="number"
+            min="1"
+            step="1"
+            inputMode="numeric"
+            required
+            value={datos.nominadosMaximosPorComparsa}
+            disabled={guardando}
+            onChange={(e) => actualizar("nominadosMaximosPorComparsa", e.target.value)}
+          />
+        </label>
+      )}
+
+      <fieldset className={styles.opcionesEspecialidad} disabled={guardando}>
+        <legend>Especialidades que lo puntúan</legend>
+        {especialidades.length === 0 ? (
+          <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+        ) : (
+          <div className={controles.chips}>
+            {especialidades.map((esp) => (
+              <label key={esp.id} className={controles.chip}>
+                <input
+                  type="checkbox"
+                  checked={datos.especialidadIds.includes(esp.id)}
+                  onChange={() => alternarEspecialidad(esp.id)}
+                />
+                <span>{esp.nombre}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+
+      <div className={styles.formularioAcciones}>
+        <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
+          Cerrar
+        </button>
+        <button type="submit" disabled={guardando}>
+          {guardando ? "Guardando…" : "Guardar rubro"}
+        </button>
+      </div>
+    </form>
   );
 }

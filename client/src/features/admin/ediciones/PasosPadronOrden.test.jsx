@@ -70,23 +70,22 @@ test("Etapa 3 (Comparsas y orden) creates a comparsa and assigns a participant d
   fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
 
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
   fireEvent.change(secComparsas.getByLabelText("Nombre de la comparsa"), { target: { value: "Aramí" } });
-  fireEvent.change(secComparsas.getByLabelText("Categoría"), { target: { value: "PRIMERA" } });
+  fireEvent.change(secComparsas.getByLabelText("Categoría de la comparsa"), { target: { value: "PRIMERA" } });
   fireEvent.click(secComparsas.getByRole("button", { name: "Agregar comparsa" }));
   expect(await secComparsas.findByText("Aramí")).toBeVisible();
 
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Aramí" }));
   const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Aramí" }));
-  // Solo aparece el rubro de tipo PERSONA (Reina de Comparsa), no Batería
-  expect(secParticipantes.getByRole("combobox", { name: "Categoría" })).toBeVisible();
-  expect(secParticipantes.queryByText("Batería")).toBeNull();
+  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Aramí" }));
+  // Solo aparecen los rubros que evalúan a una persona (Reina de Comparsa), no Batería.
+  const rubrosDeSofia = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
+  expect(rubrosDeSofia.queryByRole("checkbox", { name: "Batería" })).toBeNull();
 
   fireEvent.change(secParticipantes.getByLabelText("Nombre del integrante"), { target: { value: "Sofía Pérez" } });
-  const selectorCategoria = secParticipantes.getByLabelText("Categoría");
-  fireEvent.change(selectorCategoria, { target: { value: "Sin categoría" } });
-  const rubrosDeSofia = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
   fireEvent.click(rubrosDeSofia.getByRole("checkbox", { name: "Reina de Comparsa" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(secParticipantes.getByRole("button", { name: "Guardar integrante" }));
 
   expect(await secParticipantes.findByText("Sofía Pérez")).toBeVisible();
   expect(crearParticipante).toHaveBeenCalledWith("e1", { nombreCompleto: "Sofía Pérez", esMenor: false, activo: true });
@@ -173,6 +172,7 @@ test("Etapa 3 allows attaching an optional PNG logo when creating a comparsa and
 
   fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
   fireEvent.change(secComparsas.getByLabelText("Nombre de la comparsa"), { target: { value: "Itá Verá" } });
 
   const archivo = new File([new Uint8Array([137, 80, 78, 71])], "ita-vera.png", { type: "image/png" });
@@ -187,12 +187,8 @@ test("Etapa 3 allows attaching an optional PNG logo when creating a comparsa and
   }));
 });
 
-test("Etapa 3 lets the admin choose which rubros require participant names", async () => {
-  const actualizarRubro = vi.fn(async (_e, _v, rubroId, cuerpo) => ({
-    ok: true,
-    cuerpo: { id: rubroId, ...cuerpo },
-  }));
-
+test("Etapa 3 explains that person rubros are chosen in step 2 when none exist", async () => {
+  const actualizarRubro = vi.fn();
   render(<ConfiguracionEdicion
     edicion={edicionBase}
     alVolver={() => {}}
@@ -207,8 +203,7 @@ test("Etapa 3 lets the admin choose which rubros require participant names", asy
         ok: true,
         cuerpo: {
           items: [
-            { id: "r-reina", nombre: "Reina de Carnaval", tipoSujeto: "COMPARSA", tipoRubro: "ALEATORIO", nominadosMaximosPorComparsa: 3, especialidadIds: ["esp1"] },
-            { id: "r-traje", nombre: "Mejor Traje femenino", tipoSujeto: "PERSONA", tipoRubro: "ALEATORIO", nominadosMaximosPorComparsa: 1, especialidadIds: ["esp1"] },
+            { id: "r-reina", nombre: "Reina de Carnaval", tipoSujeto: "COMPARSA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] },
           ],
         },
       }),
@@ -225,17 +220,11 @@ test("Etapa 3 lets the admin choose which rubros require participant names", asy
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Ita Vera" }));
 
   const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Ita Vera" }));
-  const grupo = within(secParticipantes.getByRole("group", { name: "Rubros que requieren nombre de participante" }));
-  const casillaReina = grupo.getByRole("checkbox", { name: "Reina de Carnaval" });
-  expect(casillaReina).not.toBeChecked();
-
-  fireEvent.click(casillaReina);
-
-  expect(actualizarRubro).toHaveBeenCalledWith("e1", "v1", "r-reina", { tipoSujeto: "PERSONA" });
-  const selectorCategoria = secParticipantes.getByLabelText("Categoría");
-  fireEvent.change(selectorCategoria, { target: { value: "Sin categoría" } });
-  const grupoNominado = await secParticipantes.findByRole("group", { name: "Rubros en los que está nominado" });
-  expect(within(grupoNominado).getByRole("checkbox", { name: "Reina de Carnaval" })).toBeVisible();
+  expect(await secParticipantes.findByText(/Ningún rubro evalúa a una persona todavía/)).toBeVisible();
+  // El reglamento ya no se edita desde este paso: no hay casillas para cambiar el tipo de los rubros.
+  expect(secParticipantes.queryByRole("group", { name: "Rubros que requieren nombre de participante" })).toBeNull();
+  expect(secParticipantes.queryByRole("button", { name: "Agregar integrante a Ita Vera" })).toBeNull();
+  expect(actualizarRubro).not.toHaveBeenCalled();
 });
 
 test("Etapa 3 allows assigning the same participant to multiple rubros without creating duplicates", async () => {
@@ -297,14 +286,13 @@ test("Etapa 3 allows assigning the same participant to multiple rubros without c
 
   const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
   // Un solo nombre; los tres rubros se marcan en el mismo alta.
+  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Poramba" }));
   fireEvent.change(secParticipantes.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  const selectorCategoria = secParticipantes.getByLabelText("Categoría");
-  fireEvent.change(selectorCategoria, { target: { value: "Sin categoría" } });
   const rubrosDeAna = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
   fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Reina de Comparsas" }));
   fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Reina del Carnaval" }));
   fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Mejor Traje Femenino" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(secParticipantes.getByRole("button", { name: "Guardar integrante" }));
 
   const grupoAna = within(await secParticipantes.findByRole("group", { name: "Rubros de Ana Gómez" }));
   expect(grupoAna.getByRole("checkbox", { name: "Reina de Comparsas" })).toBeChecked();

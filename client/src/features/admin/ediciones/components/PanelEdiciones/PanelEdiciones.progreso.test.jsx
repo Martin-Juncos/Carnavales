@@ -19,9 +19,11 @@ const edicion = {
 function apiCon(conteos) {
   return {
     listarEdiciones: vi.fn(async () => ({ ok: true, cuerpo: { items: [edicion] } })),
+    listarVersionesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "BORRADOR" }] } }),
     listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: Array(conteos.noches).fill({}) } }),
     listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: Array(conteos.especialidades).fill({}) } }),
     listarComparsas: async () => ({ ok: true, cuerpo: { items: Array(conteos.comparsas).fill({}) } }),
+    listarRubros: async () => ({ ok: true, cuerpo: { items: [{ especialidadIds: ["esp1"] }] } }),
     retirarEdicion: vi.fn(async () => ({ ok: true, cuerpo: {} })),
   };
 }
@@ -30,10 +32,10 @@ test("cada evento muestra cuántos pasos de configuración están completos seg�
   render(<PanelEdiciones api={apiCon({ noches: 3, especialidades: 5, comparsas: 0 })} />);
 
   const tarjeta = within(await screen.findByRole("article"));
-  expect(await tarjeta.findByText("1 de 4 pasos")).toBeVisible();
+  expect(await tarjeta.findByText("2 de 4 pasos")).toBeVisible();
   expect(tarjeta.getByText("En preparación")).toBeVisible();
   expect(await screen.findByRole("region", { name: "Siguiente paso" })).toHaveTextContent(
-    "Falta terminar la configuración de Carnaval 2027: 1 de 4 pasos completos.",
+    "Falta terminar la configuración de Carnaval 2027: 2 de 4 pasos completos.",
   );
 });
 
@@ -60,4 +62,17 @@ test("Más opciones explica que retirar conserva los datos antes de confirmar", 
   fireEvent.click(menu.getByRole("button", { name: "Retirar del listado Carnaval 2027" }));
   expect(screen.getByRole("dialog", { name: "Retirar edición" })).toBeVisible();
   expect(api.retirarEdicion).not.toHaveBeenCalled();
+});
+
+test("el campo Año en Nuevo evento solo acepta dígitos y no usa un input numérico con flechas", async () => {
+  render(<PanelEdiciones api={apiCon({ noches: 0, especialidades: 0, comparsas: 0 })} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Nuevo evento" }));
+  const campoAnio = within(screen.getByRole("dialog", { name: "Nuevo evento" })).getByLabelText("Año");
+
+  expect(campoAnio).toHaveAttribute("type", "text");
+  expect(campoAnio).toHaveAttribute("inputmode", "numeric");
+
+  fireEvent.change(campoAnio, { target: { value: "20a27-!" } });
+  expect(campoAnio).toHaveValue("2027");
 });

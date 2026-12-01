@@ -490,10 +490,20 @@ test("night closure readiness only accepts official receipts for each frozen obl
       headers: { ...(actor && { "x-usuario-prueba": actor }), ...(method === "POST" && { "content-type": "application/json" }) },
       ...(method === "POST" && { body: JSON.stringify({ confirmar: true }) }),
     });
-    const verificar = async (motivo, puedeCerrar = false) => {
+    const verificar = async (motivo, puedeCerrar = false, recibidas = null) => {
       const respuesta = await estado(escribano);
       assert.equal(respuesta.status, 200);
-      assert.deepEqual(await respuesta.json(), { nocheId: nocheUno, puedeCerrar, motivo });
+      const { avance, ...cuerpo } = await respuesta.json();
+      assert.deepEqual(cuerpo, { nocheId: nocheUno, puedeCerrar, motivo });
+      if (recibidas === null) return avance;
+      assert.equal(avance.esperadas, 2);
+      assert.equal(avance.recibidas, recibidas);
+      assert.equal(avance.planillas.filter(({ recibida }) => recibida).length, recibidas);
+      for (const planilla of avance.planillas) {
+        assert.deepEqual(Object.keys(planilla).sort(), ["especialidad", "id", "jurado", "recibida", "recibidaEn", "relevo"]);
+        assert.equal(planilla.recibida, Number.isFinite(Date.parse(planilla.recibidaEn)));
+      }
+      return avance;
     };
     assert.equal((await estado(null)).status, 401);
     const lista = (actor) => fetch(new URL("/api/escribano/noches", base), {
@@ -514,9 +524,10 @@ test("night closure readiness only accepts official receipts for each frozen obl
     });
     assert.equal(sinConfirmar.status, 400);
     assert.deepEqual(await sinConfirmar.json(), { error: "confirmacion_cierre_requerida" });
-    await verificar("noche_no_abierta");
+    assert.equal(await verificar("noche_no_abierta"), undefined);
     await abrirParaRecepcion(pool);
-    await verificar("planillas_pendientes");
+    const inicial = await verificar("planillas_pendientes", false, 0);
+    assert.ok(inicial.planillas.every(({ relevo }) => !relevo));
     const pendiente = await estado(escribano, "POST");
     assert.equal(pendiente.status, 409);
     assert.equal((await pendiente.json()).error, "planillas_pendientes");
@@ -526,15 +537,17 @@ test("night closure readiness only accepts official receipts for each frozen obl
     assert.equal(relevo.status, 200);
     const { id } = await relevo.json();
     assert.equal((await reclamar(id, suplentesDePrueba[0])).status, 200);
-    await verificar("planillas_pendientes");
+    const conRelevo = await verificar("planillas_pendientes", false, 0);
+    assert.equal(conRelevo.planillas.filter(({ relevo }) => relevo).length, 1);
     assert.equal((await enviar(base, suplentesDePrueba[0], {
       ...envio, asignacionId: id, dispositivoId: dispositivoDePrueba,
     })).status, 201);
-    await verificar("planillas_pendientes");
+    const relevoRecibido = await verificar("planillas_pendientes", false, 1);
+    assert.deepEqual(relevoRecibido.planillas.filter(({ recibida }) => recibida).map(({ relevo }) => relevo), [true]);
     assert.equal((await enviar(base, juradoDos, {
       ...envio, asignacionId: asignacionAjena, operationId: dispositivoDePrueba,
     })).status, 201);
-    await verificar(null, true);
+    await verificar(null, true, 2);
     const rutaCierre = new URL(`/api/escribano/ediciones/${edicion}/noches/${nocheUno}/cierre`, base);
     for (const [body, tipo] of [
       ["{}", "application/json"], ['{"confirmar":false}', "application/json"],
@@ -596,9 +609,11 @@ test("night closure readiness only accepts official receipts for each frozen obl
       body: JSON.stringify({ confirmar: true }),
     });
     assert.equal(retiro.status, 200);
-    assert.deepEqual(await (await estado(escribano)).json(), {
-      nocheId: nocheUno, puedeCerrar: false, motivo: "noche_cerrada", cerradaEn: primero.cerradaEn,
+    const retirada = await (await estado(escribano)).json();
+    assert.deepEqual({ ...retirada, avance: undefined }, {
+      nocheId: nocheUno, puedeCerrar: false, motivo: "noche_cerrada", cerradaEn: primero.cerradaEn, avance: undefined,
     });
+    assert.deepEqual([retirada.avance.esperadas, retirada.avance.recibidas], [2, 2]);
     assert.equal((await estado(admin)).status, 403);
     const intento = await estado(escribano, "POST");
     assert.equal(intento.status, 409);
@@ -782,9 +797,11 @@ for (const closedInitially of [false, true]) for (const retirementFirst of [fals
         assert.equal(state.estado, "CLOSED");
         const read = await verificationApi(base, verificationClosure(), escribano, undefined, "GET");
         assert.equal(read.status, 200);
-        assert.deepEqual(await read.json(), {
+        const { avance, ...cuerpo } = await read.json();
+        assert.deepEqual(cuerpo, {
           nocheId: nocheUno, puedeCerrar: false, motivo: "noche_cerrada", cerradaEn: state.cerrada_en.toISOString(),
         });
+        assert.equal(avance.recibidas, avance.esperadas);
         await verificationRejected(pool, close, 409, verificationRetired);
         const readDenied = await verificationApi(base, verificationClosure(), admin, undefined, "GET");
         assert.equal(readDenied.status, 403);
@@ -957,7 +974,7 @@ for (const receiptFirst of [true, false]) {
   });
 }
 
-test("night closure readiness blocks missing and empty snapshots without exposing counts", { skip }, async () => {
+test("night closure readiness blocks missing and empty snapshots and reports an empty receipt progress", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE id = $1", [nocheDos]);
@@ -974,7 +991,10 @@ test("night closure readiness blocks missing and empty snapshots without exposin
       const vacia = await consultar();
       assert.equal(vacia.status, 200);
       assert.equal(vacia.headers.get("cache-control"), "no-store");
-      assert.deepEqual(await vacia.json(), { nocheId: nocheDos, puedeCerrar: false, motivo: "sin_planillas_esperadas" });
+      assert.deepEqual(await vacia.json(), {
+        nocheId: nocheDos, puedeCerrar: false, motivo: "sin_planillas_esperadas",
+        avance: { esperadas: 0, recibidas: 0, planillas: [] },
+      });
       assert.equal((await consultar("invalida")).status, 404);
       const idAjena = "10000000-0000-4000-8000-000000000099";
       const ajena = await fetch(new URL(`/api/escribano/ediciones/${idAjena}/noches/${nocheDos}/cierre`, base), {

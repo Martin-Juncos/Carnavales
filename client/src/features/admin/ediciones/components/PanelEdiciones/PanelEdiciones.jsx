@@ -4,6 +4,8 @@ import { Button } from "../../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import { VistaResultadosEdicion } from "../../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import { cargarResumenEdicion, estadosDePasos, progresoDeEdicion } from "../../resumen-edicion.js";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./PanelEdiciones.module.css";
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
@@ -16,14 +18,6 @@ const ETIQUETA_ESTADO = {
   OPEN: { texto: "Abierta", clase: styles.pillAbierta },
   CLOSED: { texto: "Cerrada", clase: styles.pillCerrada },
 };
-
-const ETIQUETA_VERSION = { BORRADOR: "borrador", PUBLICADA: "publicado", CONGELADA: "congelado" };
-const VERSIONES_PUBLICADAS = ["PUBLICADA", "CONGELADA"];
-
-function textoReglamento(version) {
-  if (!version) return "Reglamento: sin versión";
-  return `Reglamento: versión ${version.numero} (${ETIQUETA_VERSION[version.estado] ?? version.estado})`;
-}
 
 function TarjetaEdicion({
   edicion, progreso, puedeRetirar, menuAbierto, alAlternarMenu, alConfigurar, alVerResultados,
@@ -40,7 +34,6 @@ function TarjetaEdicion({
         <span className={`${styles.pill} ${badge.clase}`}>{badge.texto}</span>
       </div>
       <h3 className={styles.nombre}>{edicion.nombre}</h3>
-      <p className={styles.meta}>{textoReglamento(edicion.version)}</p>
 
       {progreso && (
         <div className={styles.progreso}>
@@ -136,8 +129,15 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
   const cancelarEliminacion = useRef(null);
   const cancelarRetiro = useRef(null);
   const encabezado = useRef(null);
+  // El listado se relee solo mientras está a la vista y sin modales abiertos, para mostrar
+  // eventos y avances cargados por otros administradores.
+  const { pulso, enLinea } = useActualizacionEnVivo({
+    intervaloMs: 15_000,
+    pausado: edicionActiva !== null || edicionResultados !== null || nuevoAbierto
+      || edicionAEliminar !== null || edicionARetirar !== null,
+  });
 
-  // Al montar y después de cada alta, pide el listado a la API.
+  // Al montar, después de cada alta y en cada pulso en vivo, pide el listado a la API.
   useEffect(() => {
     let cancelado = false;
     api.listarEdiciones().then((resultado) => {
@@ -152,16 +152,27 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
     return () => {
       cancelado = true;
     };
-  }, [api, recargar]);
+  }, [api, recargar, pulso]);
 
   // Conteos de cada evento para su progreso. Si la API no responde, la tarjeta no muestra progreso.
   useEffect(() => {
     if (!datos?.items?.length) return undefined;
     const controlador = new AbortController();
-    Promise.all(datos.items.map(async (edicion) => [
-      edicion.id,
-      await cargarResumenEdicion(api, edicion.id, controlador.signal),
-    ])).then((pares) => {
+    Promise.all(datos.items.map(async (edicion) => {
+      let versionId = edicion.version?.id ?? null;
+      if (!versionId && typeof api.listarVersionesEdicion === "function") {
+        try {
+          const resultado = await api.listarVersionesEdicion(edicion.id, controlador.signal);
+          if (resultado.ok) versionId = resultado.cuerpo?.items?.[0]?.id ?? null;
+        } catch {
+          // Sin versión no se inventa el estado de configuración de rubros.
+        }
+      }
+      return [
+        edicion.id,
+        await cargarResumenEdicion(api, edicion.id, controlador.signal, versionId),
+      ];
+    })).then((pares) => {
       if (!controlador.signal.aborted) setResumenes(Object.fromEntries(pares));
     });
     return () => controlador.abort();
@@ -182,7 +193,6 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
     const pasos = estadosDePasos({
       estado: edicion.estado,
       ...resumen,
-      reglamentoPublicado: VERSIONES_PUBLICADAS.includes(edicion.version?.estado),
     });
     return pasos ? progresoDeEdicion(pasos) : null;
   }
@@ -277,7 +287,10 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
     <>
       <section hidden={edicionActiva !== null || edicionResultados !== null}>
         <div className={styles.encabezado}>
-          <h2 ref={encabezado} tabIndex={-1} className={styles.tituloSeccion}>Mis eventos</h2>
+          <div className={styles.tituloGrupo}>
+            <h2 ref={encabezado} tabIndex={-1} className={styles.tituloSeccion}>Mis eventos</h2>
+            <IndicadorEnVivo enLinea={enLinea} />
+          </div>
           <Button variant="primary" onClick={() => { setErrorCreacion(""); setNuevoAbierto(true); }}>
             Nuevo evento
           </Button>
@@ -401,11 +414,11 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
               Año
               <input
                 className={styles.control}
-                type="number"
-                min="1"
-                step="1"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 value={anio}
-                onChange={(e) => setAnio(e.target.value)}
+                onChange={(e) => setAnio(e.target.value.replace(/\D/g, ""))}
                 required
               />
             </label>

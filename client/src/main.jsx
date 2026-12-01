@@ -1,13 +1,21 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.jsx";
+import { ThemeProvider } from "./shared/theme/ThemeProvider.jsx";
+import { aplicarTema, temaInicialDelEntorno } from "./shared/theme/tema.js";
 import "./styles/tokens.css";
 import "./styles/global.css";
 
 // Punto de entrada del cliente: monta la aplicación dentro de #root.
-// Los design tokens se cargan antes que los estilos globales.
+// Los design tokens se cargan antes que los estilos globales y el tema se
+// aplica antes del primer render para evitar un destello con el tema opuesto.
+const temaInicial = temaInicialDelEntorno();
+aplicarTema(temaInicial);
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <App />
+    <ThemeProvider temaInicial={temaInicial}>
+      <App />
+    </ThemeProvider>
   </StrictMode>,
 );

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PlanillasNoche } from "./components/PlanillasNoche/PlanillasNoche.jsx";
 import { PasoOperacionEnVivo } from "./PasoOperacionEnVivo.jsx";
 import { sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
@@ -36,6 +37,8 @@ export function PasoPlanillaYHabilitacion({
 
   const versionId = versionActiva?.id ?? null;
   const esBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
+  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza o se publica.
+  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando || publicando || confirmarPublicar });
 
   useEffect(() => {
     if (!versionId || typeof api.obtenerChecklistPublicacion !== "function") return;
@@ -54,10 +57,10 @@ export function PasoPlanillaYHabilitacion({
       if (!controlador.signal.aborted) setError("No se pudo cargar la revisión. Revisá la conexión.");
     });
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, recarga]);
+  }, [api, edicion.id, versionId, recarga, pulso]);
 
   async function prepararYSincronizar() {
-    if (sincronizando || !versionActiva) return;
+    if (sincronizando || !esBorrador) return;
     setSincronizando(true);
     setError("");
     setAviso("");
@@ -112,10 +115,10 @@ export function PasoPlanillaYHabilitacion({
         <div>
           <h3 id={idTitulo}>Planilla y habilitación</h3>
           <p className={styles.itemMeta}>
-            Sincronizá automáticamente las planillas a partir de lo que cargaste, revisá la vista previa y habilitá la votación.
+            Sincronizá las planillas y revisá la vista previa. En este paso publicás la versión del reglamento que se creó para la edición y, después, habilitás la votación.
           </p>
         </div>
-        {checklist && (
+        {checklist && esBorrador && (
           <span className={checklist.publicable ? styles.badgeOk : styles.badgeDanger}>
             {checklist.publicable ? "Lista para publicar" : `${bloqueantes.length} pendiente(s)`}
           </span>
@@ -127,17 +130,21 @@ export function PasoPlanillaYHabilitacion({
 
       {!soloLectura && versionActiva && (
         <div className={styles.inlineActions} style={{ marginTop: "1rem", marginBottom: "1rem" }}>
-          <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
-            {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
-          </button>
-          {esBorrador && typeof api.publicarVersion === "function" && (
-            <button
-              type="button"
-              disabled={!checklist?.publicable || publicando || sincronizando}
-              onClick={() => setConfirmarPublicar(true)}
-            >
-              Publicar versión
-            </button>
+          {esBorrador && (
+            <>
+              <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
+                {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
+              </button>
+              {typeof api.publicarVersion === "function" && (
+                <button
+                  type="button"
+                  disabled={!checklist?.publicable || publicando || sincronizando}
+                  onClick={() => setConfirmarPublicar(true)}
+                >
+                  Publicar reglamento
+                </button>
+              )}
+            </>
           )}
           <button
             type="button"

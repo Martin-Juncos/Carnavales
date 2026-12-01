@@ -130,31 +130,8 @@
   gap: 1.25rem;
 }
 
-.topBar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1.1rem 1.35rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 16px;
-  background: var(--color-jurado-surface);
-}
 
-.topBarTitle {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
 
-.topBarSubtitle {
-  margin: 0.25rem 0 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-sm);
-}
 
 .stageCard {
   padding: clamp(1rem, 2.4vw, 1.5rem);
@@ -188,58 +165,14 @@
   font-size: var(--font-size-xs);
 }
 
-.selectorList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  list-style: none;
-  margin: 0 0 1.1rem;
-  padding: 0;
-}
 
-.selectorBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.65rem;
-  padding: 0.5rem 0.9rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 10px;
-  background: var(--color-jurado-surface-subtle);
-  color: var(--color-ink);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
-}
 
-.selectorBtn:hover {
-  border-color: var(--color-jurado-accent-border);
-  background: var(--color-admin-accent-surface);
-}
 
-.selectorBtnActive {
-  border-color: var(--color-jurado-accent);
-  background: var(--color-jurado-accent);
-  color: var(--color-white);
-}
 
-.selectorBtnActive:hover {
-  border-color: var(--color-jurado-accent-hover);
-  background: var(--color-jurado-accent-hover);
-  color: var(--color-white);
-}
 
-.detailBox {
-  padding: 1.1rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 12px;
-  background: var(--color-jurado-surface-subtle);
-}
 
 .detailTitle {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.85rem;
   color: var(--color-ink);
   font-size: 1.05rem;
   font-weight: 700;
@@ -310,7 +243,7 @@
 
 .btnSecondary {
   border: 1px solid var(--color-admin-border);
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-ink);
 }
 
@@ -389,7 +322,7 @@
   padding: 0.45rem 0.7rem;
   border: 1px solid var(--color-admin-border);
   border-radius: 8px;
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-ink);
   font: inherit;
   font-weight: 400;
@@ -434,6 +367,335 @@
   border-bottom: none;
 }
 
+/* Barra de contexto: el evento que se supervisa, su estado y la conexión. Sin tarjeta. */
+.contexto {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.15rem 0.25rem;
+}
+
+.contextoEvento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+  min-width: 0;
+}
+
+.eventoNombre {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.eventoSelector {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.eventoSelector select {
+  min-height: 2.65rem;
+  max-width: 100%;
+  padding: 0.4rem 2rem 0.4rem 0.75rem;
+  border: 1px solid var(--color-admin-border);
+  border-radius: 10px;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.eventoSelector select:hover {
+  border-color: var(--color-jurado-accent-border);
+}
+
+.navTexto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.navPista {
+  color: var(--color-admin-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.navItemActive .navPista {
+  color: var(--color-white);
+  opacity: 0.85;
+}
+
+.stageBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.vacioTitulo {
+  margin: 0 0 0.25rem;
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+/* Resumen: los pasos del Escribano en orden, con el actual destacado. */
+.pasos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  padding: 1rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.paso + .paso {
+  margin-top: 0.25rem;
+}
+
+.pasoActual {
+  border-color: var(--color-jurado-accent-border);
+  background: var(--color-admin-accent-surface);
+}
+
+.pasoMarca {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-admin-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pasoActual .pasoMarca {
+  border-color: var(--color-jurado-accent);
+  background: var(--color-jurado-accent);
+  color: var(--color-white);
+}
+
+.pasoHecho .pasoMarca {
+  border-color: var(--color-jurado-success-border);
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+}
+
+.pasoCuerpo {
+  min-width: 0;
+}
+
+.pasoTitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+
+.pasoHecho .pasoTitulo {
+  color: var(--color-admin-muted);
+}
+
+.pasoDato {
+  margin: 0.15rem 0 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pasoDetalle {
+  margin: 0.15rem 0 0;
+  max-width: 62ch;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Cierre de noche: lista de noches del evento y el estado de la elegida, lado a lado. */
+.nochesLayout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.nocheLista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nocheFila {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+
+.nocheFila:hover {
+  border-color: var(--color-jurado-accent-border);
+  background: var(--color-admin-accent-surface);
+}
+
+.nocheFilaActiva,
+.nocheFilaActiva:hover {
+  border-color: var(--color-jurado-accent);
+  background: var(--color-admin-accent-surface);
+  box-shadow: inset 0 0 0 1px var(--color-jurado-accent);
+}
+
+.nocheNombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nocheDetalle {
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  border-radius: 12px;
+  background: var(--color-jurado-surface-subtle);
+}
+
+/* Avance de recepción de la noche: cuántas planillas llegaron y cuáles faltan. */
+.avance {
+  margin: 0 0 1rem;
+}
+
+.avanceResumen {
+  margin: 0 0 0.45rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.avanceResumen strong {
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+}
+
+.avanceBarra {
+  height: 0.5rem;
+  margin-bottom: 0.85rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-jurado-border);
+}
+
+.avanceBarra > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-jurado-success);
+  transition: width 400ms var(--ease-out);
+}
+
+.avanceLista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.avanceFila {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7.5rem;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.55rem 0.8rem;
+  font-size: var(--font-size-sm);
+}
+
+.avanceFila + .avanceFila {
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.avanceJurado {
+  min-width: 0;
+  color: var(--color-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.avanceRelevo,
+.avanceEspecialidad {
+  color: var(--color-admin-muted);
+  font-weight: 500;
+}
+
+.avanceFila .badge {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avanceBarra > span {
+    transition: none;
+  }
+}
+
+.visualmenteOculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.badgeNeutral {
+  background: var(--color-surface);
+  color: var(--color-admin-muted);
+  border: 1px dashed var(--color-admin-border);
+}
+
+:is(.navItem, .nocheFila, .btnPrimary, .btnSecondary, .btnDanger, .eventoSelector select):focus-visible {
+  outline: 2px solid var(--color-jurado-accent);
+  outline-offset: 2px;
+}
+
 .icon {
   flex-shrink: 0;
 }
@@ -445,10 +707,76 @@
 
   .sidebar {
     position: static;
+    gap: 0.75rem;
+    padding: 0.85rem;
+  }
+
+  .sidebarBrand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0 0.25rem 0.65rem;
+  }
+
+  .sidebarUser {
+    margin: 0;
+  }
+
+  /* En pantallas angostas las etapas pasan a una fila desplazable para no tapar el contenido. */
+  .navGroup {
+    flex-direction: row;
+    gap: 0.4rem;
+    margin-inline: -0.85rem;
+    padding-inline: 0.85rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .navItem {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+    border-color: var(--color-jurado-border);
   }
 
   .sidebarFooter {
     flex-direction: row;
     flex-wrap: wrap;
+    padding-top: 0.65rem;
+  }
+
+  .sidebarFooter > button {
+    min-height: 2.4rem;
+  }
+
+  .nochesLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 36rem) {
+  .paso {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+
+  .paso > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .avanceFila {
+    grid-template-columns: minmax(0, 1fr) 7.5rem;
+  }
+
+  .avanceEspecialidad {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .eventoSelector {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
   }
 }
