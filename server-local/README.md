@@ -21,7 +21,7 @@ npm run dev      # igual, con reinicio automático al cambiar archivos
 npm test         # pruebas de integración con node:test
 ```
 
-El cliente Vite reenvía `/api` a `http://127.0.0.1:4000` (ver `client/vite.config.js`).
+El cliente Vite reenvía `/api` a la API real en `http://127.0.0.1:3000` por defecto (ver `client/vite.config.js`). Este simulador escucha en el puerto 4000 y no se conecta automáticamente al cliente; no sustituye el contrato completo de `api/`.
 
 ### Cuenta y código de acceso
 
