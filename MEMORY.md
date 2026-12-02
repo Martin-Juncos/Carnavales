@@ -32,20 +32,20 @@ PR hacia `developer`; no publicar ni integrar sin aprobación del usuario.
 Después de integrar, ejecutar las verificaciones disponibles antes de proponer
 un PR de `developer` hacia `main`.
 
-Estado de integración (2026-11-30): `fix/resumen-votacion-sin-puntaje` tiene 28
-commits sobre `developer` y ninguno por detrás. Su integración hacia `developer`
-requiere aprobación del usuario; no se verificó si ya existe un PR.
-
 ## Pendientes de producto
 
 - **Actas oficiales (P6D):** implementadas en API (`0035`) y cliente: emisión, descarga y verificación en `ResultadosEdicion` del Escribano.
 - **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario/cantidad exacta de noches (`D1`, `D3`, `D13`); hoy rige el motor v1 basado en el reglamento aportado (titulado 2026) y las decisiones confirmadas del 2026-11-24.
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
-- **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Sin procedimiento aprobado para desempates, votos tardíos ni correcciones excepcionales.
-- **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; `diseno-fisico-evento.md` debe adaptarse. Sin verificar si ya se hizo.
+- **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
+- **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.
 - **Seguimiento:** estado por funcionalidad en `.scratch/README.md`; decisiones en `docs/voting/decision-questions.md`.
 - No convertir reglas inferidas o implementaciones actuales en decisiones reglamentarias aprobadas.
 
 ## Convenciones de estructura
 
 Las convenciones vigentes estan en api/README.md y client/README.md. API modular por dominio, pruebas reflejadas en test/ y spikes aislados en scripts/spikes/auth/. Cliente por features con componentes PascalCase, hooks/utilidades kebab-case y runners Vitest/node:test separados. El motor puro de resultados no accede a infraestructura. Se mantienen las decisiones anteriores sobre UUID y estados HTTP.
+
+## Verificación de actualización (2026-12-02)
+
+La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build; simulador server-local: 6 pruebas. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en .scratch/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.
