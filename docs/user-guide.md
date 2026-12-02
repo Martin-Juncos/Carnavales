@@ -128,7 +128,9 @@ Al entrar en **Administrar evento** sobre una edición se abre un asistente no
 lineal en 4 etapas:
 
 1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
-   especialidades (código automático).
+   especialidades (código automático). Cada fila tiene **Editar**, que abre un
+   modal para corregir nombre, fecha, tipo y si cuenta para puntaje (noches) o
+   nombre, código y estado activo (especialidades), con confirmación.
 2. **Categorías y rubros:** rubros nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
    rubros asignados) y asignación de especialidades por rubro. La versión del
@@ -145,8 +147,15 @@ lineal en 4 etapas:
 4. **Planilla y habilitación:** botón único **Preparar y sincronizar planillas**
     (crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para
-     **Ajustar excepciones por noche**, publicación de versión cuando el checklist
-     esté completo y apertura de edición y jornadas con confirmación en modal.
+     **Ajustar excepciones por noche** y apertura de edición y jornadas con
+     confirmación en modal. Abrir la edición no publica ni congela nada: el
+     reglamento se publica automáticamente **al abrir la primera jornada**, si el
+     checklist está completo. Si la sincronización no encontró filas elegibles en
+     alguna combinación, lo avisa en pantalla; una versión ya publicada permite
+     reintentar las selecciones mientras ninguna noche esté abierta, pero no
+     generar filas nuevas. Para corregir la planilla base de una versión publicada,
+     usá **Crear versión nueva para corregir**: copia el reglamento a un borrador
+     nuevo, conserva la versión anterior y requiere sincronizar otra vez.
      Al abrir la primera jornada se muestra un aviso persistente de congelación
      del reglamento y padrón. Las selecciones de planilla de otras jornadas que
      sigan en borrador se pueden completar desde **Ajustar excepciones por noche**;
@@ -157,7 +166,10 @@ borra la edición completa tras confirmar en un modal. Se bloquea solo si una
 noche competitiva está en votación. La eliminación es definitiva y no deja una
 constancia nueva.
 
-1. **Administrador:** elige la noche al crear una asignación. El selector oculta
+1. **Administrador:** en **Asignaciones de jurado** elegí primero el **Evento**
+   (por defecto, el más reciente). Noches, especialidades, cobertura y el alta
+   quedan limitadas a esa edición, así que no se repiten nombres entre eventos
+   con el mismo nombre. Después elegí la noche al crear una asignación. El selector oculta
    a los jurados con una asignación activa en esa misma noche, pero no en otras;
    las asignaciones revocadas no los excluyen. Si se usará el flujo de suplencias,
    registra dos suplentes por asignación antes de abrir la noche. Guarda las

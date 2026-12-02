@@ -59,7 +59,7 @@ function ruta(manejar) {
 }
 
 // Rutas de una colección de la versión: listar, crear, modificar y borrar.
-function rutasDeColeccion(router, { pool, ruta: segmento, entidad }) {
+function rutasDeColeccion(router, { pool, ruta: segmento, entidad, json }) {
   const base = `/:edicionId/versiones/:versionId/${segmento}`;
   const parametros = (request) => ({
     edicionId: request.params.edicionId,
@@ -72,12 +72,12 @@ function rutasDeColeccion(router, { pool, ruta: segmento, entidad }) {
       await listarElementos(pool, { ...parametros(request), entidad }),
     );
   }));
-  router.post(base, ruta(async (request, response) => {
+  router.post(base, json, ruta(async (request, response) => {
     response.status(201).json(
       await crearElemento(pool, { ...parametros(request), entidad, datos: request.body }),
     );
   }));
-  router.patch(`${base}/:elementoId`, ruta(async (request, response) => {
+  router.patch(`${base}/:elementoId`, json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarElemento(pool, {
         ...parametros(request),
@@ -102,15 +102,15 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
   router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json());
+  const json = express.json();
 
-  rutasDeColeccion(router, { pool, ruta: "rubros", entidad: entidadesDeReglamento.rubro });
-  rutasDeColeccion(router, { pool, ruta: "requisitos", entidad: entidadesDeReglamento.requisito });
-  rutasDeColeccion(router, { pool, ruta: "premios", entidad: entidadesDeReglamento.premio });
-  rutasDeColeccion(router, { pool, ruta: "categorias", entidad: entidadesDeReglamento.categoria });
+  rutasDeColeccion(router, { pool, ruta: "rubros", entidad: entidadesDeReglamento.rubro, json });
+  rutasDeColeccion(router, { pool, ruta: "requisitos", entidad: entidadesDeReglamento.requisito, json });
+  rutasDeColeccion(router, { pool, ruta: "premios", entidad: entidadesDeReglamento.premio, json });
+  rutasDeColeccion(router, { pool, ruta: "categorias", entidad: entidadesDeReglamento.categoria, json });
 
   // Reordenamiento completo de los rubros de la versión.
-  router.put("/:edicionId/versiones/:versionId/rubros/orden", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/rubros/orden", json, ruta(async (request, response) => {
     response.status(200).json(
       await reordenarRubros(pool, {
         edicionId: request.params.edicionId,
@@ -122,7 +122,7 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
   }));
 
   // Especialidades que evalúan un rubro (reemplazo completo).
-  router.put("/:edicionId/versiones/:versionId/rubros/:rubroId/especialidades", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/rubros/:rubroId/especialidades", json, ruta(async (request, response) => {
     response.status(200).json(
       await guardarEspecialidadesDeRubro(pool, {
         edicionId: request.params.edicionId,
@@ -143,7 +143,7 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
       }),
     );
   }));
-  router.put("/:edicionId/versiones/:versionId/escala", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/escala", json, ruta(async (request, response) => {
     response.status(200).json(
       await guardarEscala(pool, {
         edicionId: request.params.edicionId,
@@ -175,7 +175,7 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
   }));
 
   // Publica transaccionalmente; la anterior versión activa pasa a SUPERSEDIDA.
-  router.post("/:edicionId/versiones/:versionId/publicar", ruta(async (request, response) => {
+  router.post("/:edicionId/versiones/:versionId/publicar", json, ruta(async (request, response) => {
     response.status(200).json(
       await publicarVersion(pool, {
         edicionId: request.params.edicionId,

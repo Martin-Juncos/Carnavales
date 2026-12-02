@@ -60,6 +60,53 @@ test("night options show only the night name and edition, without the state", as
   expect(within(selector).queryByRole("option", { name: /DRAFT|Borrador|Abierta|Cerrada/ })).toBeNull();
 });
 
+test("scopes nights, specialties and coverage to the selected event, defaulting to the most recent edition", async () => {
+  const ed2026 = { id: "e26", nombre: "Carnaval", anio: 2026 };
+  const ed2027 = { id: "e27", nombre: "Carnaval", anio: 2027 };
+  const noche2026 = { id: "n26", nombre: "Noche 01", estado: "DRAFT", edicion: ed2026 };
+  const noche2027 = { id: "n27", nombre: "Noche 01", estado: "DRAFT", edicion: ed2027 };
+  const esp2026 = { id: "s26", nombre: "Vestuario", codigo: "V", activa: true, edicion: ed2026 };
+  const esp2027 = { id: "s27", nombre: "Vestuario", codigo: "V", activa: true, edicion: ed2027 };
+  const jurados = [{ id: "a", nombre: "Ana" }, { id: "b", nombre: "Beatriz" }];
+  const asignacion2026 = { id: "a26", estado: "ACTIVA", jurado: jurados[0], noche: noche2026, especialidad: esp2026 };
+  const asignacion2027 = { id: "a27", estado: "ACTIVA", jurado: jurados[0], noche: noche2027, especialidad: esp2027 };
+  const crearAsignacion = vi.fn(async () => ({ ok: true, cuerpo: asignacion2026 }));
+
+  render(<PanelAsignaciones api={{
+    listarJurados: async () => ok(jurados),
+    listarNoches: async () => ok([noche2026, noche2027]),
+    listarEspecialidades: async () => ok([esp2026, esp2027]),
+    listarAsignaciones: async () => ok([asignacion2026, asignacion2027]),
+    crearAsignacion,
+  }} />);
+
+  const evento = await screen.findByRole("combobox", { name: "Evento" });
+  expect(within(evento).getByRole("option", { name: "Carnaval 2027" })).toBeInTheDocument();
+  expect(within(evento).getByRole("option", { name: "Carnaval 2026" })).toBeInTheDocument();
+  expect(evento).toHaveValue("e27");
+
+  const selectorNoche = screen.getByRole("combobox", { name: "Noche" });
+  expect(within(selectorNoche).getByRole("option", { name: "Noche 01 · Carnaval 2027" })).toBeInTheDocument();
+  expect(within(selectorNoche).queryByRole("option", { name: /2026/ })).toBeNull();
+  const selectorEspecialidad = screen.getByRole("combobox", { name: "Especialidad" });
+  expect(within(selectorEspecialidad).getAllByRole("option")).toHaveLength(2);
+  const cobertura = within(screen.getByRole("region", { name: "Cobertura de jurados" }));
+  expect(cobertura.getAllByRole("row")).toHaveLength(2);
+
+  fireEvent.change(evento, { target: { value: "e26" } });
+  expect(within(selectorNoche).getByRole("option", { name: "Noche 01 · Carnaval 2026" })).toBeInTheDocument();
+  expect(within(selectorNoche).queryByRole("option", { name: /2027/ })).toBeNull();
+  expect(screen.getByText(/Jurados asignados a Carnaval 2026/)).toBeVisible();
+
+  fireEvent.change(selectorNoche, { target: { value: "n26" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Jurado" }), { target: { value: "b" } });
+  fireEvent.change(selectorEspecialidad, { target: { value: "s26" } });
+  fireEvent.click(screen.getByRole("button", { name: "Asignar jurado" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmar alta" }));
+  await screen.findByText("Asignación creada.");
+  expect(crearAsignacion).toHaveBeenCalledWith("b", "n26", "s26");
+});
+
 test("a failed assignment list can be retried without leaving the panel", async () => {
   const listarAsignaciones = vi.fn()
     .mockResolvedValueOnce({ ok: false, cuerpo: { mensaje: "No se pudo cargar la cobertura." } })

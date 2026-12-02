@@ -641,10 +641,10 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: var(--font-size-xs);
+  font-size: clamp(1.5rem, 1.2rem + 1.6vw, 2.5rem);
   font-weight: 800;
   color: var(--color-jurado-accent);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.03em;
 }
 
 .comparsaLogoSm {
@@ -658,11 +658,11 @@
 }
 
 .comparsaLogoMd {
-  width: 1.9rem;
-  height: 1.9rem;
+  width: clamp(4.5rem, 8vw, 5.75rem);
+  height: clamp(4.5rem, 8vw, 5.75rem);
   border-radius: 999px;
   object-fit: cover;
-  border: 1px solid var(--color-jurado-border);
+  border: 3px solid var(--color-jurado-border);
   background: var(--color-jurado-surface);
   flex-shrink: 0;
 }
@@ -993,6 +993,21 @@
   margin-top: 0.5rem;
 }
 
+.voteRegisteredText {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--color-ink);
+  text-align: center;
+}
+
+.voteDialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
 .modalWarningText {
   margin: 0;
   font-size: var(--font-size-sm);
@@ -1289,26 +1304,77 @@
   background: var(--color-jurado-surface-subtle);
 }
 
+.voteSummaryDetails {
+  min-width: 0;
+}
+
+.voteSummaryName {
+  margin: 0;
+  color: var(--color-jurado-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 .voteSummaryRubro {
   margin: 0.15rem 0 0;
   font-size: var(--font-size-md);
   font-weight: 800;
   color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.voteSummaryParticipant {
+  margin: 0.2rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.voteConfirmationPrompt {
+  margin: 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .voteSummaryScore {
   flex: none;
+  max-width: 45%;
   padding: 0.5rem 0.9rem;
   border-radius: 12px;
   background: var(--color-jurado-accent);
   color: var(--color-white);
-  font-size: 1.15rem;
+  font-size: var(--font-size-sm);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .voteSummaryScoreWarning {
-  background: var(--color-jurado-warning);
+  border: 1px solid var(--color-jurado-warning-border);
+  background: var(--color-jurado-warning-bg);
+  color: var(--color-ink);
+}
+
+@media (max-width: 32rem) {
+  .voteSummaryBox {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .voteSummaryScore {
+    max-width: 100%;
+  }
+
+  .voteDialogActions {
+    flex-direction: column-reverse;
+  }
+
+  .voteDialogActions > button {
+    width: 100%;
+  }
 }
 
 /* Focos visibles accesibles */

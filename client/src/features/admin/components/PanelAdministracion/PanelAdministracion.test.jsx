@@ -148,6 +148,7 @@ test("crearClienteApi exposes existing admin configuration, padron, publication,
   await api.listarRubros("ed-1", "v-1");
   await api.guardarOrdenNoche("ed-1", "n-1", [{ comparsaId: "c-1", orden: 1 }]);
   await api.publicarVersion("ed-1", "v-1");
+  await api.crearVersionDesdePublicada("ed-1", "v-1");
 
   expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/admin/ediciones/ed-1/retiro", expect.objectContaining({
     method: "POST", body: JSON.stringify({ confirmar: true }),
@@ -166,6 +167,9 @@ test("crearClienteApi exposes existing admin configuration, padron, publication,
   }));
   expect(fetchMock).toHaveBeenNthCalledWith(6, "/api/admin/ediciones/ed-1/versiones/v-1/publicar", expect.objectContaining({
     method: "POST",
+  }));
+  expect(fetchMock).toHaveBeenNthCalledWith(7, "/api/admin/ediciones/ed-1/versiones", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ fuenteVersionId: "v-1" }),
   }));
 });
 

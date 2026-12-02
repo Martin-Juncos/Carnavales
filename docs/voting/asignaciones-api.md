@@ -61,7 +61,7 @@ Catálogos de solo lectura que el panel administrativo necesita para ofrecer el 
 { "items": [{ "id": "uuid", "nombre": "Vestuario", "codigo": "J1", "activa": true, "edicion": { "id": "uuid", "nombre": "Carnaval 2027", "anio": 2027 } }] }
 ```
 
-No exponen puntajes ni reglas de cálculo. Como el resto de las rutas, responden `401` o `403` según la sesión y el rol.
+No exponen puntajes ni reglas de cálculo. Como el resto de las rutas, responden `401` o `403` según la sesión y el rol. Cada noche y cada especialidad incluye `edicion: { id, nombre, anio }`: el panel administrativo usa ese dato para elegir un evento y limitar a esa edición las noches, especialidades y asignaciones visibles. El listado de asignaciones no incluye la edición, pero su noche permite derivarla con estos catálogos.
 
 ## `POST /api/admin/asignaciones`
 

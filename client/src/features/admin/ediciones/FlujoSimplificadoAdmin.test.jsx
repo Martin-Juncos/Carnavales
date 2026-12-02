@@ -114,14 +114,15 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));
-  expect(await screen.findByText(/El reglamento se publica en el paso 4/)).toBeVisible();
+  expect(await screen.findByText(/Agregá rubros, asigná a cada uno su especialidad/)).toBeVisible();
 
-  // Paso 4 unificado: preparar en 1 clic + publicar
+  // Paso 4 unificado: preparar en 1 clic y abrir sin botón separado de publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));
   const secFinal = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
   fireEvent.click(secFinal.getByRole("button", { name: "Preparar y sincronizar planillas" }));
   await secFinal.findByText(/Planillas sincronizadas/);
-  expect(secFinal.getByRole("button", { name: "Publicar reglamento" })).toBeEnabled();
+  expect(secFinal.queryByRole("button", { name: "Publicar reglamento" })).toBeNull();
+  expect(secFinal.getByText("Lista para abrir")).toBeVisible();
   expect(generarPlanillaVersion).toHaveBeenCalledWith("e1", "v1");
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp1", ["f1"]);
 

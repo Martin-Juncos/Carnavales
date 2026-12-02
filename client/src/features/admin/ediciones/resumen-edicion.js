@@ -15,7 +15,7 @@ export const PASOS_EDICION = [
     id: "evaluacion",
     numero: 2,
     etiqueta: "Categorías y rubros",
-    descripcion: "Agregá rubros, asigná a cada uno su especialidad y, si querés, agrupá rubros en categorías. El reglamento se publica en el paso 4.",
+    descripcion: "Agregá rubros, asigná a cada uno su especialidad y, si querés, agrupá rubros en categorías.",
   },
   {
     id: "comparsas",
@@ -27,7 +27,7 @@ export const PASOS_EDICION = [
     id: "habilitacion",
     numero: 4,
     etiqueta: "Planilla y apertura",
-    descripcion: "Sincronizá las planillas, publicá el reglamento y después abrí la votación.",
+    descripcion: "Sincronizá las planillas y abrí la votación.",
   },
 ];
 

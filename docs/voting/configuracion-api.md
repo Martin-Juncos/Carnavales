@@ -109,6 +109,26 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   siguiente orden automáticamente y asigna rubros a una categoría existente, sin editor de
   renombrado en esta primera versión.
 
+## Versión nueva desde una publicada
+
+`POST /api/admin/ediciones/:edicionId/versiones` con cuerpo
+`{ "fuenteVersionId": "<UUID>" }` crea una **versión nueva en `BORRADOR`** copiando
+escala, categorías, rubros, especialidades por rubro, premios, requisitos y filas
+base de la versión indicada. Exige `ADMINISTRADOR` y devuelve `201` con
+`{ id, numero, estado, copiadaDe, resumen }` en la misma transacción que la
+auditoría. Es la salida para corregir una planilla base incompleta después de
+haber publicado: la versión anterior queda intacta.
+
+**No copia** las selecciones de planilla por noche (`configuracion_planilla_noche`):
+sus filas pertenecen a la versión anterior, así que hay que volver a sincronizar
+con `Preparar y sincronizar planillas`.
+
+Bloquea con: `404 version_inexistente` si la fuente no es de la edición, `400
+fuente_invalida` si el ID no es un UUID o la versión no está `PUBLICADA`/`SUPERSEDIDA`,
+`409 borrador_existente` si ya hay un borrador, `409 noche_abierta` si alguna
+jornada no está en `DRAFT`, `409 edicion_cerrada` / `edicion_retirada` según el
+estado de la edición.
+
 ## Planilla
 
 Implementación: `api/src/modules/reglamento/planilla.js` y `api/src/modules/reglamento/admin-planilla.routes.js`, con la migración `0012`.

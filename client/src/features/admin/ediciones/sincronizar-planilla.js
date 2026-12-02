@@ -1,9 +1,9 @@
 // Orquesta la preparación automática de planillas contra la API existente:
 // 1) Asegura la escala 1–5 en borrador.
 // 2) Crea los sujetos no-PERSONA faltantes por comparsa activa según los rubros configurados.
-// 3) Genera las filas nominativas de la planilla base.
-// 4) Guarda automáticamente las selecciones de planilla por jornada DRAFT y especialidad activa
-//    que todavía no tenían selección configurada.
+// 3) Genera las filas nominativas de la planilla base (solo en borrador, regla H11).
+// 4) Guarda las selecciones por noche DRAFT y especialidad activa que aún no tenían selección.
+// Devuelve también avisos: un "ok" no implica que haya filas elegibles en cada noche.
 
 export async function sincronizarPlanillaEdicion({
   edicionId,
@@ -19,7 +19,9 @@ export async function sincronizarPlanillaEdicion({
   }
 
   const esBorrador = versionActiva.estado === "BORRADOR";
+  const avisos = [];
   let sujetosCreados = 0;
+  let filasGeneradas = 0;
   let seleccionesGuardadas = 0;
 
   try {
@@ -72,12 +74,18 @@ export async function sincronizarPlanillaEdicion({
       }
     }
 
-    // 3. Generación de filas nominativas en la planilla base
-    if (esBorrador && typeof api.generarPlanillaVersion === "function") {
-      const resGen = await api.generarPlanillaVersion(edicionId, versionId);
-      if (!resGen.ok) {
-        return { ok: false, mensaje: resGen.cuerpo?.mensaje ?? "No se pudieron generar las filas de planilla." };
+    // 3. Generación de filas nominativas en la planilla base. La API solo lo permite
+    //    en borrador; si la versión ya está publicada, se avisa en vez de fingir éxito.
+    if (esBorrador) {
+      if (typeof api.generarPlanillaVersion === "function") {
+        const resGen = await api.generarPlanillaVersion(edicionId, versionId);
+        if (!resGen.ok) {
+          return { ok: false, mensaje: resGen.cuerpo?.mensaje ?? "No se pudieron generar las filas de planilla." };
+        }
+        filasGeneradas = resGen.cuerpo?.creadas ?? 0;
       }
+    } else {
+      avisos.push("El reglamento ya está publicado: no se pueden generar filas nuevas en esta versión.");
     }
 
     // 4. Sincronización automática de planillas por noche DRAFT y especialidad activa
@@ -93,6 +101,7 @@ export async function sincronizarPlanillaEdicion({
     }
     const nochesDraft = nochesEfectivas.filter((n) => n.tipo === "COMPETENCIA" && n.estado === "DRAFT");
     const espActivas = especialidadesEfectivas.filter((e) => e.activa !== false);
+    const sinCandidatas = [];
 
     if (
       planillas
@@ -107,18 +116,29 @@ export async function sincronizarPlanillaEdicion({
           const resCand = await planillas.listarCandidatas(edicionId, versionId, noche.id, esp.id);
           if (!resCand.ok) continue;
           const ids = (resCand.cuerpo?.items ?? []).map((f) => f.id);
-          if (ids.length === 0) continue;
+          if (ids.length === 0) {
+            // No se guarda nada: una lista vacía requiere confirmación explícita en el panel.
+            sinCandidatas.push(`${noche.nombre} · ${esp.nombre}`);
+            continue;
+          }
           const resGuardado = await planillas.guardarSeleccion(edicionId, versionId, noche.id, esp.id, ids);
           if (resGuardado.ok) seleccionesGuardadas += 1;
         }
       }
     }
+    if (sinCandidatas.length > 0) {
+      avisos.push(
+        `Sin filas elegibles (revisá los rubros y el orden de desfile): ${sinCandidatas.join(", ")}.`,
+      );
+    }
 
     return {
       ok: true,
       sujetosCreados,
+      filasGeneradas,
       seleccionesGuardadas,
       jornadasSincronizadas: nochesDraft.length,
+      avisos,
     };
   } catch {
     return { ok: false, mensaje: "No se pudieron sincronizar las planillas. Revisá la conexión." };

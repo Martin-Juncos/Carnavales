@@ -51,6 +51,7 @@ export function Modal({
   showCloseButton = false,
   tone = 'info',
   icon,
+  dialogLabel,
 }) {
   const iconoNombre = icon ?? ICONO_POR_TONO[tone] ?? 'info';
   const titleId = useId();
@@ -116,7 +117,8 @@ export function Modal({
         className={styles.modal}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={dialogLabel}
+        aria-labelledby={dialogLabel ? undefined : titleId}
         aria-describedby={describedBy}
         tabIndex={-1}
       >

@@ -167,7 +167,7 @@ test("replaces summary-only regulation metadata with the version id returned by 
   expect(seccion.queryByText("Esta edición todavía no tiene una versión de reglamento disponible.")).toBeNull();
 
   fireEvent.click(seccion.getByRole("button", { name: /Planilla y apertura/ }));
-  expect(await seccion.findByRole("button", { name: "Publicar reglamento" })).toBeEnabled();
+  expect(await seccion.findByText("Lista para abrir")).toBeVisible();
 });
 
 test("retries a failed list and preserves the form when the API rejects a write", async () => {
@@ -268,6 +268,103 @@ test("stepper opens Categorías y rubros, applies fixed scale 1-5, creates a rub
   fireEvent.click(especialidadesRubro.getByRole("checkbox", { name: "Batería" }));
   await seccion.findByText(/Especialidades actualizadas/);
   expect(asignarEspecialidadesRubro).toHaveBeenCalledWith("e1", "v1", "r1", ["esp1"]);
+});
+
+test("edita noches y especialidades desde un modal", async () => {
+  const actualizarNocheEdicion = vi.fn(async (_id, nocheId, cuerpo) => ({
+    ok: true,
+    cuerpo: {
+      id: nocheId, orden: 1, nombre: cuerpo.nombre, fecha: cuerpo.fecha,
+      tipo: cuerpo.tipo, cuentaParaPuntaje: cuerpo.cuentaParaPuntaje, estado: "DRAFT",
+    },
+  }));
+  const actualizarEspecialidadEdicion = vi.fn(async (_id, especialidadId, cuerpo) => ({
+    ok: true, cuerpo: { id: especialidadId, orden: 1, ...cuerpo },
+  }));
+
+  render(<ConfiguracionEdicion
+    edicion={{ id: "e1", nombre: "Carnaval", anio: 2027, estado: "CONFIGURING" }}
+    alVolver={() => {}}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [{
+            id: "n1", orden: 1, nombre: "Noche 01", fecha: "2027-02-06",
+            tipo: "COMPETENCIA", cuentaParaPuntaje: true, estado: "DRAFT",
+          }],
+        },
+      }),
+      listarEspecialidadesEdicion: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "esp1", orden: 1, nombre: "Batería", codigo: "BATERIA", activa: true }] },
+      }),
+      actualizarNocheEdicion,
+      actualizarEspecialidadEdicion,
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+    }}
+  />);
+
+  const noches = within(await screen.findByRole("region", { name: "Listado de noches" }));
+  fireEvent.click(noches.getByRole("button", { name: "Editar" }));
+  let dialogo = within(screen.getByRole("dialog", { name: "Editar noche" }));
+  fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "Noche inaugural" } });
+  fireEvent.change(dialogo.getByLabelText("Fecha (opcional)"), { target: { value: "2027-02-07" } });
+  fireEvent.change(dialogo.getByLabelText("Tipo"), { target: { value: "PREMIACION" } });
+  fireEvent.click(dialogo.getByLabelText("Cuenta para puntaje"));
+  fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+
+  expect(await screen.findByText(/Se actualizó «Noche inaugural»/)).toBeVisible();
+  expect(actualizarNocheEdicion).toHaveBeenCalledWith("e1", "n1", {
+    nombre: "Noche inaugural", tipo: "PREMIACION", cuentaParaPuntaje: false, fecha: "2027-02-07",
+  });
+
+  const especialidades = within(screen.getByRole("region", { name: "Listado de especialidades" }));
+  fireEvent.click(especialidades.getByRole("button", { name: "Editar" }));
+  dialogo = within(screen.getByRole("dialog", { name: "Editar especialidad" }));
+  fireEvent.change(dialogo.getByLabelText("Código"), { target: { value: "J3" } });
+  fireEvent.click(dialogo.getByLabelText("Activa"));
+  fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+
+  expect(await screen.findByText(/Se actualizó «Batería»/)).toBeVisible();
+  expect(actualizarEspecialidadEdicion).toHaveBeenCalledWith("e1", "esp1", {
+    nombre: "Batería", codigo: "J3", activa: false,
+  });
+});
+
+test("crea una versión nueva desde la publicada sin tocar la anterior", async () => {
+  let versiones = [{ id: "v1", numero: 1, estado: "PUBLICADA" }];
+  const crearVersionDesdePublicada = vi.fn(async () => {
+    versiones = [...versiones, { id: "v2", numero: 2, estado: "BORRADOR" }];
+    return { ok: true, cuerpo: { id: "v2", numero: 2, estado: "BORRADOR", copiadaDe: "v1" } };
+  });
+  render(<ConfiguracionEdicion
+    edicion={{
+      id: "e1", nombre: "Carnaval", anio: 2027, estado: "OPEN",
+      version: { id: "v1", numero: 1, estado: "PUBLICADA" },
+    }}
+    alVolver={() => {}}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "n1", orden: 1, nombre: "Noche 01", tipo: "COMPETENCIA", estado: "DRAFT" }] },
+      }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarVersionesEdicion: async () => ({ ok: true, cuerpo: { items: versiones } }),
+      crearVersionDesdePublicada,
+    }}
+  />);
+
+  const boton = await screen.findByRole("button", { name: "Crear versión nueva para corregir" });
+  fireEvent.click(boton);
+  const modal = within(screen.getByRole("dialog", { name: "Crear versión nueva del reglamento" }));
+  expect(modal.getByText(/La publicada queda intacta/)).toBeVisible();
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar creación" }));
+
+  expect(await screen.findByText(/Versión 2 creada en borrador/)).toBeVisible();
+  expect(crearVersionDesdePublicada).toHaveBeenCalledWith("e1", "v1");
+  expect(screen.queryByRole("button", { name: "Crear versión nueva para corregir" })).toBeNull();
 });
 
 test("shows a freeze banner when at least one night is already OPEN", async () => {

@@ -69,7 +69,8 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
   router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json({ limit: "512kb" }));
+  const json = express.json();
+  const jsonConLogo = express.json({ limit: "512kb" });
 
   const actor = (request) => request.usuario.id;
 
@@ -77,7 +78,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
   router.get("/:edicionId/comparsas", ruta(async (request, response) => {
     response.status(200).json(await listarComparsas(pool, request.params.edicionId));
   }));
-  router.post("/:edicionId/comparsas", ruta(async (request, response) => {
+  router.post("/:edicionId/comparsas", jsonConLogo, ruta(async (request, response) => {
     const comparsa = await crearComparsa(pool, {
       edicionId: request.params.edicionId,
       actorId: actor(request),
@@ -85,7 +86,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
     });
     response.status(201).json(comparsa);
   }));
-  router.patch("/:edicionId/comparsas/:comparsaId", ruta(async (request, response) => {
+  router.patch("/:edicionId/comparsas/:comparsaId", jsonConLogo, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarComparsa(pool, {
         edicionId: request.params.edicionId,
@@ -108,7 +109,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
   router.get("/:edicionId/participantes", ruta(async (request, response) => {
     response.status(200).json(await listarParticipantes(pool, request.params.edicionId));
   }));
-  router.post("/:edicionId/participantes", ruta(async (request, response) => {
+  router.post("/:edicionId/participantes", json, ruta(async (request, response) => {
     const participante = await crearParticipante(pool, {
       edicionId: request.params.edicionId,
       actorId: actor(request),
@@ -116,7 +117,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
     });
     response.status(201).json(participante);
   }));
-  router.patch("/:edicionId/participantes/:participanteId", ruta(async (request, response) => {
+  router.patch("/:edicionId/participantes/:participanteId", json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarParticipante(pool, {
         edicionId: request.params.edicionId,
@@ -136,7 +137,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
       }),
     );
   }));
-  router.post("/:edicionId/comparsas/:comparsaId/sujetos", ruta(async (request, response) => {
+  router.post("/:edicionId/comparsas/:comparsaId/sujetos", json, ruta(async (request, response) => {
     const sujeto = await crearSujeto(pool, {
       edicionId: request.params.edicionId,
       comparsaId: request.params.comparsaId,
@@ -145,7 +146,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
     });
     response.status(201).json(sujeto);
   }));
-  router.patch("/:edicionId/sujetos/:sujetoId", ruta(async (request, response) => {
+  router.patch("/:edicionId/sujetos/:sujetoId", json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarSujeto(pool, {
         edicionId: request.params.edicionId,
@@ -173,7 +174,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
       }),
     );
   }));
-  router.post("/:edicionId/sujetos/:sujetoId/integrantes", ruta(async (request, response) => {
+  router.post("/:edicionId/sujetos/:sujetoId/integrantes", json, ruta(async (request, response) => {
     const integrante = await agregarIntegranteGrupo(pool, {
       edicionId: request.params.edicionId,
       sujetoId: request.params.sujetoId,
@@ -201,7 +202,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
       }),
     );
   }));
-  router.put("/:edicionId/noches/:nocheId/orden", ruta(async (request, response) => {
+  router.put("/:edicionId/noches/:nocheId/orden", json, ruta(async (request, response) => {
     response.status(200).json(
       await guardarOrdenPresentacion(pool, {
         edicionId: request.params.edicionId,

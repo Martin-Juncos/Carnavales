@@ -4,12 +4,55 @@ import styles from "./ConfiguracionEdicion.module.css";
 
 const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
 
-function textoBloqueante(item) {
-  if (typeof item === "string") return item;
-  return item?.mensaje ?? item?.codigo ?? JSON.stringify(item);
+const MENSAJE_BLOQUEANTE = {
+  escala_inexistente: "La versión del reglamento necesita configurar su escala de puntaje.",
+  rubro_sin_especialidad: "Hay rubros sin especialidades asignadas.",
+  fila_nominativa_faltante: "Faltan generar filas nominativas en la planilla base.",
+  noche_sin_orden: "La jornada competitiva no tiene orden de presentación cargado.",
+  especialidades_sin_jurado: "Falta asignar un jurado activo en esta jornada",
+  comparsas_sin_orden: "Hay comparsas activas sin orden de presentación en esta jornada",
+  especialidades_sin_planilla: "Falta preparar o guardar la planilla en esta jornada",
+  especialidades_con_planilla_vacia: "Hay especialidades con planilla vacía sin confirmar",
+  filas_planilla_fuera_de_contexto: "La planilla de la jornada incluye filas que ya no corresponden al desfile.",
+};
+
+function listarNombres(items) {
+  if (!Array.isArray(items) || items.length === 0) return "";
+  const nombres = items
+    .map((item) => item?.nombre ?? item?.codigo)
+    .filter(Boolean);
+  return nombres.length > 0 ? `: ${nombres.join(", ")}.` : ".";
 }
 
-export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api, alAbrirEdicion, alAbrirNoche }) {
+function textoBloqueante(item) {
+  if (typeof item === "string") {
+    return MENSAJE_BLOQUEANTE[item] ?? item.replaceAll("_", " ");
+  }
+  if (item?.mensaje) return item.mensaje;
+  const codigo = item?.codigo;
+  if (codigo && MENSAJE_BLOQUEANTE[codigo]) {
+    if (Array.isArray(item.especialidades)) {
+      return `${MENSAJE_BLOQUEANTE[codigo]}${listarNombres(item.especialidades)}`;
+    }
+    if (Array.isArray(item.comparsas)) {
+      return `${MENSAJE_BLOQUEANTE[codigo]}${listarNombres(item.comparsas)}`;
+    }
+    return MENSAJE_BLOQUEANTE[codigo];
+  }
+  if (typeof codigo === "string") return codigo.replaceAll("_", " ");
+  return JSON.stringify(item);
+}
+
+export function PasoOperacionEnVivo({
+  edicion,
+  estadoEdicionActual,
+  versionActiva,
+  noches,
+  api,
+  alPublicar,
+  alAbrirEdicion,
+  alAbrirNoche,
+}) {
   const idTitulo = useId();
   const [confirmarEdicion, setConfirmarEdicion] = useState(false);
   const [nocheAAbrir, setNocheAAbrir] = useState(null);
@@ -19,6 +62,26 @@ export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api,
   const [aviso, setAviso] = useState("");
   const claveEdicionRef = useRef(null);
   const claveNocheRef = useRef(new Map());
+
+  async function publicarSiEsBorrador() {
+    if (
+      !versionActiva?.id
+      || versionActiva.estado !== "BORRADOR"
+      || typeof api.publicarVersion !== "function"
+    ) {
+      return true;
+    }
+    const resPub = await api.publicarVersion(edicion.id, versionActiva.id);
+    if (resPub.ok) {
+      alPublicar?.(resPub.cuerpo ?? { ...versionActiva, estado: "PUBLICADA" });
+      return true;
+    }
+    setError(resPub.cuerpo?.mensaje ?? "No se pudo publicar el reglamento antes de abrir.");
+    if (Array.isArray(resPub.cuerpo?.bloqueantes)) {
+      setBloqueantes(resPub.cuerpo.bloqueantes);
+    }
+    return false;
+  }
 
   async function confirmarAperturaEdicion() {
     if (enviando || typeof api.abrirEdicion !== "function") return;
@@ -31,7 +94,7 @@ export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api,
       const res = await api.abrirEdicion(edicion.id, claveEdicionRef.current);
       if (res.ok) {
         claveEdicionRef.current = null;
-        setAviso("Edición abierta correctamente. Ya podés operar jornadas y asignaciones.");
+        setAviso("Edición abierta correctamente. Seguí configurando y publicá el reglamento al abrir la primera jornada.");
         alAbrirEdicion?.();
       } else {
         setError(res.cuerpo?.mensaje ?? "No se pudo abrir la edición.");
@@ -56,6 +119,8 @@ export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api,
     setBloqueantes([]);
     setAviso("");
     try {
+      const publicada = await publicarSiEsBorrador();
+      if (!publicada) return;
       const res = await api.abrirNoche(edicion.id, nocheAAbrir.id, clave);
       if (res.ok) {
         claveNocheRef.current.delete(nocheAAbrir.id);
@@ -84,7 +149,7 @@ export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api,
     <section aria-labelledby={idTitulo} className="admin-configuracion-grupo">
       <h3 id={idTitulo}>Operación en vivo</h3>
       <p className={styles.itemMeta}>
-        Desde aquí abrís la edición y cada jornada competitiva. El cierre de jornada, las penalizaciones digitales y la publicación de resultados corresponden exclusivamente al rol Escribano.
+        Desde aquí abrís la edición y cada jornada competitiva. Abrir la edición no publica ni congela nada: el reglamento se publica automáticamente al abrir la primera jornada. El cierre de jornada, las penalizaciones digitales y la publicación de resultados corresponden exclusivamente al rol Escribano.
       </p>
 
       {error && (
@@ -166,7 +231,7 @@ export function PasoOperacionEnVivo({ edicion, estadoEdicionActual, noches, api,
       {confirmarEdicion && (
         <Modal title="Abrir edición" onClose={() => setConfirmarEdicion(false)}>
           <p>
-            Vas a abrir <strong>{edicion.nombre} {edicion.anio}</strong> para operación. Esta acción queda auditada.
+            Vas a abrir <strong>{edicion.nombre} {edicion.anio}</strong> para operación. Esta acción queda auditada. Todavía podés completar el reglamento y las planillas; la publicación ocurre al abrir la primera jornada.
           </p>
           <button type="button" disabled={enviando} onClick={() => setConfirmarEdicion(false)}>Cancelar</button>{" "}
           <button type="button" disabled={enviando} onClick={confirmarAperturaEdicion}>

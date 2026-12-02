@@ -66,6 +66,8 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     listarVersionesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { metodo: "GET", cache: "no-store", signal }),
+    crearVersionDesdePublicada: (id, fuenteVersionId) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { cuerpo: { fuenteVersionId } }),
     listarNochesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches`, { metodo: "GET", cache: "no-store", signal }),
     crearNocheEdicion: (id, cuerpo) =>

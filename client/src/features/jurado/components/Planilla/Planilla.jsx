@@ -29,12 +29,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const [comparsaActiva, setComparsaActiva] = useState(null);
   const [filaActivaId, setFilaActivaId] = useState(null);
   const canal = useRef(null);
-  const timerToastRef = useRef(null);
   const escribiendo = escriturasActivas > 0;
-
-  useEffect(() => () => {
-    clearTimeout(timerToastRef.current);
-  }, []);
 
   useEffect(() => {
     let vigente = true;
@@ -398,7 +393,6 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     return v === 0 || notas.includes(v);
   }).length;
   const faltantes = totalRequeridas - totalCompletadas;
-  const porcentaje = totalRequeridas > 0 ? Math.round((totalCompletadas / totalRequeridas) * 100) : 100;
 
   const comparsaSeleccionada = comparsasOrdenadas.find((g) => g.nombre === comparsaActiva) ?? comparsasOrdenadas[0] ?? null;
   const filasDeComparsa = comparsaSeleccionada?.filas ?? [];
@@ -425,6 +419,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
   function seleccionarComparsa(nombreComparsa) {
     setVerResumen(false);
+    setUltimoVoto(null);
     setComparsaActiva(nombreComparsa);
     const grupo = comparsasOrdenadas.find((g) => g.nombre === nombreComparsa);
     if (!grupo) return;
@@ -438,17 +433,20 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
   function irAFila(id, comparsaNombre) {
     setVerResumen(false);
+    setUltimoVoto(null);
     if (comparsaNombre) setComparsaActiva(comparsaNombre);
     setFilaActivaId(id);
   }
 
   function irAlAnterior() {
     if (indiceFilaActual > 0) {
+      setUltimoVoto(null);
       setFilaActivaId(filasDeComparsa[indiceFilaActual - 1].id);
     }
   }
 
   function irAlSiguiente() {
+    setUltimoVoto(null);
     if (indiceFilaActual < filasDeComparsa.length - 1) {
       setFilaActivaId(filasDeComparsa[indiceFilaActual + 1].id);
       return;
@@ -466,9 +464,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     setVotoPendiente(null);
     if (!resultado || resultado.estado !== "borrador") return;
 
-    clearTimeout(timerToastRef.current);
     setUltimoVoto({ comparsa: seleccionado.comparsa, rubro: seleccionado.rubro, valor: seleccionado.valor });
-    timerToastRef.current = setTimeout(() => setUltimoVoto(null), 4000);
   }
 
   return (
@@ -510,49 +506,6 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           ) : null}
         </div>
       </div>
-
-      {/* Progreso general (sin sumas numéricas de puntaje) */}
-      <div className={styles.progressPanel}>
-        <div className={styles.progressInfo}>
-          <p className={styles.progressTitle}>Avance de la planilla</p>
-          <p className={styles.progressHint}>
-            {!planilla.filas.length
-              ? "La planilla no tiene filas para confirmar."
-              : !totalRequeridas
-                ? (heredadas.size
-                  ? "No quedan puntajes pendientes. Podés confirmar la planilla."
-                  : "Esta planilla solo tiene filas informativas. Podés confirmarla sin puntajes.")
-                : completa
-                  ? "Planilla completa."
-                  : `Faltan ${faltantes} ${faltantes === 1 ? "puntuación" : "puntuaciones"} para confirmar.`}
-          </p>
-        </div>
-        {totalRequeridas > 0 ? (
-          <div className={styles.progressMeterWrap}>
-            <div className={styles.progressMeterHeader}>
-              <span>Ítems evaluados</span>
-              <strong>{totalCompletadas} de {totalRequeridas}</strong>
-            </div>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <div className={styles.progressFill} style={{ width: `${porcentaje}%` }} />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {ultimoVoto ? (
-        <div role="status" aria-live="polite" className={styles.voteToast}>
-          <div className={styles.voteToastContent}>
-            <IconoCheck size={18} />
-            <span>
-              Voto registrado: <strong>{ultimoVoto.comparsa} · {ultimoVoto.rubro}</strong>
-            </span>
-          </div>
-          <span className={`${styles.badge} ${ultimoVoto.valor === 0 ? styles.badgeWarning : styles.badgeSuccess}`}>
-            {ultimoVoto.valor === 0 ? "No se presentó" : `${ultimoVoto.valor} pts`}
-          </span>
-        </div>
-      ) : null}
 
       {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
 
@@ -677,9 +630,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                           <span className={styles.summaryItemLabel}>
                             {f.rubro.nombre}{!esReq && !esHeredada ? " (Info)" : ""}
                           </span>
-                          {puntuada ? (
-                            <span className={styles.summaryStatusTag}>Votado</span>
-                          ) : null}
+                          {puntuada ? <span className={styles.summaryStatusTag}>Votado</span> : null}
                         </button>
                       </li>
                     );
@@ -721,6 +672,18 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 const haySiguienteEnComparsa = indiceFilaActual < filasDeComparsa.length - 1;
                 const haySiguienteComparsa = idxComparsa >= 0 && idxComparsa < comparsasOrdenadas.length - 1;
                 const haySiguiente = haySiguienteEnComparsa || haySiguienteComparsa;
+                const cabeceraComparsa = (
+                  <div className={styles.scoreCardHeader}>
+                    <div className={styles.scoreCardTitles}>
+                      <p className={styles.comparsaLabel}>
+                        <LogoComparsa src={logoComparsa} size="md" />
+                        <span>{comparsa}</span>
+                      </p>
+                      <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
+                      {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
+                    </div>
+                  </div>
+                );
 
                 const barraNavegacion = (
                   <div className={styles.stepperNav}>
@@ -749,17 +712,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 if (heredadas.has(id)) {
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
-                      <div className={styles.scoreCardHeader}>
-                        <div className={styles.scoreCardTitles}>
-                          <p className={styles.comparsaLabel}>
-                            <LogoComparsa src={logoComparsa} size="md" />
-                            <span>{comparsa}</span>
-                          </p>
-                          <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                          {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                        </div>
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado (no editable)</span>
-                      </div>
+                      {cabeceraComparsa}
+                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado (no editable)</span>
                       {barraNavegacion}
                     </article>
                   );
@@ -768,17 +722,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 if (!requeridas.has(id)) {
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
-                      <div className={styles.scoreCardHeader}>
-                        <div className={styles.scoreCardTitles}>
-                          <p className={styles.comparsaLabel}>
-                            <LogoComparsa src={logoComparsa} size="md" />
-                            <span>{comparsa}</span>
-                          </p>
-                          <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                          {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                        </div>
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Fila informativa</span>
-                      </div>
+                      {cabeceraComparsa}
+                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>Fila informativa</span>
                       {barraNavegacion}
                     </article>
                   );
@@ -798,59 +743,41 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                     aria-label={`${comparsa} · ${rubro.nombre}`}
                     className={`${styles.scoreCard} ${evaluada ? styles.scoreCardScored : styles.scoreCardActive}`}
                   >
-                    <div className={styles.scoreCardHeader}>
-                      <div className={styles.scoreCardTitles}>
-                        <p className={styles.comparsaLabel}>
-                          <LogoComparsa src={logoComparsa} size="md" />
-                          <span>{comparsa}</span>
-                        </p>
-                        <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                        {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                      </div>
-                      {evaluada ? (
-                        <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
-                          <IconoCheck size={14} />
-                          {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
-                        </span>
-                      ) : (
-                        <span className={`${styles.badge} ${styles.badgeAccent}`}>Por votar</span>
-                      )}
-                    </div>
-
+                    {cabeceraComparsa}
                     {evaluada ? (
-                      <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
-                        <span className={styles.decisionIcon}>
-                          <IconoCheck size={24} />
-                        </span>
-                        <span className={`${styles.decisionScoreBadge} ${ausente ? styles.decisionScoreBadgeWarning : ""}`}>
-                          {valor}
-                        </span>
-                        <div className={styles.decisionTextGroup}>
-                          <strong className={styles.decisionHeadline}>
-                            {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
-                          </strong>
-                          <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <p className={styles.scalePrompt}>Seleccioná la puntuación</p>
-                        <div className={styles.scaleGrid}>
-                          {notas.map((nota) => (
-                            <button
-                              key={nota}
-                              type="button"
-                              aria-pressed={false}
-                              disabled={filaBloqueada}
-                              className={styles.scoreTile}
-                              onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
-                            >
-                              {nota}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div className={styles.cardActionsRow}>
+                        <>
+                          <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
+                            <span className={styles.decisionIcon}>
+                              <IconoCheck size={24} />
+                            </span>
+                            <div className={styles.decisionTextGroup}>
+                              <strong className={styles.decisionHeadline}>
+                                {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
+                              </strong>
+                              <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
+                            </div>
+                          </div>
+                          <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
+                            {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <p className={styles.scalePrompt}>Seleccioná una puntuación del 1 al 5</p>
+                          <div className={styles.scaleGrid}>
+                            {notas.map((nota) => (
+                              <button
+                                key={nota}
+                                type="button"
+                                aria-pressed={false}
+                                disabled={filaBloqueada}
+                                className={styles.scoreTile}
+                                onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
+                              >
+                                {nota}
+                              </button>
+                            ))}
+                          </div>
                           <button
                             type="button"
                             aria-pressed={false}
@@ -861,9 +788,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                             <IconoAlerta size={15} />
                             No se presentó
                           </button>
-                        </div>
-                      </>
-                    )}
+                        </>
+                      )}
 
                     {barraNavegacion}
                   </div>
@@ -914,24 +840,34 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
       {/* Modal de confirmación de voto individual */}
       {votoPendiente ? (
-        <Modal title="Confirmar votación" tone="vote" icon="star" onClose={() => setVotoPendiente(null)} showCloseButton>
+        <Modal
+          title="¿Confirmar voto?"
+          dialogLabel="Confirmar votación"
+          tone="vote"
+          icon="star"
+          onClose={() => setVotoPendiente(null)}
+        >
           <div className={styles.modalBody}>
             <div className={styles.voteSummaryBox}>
-              <div>
-                <p className={styles.comparsaLabel}>{votoPendiente.comparsa}</p>
+              <div className={styles.voteSummaryDetails}>
+                <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
                 <p className={styles.voteSummaryRubro}>{votoPendiente.rubro}</p>
                 {votoPendiente.participante ? (
-                  <p className={styles.modalComparsaCount}>{votoPendiente.participante}</p>
+                  <p className={styles.voteSummaryParticipant}>{votoPendiente.participante}</p>
                 ) : null}
               </div>
-              <div className={`${styles.voteSummaryScore} ${votoPendiente.valor === 0 ? styles.voteSummaryScoreWarning : ""}`}>
-                {votoPendiente.valor === 0 ? "No se presentó" : `${votoPendiente.valor} ${votoPendiente.valor === 1 ? "pt" : "pts"}`}
-              </div>
+              <span
+                className={`${styles.voteSummaryScore} ${votoPendiente.valor === 0 ? styles.voteSummaryScoreWarning : ""}`}
+              >
+                {votoPendiente.valor === 0
+                  ? "No se presentó"
+                  : `${votoPendiente.valor} ${votoPendiente.valor === 1 ? "punto" : "puntos"}`}
+              </span>
             </div>
-            <p className={styles.modalWarningText}>
+            <p className={styles.voteConfirmationPrompt}>
               Una vez confirmada, esta votación <strong>no puede ser modificada</strong>.
             </p>
-            <div className={styles.modalFooter}>
+            <div className={styles.voteDialogActions}>
               <button
                 type="button"
                 className={styles.btnSecondary}
@@ -946,7 +882,26 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 disabled={escribiendo}
                 onClick={() => void confirmarVotoIndividual()}
               >
-                Confirmar voto
+                {escribiendo ? "Guardando…" : "Confirmar voto"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {/* Acuse visual del voto recién registrado en este dispositivo */}
+      {ultimoVoto ? (
+        <Modal title="¡Voto registrado!" tone="success" icon="check" onClose={() => setUltimoVoto(null)}>
+          <div className={styles.modalBody}>
+            <p className={styles.voteRegisteredText}>
+              {ultimoVoto.comparsa} · {ultimoVoto.rubro}
+            </p>
+            <span className={`${styles.badge} ${ultimoVoto.valor === 0 ? styles.badgeWarning : styles.badgeSuccess}`}>
+              {ultimoVoto.valor === 0 ? "No se presentó" : `${ultimoVoto.valor} ${ultimoVoto.valor === 1 ? "punto" : "puntos"}`}
+            </span>
+            <div className={styles.voteDialogActions}>
+              <button type="button" className={styles.btnPrimary} onClick={() => setUltimoVoto(null)}>
+                Aceptar
               </button>
             </div>
           </div>
