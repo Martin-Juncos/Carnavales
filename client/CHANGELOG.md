@@ -6,6 +6,24 @@
 
 Formato: `fecha — archivo — cambio — motivo`.
 
+## 2026-11-30
+
+### Base visual compartida: tema y plumas
+
+- **`client/src/styles/tokens.css`** — Reescrito. Centraliza la paleta oficial, superficies claras/oscuras, tintes translúcidos de esa misma paleta, radios de botón de 21px y el bloque `:root[data-theme="oscuro"]`. Es la única fuente de colores y permite que los componentes existentes cambien de tema sin duplicar reglas.
+- **`client/src/styles/global.css`** — Modificado. El fondo y el color base consumen `--color-app-background` y `--color-ink`, con transición al cambiar de tema.
+- **`client/src/shared/theme/tema.js`** — Creado. Lógica pura del tema: normalización, alternancia, persistencia y aplicación de `data-theme` y `color-scheme`.
+- **`client/src/shared/theme/ThemeProvider.jsx`** — Creado. Proveedor único del tema con `useTema()`; aplica y persiste la elección sin recargar.
+- **`client/src/shared/theme/plumas.js`** — Creado. Asigna el WebP oficial rojo salmón o verde según el tema global.
+- **`client/src/components/ThemeToggle/ThemeToggle.jsx`** y **`.module.css`** — Creados. Switch píldora magenta, iconos de sol/luna, eco 3D y estado accesible con `role="switch"`.
+- **`client/src/features/auth/components/FeatherBackground/FeatherBackground.jsx`** y **`.module.css`** — Modificados. Usan el WebP oficial del tema como imagen, sin máscara ni recoloreado; la composición y dimensiones no cambian.
+- **`client/src/main.jsx`** — Modificado. Aplica el tema antes del primer render y envuelve la aplicación con `ThemeProvider`.
+- **`client/src/features/auth/components/LoginPage/LoginPage.jsx`** y **`AuthShell.jsx`** — Modificados. Incorporan el selector flotante de tema y el fondo según el tema.
+- **`client/src/features/admin/components/PanelAdministracion/PanelAdministracion.jsx`**, **`client/src/features/jurado/components/CabeceraJurado/CabeceraJurado.jsx`**, **`client/src/features/escribano/components/PanelEscribano/PanelEscribano.jsx`** y **`client/src/App.jsx`** — Modificados. Incorporan el selector compartido en la navegación o cabecera correspondiente.
+- **`client/src/components/Button/Button.module.css`** — Modificado. El botón secundario usa blanco, borde gris y texto negro, como cancelar/negar.
+- **`client/src/components/ThemeToggle/ThemeToggle.test.jsx`**, **`client/src/shared/theme/tema.test.js`**, **`client/src/shared/theme/plumas.test.js`** y **`client/src/features/auth/components/FeatherBackground/FeatherBackground.test.jsx`** — Creados. Cubren persistencia, aplicación del atributo, alternancia y correspondencia de plumas por tema.
+- **`client/README.md`** — Modificado. Documenta temas, tokens y recursos de plumas actualizados.
+
 ## 2026-11-18
 
 ### Configuración del cliente

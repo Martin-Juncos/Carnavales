@@ -11,10 +11,20 @@ confirmación explícita antes de ejecutar el cierre.
 sesión activa con rol `ESCRIBANO`. Devuelve `401` sin sesión, `403` sin ese rol
 y `404` si la noche competitiva no existe en la edición.
 
-La respuesta `200` contiene únicamente `nocheId`, `puedeCerrar` y `motivo`.
+La respuesta `200` contiene `nocheId`, `puedeCerrar` y `motivo`.
 `motivo` es `null` si se cumplen los requisitos; de lo contrario es
 `noche_cerrada`, `noche_no_abierta`, `instantanea_no_disponible`, `sin_planillas_esperadas`
-o `planillas_pendientes`. No se muestran puntajes ni conteos.
+o `planillas_pendientes`.
+
+Si la noche tiene instantánea de planillas esperadas, la respuesta incluye además
+`avance`: `{ esperadas, recibidas, planillas }`. Cada elemento de `planillas`
+corresponde a una obligación de la instantánea y contiene `id`, `jurado` (nombre
+de quien debe entregarla, o del suplente si hay relevo), `especialidad`,
+`relevo`, `recibida` y `recibidaEn` (o `null`). Aplica la misma regla que el
+motivo de bloqueo: solo cuenta un acuse oficial de la versión congelada. Sin
+instantánea, `avance` se omite. **Nunca se devuelven puntajes** (D15); la
+ampliación a conteos y estado de recepción por jurado fue aprobada el
+2026-11-30.
 
 Cada obligación de la instantánea requiere un acuse oficial de la versión
 congelada. Una planilla recibida de un suplente con relevo registrado satisface

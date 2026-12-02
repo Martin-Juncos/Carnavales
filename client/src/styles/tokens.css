@@ -1,82 +1,92 @@
 /*
- * Fuente única de design tokens del cliente: colores, radios, efecto eco,
- * opacidad de la tarjeta translúcida, tipografía, sombras y movimiento.
- * Ningún CSS Module debe declarar colores literales; consume estas variables.
+ * Fuente única de design tokens del cliente: colores, superficies, radios,
+ * efecto eco, tipografía, sombras y movimiento.
+ *
+ * Identidad: magenta #e91e63, azul #3f51b5, verde #8bc34a, rojo salmón #ff5252,
+ * amarillo #ffc107, blanco #ffffff, negro #000000 y gris #807c7c.
+ * Los tonos translúcidos son opacidades de esos mismos colores, no nuevas
+ * marcas. Ningún CSS Module debe declarar colores literales.
  */
+
 :root {
-  /* Paleta confirmada del login */
   --color-rose: #e91e63;
-  --color-coral: #ff5252;
-  --color-coral-dark: #c62828;
   --color-blue: #3f51b5;
-  --color-blue-dark: #283593;
+  --color-green: #8bc34a;
+  --color-coral: #ff5252;
   --color-yellow: #ffc107;
   --color-white: #ffffff;
+  --color-black: #000000;
+  --color-gray: #807c7c;
 
-  /* Neutros derivados de la paleta para texto y contraste */
-  --color-ink: #2b1520;
-  --color-ink-placeholder: #8a6a76;
+  /* Alias históricos de la identidad. */
+  --color-coral-dark: var(--color-black);
+  --color-blue-dark: var(--color-black);
 
-  /* Botón secundario: blanco con eco gris cálido derivado del rosa */
-  --color-secondary: #ffffff;
-  --color-secondary-echo: #d8c5cb;
+  /* Texto y controles neutros */
+  --color-ink: var(--color-black);
+  --color-ink-placeholder: var(--color-gray);
+  --color-secondary: var(--color-white);
+  --color-secondary-echo: var(--color-gray);
+
+  /* Fondo de la aplicación y superficies elevadas */
+  --color-app-background: var(--color-rose);
+  --color-surface: var(--color-white);
+  --color-surface-subtle: rgba(128, 124, 124, 0.08);
+  --color-border: var(--color-gray);
 
   /* Superficies, bordes y sombras */
   --color-glass-border: rgba(255, 255, 255, 0.55);
   --color-field-focus-ring: rgba(63, 81, 181, 0.3);
-  --color-focus-outline: #2b1520;
-  --color-overlay: rgba(48, 8, 26, 0.62);
-  --color-modal-shadow: rgba(48, 8, 26, 0.32);
-  --color-card-shadow: rgba(86, 8, 40, 0.22);
-  --color-title-shadow: rgba(89, 8, 41, 0.35);
-  --color-admin-page: #f8f6f7;
-  --color-admin-border: #d8cdd2;
-  --color-admin-muted: #654d59;
-  --color-admin-accent: #a31045;
-  --color-admin-accent-surface: #fce8ef;
+  --color-focus-outline: var(--color-black);
+  --color-overlay: rgba(0, 0, 0, 0.62);
+  --color-modal-shadow: rgba(0, 0, 0, 0.32);
+  --color-card-shadow: rgba(0, 0, 0, 0.22);
+  --color-title-shadow: rgba(0, 0, 0, 0.35);
+  --color-admin-page: var(--color-white);
+  --color-admin-border: var(--color-gray);
+  --color-admin-muted: var(--color-gray);
+  --color-admin-accent: var(--color-rose);
+  --color-admin-accent-surface: rgba(233, 30, 99, 0.08);
 
   /* Superficies y estados del flujo de votación del Jurado */
-  --color-jurado-canvas: #fcebf1;
-  --color-jurado-surface: #ffffff;
-  --color-jurado-surface-subtle: #fff7fa;
-  --color-jurado-rose-soft: #f9dce7;
-  --color-jurado-accent: #d81b60;
-  --color-jurado-accent-hover: #ad1457;
-  --color-jurado-accent-border: #f0a8c3;
-  --color-jurado-border: #ebd6df;
-  --color-jurado-success: #2e7d32;
-  --color-jurado-success-bg: #eaf3de;
-  --color-jurado-success-border: #b7d59c;
-  --color-jurado-warning: #9a5b00;
-  --color-jurado-warning-bg: #fff7eb;
-  --color-jurado-warning-border: #ebd0b3;
-  --color-jurado-danger: #c62828;
-  --color-jurado-danger-bg: #fdecec;
-  --color-jurado-danger-border: #f1b5b5;
-  --color-jurado-shadow: rgba(86, 8, 40, 0.14);
+  --color-jurado-canvas: var(--color-white);
+  --color-jurado-surface: var(--color-white);
+  --color-jurado-surface-subtle: rgba(233, 30, 99, 0.05);
+  --color-jurado-rose-soft: rgba(233, 30, 99, 0.12);
+  --color-jurado-accent: var(--color-rose);
+  --color-jurado-accent-hover: var(--color-coral);
+  --color-jurado-accent-border: rgba(233, 30, 99, 0.45);
+  --color-jurado-border: rgba(128, 124, 124, 0.45);
+  --color-jurado-success: var(--color-green);
+  --color-jurado-success-bg: rgba(139, 195, 74, 0.16);
+  --color-jurado-success-border: var(--color-green);
+  --color-jurado-warning: var(--color-yellow);
+  --color-jurado-warning-bg: rgba(255, 193, 7, 0.18);
+  --color-jurado-warning-border: var(--color-yellow);
+  --color-jurado-danger: var(--color-coral);
+  --color-jurado-danger-bg: rgba(255, 82, 82, 0.12);
+  --color-jurado-danger-border: var(--color-coral);
+  --color-jurado-shadow: rgba(0, 0, 0, 0.14);
 
-  /* Diálogos: tonos por intención. Reutilizan los valores ya confirmados del Jurado. */
-  --color-modal-border: #ebd6df;
-  --color-modal-subtle: #fbf6f8;
-  --color-modal-shadow-strong: rgba(48, 8, 26, 0.35);
-  --color-info-soft: #e8eaf6;
-  --color-success: var(--color-jurado-success);
+  /* Diálogos: tonos por intención, derivados de la paleta. */
+  --color-modal-border: var(--color-gray);
+  --color-modal-subtle: rgba(128, 124, 124, 0.06);
+  --color-modal-shadow-strong: rgba(0, 0, 0, 0.35);
+  --color-info-soft: rgba(63, 81, 181, 0.1);
+  --color-success: var(--color-green);
   --color-success-soft: var(--color-jurado-success-bg);
-  --color-warning: var(--color-jurado-warning);
+  --color-warning: var(--color-yellow);
   --color-warning-soft: var(--color-jurado-warning-bg);
   --color-warning-border: var(--color-jurado-warning-border);
-  --color-danger: var(--color-coral-dark);
-  --color-danger-echo: #7f1d1d;
+  --color-danger: var(--color-coral);
+  --color-danger-echo: var(--color-black);
   --color-danger-soft: var(--color-jurado-danger-bg);
   --color-danger-border: var(--color-jurado-danger-border);
-  --color-vote: var(--color-jurado-accent);
-  --color-vote-soft: #fce4ec;
-  --color-field-border: var(--color-admin-border);
+  --color-vote: var(--color-rose);
+  --color-vote-soft: rgba(233, 30, 99, 0.08);
+  --color-field-border: var(--color-gray);
 
-  /* Plumas: el asset original es magenta y se recolorea por máscara */
-  --feather-tint: var(--color-coral);
-
-  /* Opacidad ajustable de la tarjeta blanca translúcida */
+  /* Opacidad ajustable de la tarjeta translúcida */
   --glass-card-alpha: 0.6;
   --color-glass-card: rgba(255, 255, 255, var(--glass-card-alpha));
 
@@ -84,7 +94,7 @@
   --radius-card: 50px;
   --radius-modal: 24px;
   --radius-badge: 14px;
-  --radius-button: 12px;
+  --radius-button: 21px;
   --radius-field: 12px;
   --radius-code-cell: 12px;
   --radius-icon-button: 12px;
@@ -95,7 +105,7 @@
   --echo-offset-y: var(--echo-offset);
 
   /* Tipografía */
-  --font-sans: "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-sans: "Montserrat", "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
   --font-display: "Montserrat", var(--font-sans);
   --font-size-xs: 0.8125rem;
   --font-size-sm: 0.9375rem;
@@ -103,6 +113,7 @@
   /* 19px bold: el coral #ff5252 alcanza 3:1 sobre blanco como texto grande. */
   --font-size-link: 1.1875rem;
   --font-size-xl: clamp(1.375rem, 1.1rem + 0.7vw, 1.75rem);
+  --font-size-title: clamp(2.35rem, 1.4rem + 3.1vw, 3.9rem);
 
   /* Composición y espaciado */
   --page-gutter: clamp(20px, 4vw, 56px);
@@ -113,4 +124,65 @@
   --duration-fast: 140ms;
   --duration-base: 220ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/*
+ * Modo oscuro: fondo negro, textos blancos y superficies oscuras.
+ * Las plumas verdes se eligen en plumas.js, no desde CSS.
+ */
+:root[data-theme="oscuro"] {
+  --color-coral-dark: var(--color-coral);
+  --color-blue-dark: var(--color-gray);
+
+  --color-ink: var(--color-white);
+  --color-ink-placeholder: var(--color-gray);
+  --color-secondary: var(--color-black);
+  --color-secondary-echo: var(--color-gray);
+
+  --color-app-background: var(--color-black);
+  --color-surface: var(--color-black);
+  --color-surface-subtle: rgba(255, 255, 255, 0.06);
+  --color-border: var(--color-gray);
+
+  --color-glass-border: rgba(255, 255, 255, 0.25);
+  --color-field-focus-ring: rgba(255, 193, 7, 0.45);
+  --color-focus-outline: var(--color-yellow);
+  --color-overlay: rgba(0, 0, 0, 0.78);
+  --color-modal-shadow: rgba(0, 0, 0, 0.55);
+  --color-card-shadow: rgba(0, 0, 0, 0.6);
+  --color-title-shadow: rgba(0, 0, 0, 0.65);
+  --color-admin-page: var(--color-black);
+  --color-admin-border: var(--color-gray);
+  --color-admin-muted: rgba(255, 255, 255, 0.7);
+  --color-admin-accent: var(--color-rose);
+  --color-admin-accent-surface: rgba(233, 30, 99, 0.18);
+
+  --color-jurado-canvas: var(--color-black);
+  --color-jurado-surface: var(--color-black);
+  --color-jurado-surface-subtle: rgba(255, 255, 255, 0.06);
+  --color-jurado-rose-soft: rgba(233, 30, 99, 0.22);
+  --color-jurado-accent: var(--color-rose);
+  --color-jurado-accent-hover: var(--color-coral);
+  --color-jurado-accent-border: var(--color-rose);
+  --color-jurado-border: rgba(255, 255, 255, 0.25);
+  --color-jurado-success: var(--color-green);
+  --color-jurado-success-bg: rgba(139, 195, 74, 0.18);
+  --color-jurado-success-border: var(--color-green);
+  --color-jurado-warning: var(--color-yellow);
+  --color-jurado-warning-bg: rgba(255, 193, 7, 0.18);
+  --color-jurado-warning-border: var(--color-yellow);
+  --color-jurado-danger: var(--color-coral);
+  --color-jurado-danger-bg: rgba(255, 82, 82, 0.18);
+  --color-jurado-danger-border: var(--color-coral);
+  --color-jurado-shadow: rgba(0, 0, 0, 0.6);
+
+  --color-modal-border: var(--color-gray);
+  --color-modal-subtle: rgba(255, 255, 255, 0.06);
+  --color-modal-shadow-strong: rgba(0, 0, 0, 0.7);
+  --color-info-soft: rgba(63, 81, 181, 0.28);
+  --color-danger-echo: var(--color-gray);
+  --color-vote-soft: rgba(233, 30, 99, 0.18);
+  --color-field-border: var(--color-gray);
+
+  --color-glass-card: rgba(0, 0, 0, var(--glass-card-alpha));
 }

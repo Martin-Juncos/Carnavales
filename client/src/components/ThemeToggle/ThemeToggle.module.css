@@ -1,0 +1,91 @@
+/*
+ * Estilos del interruptor de tema: píldora magenta con eco 3D.
+ * Mantiene dimensiones táctiles y no depende del hover para comunicar estado.
+ * Depende de tokens.css.
+ */
+.toggle {
+  --toggle-echo: var(--color-gray);
+  --toggle-echo-offset: 5px;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 12px 4px 6px;
+  border: 1px solid var(--color-white);
+  border-radius: 999px;
+  background: var(--color-rose);
+  box-shadow: calc(var(--toggle-echo-offset) * -1) var(--toggle-echo-offset) 0 0 var(--toggle-echo);
+  color: var(--color-white);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.toggle:hover {
+  transform: translate(-1px, 1px);
+  box-shadow:
+    calc((var(--toggle-echo-offset) + 1px) * -1) calc(var(--toggle-echo-offset) + 1px) 0 0
+    var(--toggle-echo);
+}
+
+.toggle:active {
+  transform: translate(calc(var(--toggle-echo-offset) * -1), var(--toggle-echo-offset));
+  box-shadow: 0 0 0 0 transparent;
+}
+
+.toggle:focus-visible {
+  outline: 3px solid var(--color-yellow);
+  outline-offset: 4px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-black);
+}
+
+.icono {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  opacity: 0.45;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.icono img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+/* El icono activo se distingue por opacidad y anillo, no solo por color. */
+.activo {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--color-white);
+}
+
+.texto {
+  min-width: 3.4rem;
+  text-align: left;
+}
+
+@media (max-width: 520px) {
+  .toggle {
+    padding-right: 8px;
+  }
+
+  .texto {
+    min-width: 0;
+  }
+}

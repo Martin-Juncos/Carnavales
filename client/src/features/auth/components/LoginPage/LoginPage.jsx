@@ -3,6 +3,7 @@
  * contraseña, código OTP y sesión. Depende de LoginCard, AccessCodeModal, ErrorModal y lib/auth.js.
  */
 import { useMemo, useState } from 'react';
+import { ThemeToggle } from '../../../../components/ThemeToggle/ThemeToggle.jsx';
 import { BrandPanel } from '../BrandPanel/BrandPanel.jsx';
 import { FeatherBackground } from '../FeatherBackground/FeatherBackground.jsx';
 import { LoginCard } from '../LoginCard/LoginCard.jsx';
@@ -36,18 +37,17 @@ export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
   return (
     <main className={styles.page}>
       <FeatherBackground />
+      <ThemeToggle className={styles.themeToggle} />
 
       <div className={styles.content}>
-        <div className={styles.brandSlot}>
-          <BrandPanel>
-            <LoginCard
-              authenticate={acceso.authenticate}
-              onAuthenticated={handleAuthenticated}
-              onInvalidCredentials={() => setErrorOpen(true)}
-              onRecuperar={onRecuperar}
-            />
-          </BrandPanel>
-        </div>
+        <BrandPanel>
+          <LoginCard
+            authenticate={acceso.authenticate}
+            onAuthenticated={handleAuthenticated}
+            onInvalidCredentials={() => setErrorOpen(true)}
+            onRecuperar={onRecuperar}
+          />
+        </BrandPanel>
       </div>
 
       {errorOpen && <ErrorModal onClose={() => setErrorOpen(false)} />}

@@ -1,9 +1,9 @@
 # Guía de uso
 
 Esta guía cubre el acceso, la administración de cuentas y el ciclo operativo
-completo de una edición hasta P6C: configuración y apertura, votación del Jurado
+completo de una edición hasta P6D: configuración y apertura, votación del Jurado
 sin conexión, suplencias, cierre de noche, penalizaciones digitales, cierre
-total y cálculo/publicación de resultados.
+total, cálculo/publicación de resultados y emisión de actas oficiales.
 
 Para instalar y arrancar los servicios, consulta el [README principal](../README.md),
 la guía de la [API](../api/README.md) y la del [cliente](../client/README.md).
@@ -129,20 +129,28 @@ lineal en 4 etapas:
 
 1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
    especialidades (código automático).
-2. **Evaluación:** rubros nominativos o aleatorios y asignación de
-   especialidades por rubro. La escala `1–5` de 2027 se configura
-   automáticamente en borrador.
+2. **Categorías y rubros:** rubros nominativos o aleatorios, categorías
+   opcionales para agruparlos (alta con orden automático, borrado solo sin
+   rubros asignados) y asignación de especialidades por rubro. La versión del
+   reglamento se crea automáticamente; esta etapa es donde definís su contenido.
+   El asistente marca esta etapa completa cuando hay al menos un rubro y todos
+   tienen una especialidad asignada; no exige publicar todavía. La escala `1–5`
+   se aplica automáticamente; no hay que elegirla.
 3. **Comparsas y orden:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
-   como Reina) y orden de salida por jornada en `DRAFT` (guardado protegido por
-   modal).
+   como Reina), sujetos `GRUPO` con sus integrantes (altas y bajas con
+   confirmación) y una representación textual opcional por sujeto, y orden de
+   salida por jornada en `DRAFT` (guardado protegido por modal).
 4. **Planilla y habilitación:** botón único **Preparar y sincronizar planillas**
-   (crea automáticamente los sujetos de comparsa, genera la planilla base y
-   guarda las selecciones por noche), vista previa, acceso opcional para
-   **Ajustar excepciones por noche**, publicación de versión y apertura de
-   edición y jornadas con confirmación en modal. Al abrir la primera jornada se
-   muestra un aviso persistente de congelación del reglamento y padrón.
+    (crea automáticamente los sujetos de comparsa, genera la planilla base y
+     guarda las selecciones por noche), vista previa, acceso opcional para
+     **Ajustar excepciones por noche**, publicación de versión cuando el checklist
+     esté completo y apertura de edición y jornadas con confirmación en modal.
+     Al abrir la primera jornada se muestra un aviso persistente de congelación
+     del reglamento y padrón. Las selecciones de planilla de otras jornadas que
+     sigan en borrador se pueden completar desde **Ajustar excepciones por noche**;
+     una jornada ya abierta queda en solo lectura.
 
 Usa **Volver a ediciones** para cambiar de año. En **Ediciones**, **Eliminar**
 borra la edición completa tras confirmar en un modal. Se bloquea solo si una
@@ -162,13 +170,18 @@ constancia nueva.
    guardada en el dispositivo; **Recibida** significa que el servidor dio acuse
    y el navegador lo guardó. Para volver a abrirla usa el mismo perfil del
    navegador y necesita conexión.
-3. **Escribano:** en la **Mesa de Escribano** (con barra lateral por etapas),
-   entra en **Cierre de noche**, selecciona la noche y consulta su estado. Si
+3. **Escribano:** la **Mesa de Escribano** elige el evento una sola vez, arriba
+   (por defecto, el que tiene la votación sin cerrar), y abre en **Resumen**: los
+   pasos del evento en orden, con el actual destacado. En **Cierre de noche** ve
+   las noches de ese evento; la que está en votación queda elegida y su estado se
+   actualiza solo cada pocos segundos. Si
    falta un acuse, puede pulsar **Actualizar estado**. Cuando se habilite
    **Cerrar noche**, confirma la acción en el diálogo. El cierre no se puede
-   deshacer y no muestra puntajes ni conteos.
+   deshacer. Debajo del estado ve cuántas planillas esperadas recibió el
+   servidor y cuáles faltan, por jurado y especialidad (las pendientes primero);
+   nunca ve puntajes.
 
-### Penalizaciones, cierre total y resultados (P6A–P6C)
+### Penalizaciones, cierre total, resultados y actas (P6A–P6D)
 
 Desde la barra lateral de la **Mesa de Escribano**:
 
@@ -190,6 +203,13 @@ Desde la barra lateral de la **Mesa de Escribano**:
   panel de Administración (solo lectura), puede consultar snapshots y puntajes
   detallados una vez cerrada la votación completa. El rol **Jurado** nunca
   accede al escrutinio ni a puntajes ajenos.
+- **Actas oficiales (P6D):** sobre un resultado publicado, el Escribano emite
+  un acta en PDF y CSV con hash SHA-256 por archivo. Cada emisión crea una
+  versión nueva e inmutable; el reenvío con el mismo `operationId` no duplica
+  el acta. Escribano y Administrador pueden listar, descargar y verificar la
+  integridad de las versiones. El acta incluye clasificación, desglose por
+  rubro, penalizaciones y resoluciones de empate, pero nunca notas individuales
+  por jurado.
 
 ### Si hay que activar un suplente
 
@@ -212,8 +232,7 @@ Desde la barra lateral de la **Mesa de Escribano**:
 
 - La interfaz no permite registrar cuentas libremente; el alta se inicia por
   invitación y la primera cuenta se crea con el comando de bootstrap.
-- Quedan pendientes las **actas oficiales PDF/CSV con hash SHA-256 (P6D)** y
-  un eventual flujo digital de impugnaciones (diferido post-v1).
+- Queda pendiente un eventual flujo digital de impugnaciones (diferido post-v1).
 - Una noche sin instantánea verificable, sin planillas esperadas o con una
   planilla pendiente no se puede cerrar. No hay un mecanismo aprobado de
   excepción ni de reasociación de reemplazos históricos.

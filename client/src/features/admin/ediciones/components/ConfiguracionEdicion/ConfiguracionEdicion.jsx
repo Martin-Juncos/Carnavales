@@ -12,6 +12,8 @@ import {
   progresoDeEdicion,
 } from "../../resumen-edicion.js";
 import styles from "../../ConfiguracionEdicion.module.css";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 
 const planillasPorDefecto = crearClientePlanillasNoche();
 
@@ -36,9 +38,13 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const [pasoActivo, setPasoActivo] = useState("jornadas");
   const [noches, setNoches] = useState([]);
   const [especialidades, setEspecialidades] = useState([]);
-  const [resumen, setResumen] = useState({ noches: null, especialidades: null, comparsas: null });
+  const [resumen, setResumen] = useState({
+    noches: null, especialidades: null, comparsas: null, rubros: null, rubrosSinEspecialidad: null,
+  });
   const [estadoActual, setEstadoActual] = useState(edicion.estado);
   const [versionActiva, setVersionActiva] = useState(edicion.version ?? null);
+  const [errorVersion, setErrorVersion] = useState("");
+  const [recargaVersion, setRecargaVersion] = useState(0);
 
   // Los listados de noches y especialidades también alimentan el conteo del progreso.
   const registrarNoches = useCallback((items) => {
@@ -52,30 +58,51 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   useEffect(() => { encabezado.current?.focus(); }, []);
 
+  // El progreso y el estado del reglamento se releen solos, para reflejar lo que cargan otros
+  // administradores. Cada paso refresca además sus propias listas.
+  const { pulso, enLinea } = useActualizacionEnVivo();
+
   // Relee los conteos al cambiar de etapa, para reflejar lo que se cargó en otra etapa (p. ej. comparsas).
   useEffect(() => {
     const controlador = new AbortController();
-    cargarResumenEdicion(api, edicion.id, controlador.signal).then((datos) => {
+    cargarResumenEdicion(api, edicion.id, controlador.signal, versionActiva?.id).then((datos) => {
       if (!controlador.signal.aborted) setResumen(datos);
     });
     return () => controlador.abort();
-  }, [api, edicion.id, pasoActivo]);
+  }, [api, edicion.id, pasoActivo, pulso, versionActiva?.id]);
 
+  // Versión del reglamento: se busca al abrir si la edición no la trae, y se relee en cada pulso
+  // para ver si otro administrador la publicó.
   useEffect(() => {
-    if (edicion.version?.id || typeof api.listarVersionesEdicion !== "function") return;
+    if (typeof api.listarVersionesEdicion !== "function") return;
+    if (edicion.version?.id && pulso === 0) return;
     const controlador = new AbortController();
+    setErrorVersion("");
     api.listarVersionesEdicion(edicion.id, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok && res.cuerpo?.items?.length) {
-        setVersionActiva(res.cuerpo.items[0]);
+      if (controlador.signal.aborted) return;
+      if (!res.ok) {
+        setErrorVersion(res.cuerpo?.mensaje ?? "No se pudo cargar la versión del reglamento.");
+        return;
       }
-    }).catch(() => {});
+      const items = res.cuerpo?.items ?? [];
+      if (items.length === 0) {
+        setVersionActiva(null);
+        setErrorVersion("La edición no tiene una versión de reglamento. No se puede configurar ni publicar hasta recuperar el borrador.");
+        return;
+      }
+      setVersionActiva((actual) => {
+        const siguiente = items.find((v) => v.id === actual?.id) ?? items[0];
+        return actual && siguiente.id === actual.id && siguiente.estado === actual.estado ? actual : siguiente;
+      });
+    }).catch(() => {
+      if (!controlador.signal.aborted) setErrorVersion("No se pudo cargar la versión del reglamento. Revisá la conexión y reintentá.");
+    });
     return () => controlador.abort();
-  }, [api, edicion.id, edicion.version]);
+  }, [api, edicion.id, edicion.version, pulso, recargaVersion]);
 
   const soloLectura = estadoActual === "CLOSED";
   const congelado = noches.some((n) => n.estado !== "DRAFT");
-  const reglamentoPublicado = ["PUBLICADA", "CONGELADA"].includes(versionActiva?.estado);
-  const pasos = estadosDePasos({ estado: estadoActual, ...resumen, reglamentoPublicado });
+  const pasos = estadosDePasos({ estado: estadoActual, ...resumen });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);
 
@@ -96,7 +123,17 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
               : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
           </p>
         </div>
+        <IndicadorEnVivo enLinea={enLinea} />
       </div>
+
+      {errorVersion && (
+        <div className={styles.freezeBanner} role="alert">
+          <p>{errorVersion}</p>
+          <button type="button" onClick={() => setRecargaVersion((n) => n + 1)}>
+            Reintentar carga del reglamento
+          </button>
+        </div>
+      )}
 
       {congelado && !soloLectura && (
         <div className={styles.freezeBanner} role="status">
@@ -170,11 +207,12 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             edicionId={edicion.id} titulo="Especialidades" nombreColeccion="especialidades" accion="Agregar especialidad"
             listar={api.listarEspecialidadesEdicion} crear={api.crearEspecialidadEdicion}
             alAgregar={alAgregar} alCargar={registrarEspecialidades}
+            ordenAutomatico
             soloLectura={soloLectura || congelado}
             columnas={["Orden", "Nombre", "Código", "Estado"]}
             celdas={(especialidad) => [especialidad.orden, especialidad.nombre, especialidad.codigo, especialidad.activa ? "Activa" : "Inactiva"]}
             construir={(_campos, nombre, items) => ({ codigo: codigoDeEspecialidad(nombre, items) })}
-            ayuda="El código se genera a partir del nombre y se muestra en el listado."
+            ayuda="El orden se asigna automáticamente. El código se genera a partir del nombre y se muestra en el listado."
           />
         </>
       )}
@@ -186,6 +224,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           especialidades={especialidades}
           api={api}
           soloLectura={soloLectura || congelado}
+          errorVersion={errorVersion}
         />
       )}
 
@@ -216,7 +255,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           especialidades={especialidades}
           api={api}
           planillas={planillas}
-          soloLectura={soloLectura || congelado}
+          soloLectura={soloLectura}
           alPublicar={(publicada) => {
             if (publicada) setVersionActiva(publicada);
             alAgregar?.();
@@ -263,6 +302,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
   const [errorGuardado, setErrorGuardado] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
+  const { pulso } = useActualizacionEnVivo({ pausado: guardando });
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -271,6 +311,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
         const resultado = await listar(edicionId, controlador.signal);
         if (controlador.signal.aborted) return;
         if (resultado.ok) {
+          setErrorCarga("");
           setItems(resultado.cuerpo.items);
           alCargar?.(resultado.cuerpo.items);
         } else {
@@ -282,7 +323,7 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
     }
     cargar();
     return () => controlador.abort();
-  }, [edicionId, listar, nombreColeccion, recarga, alCargar]);
+  }, [edicionId, listar, nombreColeccion, recarga, alCargar, pulso]);
 
   async function agregar(evento) {
     evento.preventDefault();
@@ -329,7 +370,9 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
         </div>
       ) : items === null ? <p role="status">Cargando {nombreColeccion}…</p> : (
         <>
-          {ordenAutomatico && <p>Las noches se agregan al final del calendario.</p>}
+          {ordenAutomatico && <p>{nombreColeccion === "noches"
+            ? "Las noches se agregan al final del calendario."
+            : "El orden se asigna automáticamente al agregar."}</p>}
           {ayuda && <p>{ayuda}</p>}
           {items.length === 0 ? <p>Todavía no hay {nombreColeccion} en esta edición.</p> : (
             <div className="admin-tabla" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>

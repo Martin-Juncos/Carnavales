@@ -10,7 +10,7 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
   `api/migrations/`.
 - Cliente: React/Vite. Autenticación, OTP, invitaciones, recuperación y
   administración están implementados.
-- Votación implementada hasta P6C (migraciones `0001`–`0032`): recepción idempotente, suplencias, cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo versionado, resolución manual de empates y publicación de resultados (P6C), además de logo opcional por comparsa. Consultar `docs/README.md` y los contratos vigentes. Las actas oficiales PDF/CSV con SHA-256 (P6D) siguen pendientes.
+- Votación implementada hasta P6D (migraciones `0001`–`0035`): recepción idempotente, suplencias, cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo versionado, resolución manual de empates y publicación de resultados (P6C), y actas oficiales PDF/CSV con SHA-256 sobre resultados publicados (P6D), además de logo opcional por comparsa, categorías de rubro (`0033`) e integrantes de grupo/representación de sujeto (`0034`). Consultar `docs/README.md` y los contratos vigentes.
 - Administración incluye hub de ediciones (con retiro y eliminación completa protegidos por modal), asistente de preparación en 4 etapas, planillas por noche y consulta de resultados post-cierre. Las aperturas y la eliminación completa usan la conexión principal `DATABASE_URL` (sin cuentas dedicadas).
 
 ## Comandos y seguridad
@@ -34,11 +34,18 @@ un PR de `developer` hacia `main`.
 
 ## Pendientes de producto
 
-- **Actas oficiales (P6D):** generación y verificación de PDF/CSV con hash SHA-256 tras el cierre total.
-- **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario/cantidad exacta de noches (`D1`, `D13`); hoy rige el motor v1 basado en el reglamento aportado (titulado 2026) y las decisiones confirmadas del 2026-11-24.
-- **Otros pendientes acotados:** formatos de importación asistida (`D8`) y un eventual flujo digital de impugnaciones (`D17`, diferido post-v1).
+- **Actas oficiales (P6D):** implementadas en API (`0035`) y cliente: emisión, descarga y verificación en `ResultadosEdicion` del Escribano.
+- **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario/cantidad exacta de noches (`D1`, `D3`, `D13`); hoy rige el motor v1 basado en el reglamento aportado (titulado 2026) y las decisiones confirmadas del 2026-11-24.
+- **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
+- **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
+- **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.
+- **Seguimiento:** estado por funcionalidad en `.scratch/README.md`; decisiones en `docs/voting/decision-questions.md`.
 - No convertir reglas inferidas o implementaciones actuales en decisiones reglamentarias aprobadas.
 
 ## Convenciones de estructura
 
 Las convenciones vigentes estan en api/README.md y client/README.md. API modular por dominio, pruebas reflejadas en test/ y spikes aislados en scripts/spikes/auth/. Cliente por features con componentes PascalCase, hooks/utilidades kebab-case y runners Vitest/node:test separados. El motor puro de resultados no accede a infraestructura. Se mantienen las decisiones anteriores sobre UUID y estados HTTP.
+
+## Verificación de actualización (2026-12-02)
+
+La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build; simulador server-local: 6 pruebas. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en .scratch/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.

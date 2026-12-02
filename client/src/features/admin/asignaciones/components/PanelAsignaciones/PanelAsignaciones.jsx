@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
+import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./PanelAsignaciones.module.css";
 
 // Muestra el mensaje de la API junto con su código para que se pueda identificar
@@ -76,6 +78,9 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
   const [suplentes, setSuplentes] = useState(["", ""]);
   const [enviando, setEnviando] = useState(false);
   const [recargar, setRecargar] = useState(0);
+  // Se vuelve a consultar solo, para ver cambios hechos desde otro dispositivo; se pausa
+  // mientras hay una confirmación abierta o un envío en curso.
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmacion !== null || enviando });
 
   // Las cuatro consultas son independientes, así que van en paralelo.
   useEffect(() => {
@@ -112,7 +117,7 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
     return () => {
       cancelado = true;
     };
-  }, [api, recargar, revisionCatalogos]);
+  }, [api, recargar, revisionCatalogos, pulso]);
 
   if (sinPermiso) {
     return null;
@@ -199,7 +204,10 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
 
   return (
     <section>
-      <h2>Asignaciones de jurado</h2>
+      <div className={styles.encabezado}>
+        <h2>Asignaciones de jurado</h2>
+        <IndicadorEnVivo enLinea={enLinea} />
+      </div>
 
       {datosPanel === null && !errorCarga && <p role="status">Cargando asignaciones…</p>}
       {errorCarga && (

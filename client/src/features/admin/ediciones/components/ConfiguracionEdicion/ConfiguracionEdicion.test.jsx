@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../../shared/api/cliente-api.js";
+import { ConfiguracionEdicion } from "./ConfiguracionEdicion.jsx";
 import { PanelEdiciones } from "../PanelEdiciones/PanelEdiciones.jsx";
 
 const ediciones = [
@@ -96,23 +98,76 @@ test("creates a night under the selected edition and reloads it without leaking 
   expect(otra.queryByText("Primera noche")).toBeNull();
 });
 
-test("creates a specialty with the edition-scoped endpoint", async () => {
+test("creates specialties with automatic order using the edition-scoped endpoint", async () => {
   const { api, fetch } = preparar();
   render(<PanelEdiciones api={api} />);
   const especialidades = within((await configurar(2026)).getByRole("region", { name: "Especialidades" }));
   await especialidades.findByText("Todavía no hay especialidades en esta edición.");
   escribir(especialidades, "Nombre", "Baíle escénico");
   expect(especialidades.queryByRole("textbox", { name: "Código" })).toBeNull();
-  escribir(especialidades, "Orden", "2");
+  expect(especialidades.queryByRole("spinbutton", { name: "Orden" })).toBeNull();
   fireEvent.click(especialidades.getByRole("button", { name: "Agregar especialidad" }));
   expect(await especialidades.findByRole("cell", { name: "BAILE-ESCENICO" })).toBeVisible();
   expect(fetch).toHaveBeenCalledWith("/api/admin/ediciones/e2/especialidades", expect.objectContaining({
-    method: "POST", body: JSON.stringify({ nombre: "Baíle escénico", orden: 2, codigo: "BAILE-ESCENICO" }),
+    method: "POST", body: JSON.stringify({ nombre: "Baíle escénico", orden: 1, codigo: "BAILE-ESCENICO" }),
   }));
   escribir(especialidades, "Nombre", "Baile escénico");
-  escribir(especialidades, "Orden", "3");
   fireEvent.click(especialidades.getByRole("button", { name: "Agregar especialidad" }));
   expect(await especialidades.findByRole("cell", { name: "BAILE-ESCENICO-2" })).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith("/api/admin/ediciones/e2/especialidades", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ nombre: "Baile escénico", orden: 2, codigo: "BAILE-ESCENICO-2" }),
+  }));
+});
+
+test("shows and retries a failed regulation-version lookup instead of claiming there is no version", async () => {
+  let llamadasVersiones = 0;
+  render(<PanelEdiciones api={{
+    listarEdiciones: async () => ({ ok: true, cuerpo: { items: [ediciones[0]] } }),
+    listarVersionesEdicion: async () => {
+      llamadasVersiones += 1;
+      return { ok: false, cuerpo: { mensaje: "No se pudo consultar el borrador." } };
+    },
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+  }} />);
+
+  const seccion = await configurar(2027);
+  expect(await seccion.findByRole("alert")).toHaveTextContent("No se pudo consultar el borrador.");
+  expect(seccion.getByRole("button", { name: "Reintentar carga del reglamento" })).toBeEnabled();
+
+  fireEvent.click(seccion.getByRole("button", { name: "Reintentar carga del reglamento" }));
+  await waitFor(() => expect(llamadasVersiones).toBeGreaterThanOrEqual(2));
+});
+
+test("replaces summary-only regulation metadata with the version id returned by the versions endpoint", async () => {
+  const edicionConVersionSinId = {
+    ...ediciones[0],
+    version: { numero: 1, estado: "BORRADOR" },
+  };
+  render(<PanelEdiciones api={{
+    listarEdiciones: async () => ({ ok: true, cuerpo: { items: [edicionConVersionSinId] } }),
+    listarVersionesEdicion: async () => ({
+      ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "BORRADOR" }] },
+    }),
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: [] } }),
+    obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+    obtenerChecklistPublicacion: async () => ({ ok: true, cuerpo: { publicable: true, bloqueantes: [], advertencias: [] } }),
+    obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+    publicarVersion: async () => ({ ok: true, cuerpo: { id: "v1", numero: 1, estado: "PUBLICADA" } }),
+  }} />);
+
+  const seccion = await configurar(2027);
+  fireEvent.click(seccion.getByRole("button", { name: /Categorías y rubros/ }));
+  expect(await seccion.findByRole("region", { name: "Rubros por categoría" })).toBeVisible();
+  expect(seccion.queryByText("Esta edición todavía no tiene una versión de reglamento disponible.")).toBeNull();
+
+  fireEvent.click(seccion.getByRole("button", { name: /Planilla y apertura/ }));
+  expect(await seccion.findByRole("button", { name: "Publicar reglamento" })).toBeEnabled();
 });
 
 test("retries a failed list and preserves the form when the API rejects a write", async () => {
@@ -156,7 +211,7 @@ test("a CLOSED edition renders Cerrada, hides operational add forms, and keeps d
   expect(seccion.queryByRole("button", { name: "Agregar especialidad" })).toBeNull();
 });
 
-test("stepper switches to Reglamento y puntajes, auto-saves scale 1-5, creates a rubro, and assigns a specialty", async () => {
+test("stepper opens Categorías y rubros, applies fixed scale 1-5, creates a rubro, and assigns a specialty", async () => {
   const edicionConVersion = {
     id: "e1", nombre: "Carnaval", anio: 2027, estado: "CONFIGURING",
     version: { id: "v1", numero: 1, estado: "BORRADOR" },
@@ -190,23 +245,27 @@ test("stepper switches to Reglamento y puntajes, auto-saves scale 1-5, creates a
   }} />);
 
   const seccion = await configurar(2027);
-  fireEvent.click(seccion.getByRole("button", { name: /Reglamento y puntajes/ }));
+  fireEvent.click(seccion.getByRole("button", { name: /Categorías y rubros/ }));
 
-  const regionRubros = within(await seccion.findByRole("region", { name: "Rubros y especialidades" }));
-  await regionRubros.findByText(/Escala: 1 a 5/);
+  const regionRubros = within(await seccion.findByRole("region", { name: "Rubros por categoría" }));
+  expect(regionRubros.getByText("Escala fija: 1 a 5")).toBeVisible();
+  expect(regionRubros.queryByLabelText(/escala/i)).toBeNull();
   expect(guardarEscala).toHaveBeenCalledWith("e1", "v1", 1, 5);
 
+  fireEvent.click(await regionRubros.findByRole("button", { name: "Agregar rubro sin categoría" }));
   fireEvent.change(regionRubros.getByLabelText("Nombre del rubro"), { target: { value: "Batería de comparsa" } });
   fireEvent.change(regionRubros.getByLabelText("Tipo de sujeto"), { target: { value: "BATERIA" } });
-  fireEvent.click(regionRubros.getByRole("button", { name: "Agregar rubro" }));
-  expect(await regionRubros.findByText(/Batería de comparsa/)).toBeVisible();
+  fireEvent.click(regionRubros.getByRole("button", { name: "Guardar rubro" }));
+  expect(await regionRubros.findByText(/Rubro «Batería de comparsa» creado/)).toBeVisible();
+  expect(regionRubros.getByText("1. Batería de comparsa")).toBeVisible();
   expect(crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
     nombre: "Batería de comparsa",
     tipoSujeto: "BATERIA",
     tipoRubro: "NOMINATIVO",
   }));
 
-  fireEvent.click(regionRubros.getByRole("checkbox", { name: "Batería" }));
+  const especialidadesRubro = within(regionRubros.getByRole("group", { name: "Especialidades que puntúan Batería de comparsa" }));
+  fireEvent.click(especialidadesRubro.getByRole("checkbox", { name: "Batería" }));
   await seccion.findByText(/Especialidades actualizadas/);
   expect(asignarEspecialidadesRubro).toHaveBeenCalledWith("e1", "v1", "r1", ["esp1"]);
 });
@@ -223,4 +282,55 @@ test("shows a freeze banner when at least one night is already OPEN", async () =
   }} />);
   const seccion = await configurar(2027);
   expect(await seccion.findByText(/quedan en solo lectura/)).toBeVisible();
+});
+
+test("keeps planilha configuration available for a DRAFT night after another night freezes the regulation", async () => {
+  render(<ConfiguracionEdicion
+    edicion={{
+      id: "e1", nombre: "Carnaval", anio: 2027, estado: "OPEN",
+      version: { id: "v1", numero: 1, estado: "CONGELADA" },
+    }}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: { items: [
+          { id: "n1", orden: 1, nombre: "Noche 01", tipo: "COMPETENCIA", estado: "OPEN" },
+          { id: "n2", orden: 2, nombre: "Noche 02", tipo: "COMPETENCIA", estado: "DRAFT" },
+        ] },
+      }),
+      listarEspecialidadesEdicion: async () => ({
+        ok: true, cuerpo: { items: [{ id: "esp1", nombre: "Música", activa: true }] },
+      }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: [] } }),
+      obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+      obtenerChecklistPublicacion: async () => ({
+        ok: true, cuerpo: { publicable: false, bloqueantes: [], advertencias: [] },
+      }),
+      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+    }}
+    planillas={{
+      listarVersiones: async () => ({
+        ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "CONGELADA" }] },
+      }),
+      obtenerSeleccion: async () => ({
+        ok: true, cuerpo: { configurada: false, filaIds: [] },
+      }),
+      listarCandidatas: async () => ({
+        ok: true, cuerpo: { items: [{ id: "f1", rubroNombre: "Vestuario", comparsaNombre: "Aramí" }] },
+      }),
+      guardarSeleccion: vi.fn(async () => ({
+        ok: true, cuerpo: { configurada: true, filaIds: ["f1"] },
+      })),
+    }}
+  />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Planilla y apertura/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Ajustar excepciones por noche/ }));
+  const planillas = within(await screen.findByRole("region", { name: "Planillas por noche" }));
+  await userEvent.selectOptions(planillas.getByLabelText("Noche competitiva"), "n2");
+
+  expect(await planillas.findByRole("checkbox", { name: "Vestuario · Aramí" })).toBeEnabled();
+  expect(planillas.getByRole("button", { name: "Guardar selección" })).toBeEnabled();
 });

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
+import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
+import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import styles from "../../PanelEscribano.module.css";
@@ -22,28 +25,42 @@ const bloqueosEdicion = {
   noches_puntuables_pendientes: "Todavía quedan noches competitivas puntuables sin cerrar.",
 };
 
-const VISTAS = {
-  todas: {
-    titulo: "Mesa de Escribano",
-    subtitulo: "Supervisá cierres de jornada, penalizaciones digitales, cierre total y publicación oficial.",
-  },
-  noches: {
-    titulo: "Cierre de noche",
-    subtitulo: "Verificá la recepción completa de planillas y cerrá cada jornada competitiva.",
-  },
-  penalizaciones: {
-    titulo: "Penalizaciones digitales",
-    subtitulo: "Registrá o anulá penalizaciones reglamentarias con referencia de acta y auditoría.",
-  },
-  cierreTotal: {
-    titulo: "Cierre total de la votación",
-    subtitulo: "Sellá definitivamente la edición para habilitar el escrutinio oficial.",
-  },
-  resultados: {
-    titulo: "Resultados y publicación",
-    subtitulo: "Calculá snapshots versionados, resolvé empates y publicá los resultados oficiales.",
-  },
+const ESTADO_NOCHE = {
+  DRAFT: { texto: "Sin abrir", clase: "badgeNeutral" },
+  OPEN: { texto: "En votación", clase: "badgeOpen" },
+  CLOSED: { texto: "Cerrada", clase: "badgeClosed" },
 };
+
+const ESTADO_EDICION = {
+  DRAFT: { texto: "En preparación", clase: "badgeNeutral" },
+  OPEN: { texto: "Votación abierta", clase: "badgeOpen" },
+  CLOSED: { texto: "Votación cerrada", clase: "badgeClosed" },
+};
+
+function Estado({ estado, etiquetas }) {
+  const { texto, clase } = etiquetas[estado] ?? { texto: estado, clase: "badgeNeutral" };
+  return <span className={`${styles.badge} ${styles[clase]}`}>{texto}</span>;
+}
+
+// Eventos que puede supervisar el Escribano. Si la API no lista ediciones, se deducen de las noches.
+function listarEventos(ediciones, noches) {
+  if (ediciones) return ediciones;
+  const vistos = new Map();
+  for (const { edicion } of noches ?? []) {
+    if (!vistos.has(edicion.id)) vistos.set(edicion.id, { ...edicion, estado: null });
+  }
+  return [...vistos.values()];
+}
+
+function nombreEvento(evento) {
+  // Muchos eventos ya llevan el año en el nombre («Carnaval 2027»): no se repite.
+  if (!evento.anio || evento.nombre.includes(String(evento.anio))) return evento.nombre;
+  return `${evento.nombre} ${evento.anio}`;
+}
+
+function formatearFecha(iso) {
+  return new Date(iso).toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" });
+}
 
 function IconoVistaGeneral() {
   return (
@@ -92,10 +109,20 @@ function IconoTrofeo() {
   );
 }
 
+function IconoHecho() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
-  const [vista, setVista] = useState("todas");
+  const [vista, setVista] = useState("resumen");
   const [noches, setNoches] = useState(null);
-  const [seleccion, setSeleccion] = useState(null);
+  const [ediciones, setEdiciones] = useState(null);
+  const [eventoId, setEventoId] = useState(null);
+  const [nocheId, setNocheId] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
   const [revisionNoches, setRevisionNoches] = useState(0);
@@ -104,20 +131,65 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const tieneCierreTotal = typeof api.listarEdicionesEscribano === "function";
   const tienePenalizaciones = tieneCierreTotal && typeof api.listarPenalizaciones === "function";
   const tieneResultados = tieneCierreTotal && typeof api.obtenerResultadosEdicion === "function";
+  // Noches y eventos se vuelven a consultar solos: así se ve cuándo otra persona abre o cierra una.
+  const { pulso, enLinea } = useActualizacionEnVivo();
 
   useEffect(() => {
     let vigente = true;
     api.listarNochesEscribano().then(({ ok, cuerpo }) => {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) setNoches(cuerpo.items);
+      if (vigente) {
+        setError("");
+        setNoches(cuerpo.items);
+      }
     }).catch(() => {
       if (vigente) setError("No se pudieron consultar las noches.");
     });
     return () => { vigente = false; };
-  }, [api, intento]);
+  }, [api, intento, pulso]);
 
-  const noche = noches?.find(({ id }) => id === seleccion);
-  const cabecera = VISTAS[vista] ?? VISTAS.todas;
+  useEffect(() => {
+    if (!tieneCierreTotal) return undefined;
+    let vigente = true;
+    api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
+      if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
+      if (vigente) setEdiciones(cuerpo.items);
+    }).catch(() => {
+      if (vigente) setError("No se pudieron consultar los eventos.");
+    });
+    return () => { vigente = false; };
+  }, [api, tieneCierreTotal, intento, pulso, revisionNoches, revisionEdiciones]);
+
+  const eventos = listarEventos(ediciones, noches);
+  // Por defecto, el primer evento con la votación sin cerrar: es en el que se trabaja durante el carnaval.
+  const evento = eventos.find(({ id }) => id === eventoId)
+    ?? eventos.find(({ estado }) => estado !== "CLOSED")
+    ?? eventos[0]
+    ?? null;
+  const nochesEvento = evento ? (noches ?? []).filter((item) => item.edicion.id === evento.id) : [];
+  const noche = nochesEvento.find(({ id }) => id === nocheId)
+    ?? nochesEvento.find(({ estado }) => estado === "OPEN")
+    ?? null;
+  const cerradas = nochesEvento.filter(({ estado }) => estado === "CLOSED").length;
+  const cargando = !error && (!noches || (tieneCierreTotal && !ediciones));
+
+  function irA(destino) {
+    setVista(destino);
+  }
+
+  const navegacion = [
+    { id: "resumen", texto: "Resumen", Icono: IconoVistaGeneral },
+    {
+      id: "noches", texto: "Cierre de noche", Icono: IconoCandado,
+      pista: nochesEvento.length ? `${cerradas} de ${nochesEvento.length} cerradas` : null,
+    },
+    tienePenalizaciones && { id: "penalizaciones", texto: "Penalizaciones", Icono: IconoAlerta },
+    tieneCierreTotal && {
+      id: "cierreTotal", texto: "Cierre total", Icono: IconoSello,
+      pista: evento?.estado === "CLOSED" ? "Cerrada" : null,
+    },
+    tieneResultados && { id: "resultados", texto: "Resultados y publicación", Icono: IconoTrofeo },
+  ].filter(Boolean);
 
   return (
     <div className={`escribano-contenido ${styles.shell}`}>
@@ -128,67 +200,26 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
         </div>
 
         <nav aria-label="Etapas del escribano" className={styles.navGroup}>
-          <p className={styles.navGroupTitle}>Resumen</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "todas" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "todas"}
-            onClick={() => setVista("todas")}
-          >
-            <IconoVistaGeneral />
-            <span>Vista general</span>
-          </button>
-
-          <p className={styles.navGroupTitle}>Operación oficial</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "noches" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "noches"}
-            onClick={() => setVista("noches")}
-          >
-            <IconoCandado />
-            <span>Cierre de noche</span>
-          </button>
-
-          {tienePenalizaciones && (
+          {navegacion.map(({ id, texto, Icono, pista }) => (
             <button
+              key={id}
               type="button"
-              className={`${styles.navItem} ${vista === "penalizaciones" ? styles.navItemActive : ""}`}
-              aria-pressed={vista === "penalizaciones"}
-              onClick={() => setVista("penalizaciones")}
+              className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+              aria-pressed={vista === id}
+              onClick={() => irA(id)}
             >
-              <IconoAlerta />
-              <span>Penalizaciones</span>
+              <Icono />
+              <span className={styles.navTexto}>
+                <span>{texto}</span>
+                {pista && <span className={styles.navPista}>{pista}</span>}
+              </span>
             </button>
-          )}
-
-          {tieneCierreTotal && (
-            <button
-              type="button"
-              className={`${styles.navItem} ${vista === "cierreTotal" ? styles.navItemActive : ""}`}
-              aria-pressed={vista === "cierreTotal"}
-              onClick={() => setVista("cierreTotal")}
-            >
-              <IconoSello />
-              <span>Cierre total</span>
-            </button>
-          )}
-
-          {tieneResultados && (
-            <button
-              type="button"
-              className={`${styles.navItem} ${vista === "resultados" ? styles.navItemActive : ""}`}
-              aria-pressed={vista === "resultados"}
-              onClick={() => setVista("resultados")}
-            >
-              <IconoTrofeo />
-              <span>Resultados y publicación</span>
-            </button>
-          )}
+          ))}
         </nav>
 
         {(onCambiarRol || onCerrarSesion) && (
           <div className={styles.sidebarFooter}>
+            <ThemeToggle />
             {onCambiarRol && (
               <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
                 Cambiar rol
@@ -204,103 +235,252 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
       </aside>
 
       <div className={styles.workspace}>
-        <header className={styles.topBar}>
-          <div>
-            <h2 className={styles.topBarTitle}>{cabecera.titulo}</h2>
-            <p className={styles.topBarSubtitle}>{cabecera.subtitulo}</p>
+        <header className={styles.contexto}>
+          <div className={styles.contextoEvento}>
+            {eventos.length > 1 ? (
+              <label className={styles.eventoSelector}>
+                <span>Evento</span>
+                <select
+                  value={evento?.id ?? ""}
+                  onChange={(e) => { setEventoId(e.target.value); setNocheId(null); }}
+                >
+                  {eventos.map((item) => (
+                    <option key={item.id} value={item.id}>{nombreEvento(item)}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className={styles.eventoNombre}>{evento ? nombreEvento(evento) : "Mesa de Escribano"}</p>
+            )}
+            {evento?.estado && <Estado estado={evento.estado} etiquetas={ESTADO_EDICION} />}
           </div>
+          <IndicadorEnVivo enLinea={enLinea} />
         </header>
 
-        <section
-          aria-labelledby="titulo-cierre-noches"
-          className={styles.stageCard}
-          hidden={vista !== "todas" && vista !== "noches"}
-        >
-          <div className={styles.stageHeader}>
-            <div>
-              <h2 id="titulo-cierre-noches" className={styles.stageTitle}>Cierre de noche</h2>
-              <p className={styles.stageDesc}>
-                Solo se cierra una jornada cuando el servidor recibió oficialmente todas las planillas esperadas.
-              </p>
-            </div>
+        {error ? (
+          <div className={`${styles.stageCard} ${styles.actionsRow}`}>
+            <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{error}</p>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              onClick={() => { setError(""); setIntento(intento + 1); }}
+            >
+              Reintentar
+            </button>
           </div>
+        ) : cargando ? (
+          <p role="status" className={styles.stageCard}>Cargando noches…</p>
+        ) : !evento ? (
+          <section className={styles.stageCard}>
+            <p className={styles.vacioTitulo}>Todavía no hay eventos para supervisar.</p>
+            <p className={styles.stageDesc}>
+              Cuando Administración cree un evento con noches competitivas, vas a poder cerrarlas desde acá.
+            </p>
+          </section>
+        ) : (
+          <>
+            {vista === "resumen" && (
+              <ResumenEvento
+                evento={evento}
+                noches={nochesEvento}
+                tieneCierreTotal={tieneCierreTotal}
+                tienePenalizaciones={tienePenalizaciones}
+                tieneResultados={tieneResultados}
+                irA={irA}
+              />
+            )}
 
-          {error ? (
-            <div className={styles.actionsRow}>
-              <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{error}</p>
-              <button
-                type="button"
-                className={styles.btnSecondary}
-                onClick={() => { setError(""); setIntento(intento + 1); }}
-              >
-                Reintentar
-              </button>
-            </div>
-          ) : !noches ? (
-            <p role="status">Cargando noches…</p>
-          ) : !noches.length ? (
-            <p>No hay noches competitivas.</p>
-          ) : (
-            <>
-              <ul className={styles.selectorList}>
-                {noches.map((item) => {
-                  const activa = seleccion === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={`${styles.selectorBtn} ${activa ? styles.selectorBtnActive : ""}`}
-                        aria-pressed={activa}
-                        onClick={() => setSeleccion(item.id)}
-                      >
-                        <span>{item.edicion.nombre} · {item.nombre}</span>
-                        <span className={`${styles.badge} ${item.estado === "CLOSED" ? styles.badgeClosed : styles.badgeOpen}`}>
-                          {item.estado === "CLOSED" ? "Cerrada" : item.estado === "OPEN" ? "Abierta" : item.estado}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {noche && (
-                <CierreNoche
-                  key={noche.id}
-                  api={api}
-                  noche={noche}
-                  alCerrar={() => {
-                    setNoches((actual) => actual.map((item) =>
-                      item.id === noche.id ? { ...item, estado: "CLOSED" } : item));
-                    setRevisionNoches((n) => n + 1);
-                  }}
-                />
-              )}
-            </>
-          )}
-        </section>
+            {vista === "noches" && (
+              <section aria-labelledby="titulo-cierre-noches" className={styles.stageCard}>
+                <div className={styles.stageHeader}>
+                  <div>
+                    <h2 id="titulo-cierre-noches" className={styles.stageTitle}>Cierre de noche</h2>
+                    <p className={styles.stageDesc}>
+                      Solo se cierra una jornada cuando el servidor recibió oficialmente todas las planillas esperadas.
+                    </p>
+                  </div>
+                </div>
+                {!nochesEvento.length ? (
+                  <p>Este evento no tiene noches competitivas.</p>
+                ) : (
+                  <div className={styles.nochesLayout}>
+                    <ul className={styles.nocheLista} aria-label="Noches del evento">
+                      {nochesEvento.map((item) => {
+                        const activa = noche?.id === item.id;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              className={`${styles.nocheFila} ${activa ? styles.nocheFilaActiva : ""}`}
+                              aria-pressed={activa}
+                              onClick={() => setNocheId(item.id)}
+                            >
+                              <span className={styles.nocheNombre}>{item.nombre}</span>
+                              <Estado estado={item.estado} etiquetas={ESTADO_NOCHE} />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {noche ? (
+                      <CierreNoche
+                        key={noche.id}
+                        api={api}
+                        noche={noche}
+                        alCerrar={() => {
+                          setNoches((actual) => actual.map((item) =>
+                            item.id === noche.id ? { ...item, estado: "CLOSED" } : item));
+                          setRevisionNoches((n) => n + 1);
+                        }}
+                      />
+                    ) : (
+                      <div className={styles.nocheDetalle}>
+                        <p className={styles.stageDesc}>
+                          Ninguna noche está en votación. Elegí una noche para ver su estado.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
 
-        {tieneCierreTotal && (
-          <div hidden={vista !== "todas" && vista !== "cierreTotal"}>
-            <SeccionCierreTotal
-              api={api}
-              revisionNoches={revisionNoches}
-              alCerrarEdicion={() => setRevisionEdiciones((n) => n + 1)}
-            />
-          </div>
-        )}
+            {vista === "cierreTotal" && tieneCierreTotal && (
+              <section aria-labelledby="titulo-cierre-total" className={styles.stageCard}>
+                <div className={styles.stageHeader}>
+                  <div>
+                    <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
+                    <p className={styles.stageDesc}>
+                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa para habilitar el escrutinio.
+                    </p>
+                  </div>
+                </div>
+                {evento.estado ? (
+                  <CierreTotalEdicion
+                    key={evento.id}
+                    api={api}
+                    edicion={evento}
+                    revisionNoches={revisionNoches}
+                    alCerrar={(cerradaEn) => {
+                      setEdiciones((actual) => actual.map((item) =>
+                        item.id === evento.id ? { ...item, estado: "CLOSED", cerradaEn } : item));
+                      setRevisionEdiciones((n) => n + 1);
+                    }}
+                  />
+                ) : (
+                  <p role="status">Cargando evento…</p>
+                )}
+              </section>
+            )}
 
-        {tienePenalizaciones && (
-          <div hidden={vista !== "todas" && vista !== "penalizaciones"}>
-            <PenalizacionesEscribano api={api} revisionEdiciones={revisionEdiciones} />
-          </div>
-        )}
+            {vista === "penalizaciones" && tienePenalizaciones && (
+              <PenalizacionesEscribano api={api} edicion={evento} revisionEdiciones={revisionEdiciones} />
+            )}
 
-        {tieneResultados && (
-          <div hidden={vista !== "todas" && vista !== "resultados"}>
-            <SeccionResultadosEscribano api={api} revisionEdiciones={revisionEdiciones} />
-          </div>
+            {vista === "resultados" && tieneResultados && (
+              <SeccionResultadosEscribano api={api} edicion={evento} />
+            )}
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+// Qué falta hacer en el evento, en el orden en que lo hace el Escribano durante el carnaval.
+function ResumenEvento({ evento, noches, tieneCierreTotal, tienePenalizaciones, tieneResultados, irA }) {
+  const cerradas = noches.filter(({ estado }) => estado === "CLOSED").length;
+  const enVotacion = noches.find(({ estado }) => estado === "OPEN");
+  const votacionCerrada = evento.estado === "CLOSED";
+
+  let detalleNoches;
+  if (!noches.length) detalleNoches = "Este evento todavía no tiene noches competitivas.";
+  else if (enVotacion) detalleNoches = `${enVotacion.nombre} está en votación. Cerrala cuando el servidor reciba todas las planillas.`;
+  else if (cerradas === noches.length) detalleNoches = "Todas las noches están cerradas.";
+  else detalleNoches = "Ninguna noche está en votación. Administración abre la próxima noche.";
+
+  const pasos = [
+    {
+      id: "noches",
+      titulo: "Cerrar cada noche",
+      dato: noches.length ? `${cerradas} de ${noches.length} cerradas` : null,
+      detalle: detalleNoches,
+      hecho: votacionCerrada || (noches.length > 0 && cerradas === noches.length),
+      accion: "Ir a cierre de noche",
+    },
+    tienePenalizaciones && {
+      id: "penalizaciones",
+      titulo: "Registrar penalizaciones",
+      detalle: votacionCerrada
+        ? "Quedaron congeladas con el cierre total."
+        : "Retrasos, excesos o falta de integrantes, con la referencia del acta. Se registran durante las noches.",
+      hecho: votacionCerrada,
+      accion: "Ir a penalizaciones",
+    },
+    tieneCierreTotal && {
+      id: "cierreTotal",
+      titulo: "Cerrar la votación completa",
+      detalle: votacionCerrada
+        ? `Votación cerrada${evento.cerradaEn ? ` el ${formatearFecha(evento.cerradaEn)}` : ""}.`
+        : enVotacion
+          ? "Primero cerrá la noche en votación."
+          : "Se habilita cuando están cerradas todas las noches puntuables.",
+      hecho: votacionCerrada,
+      accion: "Ir a cierre total",
+    },
+    tieneResultados && {
+      id: "resultados",
+      titulo: "Calcular y publicar resultados",
+      detalle: votacionCerrada
+        ? "Calculá el escrutinio, resolvé los empates y publicá los resultados oficiales."
+        : "Se habilita después del cierre total.",
+      hecho: false,
+      accion: "Ir a resultados",
+    },
+  ].filter(Boolean);
+  // El paso actual es el primero sin terminar; penalizaciones corre en paralelo a las noches.
+  const actual = pasos.find(({ id, hecho }) => !hecho && id !== "penalizaciones")?.id;
+
+  return (
+    <section aria-labelledby="titulo-resumen" className={styles.stageCard}>
+      <div className={styles.stageHeader}>
+        <div>
+          <h2 id="titulo-resumen" className={styles.stageTitle}>Resumen del evento</h2>
+          <p className={styles.stageDesc}>Lo que falta hacer, en el orden en que se hace.</p>
+        </div>
+      </div>
+      <ol className={styles.pasos}>
+        {pasos.map((paso, indice) => {
+          const esActual = paso.id === actual;
+          return (
+            <li
+              key={paso.id}
+              className={`${styles.paso} ${esActual ? styles.pasoActual : ""} ${paso.hecho ? styles.pasoHecho : ""}`}
+              aria-current={esActual ? "step" : undefined}
+            >
+              <span className={styles.pasoMarca} aria-hidden="true">
+                {paso.hecho ? <IconoHecho /> : indice + 1}
+              </span>
+              <div className={styles.pasoCuerpo}>
+                <h3 className={styles.pasoTitulo}>
+                  {paso.titulo}
+                  {paso.hecho && <span className={styles.visualmenteOculto}> (terminado)</span>}
+                </h3>
+                {paso.dato && <p className={styles.pasoDato}>{paso.dato}</p>}
+                <p className={styles.pasoDetalle}>{paso.detalle}</p>
+              </div>
+              <button
+                type="button"
+                className={esActual ? styles.btnPrimary : styles.btnSecondary}
+                onClick={() => irA(paso.id)}
+              >
+                {paso.accion}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -312,18 +492,24 @@ function CierreNoche({ api, noche, alCerrar }) {
   const [enviando, setEnviando] = useState(false);
   const { id, edicion } = noche;
   const cerrada = noche.estado === "CLOSED";
+  // Mientras la noche está abierta, el estado se vuelve a consultar cada pocos segundos para ver
+  // llegar las planillas de los jurados. Se pausa mientras se confirma o se envía el cierre.
+  const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
 
   useEffect(() => {
     if (cerrada) return;
     let vigente = true;
     api.consultarCierreNoche(edicion.id, id).then(({ ok, cuerpo }) => {
       if (!ok || cuerpo?.nocheId !== id || typeof cuerpo.puedeCerrar !== "boolean") throw new Error();
-      if (vigente) setEstado(cuerpo);
+      if (vigente) {
+        setError("");
+        setEstado(cuerpo);
+      }
     }).catch(() => {
       if (vigente) setError("No se pudo consultar el estado del cierre.");
     });
     return () => { vigente = false; };
-  }, [api, cerrada, edicion.id, id, intento]);
+  }, [api, cerrada, edicion.id, id, intento, pulso]);
 
   async function cerrar() {
     if (enviando || !confirmar || !estado?.puedeCerrar) return;
@@ -346,8 +532,8 @@ function CierreNoche({ api, noche, alCerrar }) {
   }
 
   return (
-    <section className={styles.detailBox}>
-      <h3 className={styles.detailTitle}>{noche.nombre}</h3>
+    <section className={styles.nocheDetalle} aria-labelledby={`titulo-noche-${id}`}>
+      <h3 id={`titulo-noche-${id}`} className={styles.detailTitle}>{noche.nombre}</h3>
       {cerrada ? (
         <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Noche cerrada.</p>
       ) : (
@@ -366,6 +552,7 @@ function CierreNoche({ api, noche, alCerrar }) {
                 : "Consultando estado…"}
             </p>
           )}
+          {!error && estado?.avance && <AvancePlanillas avance={estado.avance} />}
           <div className={styles.actionsRow}>
             <button
               type="button"
@@ -414,88 +601,51 @@ function CierreNoche({ api, noche, alCerrar }) {
   );
 }
 
-function SeccionCierreTotal({ api, revisionNoches, alCerrarEdicion }) {
-  const [ediciones, setEdiciones] = useState(null);
-  const [seleccion, setSeleccion] = useState(null);
-  const [error, setError] = useState("");
-  const [intento, setIntento] = useState(0);
+function formatearHora(iso) {
+  return new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
 
-  useEffect(() => {
-    let vigente = true;
-    api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
-      if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) setEdiciones(cuerpo.items);
-    }).catch(() => {
-      if (vigente) setError("No se pudieron consultar las ediciones.");
-    });
-    return () => { vigente = false; };
-  }, [api, intento]);
-
-  const edicion = ediciones?.find(({ id }) => id === seleccion);
+// Qué planillas esperadas ya recibió oficialmente el servidor. Nunca muestra puntajes.
+function AvancePlanillas({ avance }) {
+  const { esperadas, recibidas, planillas } = avance;
+  if (!esperadas) return null;
+  // Las pendientes primero: son las que el Escribano necesita seguir.
+  const ordenadas = [...planillas.filter(({ recibida }) => !recibida), ...planillas.filter(({ recibida }) => recibida)];
   return (
-    <section aria-labelledby="titulo-cierre-total" className={styles.stageCard}>
-      <div className={styles.stageHeader}>
-        <div>
-          <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
-          <p className={styles.stageDesc}>
-            Una vez cerradas todas las jornadas puntuables, cerrá la votación completa para habilitar el escrutinio.
-          </p>
-        </div>
+    <div className={styles.avance}>
+      <p className={styles.avanceResumen}>
+        <strong>{recibidas} de {esperadas}</strong> planillas recibidas
+        {recibidas < esperadas && <span> · faltan {esperadas - recibidas}</span>}
+      </p>
+      <div
+        className={styles.avanceBarra}
+        role="progressbar"
+        aria-label="Planillas recibidas"
+        aria-valuemin={0}
+        aria-valuemax={esperadas}
+        aria-valuenow={recibidas}
+      >
+        <span style={{ width: `${(recibidas / esperadas) * 100}%` }} />
       </div>
-
-      {error ? (
-        <div className={styles.actionsRow}>
-          <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{error}</p>
-          <button
-            type="button"
-            className={styles.btnSecondary}
-            onClick={() => { setError(""); setIntento(intento + 1); }}
-          >
-            Reintentar ediciones
-          </button>
-        </div>
-      ) : !ediciones ? (
-        <p role="status">Cargando ediciones…</p>
-      ) : !ediciones.length ? (
-        <p>No hay ediciones disponibles.</p>
-      ) : (
-        <>
-          <ul className={styles.selectorList}>
-            {ediciones.map((item) => {
-              const activa = seleccion === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={`${styles.selectorBtn} ${activa ? styles.selectorBtnActive : ""}`}
-                    aria-pressed={activa}
-                    onClick={() => setSeleccion(item.id)}
-                  >
-                    <span>{item.nombre} · {item.anio}</span>
-                    <span className={`${styles.badge} ${item.estado === "CLOSED" ? styles.badgeClosed : styles.badgeOpen}`}>
-                      {item.estado === "CLOSED" ? "Cerrada" : item.estado === "OPEN" ? "Abierta" : item.estado}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {edicion && (
-            <CierreTotalEdicion
-              key={edicion.id}
-              api={api}
-              edicion={edicion}
-              revisionNoches={revisionNoches}
-              alCerrar={(cerradaEn) => {
-                setEdiciones((actual) => actual.map((item) =>
-                  item.id === edicion.id ? { ...item, estado: "CLOSED", cerradaEn } : item));
-                alCerrarEdicion?.();
-              }}
-            />
-          )}
-        </>
-      )}
-    </section>
+      <ul className={styles.avanceLista} aria-label="Planillas esperadas">
+        {ordenadas.map((planilla) => (
+          <li key={planilla.id} className={styles.avanceFila}>
+            <span className={styles.avanceJurado}>
+              {planilla.jurado}
+              {planilla.relevo && <span className={styles.avanceRelevo}> · suplente</span>}
+            </span>
+            <span className={styles.avanceEspecialidad}>{planilla.especialidad}</span>
+            {planilla.recibida ? (
+              <span className={`${styles.badge} ${styles.badgeOpen}`}>
+                Recibida{planilla.recibidaEn ? ` ${formatearHora(planilla.recibidaEn)}` : ""}
+              </span>
+            ) : (
+              <span className={`${styles.badge} ${styles.badgeWarn}`}>Pendiente</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -507,6 +657,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
   const [enviando, setEnviando] = useState(false);
   const { id } = edicion;
   const cerrada = edicion.estado === "CLOSED";
+  const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
 
   useEffect(() => {
     if (cerrada) return;
@@ -521,7 +672,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
       if (vigente) setError("No se pudo consultar el estado del cierre total.");
     });
     return () => { vigente = false; };
-  }, [api, cerrada, id, intento, revisionNoches]);
+  }, [api, cerrada, id, intento, revisionNoches, pulso]);
 
   async function cerrar() {
     if (enviando || !confirmar || !estado?.puedeCerrar) return;
@@ -546,8 +697,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
   }
 
   return (
-    <section className={styles.detailBox}>
-      <h3 className={styles.detailTitle}>{edicion.nombre} ({edicion.anio})</h3>
+    <div className={styles.stageBody}>
       {cerrada ? (
         <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Votación completa cerrada.</p>
       ) : (
@@ -615,6 +765,6 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }

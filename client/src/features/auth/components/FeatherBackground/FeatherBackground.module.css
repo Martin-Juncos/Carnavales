@@ -1,8 +1,8 @@
 /*
  * Capa absoluta que recorta las plumas en los bordes de la pantalla.
- * Cada pluma es un span cuadrado rellenado con background-color y recortado
- * con mask-image: así se sustituye el magenta original por coral sin editar el asset.
- * Depende de tokens.css para --feather-tint y de las variables inline del componente.
+ * Cada pluma usa el WebP oficial del tema como imagen de fondo, conservando
+ * proporciones, transparencia y color original.
+ * Depende de tokens.css solo para el recorte y las variables inline del componente.
  */
 .layer {
   position: absolute;
@@ -17,21 +17,14 @@
   top: var(--feather-top);
   width: var(--feather-size);
   aspect-ratio: 1;
-  background-color: var(--feather-tint);
+  background-image: var(--feather-image);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
   opacity: var(--feather-opacity);
   transform:
     translate(-50%, -50%)
     rotate(var(--feather-rotation))
     scaleX(var(--feather-flip));
   transform-origin: center;
-
-  /* La máscara usa el canal alfa del WebP; el magenta del archivo no se pinta. */
-  -webkit-mask-image: var(--feather-image);
-  mask-image: var(--feather-image);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  mask-size: contain;
 }

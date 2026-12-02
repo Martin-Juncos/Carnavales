@@ -14,8 +14,8 @@ export const PASOS_EDICION = [
   {
     id: "evaluacion",
     numero: 2,
-    etiqueta: "Reglamento y puntajes",
-    descripcion: "Cargá los rubros de la planilla y sus escalas de puntaje.",
+    etiqueta: "Categorías y rubros",
+    descripcion: "Agregá rubros, asigná a cada uno su especialidad y, si querés, agrupá rubros en categorías. El reglamento se publica en el paso 4.",
   },
   {
     id: "comparsas",
@@ -27,7 +27,7 @@ export const PASOS_EDICION = [
     id: "habilitacion",
     numero: 4,
     etiqueta: "Planilla y apertura",
-    descripcion: "Generá las planillas y abrí la votación cuando todo esté listo.",
+    descripcion: "Sincronizá las planillas, publicá el reglamento y después abrí la votación.",
   },
 ];
 
@@ -40,17 +40,18 @@ export const ETIQUETA_ESTADO_PASO = {
 
 const ULTIMO_PASO = PASOS_EDICION.length - 1;
 
-// Un paso se cumple cuando: hay noches y especialidades; el reglamento está publicado;
-// hay comparsas; y la edición está abierta (o cerrada). La apertura queda bloqueada
-// mientras los pasos 1 a 3 no estén cumplidos.
-export function estadosDePasos({ estado, noches, especialidades, comparsas, reglamentoPublicado }) {
-  const conteosConocidos = [noches, especialidades, comparsas].every((n) => typeof n === "number");
-  if (!conteosConocidos || typeof reglamentoPublicado !== "boolean") return null;
+// Un paso se cumple cuando: hay noches y especialidades; hay rubros y todos tienen
+// especialidad; hay comparsas; y la edición está abierta (o cerrada). Las categorías
+// son opcionales; publicar el reglamento corresponde al paso 4.
+export function estadosDePasos({ estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad }) {
+  const conteosConocidos = [noches, especialidades, comparsas, rubros, rubrosSinEspecialidad]
+    .every((n) => typeof n === "number");
+  if (!conteosConocidos) return null;
 
   const abierta = estado === "OPEN" || estado === "CLOSED";
   const cumplidos = [
     noches > 0 && especialidades > 0,
-    reglamentoPublicado,
+    rubros > 0 && rubrosSinEspecialidad === 0,
     comparsas > 0,
     abierta,
   ];
@@ -85,11 +86,29 @@ async function contarItems(llamada) {
   }
 }
 
-export async function cargarResumenEdicion(api, edicionId, signal) {
-  const [noches, especialidades, comparsas] = await Promise.all([
+async function resumirRubros(api, edicionId, versionId, signal) {
+  if (!versionId || typeof api.listarRubros !== "function") {
+    return { rubros: null, rubrosSinEspecialidad: null };
+  }
+  try {
+    const resultado = await api.listarRubros(edicionId, versionId, signal);
+    const items = resultado?.ok && Array.isArray(resultado.cuerpo?.items) ? resultado.cuerpo.items : null;
+    if (!items) return { rubros: null, rubrosSinEspecialidad: null };
+    return {
+      rubros: items.length,
+      rubrosSinEspecialidad: items.filter((rubro) => !Array.isArray(rubro.especialidadIds) || rubro.especialidadIds.length === 0).length,
+    };
+  } catch {
+    return { rubros: null, rubrosSinEspecialidad: null };
+  }
+}
+
+export async function cargarResumenEdicion(api, edicionId, signal, versionId) {
+  const [noches, especialidades, comparsas, rubrosResumen] = await Promise.all([
     contarItems(() => api.listarNochesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarEspecialidadesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarComparsas?.(edicionId, signal)),
+    resumirRubros(api, edicionId, versionId, signal),
   ]);
-  return { noches, especialidades, comparsas };
+  return { noches, especialidades, comparsas, ...rubrosResumen };
 }

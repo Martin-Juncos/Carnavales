@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 export function PasoOrdenSalida({ edicion, noches, api, soloLectura }) {
@@ -11,6 +12,9 @@ export function PasoOrdenSalida({ edicion, noches, api, soloLectura }) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
+  // Solo la lista de comparsas se refresca sola, para ofrecer las que agregue otro administrador.
+  // El orden que se está editando nunca se pisa: se relee al cambiar de noche o al guardar.
+  const { pulso } = useActualizacionEnVivo({ pausado: confirmar || guardando });
 
   useEffect(() => {
     if (!nocheId && noches.length > 0) setNocheId(noches[0].id);
@@ -25,7 +29,7 @@ export function PasoOrdenSalida({ edicion, noches, api, soloLectura }) {
       }
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id]);
+  }, [api, edicion.id, pulso]);
 
   useEffect(() => {
     if (!nocheId || typeof api.obtenerOrdenNoche !== "function") return;
