@@ -283,7 +283,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       const res = await api.actualizarRubro(edicion.id, versionId, rubro.id, { tipoSujeto });
       if (res.ok) {
         setRubros((prev) => prev.map((r) => (r.id === rubro.id ? { ...r, tipoSujeto, ...res.cuerpo } : r)));
-        avisar(grupo, `«${rubro.nombre}» ahora evalúa: ${etiquetaTipoSujeto(tipoSujeto)}.`);
+        avisar(grupo, `«${rubro.nombre}» ahora puntúa: ${etiquetaTipoSujeto(tipoSujeto)}.`);
       } else {
         avisar(grupo, res.cuerpo?.mensaje ?? "No se pudo actualizar el rubro.", "error");
       }
@@ -563,11 +563,11 @@ function FilaRubro({
       <div className={styles.filaDetalle}>
         {puedeCambiarTipo ? (
           <label className={styles.tipoEnLinea}>
-            <span>Evalúa</span>
+            <span>Puntúa</span>
             <select
               value={rubro.tipoSujeto}
               disabled={guardando}
-              aria-label={`Qué evalúa ${rubro.nombre}`}
+              aria-label={`Puntúa ${rubro.nombre}`}
               onChange={(e) => alCambiarTipo(rubro, e.target.value)}
             >
               {TIPOS_SUJETO.map((t) => (
@@ -576,7 +576,7 @@ function FilaRubro({
             </select>
           </label>
         ) : (
-          <span className={styles.meta}>Evalúa: {etiquetaTipoSujeto(rubro.tipoSujeto)}</span>
+          <span className={styles.meta}>Puntúa: {etiquetaTipoSujeto(rubro.tipoSujeto)}</span>
         )}
         <span className={styles.meta}>{describirParticipacion(rubro)}</span>
       </div>
@@ -675,10 +675,10 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
       </label>
 
       <label>
-        Qué evalúa
+        Qué se puntúa
         <select
           name="tipoSujeto"
-          aria-label="Tipo de sujeto"
+          aria-label="Qué se puntúa"
           aria-describedby={idAyudaTipo}
           value={datos.tipoSujeto}
           disabled={guardando}
@@ -689,12 +689,12 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           ))}
         </select>
         <span id={idAyudaTipo} className={styles.campoAyuda}>
-          Elegí «Persona» si se puntúa a alguien con nombre, como una reina o una bastonera.
+          Elegí qué figura juzga el jurado. «Persona» es alguien con nombre, como una reina o una bastonera.
         </span>
       </label>
 
       <fieldset className={styles.opciones} disabled={guardando}>
-        <legend>Quién compite</legend>
+        <legend>Cómo entran en la planilla</legend>
         <label className={styles.opcion}>
           <input
             type="radio"
@@ -705,7 +705,7 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           />
           <span>
             <strong>Todas las comparsas</strong>
-            <span className={styles.campoAyuda}>El jurado puntúa a cada comparsa.</span>
+            <span className={styles.campoAyuda}>Cada una entra con la figura elegida arriba.</span>
           </span>
         </label>
         <label className={styles.opcion}>
@@ -718,7 +718,7 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           />
           <span>
             <strong>Solo nominados</strong>
-            <span className={styles.campoAyuda}>Cada comparsa presenta candidatos.</span>
+            <span className={styles.campoAyuda}>Vos elegís quiénes y cuántos por comparsa.</span>
           </span>
         </label>
       </fieldset>

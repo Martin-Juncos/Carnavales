@@ -254,7 +254,7 @@ test("stepper opens Categorías y rubros, applies fixed scale 1-5, creates a rub
 
   fireEvent.click(await regionRubros.findByRole("button", { name: "Agregar rubro sin categoría" }));
   fireEvent.change(regionRubros.getByLabelText("Nombre del rubro"), { target: { value: "Batería de comparsa" } });
-  fireEvent.change(regionRubros.getByLabelText("Tipo de sujeto"), { target: { value: "BATERIA" } });
+  fireEvent.change(regionRubros.getByLabelText("Qué se puntúa"), { target: { value: "BATERIA" } });
   fireEvent.click(regionRubros.getByRole("button", { name: "Guardar rubro" }));
   expect(await regionRubros.findByText(/Rubro «Batería de comparsa» creado/)).toBeVisible();
   expect(regionRubros.getByText("1. Batería de comparsa")).toBeVisible();
@@ -307,6 +307,7 @@ test("edita noches y especialidades desde un modal", async () => {
   />);
 
   const noches = within(await screen.findByRole("region", { name: "Listado de noches" }));
+  expect(noches.getByRole("cell", { name: "06/02/2027" })).toBeVisible();
   fireEvent.click(noches.getByRole("button", { name: "Editar" }));
   let dialogo = within(screen.getByRole("dialog", { name: "Editar noche" }));
   fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "Noche inaugural" } });

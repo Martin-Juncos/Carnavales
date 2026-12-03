@@ -31,6 +31,7 @@ const ICONOS = {
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   star: 'M12 3l2.7 5.6 6.1 0.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-0.9z',
   swap: 'M7 7h11l-3-3M17 17H6l3 3',
+  edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
 };
 
 const ICONO_POR_TONO = {

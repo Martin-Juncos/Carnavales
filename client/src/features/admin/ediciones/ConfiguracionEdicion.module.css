@@ -395,3 +395,68 @@
   align-items: center;
   gap: 0.75rem;
 }
+
+/* Formulario del modal de edición de colecciones. El diálogo se monta en un
+   portal, por lo que no hereda .admin-contenido: se estila de forma propia. */
+.formularioEdicion {
+  display: grid;
+  gap: 1rem;
+}
+
+.formularioEdicion label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.formularioEdicion :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.formularioEdicion input::placeholder {
+  color: var(--color-ink-placeholder);
+  opacity: 1;
+}
+
+.formularioEdicion :is(input, select):focus-visible {
+  border-color: var(--color-blue);
+  outline: 3px solid var(--color-field-focus-ring);
+  outline-offset: 1px;
+}
+
+.formularioEdicion label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.formularioEdicion input[type="checkbox"] {
+  width: 1.15rem;
+  min-height: 1.15rem;
+  margin: 0;
+  accent-color: var(--color-rose);
+}
+
+.errorEdicion {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-field);
+  background: var(--color-danger-soft);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.45;
+}

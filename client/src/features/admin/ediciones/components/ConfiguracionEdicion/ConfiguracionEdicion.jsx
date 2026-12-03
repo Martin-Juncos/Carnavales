@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
+import { Button } from "../../../../../components/Button/Button.jsx";
 import { PasoReglamento } from "../../PasoReglamento.jsx";
 import { PasoPadron } from "../../PasoPadron.jsx";
 import { PasoOrdenSalida } from "../../PasoOrdenSalida.jsx";
@@ -38,6 +39,16 @@ function camposNocheEdicion(campos) {
     cuentaParaPuntaje: campos.has("cuentaParaPuntaje"),
     fecha: fecha || null,
   };
+}
+
+function formatearFechaNoche(fecha) {
+  if (!fecha) return "Sin fecha";
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
+  if (!coincidencia) return fecha;
+  const [, anio, mes, dia] = coincidencia;
+  const fechaLocal = new Date(Number(anio), Number(mes) - 1, Number(dia), 12);
+  return Number.isNaN(fechaLocal.getTime()) ? fecha
+    : fechaLocal.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function codigoDeEspecialidad(nombre, especialidades) {
@@ -251,10 +262,10 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             listar={api.listarNochesEdicion} crear={api.crearNocheEdicion}
             actualizar={api.actualizarNocheEdicion} tituloEdicion="Editar noche"
             alAgregar={alAgregar} alCargar={registrarNoches}
-            ordenAutomatico soloLectura={soloLectura}
+            ordenAutomatico soloLectura={soloLectura} placeholderNombre="Ej: Noche 1"
             puedeEditarItem={(noche) => noche.estado === "DRAFT"}
             columnas={["Orden", "Nombre", "Fecha", "Tipo", "Estado"]}
-            celdas={(noche) => [noche.orden, noche.nombre, noche.fecha ?? "Sin fecha", tipoNoche[noche.tipo] ?? noche.tipo,
+            celdas={(noche) => [noche.orden, noche.nombre, formatearFechaNoche(noche.fecha), tipoNoche[noche.tipo] ?? noche.tipo,
               estadoNoche[noche.estado] ?? noche.estado]}
             construir={camposNoche}
             construirEdicion={camposNocheEdicion}
@@ -285,13 +296,13 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             actualizar={api.actualizarEspecialidadEdicion} tituloEdicion="Editar especialidad"
             alAgregar={alAgregar} alCargar={registrarEspecialidades}
             ordenAutomatico
-            soloLectura={soloLectura || congelado}
+            soloLectura={soloLectura || congelado} placeholderNombre="Ej: Baile, Batería, Vestuario"
             columnas={["Orden", "Nombre", "Código", "Estado"]}
             celdas={(especialidad) => [especialidad.orden, especialidad.nombre, especialidad.codigo, especialidad.activa ? "Activa" : "Inactiva"]}
             construir={(_campos, nombre, items) => ({ codigo: codigoDeEspecialidad(nombre, items) })}
             camposEdicion={(especialidad) => (
               <>
-                <label>Código<input name="codigo" defaultValue={especialidad.codigo} required /></label>
+                <label>Código<input name="codigo" defaultValue={especialidad.codigo} placeholder="Ej: BATERIA" required /></label>
                 <label className="admin-casilla">
                   <input name="activa" type="checkbox" defaultChecked={especialidad.activa} />
                   Activa
@@ -302,7 +313,6 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
               codigo: campos.get("codigo").trim(),
               activa: campos.has("activa"),
             })}
-            ayuda="El orden se asigna automáticamente. El código se genera a partir del nombre y se muestra en el listado."
           />
         </>
       )}
@@ -403,7 +413,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 function Coleccion({
   edicionId, titulo, nombreColeccion, accion, listar, crear, actualizar, tituloEdicion,
   alAgregar, alCargar, columnas, celdas, construir, construirEdicion, camposEdicion,
-  puedeEditarItem, ordenAutomatico, soloLectura, ayuda, children,
+  puedeEditarItem, ordenAutomatico, soloLectura, placeholderNombre, children,
 }) {
   const id = useId();
   const [items, setItems] = useState(null);
@@ -415,6 +425,8 @@ function Coleccion({
   const [editando, setEditando] = useState(null);
   const [errorEdicion, setErrorEdicion] = useState("");
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+  const nombreEdicionRef = useRef(null);
+  const formularioEdicionId = `${id}-formulario-edicion`;
   const { pulso } = useActualizacionEnVivo({ pausado: guardando || guardandoEdicion || editando !== null });
   const hayEdicion = !soloLectura && typeof actualizar === "function";
   const columnasVisibles = hayEdicion ? [...columnas, "Acciones"] : columnas;
@@ -516,12 +528,8 @@ function Coleccion({
         </div>
       ) : items === null ? <p role="status">Cargando {nombreColeccion}…</p> : (
         <>
-          {ordenAutomatico && <p>{nombreColeccion === "noches"
-            ? "Las noches se agregan al final del calendario."
-            : "El orden se asigna automáticamente al agregar."}</p>}
-          {ayuda && <p>{ayuda}</p>}
           {items.length === 0 ? <p>Todavía no hay {nombreColeccion} en esta edición.</p> : (
-            <div className="admin-tabla" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>
+            <div className="admin-tabla admin-tabla-coleccion" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>
               <table>
                 <thead><tr>{columnasVisibles.map((columna) => <th key={columna} scope="col">{columna}</th>)}</tr></thead>
                 <tbody>{items.map((item) => (
@@ -544,7 +552,7 @@ function Coleccion({
             </div>
           )}
           {!soloLectura && <form onSubmit={agregar} aria-busy={guardando}>
-            <label>Nombre<input name="nombre" required disabled={guardando} /></label>
+            <label>Nombre<input name="nombre" placeholder={placeholderNombre} required disabled={guardando} /></label>
             {!ordenAutomatico && <label>Orden<input name="orden" type="number" min="1" step="1" required disabled={guardando} /></label>}
             {children && <fieldset className="admin-configuracion-campos" disabled={guardando}>{children}</fieldset>}
             <button type="submit" disabled={guardando}>{guardando ? "Guardando…" : accion}</button>
@@ -555,15 +563,42 @@ function Coleccion({
       )}
 
       {editando && (
-        <Modal title={tituloEdicion ?? `Editar ${nombreColeccion}`} onClose={() => setEditando(null)}>
-          <form onSubmit={guardarEdicion} aria-busy={guardandoEdicion}>
-            <label>Nombre<input name="nombre" defaultValue={editando.nombre} required disabled={guardandoEdicion} /></label>
+        <Modal
+          title={tituloEdicion ?? `Editar ${nombreColeccion}`}
+          icon="edit"
+          showCloseButton
+          initialFocusRef={nombreEdicionRef}
+          onClose={() => { if (!guardandoEdicion) setEditando(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardandoEdicion} onClick={() => setEditando(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" form={formularioEdicionId} variant="primary" disabled={guardandoEdicion}>
+                {guardandoEdicion ? "Guardando…" : "Guardar cambios"}
+              </Button>
+            </>
+          )}
+        >
+          <form
+            id={formularioEdicionId}
+            className={styles.formularioEdicion}
+            onSubmit={guardarEdicion}
+            aria-busy={guardandoEdicion}
+          >
+            <label>
+              Nombre
+              <input
+                ref={nombreEdicionRef}
+                name="nombre"
+                defaultValue={editando.nombre}
+                placeholder={placeholderNombre}
+                required
+                disabled={guardandoEdicion}
+              />
+            </label>
             {camposEdicion?.(editando)}
-            {errorEdicion && <p className="admin-aviso" role="alert">{errorEdicion}</p>}
-            <button type="button" disabled={guardandoEdicion} onClick={() => setEditando(null)}>Cancelar</button>{" "}
-            <button type="submit" disabled={guardandoEdicion}>
-              {guardandoEdicion ? "Guardando…" : "Guardar cambios"}
-            </button>
+            {errorEdicion && <p className={styles.errorEdicion} role="alert">{errorEdicion}</p>}
           </form>
         </Modal>
       )}

@@ -73,7 +73,7 @@ test("las especialidades elegidas en el alta se asignan al rubro recién creado"
   fireEvent.click(await screen.findByRole("button", { name: "Agregar rubro sin categoría" }));
   const formulario = within(screen.getByRole("form", { name: "Nuevo rubro sin categoría" }));
   fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Bastonera" } });
-  fireEvent.change(formulario.getByLabelText("Tipo de sujeto"), { target: { value: "PERSONA" } });
+  fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
   fireEvent.click(formulario.getByRole("radio", { name: /Solo nominados/ }));
   fireEvent.change(formulario.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "2" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: "Vestuario" }));
@@ -88,7 +88,7 @@ test("las especialidades elegidas en el alta se asignan al rubro recién creado"
   expect(especialidadesFila.getByRole("checkbox", { name: "Vestuario" })).toBeChecked();
 });
 
-test("cambiar qué evalúa un rubro guarda el tipo elegido sin forzarlo a Comparsa o Persona", async () => {
+test("cambiar qué se puntúa en un rubro guarda el tipo elegido sin forzarlo a Comparsa o Persona", async () => {
   const actualizarRubro = vi.fn(async (_e, _v, _r, cambios) => ({ ok: true, cuerpo: cambios }));
   renderPaso({
     rubrosIniciales: [
@@ -97,12 +97,12 @@ test("cambiar qué evalúa un rubro guarda el tipo elegido sin forzarlo a Compar
     actualizarRubro,
   });
 
-  const selector = await screen.findByRole("combobox", { name: "Qué evalúa Traje de reina" });
+  const selector = await screen.findByRole("combobox", { name: "Puntúa Traje de reina" });
   expect(selector).toHaveValue("TRAJE");
   fireEvent.change(selector, { target: { value: "CARROZA_REINA" } });
 
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith("e1", "v1", "r1", { tipoSujeto: "CARROZA_REINA" }));
-  expect(await screen.findByText(/ahora evalúa: Carroza de reina/)).toBeVisible();
+  expect(await screen.findByText(/ahora puntúa: Carroza de reina/)).toBeVisible();
   expect(selector).toHaveValue("CARROZA_REINA");
 });
 

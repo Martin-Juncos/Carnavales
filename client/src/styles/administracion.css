@@ -182,6 +182,16 @@ main:has(> .admin-contenido) > h1 {
   margin: 0 0.25rem 0.25rem 0;
 }
 
+/* En los listados de noches y especialidades, las celdas y el botón Editar
+   comparten la misma línea base. */
+.admin-tabla-coleccion :is(th, td) {
+  vertical-align: middle;
+}
+
+.admin-tabla-coleccion td :is(button, select) {
+  margin: 0 0.25rem 0 0;
+}
+
 .admin-paneles section > nav {
   margin-top: 0.75rem;
 }
