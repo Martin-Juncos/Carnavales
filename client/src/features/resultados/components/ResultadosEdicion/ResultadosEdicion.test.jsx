@@ -307,8 +307,51 @@ test("el podio usa la resolución oficial de empate para adjudicar reina y compa
 
   const podio = await screen.findByRole("region", { name: "Podio oficial" });
   expect(within(podio).getByText(/María · Poramba/)).toBeVisible();
-  expect(within(podio).getAllByText("Resuelto por empate").length).toBe(1);
+  expect(within(podio).getAllByText("Resuelto por empate").length).toBe(2);
   expect(within(podio).getAllByText(/Poramba/).length).toBeGreaterThan(1);
+});
+
+test("muestra el título del rubro limpio sin el código con guiones bajos y destaca al ganador de cada rubro", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const snapshot = {
+    id: "calc1", numero: 1, estado: "PUBLICADO", hashEntradas: "b".repeat(64),
+    comparsas: [
+      { comparsa: { id: "c1", nombre: "Aymara" }, puntajeFijos: 12, puntajeNominativos: 5, puntajeCarros: 9, descuentoGeneral: 5, puntajeTotal: 21, descalificadaComparsa: false, posicion: 1, empatado: false },
+    ],
+    rubros: [
+      {
+        rubro: { id: "r1", codigo: "REINA_DE_CARNAVAL", nombre: "Reina de Carnaval" },
+        resultados: [
+          { sujeto: { id: "s1", nombre: "Ester" }, comparsa: { nombre: "Aymara" }, posicion: 1, puntajeArtistico: 15, descuentoRubro: 0, puntajeNeto: 15 },
+          { sujeto: { id: "s2", nombre: "María" }, comparsa: { nombre: "Poramba" }, posicion: 2, puntajeArtistico: 14, descuentoRubro: 0, puntajeNeto: 14 },
+        ],
+      },
+      {
+        rubro: { id: "r2", codigo: "BASTONERA_MAYOR", nombre: "Bastonera_Mayor" },
+        resultados: [
+          { sujeto: { id: "s3", nombre: "Lucía" }, comparsa: { nombre: "Poramba" }, posicion: 1, puntajeArtistico: 18, descuentoRubro: 0, puntajeNeto: 18 },
+          { sujeto: { id: "s4", nombre: "Clara" }, comparsa: { nombre: "Aymara" }, posicion: 2, puntajeArtistico: 16, descuentoRubro: 0, puntajeNeto: 16 },
+        ],
+      },
+    ],
+    empates: [],
+  };
+
+  render(<VistaResultadosEdicion api={{
+    obtenerResultadosEdicion: async () => ({ ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot } }),
+  }} edicion={edicion} />);
+
+  const podio = await screen.findByRole("region", { name: "Podio oficial" });
+  expect(screen.queryByText(/REINA_DE_CARNAVAL/)).toBeNull();
+  expect(screen.queryByText(/BASTONERA_MAYOR/)).toBeNull();
+  expect(screen.queryByText(/Bastonera_Mayor/)).toBeNull();
+  expect(screen.getAllByRole("heading", { name: "Reina de Carnaval" }).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByRole("heading", { name: "Bastonera Mayor" })).toBeVisible();
+  expect(within(podio).getByRole("heading", { name: "Ganadores por rubro" })).toBeVisible();
+  expect(within(podio).getByText(/Lucía · Poramba/)).toBeVisible();
+  expect(screen.getAllByText("1.º puesto").length).toBe(2);
+  expect(screen.getAllByText("Ganador").length).toBe(2);
+  expect(screen.getByText("Ganadora")).toBeVisible();
 });
 
 test("la planilla de resultados organiza el escrutinio en bloques con tablas desplazables", async () => {

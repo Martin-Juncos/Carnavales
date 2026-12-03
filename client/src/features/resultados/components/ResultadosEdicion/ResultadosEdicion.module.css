@@ -234,6 +234,10 @@
   background: var(--color-jurado-rose-soft);
 }
 
+.podioGrupoAncho {
+  grid-column: 1 / -1;
+}
+
 .podioGrupo h5 {
   margin: 0 0 0.65rem;
   color: var(--color-jurado-accent);
@@ -352,14 +356,64 @@
 }
 
 .rubro {
-  margin-top: 1rem;
+  margin-top: 1.25rem;
+}
+
+.rubroCabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.55rem;
 }
 
 .rubro h5 {
-  margin: 0 0 0.5rem;
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.rubroDestacado {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
   color: var(--color-ink);
   font-size: var(--font-size-sm);
+}
+
+.rubroComparsa {
+  color: var(--color-admin-muted);
+  font-weight: 600;
+}
+
+.filaGanadora td {
+  background: var(--color-jurado-surface-subtle);
+  font-weight: 600;
+}
+
+.celdaPrincipal {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.badgeGanador {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.55rem;
+  border: 1px solid var(--color-jurado-success-border);
+  border-radius: 999px;
+  background: var(--color-jurado-success-bg);
+  color: var(--color-jurado-success);
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .estadoComparsa {

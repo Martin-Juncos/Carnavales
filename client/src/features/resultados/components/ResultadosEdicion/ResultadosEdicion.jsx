@@ -8,11 +8,18 @@ function fmt(valor) {
   return Number(valor).toFixed(2).replace(".", ",");
 }
 
-const CUERPO_REINA = /reina\s+del\s+carnaval/i;
+const CUERPO_REINA = /reina\s+de(?:l)?\s+carnaval/i;
 const PUESTOS_REINA = ["Reina del Carnaval", "Primera Princesa", "Segunda Princesa"];
 
+export function tituloRubro(rubro) {
+  const nombre = rubro?.nombre?.trim() ?? "";
+  if (nombre) return nombre.replace(/_/g, " ");
+  const codigo = rubro?.codigo?.trim() ?? "";
+  return codigo.replace(/_/g, " ");
+}
+
 function rubroReina(rubros) {
-  return rubros.find(({ rubro }) => CUERPO_REINA.test(rubro.nombre)) ?? null;
+  return rubros.find(({ rubro }) => CUERPO_REINA.test(tituloRubro(rubro))) ?? null;
 }
 
 function podioReina(bloque) {
@@ -28,26 +35,46 @@ function ganadorEmpate(activo, ambito, rubroId = null) {
   if (ambito === "COMPARSA") {
     return activo.comparsas.find((c) => c.comparsa.id === empate.resolucion.ganadorId) ?? null;
   }
-  return activo.rubros
-    .flatMap((b) => b.resultados)
-    .find((r) => r.sujeto.id === empate.resolucion.ganadorId) ?? null;
+  const bloque = rubroId ? activo.rubros.find((b) => b.rubro.id === rubroId) : null;
+  const lista = bloque ? bloque.resultados : activo.rubros.flatMap((b) => b.resultados);
+  return lista.find((r) => r.sujeto.id === empate.resolucion.ganadorId) ?? null;
+}
+
+function estadoComparsaPrimero(activo) {
+  const lideres = activo.comparsas.filter((c) => !c.descalificadaComparsa && c.posicion === 1);
+  if (lideres.length === 1 && !lideres[0].empatado) {
+    return { ganadora: lideres[0], empatadas: [], resuelta: false };
+  }
+  const resuelta = ganadorEmpate(activo, "COMPARSA");
+  if (resuelta && !resuelta.descalificadaComparsa) {
+    return { ganadora: resuelta, empatadas: [], resuelta: true };
+  }
+  return { ganadora: null, empatadas: lideres, resuelta: false };
 }
 
 function comparsaGanadora(activo) {
-  const lideres = activo.comparsas.filter((c) => !c.descalificadaComparsa && c.posicion === 1 && !c.empatado);
-  if (lideres.length === 1) return lideres[0];
-  const resuelta = ganadorEmpate(activo, "COMPARSA");
-  return resuelta && !resuelta.descalificadaComparsa ? resuelta : null;
+  return estadoComparsaPrimero(activo).ganadora;
+}
+
+function estadoRubroPuesto(bloque, activo, puesto = 1) {
+  const empatados = bloque.resultados.filter((r) => r.posicion === puesto);
+  if (empatados.length === 1 && !empatados[0].empatado) {
+    return { ganadora: empatados[0], empatados: [], resuelta: false };
+  }
+  if (puesto === 1) {
+    const resuelta = ganadorEmpate(activo, "RUBRO", bloque.rubro.id);
+    if (resuelta && empatados.some((r) => r.sujeto.id === resuelta.sujeto.id)) {
+      return { ganadora: resuelta, empatados: [], resuelta: true };
+    }
+  }
+  if (empatados.length === 1) {
+    return { ganadora: empatados[0], empatados: [], resuelta: false };
+  }
+  return { ganadora: null, empatados, resuelta: false };
 }
 
 function puestoReina(bloque, activo, puesto) {
-  const empatados = bloque.resultados.filter((r) => r.posicion === puesto);
-  if (empatados.length === 1) return { ganadora: empatados[0], empatados: [], resuelta: false };
-  const resuelta = ganadorEmpate(activo, "RUBRO", bloque.rubro.id);
-  if (resuelta && empatados.some((r) => r.sujeto.id === resuelta.sujeto.id)) {
-    return { ganadora: resuelta, empatados: [], resuelta: true };
-  }
-  return { ganadora: null, empatados, resuelta: false };
+  return estadoRubroPuesto(bloque, activo, puesto);
 }
 
 // Resultados del evento elegido en el panel del Escribano. Se habilitan con el cierre total.
@@ -119,7 +146,7 @@ function BloqueEmpates({ activo, puedeOperar, onResolver }) {
             <div>
               <p>
                 <strong>
-                  {emp.ambito === "COMPARSA" ? "Ranking general de comparsas" : `${emp.rubro?.codigo} · ${emp.rubro?.nombre}`}
+                  {emp.ambito === "COMPARSA" ? "Ranking general de comparsas" : tituloRubro(emp.rubro)}
                 </strong>
                 {" — "}Puntaje empatado: {fmt(emp.puntajeEmpatado)} · Candidatos:{" "}
                 {emp.candidatos.map((c) => c.nombre).join(", ")} · Estado:{" "}
@@ -144,16 +171,36 @@ function BloqueEmpates({ activo, puedeOperar, onResolver }) {
 
 function Podio({ activo }) {
   const bloqueReina = rubroReina(activo.rubros);
-  const ganadora = comparsaGanadora(activo);
-  if (!bloqueReina && !ganadora) return null;
+  const comparsa = estadoComparsaPrimero(activo);
+  const otrosRubros = activo.rubros.filter(
+    (b) => b.rubro.id !== bloqueReina?.rubro.id && !b.rubro.padreId && b.resultados.length > 0,
+  );
+  const hayComparsa = Boolean(comparsa.ganadora || comparsa.empatadas.length > 1);
+  if (!bloqueReina && !hayComparsa && otrosRubros.length === 0) return null;
 
   return (
     <section aria-label="Podio oficial" className={styles.bloque}>
       <h4 className={styles.bloqueTitulo}>Ganadores y podio</h4>
       <div className={styles.podio}>
+        {hayComparsa && (
+          <article className={styles.podioGrupo}>
+            <h5>Comparsa ganadora</h5>
+            {comparsa.ganadora ? (
+              <p className={styles.podioNombre}>
+                {comparsa.ganadora.comparsa.nombre}
+                <span className={styles.podioPuntaje}>{fmt(comparsa.ganadora.puntajeTotal)} pts</span>
+                {comparsa.resuelta ? <span className={styles.podioResuelta}>Resuelto por empate</span> : null}
+              </p>
+            ) : (
+              <p className={styles.podioPendiente}>
+                Empate en 1.º puesto: {comparsa.empatadas.map((c) => c.comparsa.nombre).join(", ")}
+              </p>
+            )}
+          </article>
+        )}
         {bloqueReina && (
           <article className={styles.podioGrupo}>
-            <h5>{bloqueReina.rubro.nombre}</h5>
+            <h5>{tituloRubro(bloqueReina.rubro)}</h5>
             <ol className={styles.podioLista}>
               {podioReina(bloqueReina).map(({ cargo, puesto }) => {
                 const { ganadora, empatados, resuelta } = puestoReina(bloqueReina, activo, puesto);
@@ -179,13 +226,32 @@ function Podio({ activo }) {
             </ol>
           </article>
         )}
-        {ganadora && (
-          <article className={styles.podioGrupo}>
-            <h5>Comparsa ganadora</h5>
-            <p className={styles.podioNombre}>
-              {ganadora.comparsa.nombre}
-              <span className={styles.podioPuntaje}>{fmt(ganadora.puntajeTotal)} pts</span>
-            </p>
+        {otrosRubros.length > 0 && (
+          <article className={`${styles.podioGrupo} ${styles.podioGrupoAncho}`}>
+            <h5>Ganadores por rubro</h5>
+            <ul className={styles.podioLista}>
+              {otrosRubros.map((bloque) => {
+                const { ganadora, empatados, resuelta } = estadoRubroPuesto(bloque, activo, 1);
+                return (
+                  <li key={bloque.rubro.id} className={styles.podioItem}>
+                    <span className={styles.podioCargo}>{tituloRubro(bloque.rubro)}</span>
+                    {ganadora ? (
+                      <span className={styles.podioNombre}>
+                        {ganadora.sujeto.nombre} · {ganadora.comparsa.nombre}
+                        <span className={styles.podioPuntaje}>{fmt(ganadora.puntajeNeto)} pts</span>
+                        {resuelta ? <span className={styles.podioResuelta}>Resuelto por empate</span> : null}
+                      </span>
+                    ) : empatados.length > 1 ? (
+                      <span className={styles.podioPendiente}>
+                        Empate en 1.º puesto: {empatados.map((r) => r.sujeto.nombre).join(", ")}
+                      </span>
+                    ) : (
+                      <span className={styles.podioPendiente}>Sin adjudicar</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </article>
         )}
       </div>
@@ -193,7 +259,8 @@ function Podio({ activo }) {
   );
 }
 
-function TablaRanking({ comparsas }) {
+function TablaRanking({ comparsas, activo }) {
+  const { ganadora, resuelta } = estadoComparsaPrimero(activo);
   return (
     <section className={styles.bloque}>
       <h4 className={styles.bloqueTitulo}>Ranking general de comparsas</h4>
@@ -212,20 +279,38 @@ function TablaRanking({ comparsas }) {
             </tr>
           </thead>
           <tbody>
-            {comparsas.map((c) => (
-              <tr key={c.comparsa.id}>
-                <td>{c.posicion ?? "—"}</td>
-                <td>{c.comparsa.nombre}</td>
-                <td>{fmt(c.puntajeFijos)}</td>
-                <td>{fmt(c.puntajeNominativos)}</td>
-                <td>{fmt(c.puntajeCarros)}</td>
-                <td>{fmt(c.descuentoGeneral)}</td>
-                <td className={styles.tablaTotal}><strong>{fmt(c.puntajeTotal)}</strong></td>
-                <td className={`${styles.estadoComparsa} ${c.descalificadaComparsa || c.empatado ? styles.estadoAlerta : ""}`}>
-                  {c.descalificadaComparsa ? "Descalificada (mínimo integrantes)" : c.empatado ? "Empatada" : "Habilitada"}
-                </td>
-              </tr>
-            ))}
+            {comparsas.map((c) => {
+              const esGanadora = ganadora?.comparsa.id === c.comparsa.id;
+              return (
+                <tr key={c.comparsa.id} className={esGanadora ? styles.filaGanadora : ""}>
+                  <td>{c.posicion ?? "—"}</td>
+                  <td>
+                    <span className={styles.celdaPrincipal}>
+                      {c.comparsa.nombre}
+                      {esGanadora && (
+                        <span className={styles.badgeGanador}>
+                          {resuelta ? "Ganadora · desempate" : "Ganadora"}
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  <td>{fmt(c.puntajeFijos)}</td>
+                  <td>{fmt(c.puntajeNominativos)}</td>
+                  <td>{fmt(c.puntajeCarros)}</td>
+                  <td>{fmt(c.descuentoGeneral)}</td>
+                  <td className={styles.tablaTotal}><strong>{fmt(c.puntajeTotal)}</strong></td>
+                  <td className={`${styles.estadoComparsa} ${c.descalificadaComparsa || (c.empatado && !esGanadora) ? styles.estadoAlerta : ""}`}>
+                    {c.descalificadaComparsa
+                      ? "Descalificada (mínimo integrantes)"
+                      : esGanadora && resuelta
+                        ? "Adjudicada por desempate"
+                        : c.empatado
+                          ? "Empatada"
+                          : "Habilitada"}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -233,42 +318,74 @@ function TablaRanking({ comparsas }) {
   );
 }
 
-function TablaRubros({ rubros }) {
+function TablaRubros({ rubros, activo }) {
   if (!rubros.length) return null;
   return (
     <section className={styles.bloque}>
       <h4 className={styles.bloqueTitulo}>Resultados por rubro</h4>
-      {rubros.map((bloque) => (
-        <div key={bloque.rubro.id} className={styles.rubro}>
-          <h5>{bloque.rubro.codigo} · {bloque.rubro.nombre}</h5>
-          <div className={styles.tablaWrap}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Pos.</th>
-                  <th>Sujeto</th>
-                  <th>Comparsa</th>
-                  <th>Artístico</th>
-                  <th>Descuento</th>
-                  <th>Neto</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bloque.resultados.map((r) => (
-                  <tr key={r.sujeto.id}>
-                    <td>{r.posicion}</td>
-                    <td>{r.sujeto.nombre}</td>
-                    <td>{r.comparsa.nombre}</td>
-                    <td>{fmt(r.puntajeArtistico)}</td>
-                    <td>{fmt(r.descuentoRubro)}</td>
-                    <td className={styles.tablaTotal}><strong>{fmt(r.puntajeNeto)}</strong></td>
+      {rubros.map((bloque) => {
+        const { ganadora, empatados, resuelta } = estadoRubroPuesto(bloque, activo, 1);
+        return (
+          <div key={bloque.rubro.id} className={styles.rubro}>
+            <div className={styles.rubroCabecera}>
+              <h5>{tituloRubro(bloque.rubro)}</h5>
+              {ganadora ? (
+                <p className={styles.rubroDestacado}>
+                  <span className={styles.badgeGanador}>1.º puesto</span>
+                  <strong>{ganadora.sujeto.nombre}</strong>
+                  <span className={styles.rubroComparsa}>· {ganadora.comparsa.nombre}</span>
+                  <span className={styles.podioPuntaje}>{fmt(ganadora.puntajeNeto)} pts</span>
+                  {resuelta && <span className={styles.podioResuelta}>Resuelto por empate</span>}
+                </p>
+              ) : empatados.length > 1 ? (
+                <p className={styles.rubroDestacado}>
+                  <span className={`${styles.badge} ${styles.badgeAlerta}`}>
+                    Empate en 1.º puesto: {empatados.map((r) => r.sujeto.nombre).join(", ")}
+                  </span>
+                </p>
+              ) : null}
+            </div>
+            <div className={styles.tablaWrap}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pos.</th>
+                    <th>Sujeto</th>
+                    <th>Comparsa</th>
+                    <th>Artístico</th>
+                    <th>Descuento</th>
+                    <th>Neto</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {bloque.resultados.map((r) => {
+                    const esGanador = ganadora?.sujeto.id === r.sujeto.id;
+                    return (
+                      <tr key={r.sujeto.id} className={esGanador ? styles.filaGanadora : ""}>
+                        <td>{r.posicion}</td>
+                        <td>
+                          <span className={styles.celdaPrincipal}>
+                            {r.sujeto.nombre}
+                            {esGanador && (
+                              <span className={styles.badgeGanador}>
+                                {resuelta ? "Ganador · desempate" : "Ganador"}
+                              </span>
+                            )}
+                          </span>
+                        </td>
+                        <td>{r.comparsa.nombre}</td>
+                        <td>{fmt(r.puntajeArtistico)}</td>
+                        <td>{fmt(r.descuentoRubro)}</td>
+                        <td className={styles.tablaTotal}><strong>{fmt(r.puntajeNeto)}</strong></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
@@ -304,7 +421,7 @@ function Escrutinio({ api, edicion, onCargar, cargando, error, puntajes }) {
                   <td>{p.especialidad.nombre}</td>
                   <td>{p.autor.nombre}</td>
                   <td>{p.comparsa.nombre}</td>
-                  <td>{p.rubro.nombre}</td>
+                  <td>{tituloRubro(p.rubro)}</td>
                   <td>{p.sujeto.nombre}</td>
                   <td>{p.noPresentado ? "No se presentó (0)" : p.valor}</td>
                 </tr>
@@ -748,8 +865,8 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
           {activo && (
             <>
               <Podio activo={activo} />
-              <TablaRanking comparsas={activo.comparsas} />
-              <TablaRubros rubros={activo.rubros} />
+              <TablaRanking comparsas={activo.comparsas} activo={activo} />
+              <TablaRubros rubros={activo.rubros} activo={activo} />
             </>
           )}
 
