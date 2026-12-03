@@ -340,6 +340,41 @@
   background: var(--color-jurado-surface-subtle);
 }
 
+.formularioEdicionComparsa {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.formularioEdicionComparsa .filaCampos {
+  align-items: start;
+}
+
+.formularioEdicionComparsa .campoCasilla {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.625rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
+.formularioEdicionComparsa .filaLogo {
+  align-items: center;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.formularioEdicionComparsa .logoPrevia {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.75rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
 .paso .formulario,
 .paso .formularioComparsa {
   margin: 0;
@@ -367,6 +402,24 @@
 
 .filaCampos .campoCorto {
   flex: 0 1 14rem;
+}
+
+.campoCasilla {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  font-weight: 600;
+}
+
+.campoCasilla input[type="checkbox"] {
+  width: 1.1rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  min-height: 1.1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-admin-accent);
 }
 
 .filaLogo .campoArchivo {

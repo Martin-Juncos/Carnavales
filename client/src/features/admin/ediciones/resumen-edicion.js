@@ -21,7 +21,7 @@ export const PASOS_EDICION = [
     id: "comparsas",
     numero: 3,
     etiqueta: "Comparsas y orden de salida",
-    descripcion: "Cargá las comparsas, sus figuras y el orden de salida de cada noche.",
+    descripcion: "Cargá las comparsas y ordená su salida por noche.",
   },
   {
     id: "habilitacion",

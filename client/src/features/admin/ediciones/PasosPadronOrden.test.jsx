@@ -19,6 +19,11 @@ test("Etapa 3 (Comparsas y orden) creates a comparsa and assigns a participant d
     comparsas = [...comparsas, nueva];
     return { ok: true, cuerpo: nueva };
   });
+  const actualizarComparsa = vi.fn(async (_e, id, cambios) => {
+    const actualizada = { ...comparsas.find((comparsa) => comparsa.id === id), ...cambios };
+    comparsas = comparsas.map((comparsa) => (comparsa.id === id ? actualizada : comparsa));
+    return { ok: true, cuerpo: actualizada };
+  });
   const crearParticipante = vi.fn(async (_e, cuerpo) => ({
     ok: true,
     cuerpo: { ...cuerpo, id: "p1", activo: true },
@@ -61,6 +66,7 @@ test("Etapa 3 (Comparsas y orden) creates a comparsa and assigns a participant d
       }),
       listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filasPlanilla } }),
       crearComparsa,
+      actualizarComparsa,
       crearParticipante,
       crearSujetoComparsa,
       nominarEnRubro,
@@ -75,10 +81,19 @@ test("Etapa 3 (Comparsas y orden) creates a comparsa and assigns a participant d
   fireEvent.change(secComparsas.getByLabelText("Categoría de la comparsa"), { target: { value: "PRIMERA" } });
   fireEvent.click(secComparsas.getByRole("button", { name: "Agregar comparsa" }));
   expect(await secComparsas.findByText("Aramí")).toBeVisible();
+  fireEvent.click(secComparsas.getByRole("button", { name: "Editar comparsa Aramí" }));
+  const edicion = within(screen.getByRole("dialog", { name: "Editar comparsa" }));
+  fireEvent.change(edicion.getByLabelText("Nombre de la comparsa"), { target: { value: "Aramí del Sur" } });
+  fireEvent.change(edicion.getByLabelText("Categoría de la comparsa"), { target: { value: "AGRUPACION" } });
+  fireEvent.click(edicion.getByRole("button", { name: "Guardar cambios" }));
+  expect(await secComparsas.findByText("Aramí del Sur")).toBeVisible();
+  expect(actualizarComparsa).toHaveBeenCalledWith("e1", "c1", expect.objectContaining({
+    nombre: "Aramí del Sur", categoria: "AGRUPACION",
+  }));
 
-  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Aramí" }));
-  const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Aramí" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Aramí" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Aramí del Sur" }));
+  const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Aramí del Sur" }));
+  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Aramí del Sur" }));
   // Solo aparecen los rubros que evalúan a una persona (Reina de Comparsa), no Batería.
   const rubrosDeSofia = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
   expect(rubrosDeSofia.queryByRole("checkbox", { name: "Batería" })).toBeNull();
@@ -142,7 +157,7 @@ test("Etapa 3 (subtab Orden de salida) reorders comparsas for a DRAFT night and 
   const modal = within(screen.getByRole("dialog", { name: "Guardar orden de salida" }));
   fireEvent.click(modal.getByRole("button", { name: "Confirmar orden" }));
 
-  await secOrden.findByText(/Orden de salida guardado/);
+  await secOrden.findByText("Orden guardado.");
   expect(guardarOrdenNoche).toHaveBeenCalledWith("e1", "n1", [
     { comparsaId: "c2", orden: 1 },
     { comparsaId: "c1", orden: 2 },

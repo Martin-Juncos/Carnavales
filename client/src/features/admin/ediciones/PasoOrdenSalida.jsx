@@ -87,7 +87,7 @@ export function PasoOrdenSalida({ edicion, noches, api, soloLectura }) {
     try {
       const res = await api.guardarOrdenNoche(edicion.id, nocheId, items);
       if (res.ok) {
-        setAviso("Orden de salida guardado correctamente.");
+        setAviso("Orden guardado.");
       } else {
         setError(res.cuerpo?.mensaje ?? "No se pudo guardar el orden de salida.");
       }
@@ -194,7 +194,8 @@ export function PasoOrdenSalida({ edicion, noches, api, soloLectura }) {
       {confirmar && (
         <Modal title="Guardar orden de salida" onClose={() => setConfirmar(false)}>
           <p>
-            Vas a guardar el orden de salida de <strong>{nocheSeleccionada?.nombre}</strong> con {ordenIds?.length ?? 0} comparsa(s).
+            Guardar el orden de salida de <strong>{nocheSeleccionada?.nombre}</strong> con{" "}
+            {ordenIds?.length ?? 0} {(ordenIds?.length ?? 0) === 1 ? "comparsa" : "comparsas"}.
           </p>
           <button type="button" disabled={guardando} onClick={() => setConfirmar(false)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={guardarOrden}>

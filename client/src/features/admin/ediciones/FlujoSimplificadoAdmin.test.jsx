@@ -119,8 +119,9 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
   // Paso 4 unificado: preparar en 1 clic y abrir sin botón separado de publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));
   const secFinal = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
+  expect(secFinal.getByText("Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.")).toBeVisible();
   fireEvent.click(secFinal.getByRole("button", { name: "Preparar y sincronizar planillas" }));
-  await secFinal.findByText(/Planillas sincronizadas/);
+  await secFinal.findByText("Planillas sincronizadas: 1 selección actualizada en 1 jornada.");
   expect(secFinal.queryByRole("button", { name: "Publicar reglamento" })).toBeNull();
   expect(secFinal.getByText("Lista para abrir")).toBeVisible();
   expect(generarPlanillaVersion).toHaveBeenCalledWith("e1", "v1");

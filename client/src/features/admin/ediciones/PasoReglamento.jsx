@@ -63,6 +63,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   // Cada aviso se muestra junto al grupo donde ocurrió la acción, no al principio de la página.
   const [mensaje, setMensaje] = useState(null);
   const [rubroAEliminar, setRubroAEliminar] = useState(null);
+  const [rubroAEditar, setRubroAEditar] = useState(null);
   const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
 
   const versionId = versionActiva?.id ?? null;
@@ -294,6 +295,56 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     }
   }
 
+  async function guardarEdicionRubro(rubro, cambios) {
+    if (!editable || guardando || typeof api.actualizarRubro !== "function") return false;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const res = await api.actualizarRubro(edicion.id, versionId, rubro.id, cambios);
+      if (!res.ok) {
+        avisar(cambios.categoriaId ?? SIN_CATEGORIA, res.cuerpo?.mensaje ?? "No se pudo actualizar el rubro.", "error");
+        return false;
+      }
+
+      let actualizado = res.cuerpo;
+      let errorEspecialidades = false;
+      const actuales = rubro.especialidadIds ?? [];
+      const cambiaronEspecialidades = cambios.especialidadIds.some((id) => !actuales.includes(id))
+        || actuales.some((id) => !cambios.especialidadIds.includes(id));
+      if (cambiaronEspecialidades && typeof api.asignarEspecialidadesRubro === "function") {
+        try {
+          const asignadas = await api.asignarEspecialidadesRubro(
+            edicion.id, versionId, rubro.id, cambios.especialidadIds,
+          );
+          if (asignadas.ok) actualizado = { ...actualizado, especialidadIds: cambios.especialidadIds };
+          else errorEspecialidades = true;
+        } catch {
+          errorEspecialidades = true;
+        }
+      } else if (cambiaronEspecialidades) {
+        errorEspecialidades = true;
+      }
+      if (errorEspecialidades) {
+        actualizado = { ...actualizado, especialidadIds: actuales };
+      }
+      setRubros((prev) => prev.map((actual) => (actual.id === rubro.id ? actualizado : actual)));
+      avisar(
+        actualizado.categoriaId ?? SIN_CATEGORIA,
+        errorEspecialidades
+          ? `Rubro «${actualizado.nombre}» actualizado, pero no se pudieron guardar sus especialidades.`
+          : `Rubro «${actualizado.nombre}» actualizado.`,
+        errorEspecialidades ? "error" : "ok",
+      );
+      setRubroAEditar(null);
+      return true;
+    } catch {
+      avisar(cambios.categoriaId ?? SIN_CATEGORIA, "No se pudo actualizar el rubro. Revisá la conexión.", "error");
+      return false;
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   async function confirmarBorradoRubro() {
     if (!rubroAEliminar || guardando || typeof api.eliminarRubro !== "function") return;
     const rubro = rubroAEliminar;
@@ -350,11 +401,6 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </div>
           <span className={styles.escala}>Escala fija: 1 a 5</span>
         </div>
-        <p className={styles.ayuda}>
-          Cada rubro es un ítem de la planilla; el número indica su orden. Marcá qué especialidad de jurado
-          lo puntúa: un rubro sin especialidad no aparece en ninguna planilla.
-        </p>
-
         {errorCarga && (
           <div className={styles.errorCarga} role="alert">
             <p>{errorCarga}</p>
@@ -365,9 +411,6 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
         {puedeCrearCategorias && (
           <section aria-labelledby={idCategorias} className={styles.nuevaCategoria}>
             <h4 id={idCategorias} className={styles.tituloSecundario}>Nueva categoría</h4>
-            <p className={styles.campoAyuda}>
-              Agrupa rubros relacionados, como Reina o Batería. Al crearla se abre el alta de su primer rubro.
-            </p>
             <form onSubmit={crearCategoria} aria-busy={guardando} className={styles.formCategoria}>
               <label>
                 <span className={styles.oculto}>Nombre de la categoría</span>
@@ -394,6 +437,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 puedeEliminarRubro={editable && typeof api.eliminarRubro === "function"}
                 puedeEliminarCategoria={editable && typeof api.eliminarCategoriaRubro === "function"}
                 puedeCambiarTipo={editable && typeof api.actualizarRubro === "function"}
+                puedeEditarRubro={editable && typeof api.actualizarRubro === "function"}
                 formularioAbierto={formularioEn === grupo.clave}
                 mensaje={mensaje?.grupo === grupo.clave ? mensaje : null}
                 alAbrirFormulario={() => { setMensaje(null); setFormularioEn(grupo.clave); }}
@@ -402,6 +446,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 alAlternarEspecialidad={alternarEspecialidad}
                 alCambiarTipo={cambiarTipoSujeto}
                 alEliminarRubro={setRubroAEliminar}
+                alEditarRubro={setRubroAEditar}
                 alEliminarCategoria={setCategoriaAEliminar}
               />
             ))}
@@ -434,6 +479,18 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </button>
         </Modal>
       )}
+      {rubroAEditar && (
+        <Modal size="wide" title="Editar rubro" onClose={() => { if (!guardando) setRubroAEditar(null); }}>
+          <FormularioEdicionRubro
+            rubro={rubroAEditar}
+            categorias={listaCategorias}
+            especialidades={especialidades}
+            guardando={guardando}
+            alGuardar={(cambios) => guardarEdicionRubro(rubroAEditar, cambios)}
+            alCancelar={() => setRubroAEditar(null)}
+          />
+        </Modal>
+      )}
     </>
   );
 }
@@ -451,8 +508,8 @@ function Mensaje({ mensaje }) {
 
 function GrupoRubros({
   grupo, especialidades, editable, guardando, puedeCrear, puedeEliminarRubro, puedeEliminarCategoria,
-  puedeCambiarTipo, formularioAbierto, mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro,
-  alAlternarEspecialidad, alCambiarTipo, alEliminarRubro, alEliminarCategoria,
+  puedeCambiarTipo, puedeEditarRubro, formularioAbierto, mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro,
+  alAlternarEspecialidad, alCambiarTipo, alEliminarRubro, alEditarRubro, alEliminarCategoria,
 }) {
   const idTitulo = useId();
   const cantidad = grupo.rubros.length;
@@ -506,18 +563,21 @@ function GrupoRubros({
 
       {cantidad > 0 && (
         <ol className={styles.filas}>
-          {grupo.rubros.map((rubro) => (
+          {grupo.rubros.map((rubro, indice) => (
             <FilaRubro
               key={rubro.id}
+              numero={indice + 1}
               rubro={rubro}
               especialidades={especialidades}
               editable={editable}
               guardando={guardando}
               puedeEliminar={puedeEliminarRubro}
               puedeCambiarTipo={puedeCambiarTipo}
+              puedeEditar={puedeEditarRubro}
               alAlternarEspecialidad={alAlternarEspecialidad}
               alCambiarTipo={alCambiarTipo}
               alEliminar={alEliminarRubro}
+              alEditar={alEditarRubro}
             />
           ))}
         </ol>
@@ -537,27 +597,34 @@ function GrupoRubros({
 }
 
 function FilaRubro({
-  rubro, especialidades, editable, guardando, puedeEliminar, puedeCambiarTipo,
-  alAlternarEspecialidad, alCambiarTipo, alEliminar,
+  numero, rubro, especialidades, editable, guardando, puedeEliminar, puedeCambiarTipo, puedeEditar,
+  alAlternarEspecialidad, alCambiarTipo, alEliminar, alEditar,
 }) {
   const marcadas = rubro.especialidadIds ?? [];
   return (
     <li className={styles.fila}>
       <div className={styles.filaCabecera}>
         <p className={styles.filaTitulo}>
-          {rubro.orden}. {rubro.nombre}
+          {numero}. {rubro.nombre}
         </p>
-        {puedeEliminar && (
-          <button
-            type="button"
-            className={styles.botonPeligro}
-            disabled={guardando}
-            aria-label={`Eliminar rubro ${rubro.nombre}`}
-            onClick={() => alEliminar(rubro)}
-          >
-            Eliminar
-          </button>
-        )}
+        <div className={styles.filaAcciones}>
+          {puedeEditar && (
+            <button type="button" disabled={guardando} aria-label={`Editar rubro ${rubro.nombre}`} onClick={() => alEditar(rubro)}>
+              Editar
+            </button>
+          )}
+          {puedeEliminar && (
+            <button
+              type="button"
+              className={styles.botonPeligro}
+              disabled={guardando}
+              aria-label={`Eliminar rubro ${rubro.nombre}`}
+              onClick={() => alEliminar(rubro)}
+            >
+              Eliminar
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={styles.filaDetalle}>
@@ -603,6 +670,160 @@ function FilaRubro({
         )}
       </div>
     </li>
+  );
+}
+
+function FormularioEdicionRubro({ rubro, categorias, especialidades, guardando, alGuardar, alCancelar }) {
+  const idAyudaTipo = useId();
+  const [datos, setDatos] = useState({
+    nombre: rubro.nombre,
+    tipoSujeto: rubro.tipoSujeto,
+    tipoRubro: rubro.tipoRubro ?? "NOMINATIVO",
+    nominadosMaximosPorComparsa: rubro.nominadosMaximosPorComparsa ?? "",
+    categoriaId: rubro.categoriaId ?? "",
+    especialidadIds: rubro.especialidadIds ?? [],
+  });
+
+  function actualizar(campo, valor) {
+    setDatos((previo) => ({ ...previo, [campo]: valor }));
+  }
+
+  function alternarEspecialidad(id) {
+    setDatos((previo) => ({
+      ...previo,
+      especialidadIds: previo.especialidadIds.includes(id)
+        ? previo.especialidadIds.filter((especialidadId) => especialidadId !== id)
+        : [...previo.especialidadIds, id],
+    }));
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const cambios = {
+      codigo: rubro.codigo,
+      nombre: datos.nombre.trim(),
+      tipoSujeto: datos.tipoSujeto,
+      evaluable: rubro.evaluable !== false,
+      sumaAComparsa: rubro.sumaAComparsa !== false,
+      tipoRubro: datos.tipoRubro,
+      nominadosMaximos: datos.tipoRubro === "ALEATORIO" ? rubro.nominadosMaximos ?? null : null,
+      nominadosMaximosPorComparsa: datos.tipoRubro === "ALEATORIO"
+        ? Number(datos.nominadosMaximosPorComparsa)
+        : null,
+      permiteNoPresentado: rubro.permiteNoPresentado !== false,
+      orden: rubro.orden,
+      categoriaId: datos.categoriaId || null,
+      especialidadIds: datos.especialidadIds,
+    };
+    await alGuardar(cambios);
+  }
+
+  return (
+    <form className={`${styles.formulario} ${styles.formularioEdicion}`} onSubmit={enviar} aria-busy={guardando}>
+      <label>
+        Nombre del rubro
+        <input
+          value={datos.nombre}
+          required
+          disabled={guardando}
+          onChange={(evento) => actualizar("nombre", evento.target.value)}
+        />
+      </label>
+      <label>
+        Qué se puntúa
+        <select
+          aria-label="Qué se puntúa"
+          aria-describedby={idAyudaTipo}
+          value={datos.tipoSujeto}
+          disabled={guardando}
+          onChange={(evento) => actualizar("tipoSujeto", evento.target.value)}
+        >
+          {TIPOS_SUJETO.map((tipo) => (
+            <option key={tipo.codigo} value={tipo.codigo}>{tipo.etiqueta}</option>
+          ))}
+        </select>
+        <span id={idAyudaTipo} className={styles.campoAyuda}>
+          Cambiar el sujeto puede modificar quién aparece en la planilla al volver a sincronizarla.
+        </span>
+      </label>
+      <label>
+        Categoría
+        <select
+          value={datos.categoriaId}
+          disabled={guardando}
+          onChange={(evento) => actualizar("categoriaId", evento.target.value)}
+        >
+          <option value="">Sin categoría</option>
+          {categorias.map((categoria) => (
+            <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>
+          ))}
+        </select>
+      </label>
+      <fieldset className={styles.opciones} disabled={guardando}>
+        <legend>Cómo entran en la planilla</legend>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubroEdicion"
+            value="NOMINATIVO"
+            checked={datos.tipoRubro === "NOMINATIVO"}
+            onChange={() => actualizar("tipoRubro", "NOMINATIVO")}
+          />
+          <span><strong>Todas las comparsas</strong></span>
+        </label>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubroEdicion"
+            value="ALEATORIO"
+            checked={datos.tipoRubro === "ALEATORIO"}
+            onChange={() => actualizar("tipoRubro", "ALEATORIO")}
+          />
+          <span><strong>Solo nominados</strong></span>
+        </label>
+      </fieldset>
+      {datos.tipoRubro === "ALEATORIO" && (
+        <label className={styles.campoCorto}>
+          Máximo de nominados por comparsa
+          <input
+            type="number"
+            min="1"
+            step="1"
+            required
+            value={datos.nominadosMaximosPorComparsa}
+            disabled={guardando}
+            onChange={(evento) => actualizar("nominadosMaximosPorComparsa", evento.target.value)}
+          />
+        </label>
+      )}
+      <fieldset className={styles.opcionesEspecialidad} disabled={guardando}>
+        <legend>Especialidades que lo puntúan</legend>
+        {especialidades.length === 0 ? (
+          <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+        ) : (
+          <div className={controles.chips}>
+            {especialidades.map((especialidad) => (
+              <label key={especialidad.id} className={controles.chip}>
+                <input
+                  type="checkbox"
+                  checked={datos.especialidadIds.includes(especialidad.id)}
+                  onChange={() => alternarEspecialidad(especialidad.id)}
+                />
+                <span>{especialidad.nombre}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      <div className={styles.formularioAcciones}>
+        <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCancelar}>
+          Cancelar
+        </button>
+        <button type="submit" disabled={guardando}>
+          {guardando ? "Guardando…" : "Guardar cambios"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -689,7 +910,21 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           ))}
         </select>
         <span id={idAyudaTipo} className={styles.campoAyuda}>
-          Elegí qué figura juzga el jurado. «Persona» es alguien con nombre, como una reina o una bastonera.
+          {datos.tipoSujeto === "PERSONA" && (
+            <>Para una figura individual, como Reina o bastonera. Cargá a cada persona en «Comparsas y figuras».</>
+          )}
+          {datos.tipoSujeto === "PAREJA" && (
+            <>Para dos personas que se puntúan juntas, como cordoneras o pareja de baile. En «Comparsas y orden», creá una Pareja y escribí ambos nombres en el campo Nombre; no se cargan por separado.</>
+          )}
+          {datos.tipoSujeto === "GRUPO" && (
+            <>Para tres o más personas que se puntúan juntas, como pasistas o comisión de frente. En «Comparsas y orden», creá el Grupo y cargá sus integrantes.</>
+          )}
+          {datos.tipoSujeto === "COMPARSA" && (
+            <>Para evaluar a la comparsa completa. El sistema crea estos sujetos al preparar la planilla.</>
+          )}
+          {!["PERSONA", "PAREJA", "GRUPO", "COMPARSA"].includes(datos.tipoSujeto) && (
+            <>Para evaluar ese elemento de la comparsa, no a una persona. Cargalo con un nombre en «Comparsas y orden».</>
+          )}
         </span>
       </label>
 

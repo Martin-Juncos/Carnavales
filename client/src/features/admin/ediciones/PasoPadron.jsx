@@ -44,6 +44,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const [categorias, setCategorias] = useState([]);
   const [comparsaActivaId, setComparsaActivaId] = useState(null);
   const [formularioComparsa, setFormularioComparsa] = useState(false);
+  const [comparsaAEditar, setComparsaAEditar] = useState(null);
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
@@ -57,7 +58,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   // Comparsas, integrantes y sujetos se vuelven a pedir solos (cambios de otro administrador);
   // en pausa mientras se guarda o se confirma algo, para no pisar la operación en curso.
   const { pulso } = useActualizacionEnVivo({
-    pausado: guardando || comparsaAEliminar !== null || asignacionAQuitar !== null,
+    pausado: guardando || comparsaAEditar !== null || comparsaAEliminar !== null || asignacionAQuitar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
   const rubrosPersona = todosLosRubros
@@ -176,6 +177,28 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       return false;
     } catch {
       avisar("comparsas", "No se pudo crear la comparsa. Revisá la conexión.", "error");
+      return false;
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function guardarEdicionComparsa(comparsa, cambios) {
+    if (guardando || typeof api.actualizarComparsa !== "function") return false;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const res = await api.actualizarComparsa(edicion.id, comparsa.id, cambios);
+      if (!res.ok) {
+        avisar("comparsas", res.cuerpo?.mensaje ?? "No se pudo actualizar la comparsa.", "error");
+        return false;
+      }
+      setComparsas((prev) => prev.map((actual) => (actual.id === comparsa.id ? res.cuerpo : actual)));
+      avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» actualizada.`);
+      setComparsaAEditar(null);
+      return true;
+    } catch {
+      avisar("comparsas", "No se pudo actualizar la comparsa. Revisá la conexión.", "error");
       return false;
     } finally {
       setGuardando(false);
@@ -361,10 +384,6 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       <section aria-labelledby={idComparsas} className={styles.paso}>
         <div className={styles.encabezado}>
           <h3 id={idComparsas} className={styles.titulo}>Comparsas</h3>
-          <p className={styles.ayuda}>
-            Abrí una comparsa para cargar sus integrantes: cada persona se escribe una vez y se marcan los
-            rubros en los que compite (Reina, Bastonera…). Debajo se cargan sus carros, batería, banda y tema.
-          </p>
         </div>
 
         {mensaje?.ambito === "comparsas" && <Mensaje mensaje={mensaje} />}
@@ -407,6 +426,16 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       </div>
                     </div>
                     <div className={styles.comparsaAcciones}>
+                      {!soloLectura && typeof api.actualizarComparsa === "function" && (
+                        <button
+                          type="button"
+                          disabled={guardando}
+                          aria-label={`Editar comparsa ${comparsa.nombre}`}
+                          onClick={() => { setMensaje(null); setComparsaAEditar(comparsa); }}
+                        >
+                          Editar
+                        </button>
+                      )}
                       {!soloLectura && typeof api.eliminarComparsa === "function" && (
                         <button
                           type="button"
@@ -479,6 +508,15 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
           )
         )}
       </section>
+
+      {comparsaAEditar && (
+        <EditarComparsaModal
+          comparsa={comparsaAEditar}
+          guardando={guardando}
+          alGuardar={(cambios) => guardarEdicionComparsa(comparsaAEditar, cambios)}
+          alCerrar={() => { if (!guardando) setComparsaAEditar(null); }}
+        />
+      )}
 
       {comparsaAEliminar && (
         <Modal title="Eliminar comparsa" onClose={() => setComparsaAEliminar(null)}>
@@ -766,6 +804,115 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
         </button>
       </div>
     </form>
+  );
+}
+
+function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
+  const idAyudaLogo = useId();
+  const archivoRef = useRef(null);
+  const [nombre, setNombre] = useState(comparsa.nombre);
+  const [categoria, setCategoria] = useState(comparsa.categoria);
+  const [activa, setActiva] = useState(comparsa.activa !== false);
+  const [logo, setLogo] = useState(comparsa.logoDataUrl ?? "");
+  const [error, setError] = useState("");
+
+  async function seleccionarLogo(evento) {
+    const archivo = evento.target.files?.[0];
+    if (!archivo) return;
+    if (!TIPOS_LOGO.has(archivo.type)) {
+      setError("El logo debe ser una imagen PNG, JPG o WebP.");
+      evento.target.value = "";
+      return;
+    }
+    if (archivo.size > MAX_LOGO_BYTES) {
+      setError("El logo no puede superar los 300 KB.");
+      evento.target.value = "";
+      return;
+    }
+    try {
+      setLogo(await leerLogoComoDataUrl(archivo));
+      setError("");
+    } catch {
+      setError("No se pudo leer la imagen seleccionada.");
+      evento.target.value = "";
+    }
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const limpio = nombre.trim();
+    if (!limpio) return;
+    await alGuardar({ nombre: limpio, categoria, activa, logoDataUrl: logo || null });
+  }
+
+  return (
+    <Modal title="Editar comparsa" onClose={alCerrar}>
+      <form className={styles.formularioEdicionComparsa} onSubmit={enviar} aria-busy={guardando}>
+        {error && <p className={styles.mensajeError} role="alert">{error}</p>}
+        <div className={styles.filaCampos}>
+          <label className={styles.campoNombre}>
+            Nombre de la comparsa
+            <input value={nombre} required disabled={guardando} onChange={(evento) => setNombre(evento.target.value)} />
+          </label>
+          <label className={styles.campoCorto}>
+            Categoría de la comparsa
+            <select value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
+              <option value="PRIMERA">Primera</option>
+              <option value="AGRUPACION">Agrupación</option>
+            </select>
+          </label>
+        </div>
+        <label className={styles.campoCasilla}>
+          <input
+            type="checkbox"
+            checked={activa}
+            disabled={guardando}
+            onChange={(evento) => setActiva(evento.target.checked)}
+          />
+          Activa
+        </label>
+        <div className={styles.filaLogo}>
+          <div className={styles.campoArchivo}>
+            <label>
+              Logo de la comparsa
+              <input
+                ref={archivoRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby={idAyudaLogo}
+                disabled={guardando}
+                onChange={seleccionarLogo}
+              />
+            </label>
+            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+          </div>
+          {logo && (
+            <div className={styles.logoPrevia}>
+              <img src={logo} alt={`Logo de ${nombre || comparsa.nombre}`} className={styles.logo} />
+              <button
+                type="button"
+                className={styles.botonSecundario}
+                disabled={guardando}
+                onClick={() => {
+                  setLogo("");
+                  if (archivoRef.current) archivoRef.current.value = "";
+                }}
+              >
+                Quitar logo
+              </button>
+            </div>
+          )}
+        </div>
+        <div className={styles.formularioAcciones}>
+          <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

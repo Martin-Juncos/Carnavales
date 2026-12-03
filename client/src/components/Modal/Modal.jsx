@@ -53,6 +53,7 @@ export function Modal({
   tone = 'info',
   icon,
   dialogLabel,
+  size = 'default',
 }) {
   const iconoNombre = icon ?? ICONO_POR_TONO[tone] ?? 'info';
   const titleId = useId();
@@ -115,7 +116,7 @@ export function Modal({
     <div className={styles.backdrop}>
       <div
         ref={dialogRef}
-        className={styles.modal}
+        className={`${styles.modal} ${size === 'wide' ? styles.wide : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={dialogLabel}

@@ -168,6 +168,13 @@
   gap: 0.75rem;
 }
 
+.filaAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .filaTitulo {
   margin: 0;
   padding-top: 0.35rem;
@@ -286,6 +293,51 @@
   padding: 1rem;
   border-top: 1px solid var(--color-jurado-border);
   background: var(--color-jurado-surface-subtle);
+}
+
+.formularioEdicion {
+  gap: 1.125rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.formularioEdicion > label {
+  max-width: none;
+}
+
+.formularioEdicion .opciones,
+.formularioEdicion .opcionesEspecialidad {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.75rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
+.formularioEdicion .opciones {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.formularioEdicion .opciones legend,
+.formularioEdicion .opcionesEspecialidad legend {
+  padding-inline: 0.25rem;
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.formularioEdicion .opcionesEspecialidad > .campoAyuda {
+  display: block;
+}
+
+.formularioEdicion .formularioAcciones {
+  position: sticky;
+  bottom: -32px;
+  margin: 0 -32px -32px;
+  padding: 1rem 32px;
+  border-top: 1px solid var(--color-modal-subtle);
+  background: var(--color-surface);
 }
 
 .grupo .formulario {
@@ -449,6 +501,16 @@
   .formCategoria label {
     flex: none;
     max-width: none;
+  }
+
+  .formularioEdicion .opciones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formularioEdicion .formularioAcciones {
+    bottom: -20px;
+    margin-inline: -20px;
+    padding-inline: 20px;
   }
 }
 

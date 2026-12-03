@@ -149,7 +149,7 @@ export function PasoOperacionEnVivo({
     <section aria-labelledby={idTitulo} className="admin-configuracion-grupo">
       <h3 id={idTitulo}>Operación en vivo</h3>
       <p className={styles.itemMeta}>
-        Desde aquí abrís la edición y cada jornada competitiva. Abrir la edición no publica ni congela nada: el reglamento se publica automáticamente al abrir la primera jornada. El cierre de jornada, las penalizaciones digitales y la publicación de resultados corresponden exclusivamente al rol Escribano.
+        Abrí la edición para habilitar la operación y cada jornada cuando esté lista. Los cierres, las penalizaciones y los resultados corresponden al Escribano.
       </p>
 
       {error && (
@@ -172,7 +172,7 @@ export function PasoOperacionEnVivo({
             <div>
               <h4 className={styles.itemTitle}>Estado de la edición</h4>
               <p className={styles.itemMeta}>
-                Abrir la edición habilita la operación sin congelar todavía el reglamento ni el padrón.
+                Al abrirla, todavía podés completar el reglamento y las planillas.
               </p>
             </div>
             <span className={estadoEdicionActual === "OPEN" ? styles.badgeOk : styles.badgeWarn}>
@@ -191,7 +191,7 @@ export function PasoOperacionEnVivo({
         <article className={styles.itemCard}>
           <h4 className={styles.itemTitle}>Jornadas de votación</h4>
           <p className={styles.itemMeta}>
-            Al abrir la primera jornada, el reglamento publicado pasa a congelado y se fija la instantánea de planillas esperadas.
+            Al abrir la primera jornada, se publica y congela el reglamento y se fija la planilla esperada.
           </p>
           {noches.length === 0 ? (
             <p className={styles.itemMeta}>Todavía no hay jornadas cargadas en esta edición.</p>
@@ -231,7 +231,7 @@ export function PasoOperacionEnVivo({
       {confirmarEdicion && (
         <Modal title="Abrir edición" onClose={() => setConfirmarEdicion(false)}>
           <p>
-            Vas a abrir <strong>{edicion.nombre} {edicion.anio}</strong> para operación. Esta acción queda auditada. Todavía podés completar el reglamento y las planillas; la publicación ocurre al abrir la primera jornada.
+            Vas a habilitar la operación de <strong>{edicion.nombre} {edicion.anio}</strong>. Todavía podés completar el reglamento y las planillas; el reglamento se publica al abrir la primera jornada.
           </p>
           <button type="button" disabled={enviando} onClick={() => setConfirmarEdicion(false)}>Cancelar</button>{" "}
           <button type="button" disabled={enviando} onClick={confirmarAperturaEdicion}>

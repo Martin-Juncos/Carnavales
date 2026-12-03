@@ -82,7 +82,11 @@ export function PasoPlanillaYHabilitacion({
       return;
     }
     setAviso(
-      `Planillas sincronizadas (${res.seleccionesGuardadas} selección(es) actualizada(s) en ${res.jornadasSincronizadas} jornada(s)).`,
+      `Planillas sincronizadas: ${res.seleccionesGuardadas} ${
+        res.seleccionesGuardadas === 1 ? "selección actualizada" : "selecciones actualizadas"
+      } en ${res.jornadasSincronizadas} ${
+        res.jornadasSincronizadas === 1 ? "jornada" : "jornadas"
+      }.`,
     );
     setAvisosSincronizacion(res.avisos ?? []);
     setRecarga((n) => n + 1);
@@ -98,7 +102,7 @@ export function PasoPlanillaYHabilitacion({
         <div>
           <h3 id={idTitulo}>Planilla y habilitación</h3>
           <p className={styles.itemMeta}>
-            Sincronizá las planillas y revisá la vista previa. Al abrir la primera jornada, el reglamento se publica automáticamente si no quedan pendientes.
+            Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.
           </p>
         </div>
         {checklist && esBorrador && (
