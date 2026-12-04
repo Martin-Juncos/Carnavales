@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
@@ -808,7 +809,9 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
 }
 
 function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
   const idAyudaLogo = useId();
+  const nombreRef = useRef(null);
   const archivoRef = useRef(null);
   const [nombre, setNombre] = useState(comparsa.nombre);
   const [categoria, setCategoria] = useState(comparsa.categoria);
@@ -845,16 +848,43 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
     await alGuardar({ nombre: limpio, categoria, activa, logoDataUrl: logo || null });
   }
 
+  const inicial = (nombre.trim() || comparsa.nombre || "?").charAt(0).toUpperCase();
+
   return (
-    <Modal title="Editar comparsa" onClose={alCerrar}>
-      <form className={styles.formularioEdicionComparsa} onSubmit={enviar} aria-busy={guardando}>
-        {error && <p className={styles.mensajeError} role="alert">{error}</p>}
-        <div className={styles.filaCampos}>
-          <label className={styles.campoNombre}>
+    <Modal
+      size="wide"
+      title="Editar comparsa"
+      icon="edit"
+      showCloseButton
+      initialFocusRef={nombreRef}
+      onClose={alCerrar}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>
+            Cancelar
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
+      )}
+    >
+      <form id={formId} className={styles.formularioEdicionComparsa} onSubmit={enviar} aria-busy={guardando}>
+        {error && <p className={styles.edicionError} role="alert">{error}</p>}
+
+        <div className={styles.edicionGridComparsa}>
+          <label className={styles.edicionCampo}>
             Nombre de la comparsa
-            <input value={nombre} required disabled={guardando} onChange={(evento) => setNombre(evento.target.value)} />
+            <input
+              ref={nombreRef}
+              value={nombre}
+              required
+              autoComplete="off"
+              disabled={guardando}
+              onChange={(evento) => setNombre(evento.target.value)}
+            />
           </label>
-          <label className={styles.campoCorto}>
+          <label className={styles.edicionCampo}>
             Categoría de la comparsa
             <select value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
               <option value="PRIMERA">Primera</option>
@@ -862,18 +892,32 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
             </select>
           </label>
         </div>
-        <label className={styles.campoCasilla}>
+
+        <label className={styles.edicionEstado}>
           <input
             type="checkbox"
             checked={activa}
             disabled={guardando}
             onChange={(evento) => setActiva(evento.target.checked)}
           />
-          Activa
+          <span className={styles.edicionEstadoTexto}>
+            <strong>Activa</strong>
+            <span className={styles.campoAyuda}>
+              Las comparsas inactivas no aparecen en el orden de salida ni en las planillas.
+            </span>
+          </span>
         </label>
-        <div className={styles.filaLogo}>
-          <div className={styles.campoArchivo}>
-            <label>
+
+        <div className={styles.edicionLogoBloque}>
+          <div className={styles.edicionLogoCaja}>
+            {logo ? (
+              <img src={logo} alt={`Logo de ${nombre || comparsa.nombre}`} className={styles.edicionLogoImg} />
+            ) : (
+              <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+            )}
+          </div>
+          <div className={styles.edicionLogoControles}>
+            <label className={styles.edicionCampo}>
               Logo de la comparsa
               <input
                 ref={archivoRef}
@@ -884,32 +928,23 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
                 onChange={seleccionarLogo}
               />
             </label>
-            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
-          </div>
-          {logo && (
-            <div className={styles.logoPrevia}>
-              <img src={logo} alt={`Logo de ${nombre || comparsa.nombre}`} className={styles.logo} />
-              <button
-                type="button"
-                className={styles.botonSecundario}
-                disabled={guardando}
-                onClick={() => {
-                  setLogo("");
-                  if (archivoRef.current) archivoRef.current.value = "";
-                }}
-              >
-                Quitar logo
-              </button>
+            <div className={styles.edicionLogoPie}>
+              <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+              {logo && (
+                <button
+                  type="button"
+                  className={styles.edicionQuitarLogo}
+                  disabled={guardando}
+                  onClick={() => {
+                    setLogo("");
+                    if (archivoRef.current) archivoRef.current.value = "";
+                  }}
+                >
+                  Quitar logo
+                </button>
+              )}
             </div>
-          )}
-        </div>
-        <div className={styles.formularioAcciones}>
-          <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
-            Cancelar
-          </button>
-          <button type="submit" disabled={guardando}>
-            {guardando ? "Guardando…" : "Guardar cambios"}
-          </button>
+          </div>
         </div>
       </form>
     </Modal>
@@ -969,16 +1004,29 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
     }
   }
 
+  const inicial = (nombre.trim() || "C").charAt(0).toUpperCase();
+
   return (
     <form className={styles.formularioComparsa} onSubmit={enviar} aria-busy={guardando} aria-labelledby={idTitulo}>
-      <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
+      <div className={styles.altaCabecera}>
+        <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
+      </div>
+
+      <div className={styles.edicionGridComparsa}>
+        <label className={styles.edicionCampo}>
           Nombre de la comparsa
-          <input ref={nombreRef} name="nombre" required autoComplete="off" value={nombre} disabled={guardando}
-            onChange={(e) => setNombre(e.target.value)} />
+          <input
+            ref={nombreRef}
+            name="nombre"
+            placeholder="Ej.: Aramí"
+            required
+            autoComplete="off"
+            value={nombre}
+            disabled={guardando}
+            onChange={(e) => setNombre(e.target.value)}
+          />
         </label>
-        <label className={styles.campoCorto}>
+        <label className={styles.edicionCampo}>
           Categoría de la comparsa
           <select name="categoria" value={categoria} disabled={guardando} onChange={(e) => setCategoria(e.target.value)}>
             <option value="PRIMERA">Primera</option>
@@ -986,25 +1034,40 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
           </select>
         </label>
       </div>
-      <div className={styles.filaLogo}>
-        <div className={styles.campoArchivo}>
-          <label>
-            Logo de la comparsa (opcional)
-            <input ref={archivoRef} type="file" name="logo" accept="image/png,image/jpeg,image/webp"
-              aria-describedby={idAyudaLogo} disabled={guardando} onChange={seleccionarLogo} />
-          </label>
-          <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+
+      <div className={styles.edicionLogoBloque}>
+        <div className={styles.edicionLogoCaja}>
+          {logo ? (
+            <img src={logo} alt="Vista previa del logo" className={styles.edicionLogoImg} />
+          ) : (
+            <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+          )}
         </div>
-        {logo && (
-          <div className={styles.logoPrevia}>
-            <img src={logo} alt="Vista previa del logo" className={styles.logo} />
-            <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={limpiarLogo}>
-              Quitar imagen
-            </button>
+        <div className={styles.edicionLogoControles}>
+          <label className={styles.edicionCampo}>
+            Logo de la comparsa (opcional)
+            <input
+              ref={archivoRef}
+              type="file"
+              name="logo"
+              accept="image/png,image/jpeg,image/webp"
+              aria-describedby={idAyudaLogo}
+              disabled={guardando}
+              onChange={seleccionarLogo}
+            />
+          </label>
+          <div className={styles.edicionLogoPie}>
+            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+            {logo && (
+              <button type="button" className={styles.edicionQuitarLogo} disabled={guardando} onClick={limpiarLogo}>
+                Quitar imagen
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
-      <div className={styles.formularioAcciones}>
+
+      <div className={styles.altaAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
           Cerrar
         </button>

@@ -340,44 +340,265 @@
   background: var(--color-jurado-surface-subtle);
 }
 
+/* Modal «Editar comparsa»: se monta en portal fuera de .admin-contenido, por eso estiliza sus campos propios. */
 .formularioEdicionComparsa {
   display: grid;
-  gap: 1rem;
+  gap: 1.15rem;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-.formularioEdicionComparsa .filaCampos {
+.edicionError {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-field);
+  background: var(--color-danger-soft);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.edicionGridComparsa {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 0.85rem 1rem;
   align-items: start;
 }
 
-.formularioEdicionComparsa .campoCasilla {
-  justify-self: start;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.625rem;
-  background: var(--color-jurado-surface-subtle);
+.edicionCampo {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
 }
 
-.formularioEdicionComparsa .filaLogo {
+.edicionCampo :is(input:not([type="file"]), select),
+.paso form.formularioComparsa .edicionCampo :is(input:not([type="file"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+.edicionCampo input[type="file"],
+.paso form.formularioComparsa .edicionCampo input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  min-height: auto;
+  box-sizing: border-box;
+  padding: 0.4rem 0.55rem;
+  border: 1px dashed var(--color-field-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.edicionCampo input[type="file"]::file-selector-button {
+  min-height: 2.1rem;
+  margin-right: 0.65rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--color-jurado-accent-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-admin-accent);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.edicionCampo input[type="file"]::file-selector-button:hover {
+  background: var(--color-admin-accent-surface);
+}
+
+.edicionCampo :is(input, select):focus-visible {
+  border-color: var(--color-blue);
+  outline: 3px solid var(--color-field-focus-ring);
+  outline-offset: 1px;
+}
+
+.edicionCampo :is(input, select):disabled {
+  background: var(--color-admin-page);
+  color: var(--color-admin-muted);
+  cursor: not-allowed;
+}
+
+.edicionEstado {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface-subtle);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.edicionEstado:has(input:checked) {
+  border-color: var(--color-jurado-success-border);
+  background: var(--color-jurado-success-bg);
+}
+
+.edicionEstado:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-outline);
+  outline-offset: 2px;
+}
+
+.edicionEstado input[type="checkbox"] {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--color-admin-accent);
+}
+
+.edicionEstadoTexto {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.edicionEstadoTexto strong {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.edicionLogoBloque {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface-subtle);
+}
+
+.edicionLogoCaja {
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-surface);
+  display: grid;
+  place-items: center;
+}
+
+.edicionLogoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.edicionLogoMonograma {
+  color: var(--color-admin-accent);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.edicionLogoControles {
+  flex: 1 1 15rem;
+  min-width: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.edicionLogoPie {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding-top: 1rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.edicionQuitarLogo,
+.paso form.formularioComparsa button.edicionQuitarLogo {
+  min-height: 2.15rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--color-danger-border);
+  border-radius: 8px;
+  background: var(--color-danger-soft);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.edicionQuitarLogo:hover:not(:disabled),
+.paso form.formularioComparsa button.edicionQuitarLogo:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.edicionQuitarLogo:focus-visible,
+.paso form.formularioComparsa button.edicionQuitarLogo:focus-visible {
+  outline: 2px solid var(--color-focus-outline);
+  outline-offset: 2px;
+}
+
+.edicionQuitarLogo:disabled,
+.paso form.formularioComparsa button.edicionQuitarLogo:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.paso form.formulario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  margin: 0;
+}
+
+/* Gana en especificidad a `.admin-paneles form { display: flex; align-items: end; }`. */
+.paso form.formularioComparsa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 1.1rem;
+  margin: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--color-jurado-accent-border);
+  border-radius: 14px;
+  background: var(--color-jurado-surface);
+}
+
+.altaCabecera {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-jurado-border);
+}
+
+.altaAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding-top: 0.9rem;
   border-top: 1px solid var(--color-jurado-border);
 }
 
-.formularioEdicionComparsa .logoPrevia {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.75rem;
-  background: var(--color-jurado-surface-subtle);
-}
-
-.paso .formulario,
-.paso .formularioComparsa {
-  margin: 0;
+.altaAcciones button {
+  min-width: 8rem;
 }
 
 .formularioTitulo {
@@ -505,6 +726,10 @@
 }
 
 @media (max-width: 40rem) {
+  .edicionGridComparsa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .comparsaAcciones {
     width: 100%;
     justify-content: space-between;
@@ -519,11 +744,13 @@
     width: 100%;
   }
 
-  .formularioAcciones {
+  .formularioAcciones,
+  .altaAcciones {
     flex-direction: column-reverse;
   }
 
-  .formularioAcciones button {
+  .formularioAcciones button,
+  .altaAcciones button {
     width: 100%;
   }
 }

@@ -83,12 +83,16 @@ test("Etapa 3 (Comparsas y orden) creates a comparsa and assigns a participant d
   expect(await secComparsas.findByText("Aramí")).toBeVisible();
   fireEvent.click(secComparsas.getByRole("button", { name: "Editar comparsa Aramí" }));
   const edicion = within(screen.getByRole("dialog", { name: "Editar comparsa" }));
-  fireEvent.change(edicion.getByLabelText("Nombre de la comparsa"), { target: { value: "Aramí del Sur" } });
+  expect(edicion.getByRole("button", { name: "Cerrar" })).toBeVisible();
+  const campoNombre = edicion.getByLabelText("Nombre de la comparsa");
+  expect(campoNombre).toHaveFocus();
+  fireEvent.change(campoNombre, { target: { value: "Aramí del Sur" } });
   fireEvent.change(edicion.getByLabelText("Categoría de la comparsa"), { target: { value: "AGRUPACION" } });
+  fireEvent.click(edicion.getByRole("checkbox", { name: /Activa/ }));
   fireEvent.click(edicion.getByRole("button", { name: "Guardar cambios" }));
   expect(await secComparsas.findByText("Aramí del Sur")).toBeVisible();
   expect(actualizarComparsa).toHaveBeenCalledWith("e1", "c1", expect.objectContaining({
-    nombre: "Aramí del Sur", categoria: "AGRUPACION",
+    nombre: "Aramí del Sur", categoria: "AGRUPACION", activa: false,
   }));
 
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Aramí del Sur" }));
