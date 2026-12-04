@@ -280,6 +280,14 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     consultarCierreNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { metodo: "GET", cache: "no-store" }),
+    consultarSupervisionNoche: (edicionId, nocheId, signal) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/supervision`,
+        { metodo: "GET", cache: "no-store", signal }),
+    verificarCustodiaPlanilla: (edicionId, nocheId, planillaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { cache: "no-store", cuerpo: { confirmar: true } }),
@@ -352,6 +360,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     recibirPlanillaJurado: (cuerpo, signal) =>
       llamar("/api/jurado/planillas", { cuerpo, cache: "no-store", signal }),
+    reportarAvancePlanillaJurado: (id, cuerpo) =>
+      llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/avance`, {
+        metodo: "PUT", cuerpo, cache: "no-store",
+      }),
     // Pide el enlace de recuperación. La respuesta es la misma exista o no el correo.
     pedirRecuperacion: (email, redirectTo) =>
       llamar("/api/auth/request-password-reset", { cuerpo: { email, redirectTo } }),

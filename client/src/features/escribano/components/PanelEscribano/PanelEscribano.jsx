@@ -5,6 +5,7 @@ import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/Indicado
 import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
+import { SupervisionJornada } from "../SupervisionJornada/SupervisionJornada.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import styles from "../../PanelEscribano.module.css";
 
@@ -73,6 +74,14 @@ function IconoVistaGeneral() {
   );
 }
 
+function IconoSupervision() {
+  return (
+    <svg className={styles.icon} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 12h4l2.5-6 4 12 2.5-6H21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function IconoCandado() {
   return (
     <svg className={styles.icon} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -128,6 +137,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [revisionNoches, setRevisionNoches] = useState(0);
   const [revisionEdiciones, setRevisionEdiciones] = useState(0);
 
+  const tieneSupervision = typeof api.consultarSupervisionNoche === "function";
   const tieneCierreTotal = typeof api.listarEdicionesEscribano === "function";
   const tienePenalizaciones = tieneCierreTotal && typeof api.listarPenalizaciones === "function";
   const tieneResultados = tieneCierreTotal && typeof api.obtenerResultadosEdicion === "function";
@@ -177,8 +187,13 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     setVista(destino);
   }
 
+  const enVotacion = nochesEvento.find(({ estado }) => estado === "OPEN");
   const navegacion = [
     { id: "resumen", texto: "Resumen", Icono: IconoVistaGeneral },
+    tieneSupervision && {
+      id: "supervision", texto: "Supervisión de jornada", Icono: IconoSupervision,
+      pista: enVotacion ? enVotacion.nombre : null,
+    },
     {
       id: "noches", texto: "Cierre de noche", Icono: IconoCandado,
       pista: nochesEvento.length ? `${cerradas} de ${nochesEvento.length} cerradas` : null,
@@ -287,6 +302,20 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                 tienePenalizaciones={tienePenalizaciones}
                 tieneResultados={tieneResultados}
                 irA={irA}
+              />
+            )}
+
+            {vista === "supervision" && tieneSupervision && (
+              <SupervisionJornada
+                api={api}
+                evento={evento}
+                noches={nochesEvento}
+                nocheSeleccionadaId={noche?.id ?? null}
+                onSeleccionarNoche={setNocheId}
+                onIrACierre={(id) => {
+                  setNocheId(id);
+                  irA("noches");
+                }}
               />
             )}
 

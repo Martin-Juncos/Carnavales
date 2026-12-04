@@ -552,3 +552,52 @@ test("muestra el logo de la comparsa junto a su nombre al votar cuando está con
   expect(imgs.length).toBeGreaterThanOrEqual(1);
   expect(imgs[0]).toHaveAttribute("src", logo);
 });
+
+test("reporta el avance parcial sin puntajes con debounce y no bloquea si falla la red", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const avances = [];
+    const registros = new Map();
+    const api = crearClienteApi(async (url, opciones) => {
+      if (url === "/api/jurado/planillas/asignacion-1/avance" && opciones.method === "PUT") {
+        avances.push(JSON.parse(opciones.body));
+        if (avances.length === 1) throw new TypeError("Offline");
+        return Response.json({ estado: "EN_CARGA", resueltas: 1, totalRequeridas: 2 });
+      }
+      const datos = {
+        "/api/auth/get-session": { user: { id: "jurado-1", name: "Jurado" } },
+        "/api/mi-cuenta/roles": { roles: ["JURADO"] },
+        "/api/jurado/contextos": { items: [contexto] },
+        "/api/jurado/planillas/asignacion-1": planilla,
+      };
+      return Response.json(datos[url] ?? {}, { status: url in datos ? 200 : 404 });
+    });
+    const guardar = vi.fn(async (clave, actualizar) => {
+      const id = JSON.stringify(clave);
+      const actual = registros.get(id);
+      const siguiente = actualizar(actual);
+      if (siguiente !== actual) registros.set(id, siguiente);
+      return siguiente;
+    });
+
+    render(<App api={api} guardarPlanillaLocal={guardar} />);
+    await abrir();
+    const traje = await buscarGrupo(/Traje/);
+
+    // Primer reporte tras abrir (sin filas resueltas), falla por red pero no muestra alerta
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(avances).toHaveLength(1);
+    expect(avances[0]).toEqual({ versionId: "version-1", filaIdsResueltas: [] });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Puntuamos un ítem: debe enviar solo el ID de fila resuelta, jamás puntajes
+    await puntuarEnGrupo(traje, 4);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(avances).toHaveLength(2);
+    expect(avances[1]).toEqual({ versionId: "version-1", filaIdsResueltas: ["1"] });
+    expect("puntajes" in avances[1]).toBe(false);
+    expect("valor" in avances[1]).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -29,6 +29,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const [comparsaActiva, setComparsaActiva] = useState(null);
   const [filaActivaId, setFilaActivaId] = useState(null);
   const canal = useRef(null);
+  const ultimoAvanceEnviadoRef = useRef("");
+  const avancePendienteRef = useRef(null);
   const escribiendo = escriturasActivas > 0;
 
   useEffect(() => {
@@ -121,6 +123,79 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   useEffect(() => {
     onCambioEstado(estadoBarra);
   }, [estadoBarra, onCambioEstado]);
+
+  const puedeReportarAvance = Boolean(
+    carga
+    && carga.local.estado === "borrador"
+    && carga.planilla.noche.estado === "OPEN"
+    && carga.planilla.recepcionHabilitada
+    && carga.planilla.versionId
+    && (!carga.local.versionId || carga.local.versionId === carga.planilla.versionId)
+    && (!carga.planilla.requiereDispositivo || carga.dispositivoId)
+    && typeof api?.reportarAvancePlanillaJurado === "function",
+  );
+
+  let claveAvance = "";
+  let filaIdsResueltas = [];
+  if (puedeReportarAvance) {
+    const rubrosPadreAvance = new Set(carga.planilla.filas.map(({ rubro }) => rubro.padreId).filter(Boolean));
+    const heredadasAvance = new Set(carga.planilla.filasHeredadas ?? []);
+    filaIdsResueltas = carga.planilla.filas
+      .filter(({ id, evaluable, rubro }) => evaluable && !heredadasAvance.has(id) && !rubrosPadreAvance.has(rubro.id))
+      .map(({ id }) => id)
+      .filter((id) => {
+        const valor = carga.local.puntajes?.[id];
+        return valor === 0 || notas.includes(valor);
+      })
+      .sort();
+    claveAvance = `${asignacionId}:${carga.planilla.versionId}:${carga.dispositivoId ?? ""}:${filaIdsResueltas.join(",")}`;
+  }
+
+  useEffect(() => {
+    if (!puedeReportarAvance || !claveAvance) {
+      avancePendienteRef.current = null;
+      return undefined;
+    }
+    if (ultimoAvanceEnviadoRef.current === claveAvance) return undefined;
+
+    const cuerpo = {
+      versionId: carga.planilla.versionId,
+      filaIdsResueltas,
+      ...(carga.dispositivoId ? { dispositivoId: carga.dispositivoId } : {}),
+    };
+    avancePendienteRef.current = { clave: claveAvance, cuerpo };
+
+    let vigente = true;
+    const enviar = async () => {
+      if (!vigente || ultimoAvanceEnviadoRef.current === claveAvance) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      try {
+        const { ok } = await api.reportarAvancePlanillaJurado(asignacionId, cuerpo);
+        if (vigente && ok) {
+          ultimoAvanceEnviadoRef.current = claveAvance;
+          if (avancePendienteRef.current?.clave === claveAvance) {
+            avancePendienteRef.current = null;
+          }
+        }
+      } catch {
+        // Telemetría no bloqueante: ante corte de red el borrador local sigue intacto.
+      }
+    };
+
+    const temporizador = setTimeout(() => { void enviar(); }, 1_500);
+    const alConectar = () => {
+      if (avancePendienteRef.current?.clave === claveAvance) {
+        void enviar();
+      }
+    };
+    window.addEventListener("online", alConectar);
+
+    return () => {
+      vigente = false;
+      clearTimeout(temporizador);
+      window.removeEventListener("online", alConectar);
+    };
+  }, [api, asignacionId, carga, claveAvance, puedeReportarAvance]);
 
   async function guardarCambio(cambiar, esConfirmacion = false) {
     setEscriturasActivas((n) => n + 1);

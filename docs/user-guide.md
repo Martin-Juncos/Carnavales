@@ -184,7 +184,13 @@ constancia nueva.
    navegador y necesita conexión.
 3. **Escribano:** la **Mesa de Escribano** elige el evento una sola vez, arriba
    (por defecto, el que tiene la votación sin cerrar), y abre en **Resumen**: los
-   pasos del evento en orden, con el actual destacado. En **Cierre de noche** ve
+   pasos del evento en orden, con el actual destacado. En **Supervisión de jornada**
+   monitorea la noche competitiva en vivo en cuatro pestañas (**Resumen** con
+   conteos de planillas en carga, confirmadas y reemplazadas; **Jurados** con
+   progreso parcial reportado por cada jurado sin exponer puntajes; **Planillas**
+   con avance por comparsa; y **Custodia** con verificación bajo demanda de la
+   huella SHA-256 de cada planilla sellada), con atajo a **Cierre de noche**
+   apenas llegan todas las planillas esperadas. En **Cierre de noche** ve
    las noches de ese evento; la que está en votación queda elegida y su estado se
    actualiza solo cada pocos segundos. Si
    falta un acuse, puede pulsar **Actualizar estado**. Cuando se habilite

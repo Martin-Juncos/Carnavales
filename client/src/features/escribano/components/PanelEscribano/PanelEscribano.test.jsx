@@ -324,3 +324,37 @@ test("the night shows which expected sheets arrived, pending first, and updates 
     vi.useRealTimers();
   }
 });
+
+test("the Escribano can open Supervisión de jornada and jump to night closure when ready", async () => {
+  const api = {
+    listarNochesEscribano: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+    }),
+    consultarCierreNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+    }),
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: {
+        edicion: { id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "OPEN" },
+        noche: { id: "n1", nombre: "Noche 1", orden: 1, estado: "OPEN", cerradaEn: null, puedeCerrar: true, motivoBloqueo: null },
+        instantaneaDisponible: true,
+        actualizadoEn: "2027-02-10T23:55:00.000Z",
+        resumen: { enCarga: 0, confirmadas: 1, reemplazadas: 0, totalVotante: 1, porcentajeConfirmacion: 100 },
+        planillas: [],
+      },
+    }),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Supervisión de jornada/ }));
+
+  expect(await screen.findByRole("heading", { name: "Supervisión de la jornada" })).toBeVisible();
+  expect(api.consultarSupervisionNoche).toHaveBeenCalledWith("e1", "n1", expect.any(AbortSignal));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ir a cerrar noche" }));
+  expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
+});

@@ -274,3 +274,28 @@ test("la descarga de acta devuelve el blob y el nombre del archivo sin encabezad
   assert.equal(cuerpo.nombreArchivo, "acta-e1-v1.pdf");
   assert.deepEqual(Object.keys(cuerpo).sort(), ["blob", "nombreArchivo"]);
 });
+
+test("supervisión de jornada, verificación SHA-256 y avance del jurado usan sus rutas sin cache", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    return respuesta(200, { ok: true });
+  });
+
+  await api.reportarAvancePlanillaJurado("asig-1", { versionId: "v-1", filaIdsResueltas: ["f-1"] });
+  await api.consultarSupervisionNoche("ed-1", "n-1");
+  await api.verificarCustodiaPlanilla("ed-1", "n-1", "p-1");
+
+  assert.equal(llamadas[0].ruta, "/api/jurado/planillas/asig-1/avance");
+  assert.equal(llamadas[0].opciones.method, "PUT");
+  assert.equal(llamadas[0].opciones.cache, "no-store");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { versionId: "v-1", filaIdsResueltas: ["f-1"] });
+
+  assert.equal(llamadas[1].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/supervision");
+  assert.equal(llamadas[1].opciones.method, "GET");
+  assert.equal(llamadas[1].opciones.cache, "no-store");
+
+  assert.equal(llamadas[2].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/planillas/p-1/verificar");
+  assert.equal(llamadas[2].opciones.method, "GET");
+  assert.equal(llamadas[2].opciones.cache, "no-store");
+});
