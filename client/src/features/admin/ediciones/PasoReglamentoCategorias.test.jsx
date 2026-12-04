@@ -74,12 +74,22 @@ test("permite editar la configuración de un rubro desde su categoría", async (
   const reina = within(await screen.findByRole("region", { name: "Reina" }));
   fireEvent.click(reina.getByRole("button", { name: "Editar rubro Reina de Comparsas" }));
   const dialogo = within(screen.getByRole("dialog", { name: "Editar rubro" }));
-  fireEvent.change(dialogo.getByLabelText("Nombre del rubro"), { target: { value: "Reina de Comparsa" } });
+  expect(dialogo.getByRole("button", { name: "Cerrar" })).toBeVisible();
+  const campoNombre = dialogo.getByLabelText("Nombre del rubro");
+  expect(campoNombre).toHaveFocus();
+  fireEvent.change(campoNombre, { target: { value: "Reina de Comparsa" } });
   fireEvent.change(dialogo.getByLabelText("Qué se puntúa"), { target: { value: "PAREJA" } });
+  fireEvent.click(dialogo.getByRole("radio", { name: /Solo nominados/ }));
+  fireEvent.change(dialogo.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "2" } });
   fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
 
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith(
-    "e1", "v1", "r1", expect.objectContaining({ nombre: "Reina de Comparsa", tipoSujeto: "PAREJA" }),
+    "e1", "v1", "r1", expect.objectContaining({
+      nombre: "Reina de Comparsa",
+      tipoSujeto: "PAREJA",
+      tipoRubro: "ALEATORIO",
+      nominadosMaximosPorComparsa: 2,
+    }),
   ));
   expect(await reina.findByText("1. Reina de Comparsa")).toBeVisible();
 });

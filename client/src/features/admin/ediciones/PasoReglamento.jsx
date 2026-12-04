@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./PasoReglamento.module.css";
 import controles from "./ControlesEdicion.module.css";
@@ -480,16 +481,14 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
         </Modal>
       )}
       {rubroAEditar && (
-        <Modal size="wide" title="Editar rubro" onClose={() => { if (!guardando) setRubroAEditar(null); }}>
-          <FormularioEdicionRubro
-            rubro={rubroAEditar}
-            categorias={listaCategorias}
-            especialidades={especialidades}
-            guardando={guardando}
-            alGuardar={(cambios) => guardarEdicionRubro(rubroAEditar, cambios)}
-            alCancelar={() => setRubroAEditar(null)}
-          />
-        </Modal>
+        <EditarRubroModal
+          rubro={rubroAEditar}
+          categorias={listaCategorias}
+          especialidades={especialidades}
+          guardando={guardando}
+          alGuardar={(cambios) => guardarEdicionRubro(rubroAEditar, cambios)}
+          alCerrar={() => { if (!guardando) setRubroAEditar(null); }}
+        />
       )}
     </>
   );
@@ -673,8 +672,10 @@ function FilaRubro({
   );
 }
 
-function FormularioEdicionRubro({ rubro, categorias, especialidades, guardando, alGuardar, alCancelar }) {
+function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
   const idAyudaTipo = useId();
+  const nombreRef = useRef(null);
   const [datos, setDatos] = useState({
     nombre: rubro.nombre,
     tipoSujeto: rubro.tipoSujeto,
@@ -718,112 +719,145 @@ function FormularioEdicionRubro({ rubro, categorias, especialidades, guardando, 
     await alGuardar(cambios);
   }
 
+  const cantidadEspecialidades = datos.especialidadIds.length;
+
   return (
-    <form className={`${styles.formulario} ${styles.formularioEdicion}`} onSubmit={enviar} aria-busy={guardando}>
-      <label>
-        Nombre del rubro
-        <input
-          value={datos.nombre}
-          required
-          disabled={guardando}
-          onChange={(evento) => actualizar("nombre", evento.target.value)}
-        />
-      </label>
-      <label>
-        Qué se puntúa
-        <select
-          aria-label="Qué se puntúa"
-          aria-describedby={idAyudaTipo}
-          value={datos.tipoSujeto}
-          disabled={guardando}
-          onChange={(evento) => actualizar("tipoSujeto", evento.target.value)}
-        >
-          {TIPOS_SUJETO.map((tipo) => (
-            <option key={tipo.codigo} value={tipo.codigo}>{tipo.etiqueta}</option>
-          ))}
-        </select>
-        <span id={idAyudaTipo} className={styles.campoAyuda}>
-          Cambiar el sujeto puede modificar quién aparece en la planilla al volver a sincronizarla.
-        </span>
-      </label>
-      <label>
-        Categoría
-        <select
-          value={datos.categoriaId}
-          disabled={guardando}
-          onChange={(evento) => actualizar("categoriaId", evento.target.value)}
-        >
-          <option value="">Sin categoría</option>
-          {categorias.map((categoria) => (
-            <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>
-          ))}
-        </select>
-      </label>
-      <fieldset className={styles.opciones} disabled={guardando}>
-        <legend>Cómo entran en la planilla</legend>
-        <label className={styles.opcion}>
-          <input
-            type="radio"
-            name="tipoRubroEdicion"
-            value="NOMINATIVO"
-            checked={datos.tipoRubro === "NOMINATIVO"}
-            onChange={() => actualizar("tipoRubro", "NOMINATIVO")}
-          />
-          <span><strong>Todas las comparsas</strong></span>
-        </label>
-        <label className={styles.opcion}>
-          <input
-            type="radio"
-            name="tipoRubroEdicion"
-            value="ALEATORIO"
-            checked={datos.tipoRubro === "ALEATORIO"}
-            onChange={() => actualizar("tipoRubro", "ALEATORIO")}
-          />
-          <span><strong>Solo nominados</strong></span>
-        </label>
-      </fieldset>
-      {datos.tipoRubro === "ALEATORIO" && (
-        <label className={styles.campoCorto}>
-          Máximo de nominados por comparsa
-          <input
-            type="number"
-            min="1"
-            step="1"
-            required
-            value={datos.nominadosMaximosPorComparsa}
-            disabled={guardando}
-            onChange={(evento) => actualizar("nominadosMaximosPorComparsa", evento.target.value)}
-          />
-        </label>
+    <Modal
+      size="wide"
+      title="Editar rubro"
+      icon="edit"
+      showCloseButton
+      initialFocusRef={nombreRef}
+      onClose={alCerrar}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>
+            Cancelar
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
       )}
-      <fieldset className={styles.opcionesEspecialidad} disabled={guardando}>
-        <legend>Especialidades que lo puntúan</legend>
-        {especialidades.length === 0 ? (
-          <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
-        ) : (
-          <div className={controles.chips}>
-            {especialidades.map((especialidad) => (
-              <label key={especialidad.id} className={controles.chip}>
-                <input
-                  type="checkbox"
-                  checked={datos.especialidadIds.includes(especialidad.id)}
-                  onChange={() => alternarEspecialidad(especialidad.id)}
-                />
-                <span>{especialidad.nombre}</span>
-              </label>
-            ))}
-          </div>
+    >
+      <form id={formId} className={styles.formularioEdicion} onSubmit={enviar} aria-busy={guardando}>
+        <label className={styles.edicionCampo}>
+          Nombre del rubro
+          <input
+            ref={nombreRef}
+            value={datos.nombre}
+            required
+            autoComplete="off"
+            disabled={guardando}
+            onChange={(evento) => actualizar("nombre", evento.target.value)}
+          />
+        </label>
+
+        <div className={styles.edicionGridDos}>
+          <label className={styles.edicionCampo}>
+            Qué se puntúa
+            <select
+              aria-label="Qué se puntúa"
+              aria-describedby={idAyudaTipo}
+              value={datos.tipoSujeto}
+              disabled={guardando}
+              onChange={(evento) => actualizar("tipoSujeto", evento.target.value)}
+            >
+              {TIPOS_SUJETO.map((tipo) => (
+                <option key={tipo.codigo} value={tipo.codigo}>{tipo.etiqueta}</option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.edicionCampo}>
+            Categoría
+            <select
+              value={datos.categoriaId}
+              disabled={guardando}
+              onChange={(evento) => actualizar("categoriaId", evento.target.value)}
+            >
+              <option value="">Sin categoría</option>
+              {categorias.map((categoria) => (
+                <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>
+              ))}
+            </select>
+          </label>
+          <p id={idAyudaTipo} className={`${styles.campoAyuda} ${styles.edicionAyudaAncho}`}>
+            Cambiar el sujeto puede modificar quién aparece en la planilla al volver a sincronizarla.
+          </p>
+        </div>
+
+        <fieldset className={styles.edicionOpciones} disabled={guardando}>
+          <legend>Cómo entran en la planilla</legend>
+          <label className={styles.edicionOpcion}>
+            <input
+              type="radio"
+              name="tipoRubroEdicion"
+              value="NOMINATIVO"
+              checked={datos.tipoRubro === "NOMINATIVO"}
+              onChange={() => actualizar("tipoRubro", "NOMINATIVO")}
+            />
+            <span>
+              <strong>Todas las comparsas</strong>
+              <span className={styles.campoAyuda}>Cada comparsa entra automáticamente.</span>
+            </span>
+          </label>
+          <label className={styles.edicionOpcion}>
+            <input
+              type="radio"
+              name="tipoRubroEdicion"
+              value="ALEATORIO"
+              checked={datos.tipoRubro === "ALEATORIO"}
+              onChange={() => actualizar("tipoRubro", "ALEATORIO")}
+            />
+            <span>
+              <strong>Solo nominados</strong>
+              <span className={styles.campoAyuda}>Elegís qué nominados y cuántos por comparsa.</span>
+            </span>
+          </label>
+        </fieldset>
+
+        {datos.tipoRubro === "ALEATORIO" && (
+          <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
+            Máximo de nominados por comparsa
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              required
+              value={datos.nominadosMaximosPorComparsa}
+              disabled={guardando}
+              onChange={(evento) => actualizar("nominadosMaximosPorComparsa", evento.target.value)}
+            />
+          </label>
         )}
-      </fieldset>
-      <div className={styles.formularioAcciones}>
-        <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCancelar}>
-          Cancelar
-        </button>
-        <button type="submit" disabled={guardando}>
-          {guardando ? "Guardando…" : "Guardar cambios"}
-        </button>
-      </div>
-    </form>
+
+        <fieldset className={styles.edicionEspecialidades} disabled={guardando}>
+          <legend>Especialidades que lo puntúan</legend>
+          <p className={cantidadEspecialidades === 0 ? styles.edicionConteoAlerta : styles.edicionConteo}>
+            {cantidadEspecialidades === 0
+              ? "Sin especialidades asignadas"
+              : `${cantidadEspecialidades} ${cantidadEspecialidades === 1 ? "especialidad seleccionada" : "especialidades seleccionadas"}`}
+          </p>
+          {especialidades.length === 0 ? (
+            <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+          ) : (
+            <div className={controles.chips}>
+              {especialidades.map((especialidad) => (
+                <label key={especialidad.id} className={controles.chip}>
+                  <input
+                    type="checkbox"
+                    checked={datos.especialidadIds.includes(especialidad.id)}
+                    onChange={() => alternarEspecialidad(especialidad.id)}
+                  />
+                  <span>{especialidad.nombre}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      </form>
+    </Modal>
   );
 }
 
