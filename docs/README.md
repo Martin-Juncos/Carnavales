@@ -33,6 +33,7 @@ resueltas por aparecer una implementación.
 - **API de votación:** [configuración y apertura](voting/configuracion-api.md),
   [asignaciones y suplencias](voting/asignaciones-api.md),
   [planilla y recepción del Jurado](voting/jurado-api.md),
+  [supervisión de la jornada](voting/supervision-noche-api.md),
   [cierre de noche](voting/cierre-noche-api.md),
   [cierre total de la votación](voting/cierre-total-api.md),
   [penalizaciones digitales](voting/penalizaciones-api.md),

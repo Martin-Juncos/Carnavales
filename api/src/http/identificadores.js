@@ -31,6 +31,7 @@ export const codigosDeIdentificador = {
   penalizacionId: "penalizacion_inexistente",
   calculoId: "calculo_inexistente",
   actaId: "acta_inexistente",
+  planillaId: "planilla_inexistente",
   empateId: "empate_inexistente",
   elementoId: "recurso_inexistente",
 };

@@ -122,6 +122,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0029`–`0032` | Eliminación completa y aperturas unificadas sobre `DATABASE_URL` (sin cuentas dedicadas), tope `nominados_maximos_por_comparsa` en rubros `ALEATORIO` y logo visual opcional por comparsa (`logo_data_url`). |
 | `0033`–`0034` | Categorías de agrupación de rubros (`categoria_rubro`, `rubro.categoria_id` opcional) e integrantes de sujetos `GRUPO` (`integrante_grupo`) con representación textual opcional por sujeto (`sujeto_evaluable.representacion`). |
 | `0035` | Actas oficiales PDF/CSV con SHA-256 (P6D): `acta_resultado` y `acta_representacion` sobre el snapshot publicado de resultados. |
+| `0036` | Telemetría operativa de avance parcial por jurado (`avance_planilla_jurado`, solo `fila_ids_resueltas` sin puntajes) para la supervisión de jornada. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de
@@ -129,6 +130,7 @@ datos. Consultá los contratos vigentes de
 [configuración y apertura](../docs/voting/configuracion-api.md),
 [asignaciones y suplencias](../docs/voting/asignaciones-api.md),
 [Jurado](../docs/voting/jurado-api.md),
+[supervisión de la jornada](../docs/voting/supervision-noche-api.md),
 [cierre de noche (P5)](../docs/voting/cierre-noche-api.md),
 [cierre total (P6A)](../docs/voting/cierre-total-api.md),
 [penalizaciones (P6B)](../docs/voting/penalizaciones-api.md),

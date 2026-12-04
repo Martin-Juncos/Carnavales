@@ -2,6 +2,7 @@ import express from "express";
 import { requerirEscribano } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
+import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
 import { cerrarEdicion, cerrarNoche } from "./cierres.js";
 import {
   anularPenalizacion,
@@ -261,6 +262,36 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       response.set("Cache-Control", "no-store").json({ items: rows.map((n) => ({
         id: n.id, nombre: n.nombre, estado: n.estado, edicion: { id: n.edicion_id, nombre: n.edicion_nombre },
       })) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/supervision", async (request, response, next) => {
+    try {
+      const { edicionId, nocheId } = request.params;
+      const supervision = await consultarSupervisionNoche(pool, { edicionId, nocheId });
+      response.set("Cache-Control", "no-store");
+      if (!supervision) {
+        response.status(404).json({ error: "noche_inexistente", mensaje: "La noche competitiva no existe en la edición." });
+        return;
+      }
+      response.json(supervision);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/planillas/:planillaId/verificar", async (request, response, next) => {
+    try {
+      const { edicionId, nocheId, planillaId } = request.params;
+      const verificacion = await verificarCustodiaPlanilla(pool, { edicionId, nocheId, planillaId });
+      response.set("Cache-Control", "no-store");
+      if (!verificacion) {
+        response.status(404).json({ error: "planilla_inexistente", mensaje: "La planilla recibida no existe en esa noche." });
+        return;
+      }
+      response.json(verificacion);
     } catch (error) {
       next(error);
     }

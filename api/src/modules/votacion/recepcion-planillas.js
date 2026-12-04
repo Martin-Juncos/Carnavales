@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ErrorAsignacion, uuidRequerido } from "./asignaciones.js";
+import { huellaRecepcion } from "./huella-planilla.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 function validarEnvio(cuerpo) {
@@ -146,9 +147,7 @@ async function recibir(client, juradoId, datos) {
   }
 }
 
-function huellaRecepcion(asignacionId, versionId, puntajes) {
-  return createHash("sha256").update(JSON.stringify([asignacionId, versionId, puntajes])).digest("hex");
-}
+// Huella compartida con la verificación de custodia en api/src/modules/votacion/huella-planilla.js.
 
 export async function recibirPlanilla(pool, juradoId, cuerpo) {
   const datos = validarEnvio(cuerpo);
