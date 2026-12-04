@@ -26,6 +26,8 @@ const estadosDeError = {
   planilla_no_receptiva: 409,
   version_no_coincide: 409,
   puntajes_invalidos: 422,
+  filas_avance_invalidas: 422,
+  planilla_inexistente: 404,
   // Ediciones
   nombre_invalido: 400,
   anio_invalido: 400,

@@ -13,6 +13,7 @@ acepta un identificador de jurado ni un rol enviado por el cliente.
 |---|---|---|
 | `GET` | `/api/jurado/contextos` | `200` con `{ items: [...] }` de asignaciones activas del jurado. |
 | `GET` | `/api/jurado/planillas/:asignacionId` | `200` con la estructura de la planilla esperada. |
+| `PUT` | `/api/jurado/planillas/:asignacionId/avance` | `200` con el avance parcial de filas resueltas (sin puntajes, `D15`). |
 | `POST` | `/api/jurado/planillas` | `201` al recibir una planilla; `200` con el mismo acuse al repetir el envío. |
 
 Errores de dominio: `400 { "error": "campos_invalidos", ... }` para un
@@ -143,6 +144,34 @@ pertenece a la recepción de planillas, no a esta lectura.
 `fila_planilla` sigue siendo un catálogo compartido por edición, versión y
 especialidad. La selección por noche limita ese catálogo después de la
 apertura; no duplica los IDs de las filas.
+
+## `PUT /api/jurado/planillas/:asignacionId/avance`
+
+Telemetría operativa no bloqueante que reporta en segundo plano qué filas
+evaluables ya tienen una selección local en el dispositivo del jurado. **Nunca
+acepta ni persiste valores numéricos de puntuación (`D15`)**; si el cuerpo
+incluye la propiedad `puntajes`, responde `400 campos_invalidos`.
+
+Enviar `{ versionId, filaIdsResueltas: ["uuid", ...], dispositivoId? }`:
+
+- `versionId` debe coincidir con la versión congelada en la instantánea de la
+  noche (`409 version_no_coincide`).
+- Cada UUID en `filaIdsResueltas` se deduplica y debe pertenecer a una fila
+  evaluable de la planilla congelada (`422 filas_avance_invalidas`).
+- Si la asignación tiene suplentes registrados, exige `dispositivoId` coincidente
+  con el dispositivo que abrió la edición (`409 dispositivo_no_autorizado`).
+- Si la noche no está `OPEN` o no tiene filas configuradas, responde
+  `409 planilla_no_receptiva`; si el borrador de traspaso está congelado,
+  `409 borrador_traspaso_congelado`.
+- Si la planilla ya fue recibida oficialmente, responde `200` con
+  `estado: "RECIBIDA"` sin modificar registros.
+- En curso responde `200` con
+  `{ estado: "EN_CARGA", asignacionId, resueltas, totalRequeridas, actualizadoEn }`.
+  Si hay relevo activo, `resueltas` suma las filas heredadas del borrador previo.
+
+Ante cortes de conectividad en la PWA del Jurado, el fallo de este endpoint no
+bloquea la carga local ni la confirmación offline; al recuperarse la conexión, la
+PWA vuelve a sincronizar el conjunto actual de filas resueltas.
 
 ## `POST /api/jurado/planillas`
 
