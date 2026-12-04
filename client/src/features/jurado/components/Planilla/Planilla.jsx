@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
+import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
+import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
   bloquearBorradorParaTraspaso, borradorVacio, confirmar, esTraspaso, guardarAcuseTraspaso,
   notas, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
@@ -11,13 +13,22 @@ import { textoParticipante, formatearFechaAcuse } from "../../utils/formateadore
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
 
-function LogoComparsa({ src, size = "md" }) {
+function LogoComparsa({ src, size = "md", ringColor = null }) {
   if (typeof src !== "string" || !src.startsWith("data:image/")) return null;
-  return <img src={src} alt="" className={size === "sm" ? styles.comparsaLogoSm : styles.comparsaLogoMd} />;
+  const esChico = size === "sm";
+  return (
+    <img
+      src={src}
+      alt=""
+      className={`${esChico ? styles.comparsaLogoSm : styles.comparsaLogoMd} ${esChico && ringColor ? styles.comparsaLogoRing : ""}`}
+      style={esChico && ringColor ? { borderColor: ringColor } : undefined}
+    />
+  );
 }
 
 export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioEstado }) {
   const { asignacionId } = contexto;
+  const { esOscuro } = useTema();
   const [carga, setCarga] = useState(null);
   const [error, setError] = useState("");
   const [escriturasActivas, setEscriturasActivas] = useState(0);
@@ -443,6 +454,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
       const grupo = {
         nombre: nombreComparsa,
         logoDataUrl: filaActual.sujeto.comparsa.logoDataUrl ?? null,
+        colorPrimario: filaActual.sujeto.comparsa.colorPrimario ?? null,
         filas: [],
         requeridas: 0,
         completadas: 0,
@@ -470,6 +482,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const faltantes = totalRequeridas - totalCompletadas;
 
   const comparsaSeleccionada = comparsasOrdenadas.find((g) => g.nombre === comparsaActiva) ?? comparsasOrdenadas[0] ?? null;
+  const estiloComparsaActiva = variablesEstiloComparsa(comparsaSeleccionada?.colorPrimario, { oscuro: esOscuro });
+  const tieneColorComparsa = Boolean(estiloComparsaActiva["--comparsa-header-bg"]);
   const filasDeComparsa = comparsaSeleccionada?.filas ?? [];
   const indiceFilaActual = Math.max(0, filasDeComparsa.findIndex((f) => f.id === filaActivaId));
   const filaActual = filasDeComparsa[indiceFilaActual] ?? null;
@@ -611,11 +625,23 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
         <div className={styles.reviewTableCard}>
           {comparsasOrdenadas.map((grupo) => {
             const grupoCompleto = grupo.completadas === grupo.requeridas;
+            const estiloGrupo = variablesEstiloComparsa(grupo.colorPrimario, { oscuro: esOscuro });
+            const tieneColorGrupo = Boolean(estiloGrupo["--comparsa-accent"]);
             return (
               <div key={grupo.nombre}>
-                <div className={styles.reviewGroupHeader}>
+                <div
+                  className={`${styles.reviewGroupHeader} ${tieneColorGrupo ? styles.reviewGroupHeaderThemed : ""}`}
+                  style={estiloGrupo}
+                >
                   <span className={styles.comparsaInline}>
-                    <LogoComparsa src={grupo.logoDataUrl} size="sm" />
+                    <LogoComparsa src={grupo.logoDataUrl} size="sm" ringColor={grupo.colorPrimario} />
+                    {!grupo.logoDataUrl && grupo.colorPrimario ? (
+                      <span
+                        className={styles.comparsaColorDot}
+                        style={{ backgroundColor: grupo.colorPrimario }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span>{grupo.nombre}</span>
                   </span>
                   <span className={`${styles.badge} ${grupoCompleto ? styles.badgeSuccess : styles.badgeNeutral}`}>
@@ -632,7 +658,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
                         <div className={styles.reviewRowTitle}>{f.rubro.nombre}</div>
-                        {participante ? <div className={styles.reviewRowSub}>{participante}</div> : null}
+                        {participante ? <div className={styles.reviewRowParticipant}>{participante}</div> : null}
                       </div>
                       {esHeredada ? (
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado</span>
@@ -653,7 +679,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           })}
         </div>
       ) : (
-        <div className={styles.workspace}>
+        <div className={styles.workspace} style={estiloComparsaActiva}>
           {/* Barra lateral de comparsas y resumen */}
           <aside className={styles.sidebar} aria-label="Navegación de comparsas">
             <div className={styles.sidebarCard}>
@@ -670,7 +696,14 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                       onClick={() => seleccionarComparsa(grupo.nombre)}
                     >
                       <span className={styles.comparsaInline}>
-                        <LogoComparsa src={grupo.logoDataUrl} size="sm" />
+                        <LogoComparsa src={grupo.logoDataUrl} size="sm" ringColor={grupo.colorPrimario} />
+                        {!grupo.logoDataUrl && grupo.colorPrimario ? (
+                          <span
+                            className={styles.comparsaColorDot}
+                            style={{ backgroundColor: grupo.colorPrimario }}
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         <span>{idx + 1}. {grupo.nombre}</span>
                       </span>
                       <span className={`${styles.comparsaCount} ${done ? styles.comparsaCountDone : ""}`}>
@@ -748,14 +781,21 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 const haySiguienteComparsa = idxComparsa >= 0 && idxComparsa < comparsasOrdenadas.length - 1;
                 const haySiguiente = haySiguienteEnComparsa || haySiguienteComparsa;
                 const cabeceraComparsa = (
-                  <div className={styles.scoreCardHeader}>
+                  <div className={`${styles.scoreCardHeader} ${tieneColorComparsa ? styles.scoreCardHeaderThemed : ""}`}>
                     <div className={styles.scoreCardTitles}>
                       <p className={styles.comparsaLabel}>
                         <LogoComparsa src={logoComparsa} size="md" />
                         <span>{comparsa}</span>
                       </p>
-                      <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                      {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
+                      <div className={styles.rubroLine}>
+                        <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
+                        {participante ? (
+                          <>
+                            <span className={styles.rubroSeparador} aria-hidden="true">·</span>
+                            <span className={styles.participantName}>{participante}</span>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 );
@@ -788,8 +828,10 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
                       {cabeceraComparsa}
-                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado (no editable)</span>
-                      {barraNavegacion}
+                      <div className={styles.scoreCardBody}>
+                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado (no editable)</span>
+                        {barraNavegacion}
+                      </div>
                     </article>
                   );
                 }
@@ -798,8 +840,10 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
                       {cabeceraComparsa}
-                      <span className={`${styles.badge} ${styles.badgeNeutral}`}>Fila informativa</span>
-                      {barraNavegacion}
+                      <div className={styles.scoreCardBody}>
+                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Fila informativa</span>
+                        {barraNavegacion}
+                      </div>
                     </article>
                   );
                 }
@@ -819,54 +863,56 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                     className={`${styles.scoreCard} ${evaluada ? styles.scoreCardScored : styles.scoreCardActive}`}
                   >
                     {cabeceraComparsa}
-                    {evaluada ? (
-                        <>
-                          <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
-                            <span className={styles.decisionIcon}>
-                              <IconoCheck size={24} />
-                            </span>
-                            <div className={styles.decisionTextGroup}>
-                              <strong className={styles.decisionHeadline}>
-                                {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
-                              </strong>
-                              <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
+                    <div className={styles.scoreCardBody}>
+                      {evaluada ? (
+                          <>
+                            <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
+                              <span className={styles.decisionIcon}>
+                                <IconoCheck size={24} />
+                              </span>
+                              <div className={styles.decisionTextGroup}>
+                                <strong className={styles.decisionHeadline}>
+                                  {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
+                                </strong>
+                                <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
+                              </div>
                             </div>
-                          </div>
-                          <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
-                            {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <p className={styles.scalePrompt}>Seleccioná una puntuación del 1 al 5</p>
-                          <div className={styles.scaleGrid}>
-                            {notas.map((nota) => (
-                              <button
-                                key={nota}
-                                type="button"
-                                aria-pressed={false}
-                                disabled={filaBloqueada}
-                                className={styles.scoreTile}
-                                onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
-                              >
-                                {nota}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            aria-pressed={false}
-                            disabled={filaBloqueada}
-                            className={styles.btnWarning}
-                            onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: 0 })}
-                          >
-                            <IconoAlerta size={15} />
-                            No se presentó
-                          </button>
-                        </>
-                      )}
+                            <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
+                              {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <p className={styles.scalePrompt}>Seleccioná una puntuación del 1 al 5</p>
+                            <div className={styles.scaleGrid}>
+                              {notas.map((nota) => (
+                                <button
+                                  key={nota}
+                                  type="button"
+                                  aria-pressed={false}
+                                  disabled={filaBloqueada}
+                                  className={styles.scoreTile}
+                                  onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
+                                >
+                                  {nota}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              aria-pressed={false}
+                              disabled={filaBloqueada}
+                              className={styles.btnWarning}
+                              onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: 0 })}
+                            >
+                              <IconoAlerta size={15} />
+                              No se presentó
+                            </button>
+                          </>
+                        )}
 
-                    {barraNavegacion}
+                      {barraNavegacion}
+                    </div>
                   </div>
                 );
               })() : null}
@@ -925,11 +971,18 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           <div className={styles.modalBody}>
             <div className={styles.voteSummaryBox}>
               <div className={styles.voteSummaryDetails}>
-                <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
-                <p className={styles.voteSummaryRubro}>{votoPendiente.rubro}</p>
                 {votoPendiente.participante ? (
-                  <p className={styles.voteSummaryParticipant}>{votoPendiente.participante}</p>
-                ) : null}
+                  <>
+                    <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
+                    <p className={styles.voteSummaryRubroSub}>{votoPendiente.rubro}</p>
+                    <p className={styles.voteSummaryHero}>{votoPendiente.participante}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
+                    <p className={styles.voteSummaryHero}>{votoPendiente.rubro}</p>
+                  </>
+                )}
               </div>
               <span
                 className={`${styles.voteSummaryScore} ${votoPendiente.valor === 0 ? styles.voteSummaryScoreWarning : ""}`}

@@ -601,3 +601,68 @@ test("reporta el avance parcial sin puntajes con debounce y no bloquea si falla 
     vi.useRealTimers();
   }
 });
+
+test("aplica la paleta derivada de la comparsa cuando tiene colorPrimario y vuelve al predeterminado al cambiar a otra sin color", async () => {
+  const conColores = {
+    ...planilla,
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Traje" },
+        sujeto: { nombre: "Persona Uno", comparsa: { nombre: "Poramba", colorPrimario: "#1a73e8" } },
+      },
+      {
+        id: "2",
+        evaluable: true,
+        rubro: { id: "2", nombre: "Tocado" },
+        sujeto: { nombre: "Persona Dos", comparsa: { nombre: "Aymara" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(conColores);
+  montar();
+  await abrir();
+
+  const traje = await buscarGrupo(/Poramba · Traje/);
+  const workspace = traje.closest("div[style]") ?? traje.parentElement.closest("[style]");
+  expect(workspace).not.toBeNull();
+  expect(workspace.style.getPropertyValue("--comparsa-header-bg")).not.toBe("");
+  expect(workspace.style.getPropertyValue("--comparsa-header-fg")).not.toBe("");
+  expect(workspace.style.getPropertyValue("--color-jurado-accent")).not.toBe("");
+
+  const cabeceraPoramba = traje.firstElementChild;
+  expect(cabeceraPoramba.className).toMatch(/scoreCardHeaderThemed/);
+  expect(within(traje).getByRole("heading", { level: 3, name: "Traje" })).toBeVisible();
+  expect(within(traje).getByText("Persona Uno")).toBeVisible();
+
+  // Al cambiar a Aymara (sin colorPrimario) vuelve al estilo predeterminado
+  fireEvent.click(screen.getByRole("button", { name: /2\. Aymara/ }));
+  const tocado = await buscarGrupo(/Aymara · Tocado/);
+  expect(workspace.style.getPropertyValue("--comparsa-header-bg")).toBe("");
+  expect(workspace.style.getPropertyValue("--color-jurado-accent")).toBe("");
+  expect(tocado.firstElementChild.className).not.toMatch(/scoreCardHeaderThemed/);
+});
+
+test("cuando no hay participante propio, la cabecera muestra solo el rubro sin separador", async () => {
+  const sinParticipante = {
+    ...planilla,
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Impacto visual" },
+        sujeto: { nombre: "Aramí", comparsa: { nombre: "Aramí", colorPrimario: "#1a73e8" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(sinParticipante);
+  montar();
+  await abrir();
+
+  const tarjeta = await buscarGrupo(/Aramí · Impacto visual/);
+  expect(within(tarjeta).getByRole("heading", { level: 3, name: "Impacto visual" })).toBeVisible();
+  expect(within(tarjeta).queryByText("·")).toBeNull();
+});

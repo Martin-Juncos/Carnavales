@@ -4,6 +4,8 @@ import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
+import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
+import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
 import styles from "./PasoPadron.module.css";
 import controles from "./ControlesEdicion.module.css";
 
@@ -168,6 +170,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         categoria: datos.categoria,
         activa: true,
         ...(datos.logoDataUrl ? { logoDataUrl: datos.logoDataUrl } : {}),
+        ...(datos.colorPrimario ? { colorPrimario: datos.colorPrimario } : {}),
       });
       if (res.ok) {
         setComparsas((prev) => [...(prev ?? []), res.cuerpo]);
@@ -409,7 +412,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                         <span className={styles.logoVacio} aria-hidden="true">{comparsa.nombre.charAt(0)}</span>
                       )}
                       <div className={styles.comparsaTexto}>
-                        <p className={styles.comparsaNombre}>{comparsa.nombre}</p>
+                        <p className={styles.comparsaNombre}>
+                          {comparsa.colorPrimario && (
+                            <span
+                              className={styles.comparsaColorMuestra}
+                              style={{ backgroundColor: comparsa.colorPrimario }}
+                              aria-hidden="true"
+                              title={`Color ${comparsa.colorPrimario}`}
+                            />
+                          )}
+                          <span>{comparsa.nombre}</span>
+                        </p>
                         <p className={styles.comparsaMeta}>
                           {CATEGORIAS_COMPARSA[comparsa.categoria] ?? comparsa.categoria}
                           {!comparsa.activa && " · Inactiva"}
@@ -817,7 +830,22 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
   const [categoria, setCategoria] = useState(comparsa.categoria);
   const [activa, setActiva] = useState(comparsa.activa !== false);
   const [logo, setLogo] = useState(comparsa.logoDataUrl ?? "");
+  const [color, setColor] = useState(comparsa.colorPrimario ?? "");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(Boolean(comparsa.colorPrimario));
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!logo) {
+      setColoresLogo([]);
+      return;
+    }
+    let vigente = true;
+    extraerColoresDeLogoDataUrl(logo).then((sugeridos) => {
+      if (vigente) setColoresLogo(sugeridos);
+    });
+    return () => { vigente = false; };
+  }, [logo]);
 
   async function seleccionarLogo(evento) {
     const archivo = evento.target.files?.[0];
@@ -833,8 +861,14 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
       return;
     }
     try {
-      setLogo(await leerLogoComoDataUrl(archivo));
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
       setError("");
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && !color && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
     } catch {
       setError("No se pudo leer la imagen seleccionada.");
       evento.target.value = "";
@@ -845,7 +879,13 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
     evento.preventDefault();
     const limpio = nombre.trim();
     if (!limpio) return;
-    await alGuardar({ nombre: limpio, categoria, activa, logoDataUrl: logo || null });
+    await alGuardar({
+      nombre: limpio,
+      categoria,
+      activa,
+      logoDataUrl: logo || null,
+      colorPrimario: color || null,
+    });
   }
 
   const inicial = (nombre.trim() || comparsa.nombre || "?").charAt(0).toUpperCase();
@@ -937,6 +977,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
                   disabled={guardando}
                   onClick={() => {
                     setLogo("");
+                    setColoresLogo([]);
                     if (archivoRef.current) archivoRef.current.value = "";
                   }}
                 >
@@ -946,6 +987,18 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
             </div>
           </div>
         </div>
+
+        <SelectorColorComparsa
+          nombreComparsa={nombre}
+          logoDataUrl={logo}
+          color={color}
+          coloresSugeridos={coloresLogo}
+          disabled={guardando}
+          onChange={(nuevoColor) => {
+            setColorManual(true);
+            setColor(nuevoColor);
+          }}
+        />
       </form>
     </Modal>
   );
@@ -959,18 +1012,23 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
   const [nombre, setNombre] = useState("");
   const [categoria, setCategoria] = useState("PRIMERA");
   const [logo, setLogo] = useState("");
+  const [color, setColor] = useState("");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(false);
 
   useEffect(() => { nombreRef.current?.focus(); }, []);
 
   function limpiarLogo() {
     setLogo("");
+    setColoresLogo([]);
+    if (!colorManual) setColor("");
     if (archivoRef.current) archivoRef.current.value = "";
   }
 
   async function seleccionarLogo(evento) {
     const archivo = evento.target.files?.[0];
     if (!archivo) {
-      setLogo("");
+      limpiarLogo();
       return;
     }
     if (!TIPOS_LOGO.has(archivo.type)) {
@@ -984,7 +1042,13 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
       return;
     }
     try {
-      setLogo(await leerLogoComoDataUrl(archivo));
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
     } catch {
       alError("No se pudo leer la imagen seleccionada.");
       limpiarLogo();
@@ -995,10 +1059,18 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
     evento.preventDefault();
     const limpio = nombre.trim();
     if (!limpio) return;
-    const creada = await alEnviar({ nombre: limpio, categoria, logoDataUrl: logo });
+    const creada = await alEnviar({
+      nombre: limpio,
+      categoria,
+      logoDataUrl: logo,
+      colorPrimario: color || null,
+    });
     if (creada) {
       setNombre("");
       setCategoria("PRIMERA");
+      setColor("");
+      setColoresLogo([]);
+      setColorManual(false);
       limpiarLogo();
       nombreRef.current?.focus();
     }
@@ -1066,6 +1138,18 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
           </div>
         </div>
       </div>
+
+      <SelectorColorComparsa
+        nombreComparsa={nombre}
+        logoDataUrl={logo}
+        color={color}
+        coloresSugeridos={coloresLogo}
+        disabled={guardando}
+        onChange={(nuevoColor) => {
+          setColorManual(true);
+          setColor(nuevoColor);
+        }}
+      />
 
       <div className={styles.altaAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>

@@ -325,3 +325,55 @@ test("Etapa 3 allows assigning the same participant to multiple rubros without c
   expect(nominarEnRubro).toHaveBeenNthCalledWith(2, "e1", "v1", "r2", { sujetoId: "s-ana", especialidadId: "esp1" });
   expect(nominarEnRubro).toHaveBeenNthCalledWith(3, "e1", "v1", "r3", { sujetoId: "s-ana", especialidadId: "esp1" });
 });
+
+test("Etapa 3 permite elegir y actualizar el colorPrimario de una comparsa", async () => {
+  let comparsas = [{ id: "c1", nombre: "Poramba", categoria: "PRIMERA", activa: true }];
+  const crearComparsa = vi.fn(async (_edicionId, cuerpo) => {
+    const creada = { id: "c2", ...cuerpo };
+    comparsas = [...comparsas, creada];
+    return { ok: true, cuerpo: creada };
+  });
+  const actualizarComparsa = vi.fn(async (_edicionId, id, cambios) => {
+    const actualizada = { ...comparsas.find((c) => c.id === id), ...cambios };
+    comparsas = comparsas.map((c) => (c.id === id ? actualizada : c));
+    return { ok: true, cuerpo: actualizada };
+  });
+
+  render(<ConfiguracionEdicion
+    edicion={edicionBase}
+    alVolver={() => {}}
+    api={{
+      listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: comparsas } }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      crearComparsa,
+      actualizarComparsa,
+    }}
+  />);
+
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
+  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+
+  fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
+  fireEvent.change(secComparsas.getByLabelText("Nombre de la comparsa"), { target: { value: "Aymara" } });
+  fireEvent.change(secComparsas.getByLabelText("Color de la comparsa"), { target: { value: "#1A73E8" } });
+  fireEvent.click(secComparsas.getByRole("button", { name: "Agregar comparsa" }));
+  expect(await secComparsas.findByText("Aymara")).toBeVisible();
+
+  expect(crearComparsa).toHaveBeenCalledWith("e1", expect.objectContaining({
+    nombre: "Aymara",
+    colorPrimario: "#1a73e8",
+  }));
+
+  fireEvent.click(secComparsas.getByRole("button", { name: "Editar comparsa Poramba" }));
+  const dialogo = await screen.findByRole("dialog", { name: "Editar comparsa" });
+  fireEvent.change(within(dialogo).getByLabelText("Color de la comparsa"), { target: { value: "#ff5722" } });
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+
+  await vi.waitFor(() => expect(actualizarComparsa).toHaveBeenCalledWith("e1", "c1", expect.objectContaining({
+    nombre: "Poramba",
+    colorPrimario: "#ff5722",
+  })));
+});
