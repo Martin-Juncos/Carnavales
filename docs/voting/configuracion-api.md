@@ -295,7 +295,7 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `GET` / `POST` | `/:edicionId/comparsas` | Lista o crea una comparsa (`nombre`, `categoria` `PRIMERA`/`AGRUPACION`, `activa`, `logoDataUrl` opcional PNG/JPG/WebP hasta 300 KB). |
+| `GET` / `POST` | `/:edicionId/comparsas` | Lista o crea una comparsa (`nombre`, `categoria` `PRIMERA`/`AGRUPACION`, `activa`, `logoDataUrl` opcional PNG/JPG/WebP hasta 300 KB, `colorPrimario` opcional `#RRGGBB`). |
 | `PATCH` / `DELETE` | `/:edicionId/comparsas/:comparsaId` | Modifica o borra. El borrado se bloquea si hay historial. |
 | `GET` / `POST` | `/:edicionId/participantes` | Lista o crea un participante (`nombreCompleto`, `esMenor`, `activo`). |
 | `PATCH` | `/:edicionId/participantes/:participanteId` | Modifica un participante. |

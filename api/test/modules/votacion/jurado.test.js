@@ -1386,7 +1386,21 @@ test("la planilla esperada incluye filas grises, excluye las descartadas y no ex
       assert.deepEqual(Object.keys(cuerpo.filas[0].rubro).sort(), [
         "codigo", "id", "nombre", "padreId", "tipo",
       ]);
+      assert.equal("colorPrimario" in cuerpo.filas[0].sujeto.comparsa, false);
       assert.doesNotMatch(JSON.stringify(cuerpo), /puntaje|nota|valor|calificacion|score/i);
+    });
+  });
+});
+
+test("la planilla incluye comparsa.colorPrimario cuando está configurado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE comparsa SET color_primario = '#e91e63' WHERE id = $1", [comparsa]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas[0].sujeto.comparsa.colorPrimario, "#e91e63");
     });
   });
 });

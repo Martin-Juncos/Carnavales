@@ -20,13 +20,14 @@ export const tiposDeSujeto = new Set([
   "COMPARSA",
 ]);
 
-const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url";
+const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url, color_primario";
 const columnasParticipante = "id, edicion_id, nombre_completo, es_menor, activo";
 const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion";
 const largoMaximoRepresentacion = 1000;
 
 const PATRON_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO_DATA_URL = 400000;
+const PATRON_COLOR_PRIMARIO = /^#[0-9a-fA-F]{6}$/;
 
 function normalizarLogoDataUrl(valor) {
   if (valor === undefined || valor === null || valor === "") return null;
@@ -34,6 +35,19 @@ function normalizarLogoDataUrl(valor) {
     throw new ErrorConfiguracion("logo_invalido", "El logo debe ser una imagen PNG, JPG o WebP de hasta 300 KB.");
   }
   return valor;
+}
+
+function normalizarColorPrimario(valor) {
+  if (valor === undefined || valor === null || valor === "") return null;
+  if (typeof valor !== "string") {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  const limpio = valor.trim();
+  if (limpio === "") return null;
+  if (!PATRON_COLOR_PRIMARIO.test(limpio)) {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  return limpio.toLowerCase();
 }
 
 function filaAComparsa(fila) {
@@ -44,6 +58,7 @@ function filaAComparsa(fila) {
     categoria: fila.categoria,
     activa: fila.activa,
     logoDataUrl: fila.logo_data_url ?? null,
+    colorPrimario: fila.color_primario ?? null,
   };
 }
 
@@ -184,14 +199,15 @@ export async function crearComparsa(pool, { edicionId, actorId, datos }) {
   const activa =
     datos?.activa === undefined ? true : normalizarBooleano(datos.activa, "activa_invalida");
   const logoDataUrl = normalizarLogoDataUrl(datos?.logoDataUrl);
+  const colorPrimario = normalizarColorPrimario(datos?.colorPrimario);
 
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [fila] } = await client.query(
-      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url, color_primario)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${columnasComparsa}`,
-      [edicionId, nombre, categoria, activa, logoDataUrl],
+      [edicionId, nombre, categoria, activa, logoDataUrl, colorPrimario],
     );
     await registrarAuditoria(client, {
       actorId,
@@ -212,6 +228,9 @@ export async function actualizarComparsa(pool, { edicionId, comparsaId, actorId,
   }
   if (camposPresentes(datos, ["logoDataUrl"]).length) {
     cambios.logo_data_url = normalizarLogoDataUrl(datos.logoDataUrl);
+  }
+  if (camposPresentes(datos, ["colorPrimario"]).length) {
+    cambios.color_primario = normalizarColorPrimario(datos.colorPrimario);
   }
 
   return transaccion(pool, async (client) => {

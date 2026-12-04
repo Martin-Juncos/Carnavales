@@ -123,6 +123,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0033`–`0034` | Categorías de agrupación de rubros (`categoria_rubro`, `rubro.categoria_id` opcional) e integrantes de sujetos `GRUPO` (`integrante_grupo`) con representación textual opcional por sujeto (`sujeto_evaluable.representacion`). |
 | `0035` | Actas oficiales PDF/CSV con SHA-256 (P6D): `acta_resultado` y `acta_representacion` sobre el snapshot publicado de resultados. |
 | `0036` | Telemetría operativa de avance parcial por jurado (`avance_planilla_jurado`, solo `fila_ids_resueltas` sin puntajes) para la supervisión de jornada. |
+| `0037` | Color primario visual opcional por comparsa (`comparsa.color_primario`, hexadecimal `#rrggbb`) para tematizar las tarjetas de votación del jurado sin conexión. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

@@ -244,6 +244,7 @@ test("createApp permite crear una comparsa con un logo base64 de hasta 300 KB en
             categoria: params[2],
             activa: params[3],
             logo_data_url: params[4],
+            color_primario: params[5] ?? null,
           }],
         };
       }
