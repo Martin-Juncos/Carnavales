@@ -32,13 +32,13 @@ async function preparar(pool) {
     [admin],
   );
   await pool.query(
-    `INSERT INTO edicion (id, nombre, anio, estado, creada_por)
-     VALUES ($1, 'Carnaval 2027', 2027, 'OPEN', $2)`,
+    `INSERT INTO edicion (id, nombre, anio, estado, creada_por, abierta_por, abierta_en)
+     VALUES ($1, 'Carnaval 2027', 2027, 'OPEN', $2, $2, CURRENT_TIMESTAMP)`,
     [edicion, admin],
   );
   await pool.query(
-    `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por, publicada_por, publicada_en)
-     VALUES ($1, $2, 1, 'PUBLICADA', 'Reglamento', $3, $3, CURRENT_TIMESTAMP)`,
+    `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
+     VALUES ($1, $2, 1, 'BORRADOR', 'Reglamento', $3)`,
     [publicada, edicion, admin],
   );
   await pool.query(
@@ -80,6 +80,12 @@ async function preparar(pool) {
     `INSERT INTO fila_planilla (id, edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
      VALUES ($1, $2, $3, $4, $5, 'GENERADA', 1)`,
     [fila, edicion, rubro, sujeto, especialidad],
+  );
+  await pool.query(
+    `UPDATE version_reglamento
+        SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = CURRENT_TIMESTAMP
+      WHERE id = $1`,
+    [publicada, admin],
   );
 }
 
@@ -176,8 +182,12 @@ test(
     await preparar(pool);
     await pool.query(
       `INSERT INTO noche (id, edicion_id, orden, nombre, tipo, estado)
-       VALUES ($1, $2, 1, 'Primera noche', 'COMPETENCIA', 'OPEN')`,
+       VALUES ($1, $2, 1, 'Primera noche', 'COMPETENCIA', 'DRAFT')`,
       [noche, edicion],
+    );
+    await pool.query(
+      `UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE id = $1`,
+      [noche],
     );
     const app = appVersiones(pool);
     await conServidor(app, async (base) => {
