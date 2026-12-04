@@ -42,7 +42,7 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 |---|---|
 | Nombre | Obligatorio |
 | Año | Obligatorio, único (A9) |
-| Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`.scratch/crear-edicion/spec.md`); se trata como propuesta diferida. |
+| Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`docs/tasks/crear-edicion/spec.md`); se trata como propuesta diferida. |
 
 - **Propuesta diferida (no implementada):** copiar crearía la **versión 1 en borrador** con especialidades, rubros, escalas, reglas y premios de la edición elegida. No copiaría comparsas ni participantes (A3: son propios de cada edición).
 - Resultado: edición en `CONFIGURING` y versión 1 en `BORRADOR`.
@@ -65,7 +65,7 @@ Subpantallas en este orden, porque cada una alimenta a la siguiente:
 5. **Premios:** nombre, modalidad (individual o grupal) y orden.
 
 - **Validación:** todo rubro tiene al menos una especialidad; la escala `1–5` se asegura automáticamente; reglas con parámetros válidos.
-- Mientras el reglamento 2027 no esté confirmado, las reglas de cálculo se cargan con los valores provisorios del feature diferido (`feat-reglamento-2027-pendiente.md`).
+- Mientras el reglamento 2027 no esté confirmado, las reglas de cálculo se cargan con los valores provisorios del [feature diferido](../tasks/reglamento-2027/spec.md).
 
 ### Paso 3 — Comparsas y padrón
 

@@ -22,7 +22,7 @@
 > ahora según P1, aprobada el 19/11/2026.
 
 **Estado original del borrador:** no define ni aplica migraciones. La Parte I
-desarrolla las etapas 1–6 del [plan por etapas](event-database-plan.md); la
+desarrolla las etapas 1–6 del [plan por etapas](../tasks/configurar-edicion/historial/diseno-base-datos.md); la
 revisión funcional (etapa 7) está pendiente y la etapa 8 —diseño lógico y
 migraciones— no se inicia *en el marco de este documento* (sin perjuicio de las
 migraciones `0006` y `0007`, ya aplicadas en el proyecto).

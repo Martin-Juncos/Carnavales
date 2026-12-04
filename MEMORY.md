@@ -39,7 +39,7 @@ un PR de `developer` hacia `main`.
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
 - **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
 - **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.
-- **Seguimiento:** estado por funcionalidad en `.scratch/README.md`; decisiones en `docs/voting/decision-questions.md`.
+- **Seguimiento:** tareas, specs e historial en `docs/tasks/README.md`; decisiones en `docs/voting/decision-questions.md`.
 - No convertir reglas inferidas o implementaciones actuales en decisiones reglamentarias aprobadas.
 
 ## Convenciones de estructura
@@ -48,4 +48,4 @@ Las convenciones vigentes estan en api/README.md y client/README.md. API modular
 
 ## Verificación de actualización (2026-12-02)
 
-La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build; simulador server-local: 6 pruebas. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en .scratch/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.
+La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en docs/tasks/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.

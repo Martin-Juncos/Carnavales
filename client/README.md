@@ -114,9 +114,8 @@ npm ci
 npm run dev
 ```
 
-La API real de `api/` debe ejecutarse por separado. El directorio `server-local/`
-contiene un simulador de acceso para demostraciones aisladas: no ofrece roles ni
-votación reales y no es el destino predeterminado de Vite. Vite reenvía las solicitudes a
+La API de `api/` debe ejecutarse por separado, con una base PostgreSQL de
+desarrollo. Vite reenvía las solicitudes a
 `http://127.0.0.1:3000` por defecto; `API_ORIGIN` permite cambiar ese destino
 en desarrollo. Para acceder, usá una cuenta de desarrollo creada mediante
 bootstrap o invitación.

@@ -22,8 +22,8 @@ El sistema tiene tres partes con responsabilidades diferentes:
 
 El cliente vive en [client/](client/README.md) y la API en
 [api/](api/README.md). Son proyectos npm separados: cada uno tiene sus dependencias,
-comandos y pruebas. `server-local/` es un simulador de acceso para demostraciones,
-no un reemplazo de la API ni de PostgreSQL. Los contratos y las decisiones del sistema están en
+comandos y pruebas. El desarrollo local usa la API y una base PostgreSQL de
+desarrollo. Los contratos y las decisiones del sistema están en
 [docs/](docs/README.md).
 
 Por ejemplo, cuando un jurado envía una planilla, la pantalla prepara la solicitud;
@@ -110,6 +110,7 @@ incluyas archivos `.env`, dependencias instaladas ni artefactos de compilación.
 ## Dónde seguir leyendo
 
 - [Índice de documentación](docs/README.md): recorrido por guías, contratos y antecedentes.
+- [Tareas y especificaciones](docs/tasks/README.md): pendientes, estado por funcionalidad y evidencia histórica.
 - [Guía de uso](docs/user-guide.md): operación del sistema por rol.
 - [API](api/README.md) y [cliente](client/README.md): organización y ejecución de cada proyecto.
 - [Actas oficiales](docs/voting/actas-api.md): emisión versionada, descarga y verificación.
