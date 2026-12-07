@@ -460,3 +460,142 @@
   font-weight: 600;
   line-height: 1.45;
 }
+
+/* Panel inline de orden de pasada dentro de cada jornada (Operate mode: sin tarjetas anidadas). */
+.ordenInlineContainer {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.ordenInlinePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ordenPanelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ordenResumen {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ordenResumenMeta {
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  margin-left: 0.35rem;
+}
+
+.ordenList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.ordenRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--color-jurado-border);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.ordenRow:last-child {
+  border-bottom: 0;
+}
+
+.ordenRow:hover {
+  background: var(--color-surface-subtle);
+}
+
+.ordenRowIdentity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.ordenPos {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-code-cell);
+  background: var(--color-admin-accent-surface);
+  color: var(--color-ink);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.ordenMiniLogo {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--color-jurado-border);
+  background: var(--color-jurado-surface-subtle);
+  flex-shrink: 0;
+}
+
+.ordenNombre {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.ordenDisponiblesBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px dashed var(--color-jurado-border);
+  border-radius: var(--radius-field);
+  background: var(--color-jurado-surface-subtle);
+}
+
+.ordenDisponiblesHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-admin-muted);
+}
+
+.ordenFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill,
+  .ordenRow {
+    transition: none;
+  }
+}

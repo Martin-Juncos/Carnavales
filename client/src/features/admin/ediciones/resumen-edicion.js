@@ -20,14 +20,14 @@ export const PASOS_EDICION = [
   {
     id: "comparsas",
     numero: 3,
-    etiqueta: "Comparsas y orden de salida",
-    descripcion: "Cargá las comparsas y ordená su salida por noche.",
+    etiqueta: "Comparsas y figuras",
+    descripcion: "Cargá las comparsas y los participantes de los rubros nominativos.",
   },
   {
     id: "habilitacion",
     numero: 4,
     etiqueta: "Planilla y apertura",
-    descripcion: "Sincronizá las planillas y abrí la votación.",
+    descripcion: "Sincronizá las planillas, definí el orden de pasada de cada jornada y abrí la votación.",
   },
 ];
 
@@ -101,6 +101,16 @@ async function resumirRubros(api, edicionId, versionId, signal) {
   } catch {
     return { rubros: null, rubrosSinEspecialidad: null };
   }
+}
+
+export function formatearFechaNoche(fecha) {
+  if (!fecha) return "Sin fecha";
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
+  if (!coincidencia) return fecha;
+  const [, anio, mes, dia] = coincidencia;
+  const fechaLocal = new Date(Number(anio), Number(mes) - 1, Number(dia), 12);
+  return Number.isNaN(fechaLocal.getTime()) ? fecha
+    : fechaLocal.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 export async function cargarResumenEdicion(api, edicionId, signal, versionId) {

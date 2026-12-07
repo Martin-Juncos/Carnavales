@@ -948,16 +948,16 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
             <>Para una figura individual, como Reina o bastonera. Cargá a cada persona en «Comparsas y figuras».</>
           )}
           {datos.tipoSujeto === "PAREJA" && (
-            <>Para dos personas que se puntúan juntas, como cordoneras o pareja de baile. En «Comparsas y orden», creá una Pareja y escribí ambos nombres en el campo Nombre; no se cargan por separado.</>
+            <>Para dos personas que se puntúan juntas, como cordoneras o pareja de baile. En «Comparsas y figuras», creá una Pareja y escribí ambos nombres en el campo Nombre; no se cargan por separado.</>
           )}
           {datos.tipoSujeto === "GRUPO" && (
-            <>Para tres o más personas que se puntúan juntas, como pasistas o comisión de frente. En «Comparsas y orden», creá el Grupo y cargá sus integrantes.</>
+            <>Para tres o más personas que se puntúan juntas, como pasistas o comisión de frente. En «Comparsas y figuras», creá el Grupo y cargá sus integrantes.</>
           )}
           {datos.tipoSujeto === "COMPARSA" && (
             <>Para evaluar a la comparsa completa. El sistema crea estos sujetos al preparar la planilla.</>
           )}
           {!["PERSONA", "PAREJA", "GRUPO", "COMPARSA"].includes(datos.tipoSujeto) && (
-            <>Para evaluar ese elemento de la comparsa, no a una persona. Cargalo con un nombre en «Comparsas y orden».</>
+            <>Para evaluar ese elemento de la comparsa, no a una persona. Cargalo con un nombre en «Comparsas y figuras».</>
           )}
         </span>
       </label>

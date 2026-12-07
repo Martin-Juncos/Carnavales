@@ -62,7 +62,7 @@ function montar(extra = {}, filasIniciales = []) {
 }
 
 async function abrirIntegrantes() {
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
   const sec = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));

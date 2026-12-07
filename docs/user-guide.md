@@ -138,28 +138,26 @@ lineal en 4 etapas:
    El asistente marca esta etapa completa cuando hay al menos un rubro y todos
    tienen una especialidad asignada; no exige publicar todavía. La escala `1–5`
    se aplica automáticamente; no hay que elegirla.
-3. **Comparsas y orden:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
+3. **Comparsas y figuras:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
    como Reina), sujetos `GRUPO` con sus integrantes (altas y bajas con
-   confirmación) y una representación textual opcional por sujeto, y orden de
-   salida por jornada en `DRAFT` (guardado protegido por modal).
-4. **Planilla y habilitación:** botón único **Preparar y sincronizar planillas**
+   confirmación) y una representación textual opcional por sujeto.
+4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
     (crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para
-     **Ajustar excepciones por noche** y apertura de edición y jornadas con
-     confirmación en modal. Abrir la edición no publica ni congela nada: el
-     reglamento se publica automáticamente **al abrir la primera jornada**, si el
-     checklist está completo. Si la sincronización no encontró filas elegibles en
-     alguna combinación, lo avisa en pantalla; una versión ya publicada permite
-     reintentar las selecciones mientras ninguna noche esté abierta, pero no
-     generar filas nuevas. Para corregir la planilla base de una versión publicada,
-     usá **Crear versión nueva para corregir**: copia el reglamento a un borrador
-     nuevo, conserva la versión anterior y requiere sincronizar otra vez.
+     **Ajustar excepciones por noche**, configuración del **Orden de pasada**
+     directamente dentro de cada jornada en `DRAFT` (con guardado protegido por
+     modal y sincronización automática de la planilla de esa jornada) y apertura
+     de edición y jornadas con confirmación en modal. Abrir la edición no publica
+     ni congela nada: el reglamento se publica automáticamente **al abrir la
+     primera jornada**, si el checklist está completo. Las jornadas futuras no
+     requieren orden de pasada para abrir la edición ni las jornadas previas:
+     cada jornada exige su propio orden de pasada recién al momento de abrirla.
      Al abrir la primera jornada se muestra un aviso persistente de congelación
-     del reglamento y padrón. Las selecciones de planilla de otras jornadas que
-     sigan en borrador se pueden completar desde **Ajustar excepciones por noche**;
-     una jornada ya abierta queda en solo lectura.
+     del reglamento y padrón; las jornadas posteriores en borrador siguen
+     admitiendo su orden de pasada y la sincronización de sus planillas hasta
+     su apertura.
 
 Usa **Volver a ediciones** para cambiar de año. En **Ediciones**, **Eliminar**
 borra la edición completa tras confirmar en un modal. Se bloquea solo si una

@@ -3,7 +3,6 @@ import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import { Button } from "../../../../../components/Button/Button.jsx";
 import { PasoReglamento } from "../../PasoReglamento.jsx";
 import { PasoPadron } from "../../PasoPadron.jsx";
-import { PasoOrdenSalida } from "../../PasoOrdenSalida.jsx";
 import { PasoPlanillaYHabilitacion } from "../../PasoPlanillaYHabilitacion.jsx";
 import { crearClientePlanillasNoche } from "../../api/planillas-noche-api.js";
 import {
@@ -11,6 +10,7 @@ import {
   PASOS_EDICION as PASOS,
   cargarResumenEdicion,
   estadosDePasos,
+  formatearFechaNoche,
   progresoDeEdicion,
 } from "../../resumen-edicion.js";
 import styles from "../../ConfiguracionEdicion.module.css";
@@ -41,16 +41,6 @@ function camposNocheEdicion(campos) {
   };
 }
 
-function formatearFechaNoche(fecha) {
-  if (!fecha) return "Sin fecha";
-  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
-  if (!coincidencia) return fecha;
-  const [, anio, mes, dia] = coincidencia;
-  const fechaLocal = new Date(Number(anio), Number(mes) - 1, Number(dia), 12);
-  return Number.isNaN(fechaLocal.getTime()) ? fecha
-    : fechaLocal.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
-
 function codigoDeEspecialidad(nombre, especialidades) {
   const base = nombre.normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase()
     .replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "ESPECIALIDAD";
@@ -62,8 +52,6 @@ function codigoDeEspecialidad(nombre, especialidades) {
 
 export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planillas = planillasPorDefecto }) {
   const titulo = useId();
-  const tituloPadron = useId();
-  const tituloOrden = useId();
   const encabezado = useRef(null);
   const [pasoActivo, setPasoActivo] = useState("jornadas");
   const [noches, setNoches] = useState([]);
@@ -178,7 +166,11 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             <strong>{estadoEdicion[estadoActual] ?? estadoActual}.</strong>{" "}
             {soloLectura
               ? "La votación completa está cerrada; la configuración queda en solo lectura."
-              : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
+              : congelado
+                ? "El reglamento y las comparsas están congelados; gestioná las jornadas pendientes desde el paso 4."
+                : estadoActual === "OPEN"
+                  ? "La operación está habilitada. Completá el reglamento y las planillas antes de abrir la primera jornada."
+                  : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
           </p>
         </div>
         <IndicadorEnVivo enLinea={enLinea} />
@@ -209,7 +201,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
       {congelado && !soloLectura && (
         <div className={styles.freezeBanner} role="status">
-          Desde que se abrió la primera noche, el reglamento y las comparsas quedan en solo lectura.
+          Desde que se abrió la primera noche, el reglamento y las comparsas quedan en solo lectura. Todavía podés definir el orden de pasada y abrir las jornadas pendientes.
         </div>
       )}
 
@@ -329,21 +321,12 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       )}
 
       {pasoActivo === "comparsas" && (
-        <>
-          <section aria-labelledby={tituloPadron} className={styles.subseccion}>
-            <h4 id={tituloPadron} className={styles.subseccionTitulo}>Comparsas y figuras</h4>
-            <PasoPadron
-              edicion={edicion}
-              versionActiva={versionActiva}
-              api={api}
-              soloLectura={soloLectura || congelado}
-            />
-          </section>
-          <section aria-labelledby={tituloOrden} className={styles.subseccion}>
-            <h4 id={tituloOrden} className={styles.subseccionTitulo}>Orden de salida</h4>
-            <PasoOrdenSalida edicion={edicion} noches={noches} api={api} soloLectura={soloLectura} />
-          </section>
-        </>
+        <PasoPadron
+          edicion={edicion}
+          versionActiva={versionActiva}
+          api={api}
+          soloLectura={soloLectura || congelado}
+        />
       )}
 
       {pasoActivo === "habilitacion" && (

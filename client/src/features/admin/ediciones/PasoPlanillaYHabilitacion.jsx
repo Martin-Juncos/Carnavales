@@ -35,11 +35,11 @@ export function PasoPlanillaYHabilitacion({
 
   const versionId = versionActiva?.id ?? null;
   const esBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
-  const hayNocheAbierta = noches.some((noche) => noche.estado !== "DRAFT");
-  // Con el reglamento publicado no se pueden generar filas nuevas, pero sí guardar
-  // selecciones de noches que sigan en borrador. Se ofrece mientras no haya una noche abierta.
+  const hayNocheDraft = noches.some((noche) => noche.tipo === "COMPETENCIA" && noche.estado === "DRAFT");
+  // Con el reglamento publicado o congelado no se generan filas nuevas, pero sí se
+  // sincronizan selecciones para las jornadas competitivas que sigan en borrador.
   const puedeSincronizar = !soloLectura && versionActiva
-    && (esBorrador || (versionActiva.estado === "PUBLICADA" && !hayNocheAbierta));
+    && (esBorrador || hayNocheDraft);
   // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza.
   const { pulso } = useActualizacionEnVivo({ pausado: sincronizando });
 
@@ -102,7 +102,11 @@ export function PasoPlanillaYHabilitacion({
         <div>
           <h3 id={idTitulo}>Planilla y habilitación</h3>
           <p className={styles.itemMeta}>
-            Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.
+            {soloLectura
+              ? "La votación completa está cerrada. Podés consultar el historial de jornadas en solo lectura."
+              : !esBorrador && noches.some((n) => n.estado !== "DRAFT")
+                ? "El reglamento está congelado. Sincronizá y abrí las jornadas pendientes cuando tengan su orden de pasada."
+                : "Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo."}
           </p>
         </div>
         {checklist && esBorrador && (
@@ -122,7 +126,11 @@ export function PasoPlanillaYHabilitacion({
         <div className={styles.inlineActions} style={{ marginTop: "1rem", marginBottom: "1rem" }}>
           {puedeSincronizar && (
             <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
-              {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
+              {sincronizando
+                ? "Sincronizando planillas…"
+                : esBorrador
+                  ? "Preparar y sincronizar planillas"
+                  : "Sincronizar jornadas pendientes"}
             </button>
           )}
           <button
@@ -193,7 +201,10 @@ export function PasoPlanillaYHabilitacion({
         estadoEdicionActual={estadoEdicionActual}
         versionActiva={versionActiva}
         noches={noches}
+        especialidades={especialidades}
         api={api}
+        planillas={planillas}
+        alActualizarChecklist={() => setRecarga((n) => n + 1)}
         alPublicar={alPublicar}
         alAbrirEdicion={alAbrirEdicion}
         alAbrirNoche={alAbrirNoche}

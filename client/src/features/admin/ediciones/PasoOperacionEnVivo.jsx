@@ -1,16 +1,20 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { PasoOrdenSalida } from "./PasoOrdenSalida.jsx";
+import { formatearFechaNoche } from "./resumen-edicion.js";
+import { sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const TIPO_NOCHE = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
 const MENSAJE_BLOQUEANTE = {
   escala_inexistente: "La versión del reglamento necesita configurar su escala de puntaje.",
   rubro_sin_especialidad: "Hay rubros sin especialidades asignadas.",
   fila_nominativa_faltante: "Faltan generar filas nominativas en la planilla base.",
-  noche_sin_orden: "La jornada competitiva no tiene orden de presentación cargado.",
+  noche_sin_orden: "La jornada competitiva no tiene orden de pasada cargado.",
   especialidades_sin_jurado: "Falta asignar un jurado activo en esta jornada",
-  comparsas_sin_orden: "Hay comparsas activas sin orden de presentación en esta jornada",
+  comparsas_sin_orden: "Hay comparsas activas sin orden de pasada en esta jornada",
   especialidades_sin_planilla: "Falta preparar o guardar la planilla en esta jornada",
   especialidades_con_planilla_vacia: "Hay especialidades con planilla vacía sin confirmar",
   filas_planilla_fuera_de_contexto: "La planilla de la jornada incluye filas que ya no corresponden al desfile.",
@@ -48,20 +52,82 @@ export function PasoOperacionEnVivo({
   estadoEdicionActual,
   versionActiva,
   noches,
+  especialidades = [],
   api,
+  planillas,
+  soloLectura: soloLecturaProp = false,
   alPublicar,
   alAbrirEdicion,
   alAbrirNoche,
+  alActualizarChecklist,
 }) {
   const idTitulo = useId();
   const [confirmarEdicion, setConfirmarEdicion] = useState(false);
   const [nocheAAbrir, setNocheAAbrir] = useState(null);
+  const [nocheOrdenAbiertaId, setNocheOrdenAbiertaId] = useState(null);
+  const [conteoOrdenPorNoche, setConteoOrdenPorNoche] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [bloqueantes, setBloqueantes] = useState([]);
   const [aviso, setAviso] = useState("");
   const claveEdicionRef = useRef(null);
   const claveNocheRef = useRef(new Map());
+
+  const puedeConsultarOrden = typeof api.obtenerOrdenNoche === "function";
+
+  useEffect(() => {
+    if (!puedeConsultarOrden || noches.length === 0) return;
+    const controlador = new AbortController();
+    Promise.all(
+      noches.map(async (noche) => {
+        try {
+          const res = await api.obtenerOrdenNoche(edicion.id, noche.id, controlador.signal);
+          return res.ok ? [noche.id, (res.cuerpo?.items ?? []).length] : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((pares) => {
+      if (controlador.signal.aborted) return;
+      const mapa = {};
+      for (const par of pares) {
+        if (par) mapa[par[0]] = par[1];
+      }
+      setConteoOrdenPorNoche(mapa);
+    });
+    return () => controlador.abort();
+  }, [api, edicion.id, noches, puedeConsultarOrden]);
+
+  async function manejarOrdenGuardado(nocheGuardada, items) {
+    setConteoOrdenPorNoche((prev) => ({ ...prev, [nocheGuardada.id]: items.length }));
+    setError("");
+
+    let mensaje = `Orden de «${nocheGuardada.nombre}» guardado.`;
+    if (
+      versionActiva?.id
+      && planillas
+      && nocheGuardada.tipo === "COMPETENCIA"
+      && nocheGuardada.estado === "DRAFT"
+    ) {
+      const resSync = await sincronizarPlanillaNoche({
+        edicionId: edicion.id,
+        versionId: versionActiva.id,
+        noche: nocheGuardada,
+        especialidades,
+        planillas,
+        actualizarExistentes: true,
+      });
+      if (resSync.seleccionesGuardadas > 0) {
+        mensaje = `Orden de «${nocheGuardada.nombre}» guardado y ${
+          resSync.seleccionesGuardadas === 1 ? "planilla actualizada" : "planillas actualizadas"
+        }.`;
+      } else if (versionActiva.estado === "BORRADOR") {
+        mensaje = `Orden de «${nocheGuardada.nombre}» guardado. Prepará y sincronizá las planillas antes de abrir la primera jornada.`;
+      }
+    }
+    setAviso(mensaje);
+    alActualizarChecklist?.();
+  }
 
   async function publicarSiEsBorrador() {
     if (
@@ -94,7 +160,7 @@ export function PasoOperacionEnVivo({
       const res = await api.abrirEdicion(edicion.id, claveEdicionRef.current);
       if (res.ok) {
         claveEdicionRef.current = null;
-        setAviso("Edición abierta correctamente. Seguí configurando y publicá el reglamento al abrir la primera jornada.");
+        setAviso("Edición abierta correctamente. Definí el orden de pasada de cada jornada antes de abrirla.");
         alAbrirEdicion?.();
       } else {
         setError(res.cuerpo?.mensaje ?? "No se pudo abrir la edición.");
@@ -143,14 +209,35 @@ export function PasoOperacionEnVivo({
     }
   }
 
-  const soloLectura = estadoEdicionActual === "CLOSED";
+  const soloLectura = soloLecturaProp || estadoEdicionActual === "CLOSED";
+  const hayNocheAbierta = noches.some((n) => n.estado !== "DRAFT");
+
+  const descripcionOperacion = soloLectura
+    ? "La edición cerró su votación. El orden de pasada de cada jornada queda disponible en solo lectura."
+    : estadoEdicionActual === "OPEN" && hayNocheAbierta
+      ? "Definí el orden de pasada de las jornadas pendientes antes de abrirlas; las jornadas futuras pueden esperar hasta su noche."
+      : estadoEdicionActual === "OPEN"
+        ? "La edición está abierta. Definí el orden de pasada de cada jornada antes de abrirla; las jornadas futuras pueden esperar hasta su noche."
+        : "Abrí la edición para habilitar la operación. Antes de abrir cada jornada, definí su orden de pasada; las jornadas futuras pueden esperar hasta su noche.";
+
+  const descripcionEstadoEdicion = soloLectura
+    ? "La votación completa está cerrada y en solo lectura."
+    : estadoEdicionActual === "OPEN" && hayNocheAbierta
+      ? "Edición en curso. El reglamento y las comparsas ya están congelados; solo restan las jornadas pendientes."
+      : estadoEdicionActual === "OPEN"
+        ? "La operación está habilitada. Todavía podés ajustar el reglamento y definir el orden de pasada de cada jornada antes de abrir la primera noche."
+        : "Al abrirla, todavía podés completar el reglamento y definir el orden de pasada de cada jornada antes de abrirla.";
+
+  const descripcionJornadas = soloLectura
+    ? "Todas las jornadas quedan en solo lectura."
+    : hayNocheAbierta
+      ? "El reglamento ya fue publicado y congelado. Definí el orden de pasada de cada jornada pendiente antes de abrirla."
+      : "Configurá el orden de pasada de cada jornada antes de abrirla. Al abrir la primera jornada, se publica y congela el reglamento.";
 
   return (
     <section aria-labelledby={idTitulo} className="admin-configuracion-grupo">
       <h3 id={idTitulo}>Operación en vivo</h3>
-      <p className={styles.itemMeta}>
-        Abrí la edición para habilitar la operación y cada jornada cuando esté lista. Los cierres, las penalizaciones y los resultados corresponden al Escribano.
-      </p>
+      <p className={styles.itemMeta}>{descripcionOperacion}</p>
 
       {error && (
         <div className="admin-aviso" role="alert" style={{ marginTop: "0.75rem", flexDirection: "column", alignItems: "flex-start" }}>
@@ -171,9 +258,7 @@ export function PasoOperacionEnVivo({
           <div className={styles.itemCardHeader}>
             <div>
               <h4 className={styles.itemTitle}>Estado de la edición</h4>
-              <p className={styles.itemMeta}>
-                Al abrirla, todavía podés completar el reglamento y las planillas.
-              </p>
+              <p className={styles.itemMeta}>{descripcionEstadoEdicion}</p>
             </div>
             <span className={estadoEdicionActual === "OPEN" ? styles.badgeOk : styles.badgeWarn}>
               {estadoEdicionActual === "OPEN" ? "Abierta" : estadoEdicionActual === "CLOSED" ? "Votación cerrada" : "En configuración"}
@@ -190,9 +275,7 @@ export function PasoOperacionEnVivo({
 
         <article className={styles.itemCard}>
           <h4 className={styles.itemTitle}>Jornadas de votación</h4>
-          <p className={styles.itemMeta}>
-            Al abrir la primera jornada, se publica y congela el reglamento y se fija la planilla esperada.
-          </p>
+          <p className={styles.itemMeta}>{descripcionJornadas}</p>
           {noches.length === 0 ? (
             <p className={styles.itemMeta}>Todavía no hay jornadas cargadas en esta edición.</p>
           ) : (
@@ -200,26 +283,75 @@ export function PasoOperacionEnVivo({
               {noches.map((noche) => {
                 const puedeAbrir = !soloLectura && estadoEdicionActual === "OPEN"
                   && noche.estado === "DRAFT" && typeof api.abrirNoche === "function";
+                const ordenAbierto = nocheOrdenAbiertaId === noche.id;
+                const cantidadOrden = conteoOrdenPorNoche[noche.id];
+                const faltaOrden = noche.tipo === "COMPETENCIA"
+                  && typeof cantidadOrden === "number"
+                  && cantidadOrden === 0;
+                const mostrarBotonOrden = puedeConsultarOrden
+                  && (noche.tipo === "COMPETENCIA" || noche.estado !== "DRAFT");
+                const idPanelOrden = `${idTitulo}-orden-${noche.id}`;
+
                 return (
                   <div key={noche.id} className={styles.itemCard}>
                     <div className={styles.itemCardHeader}>
                       <div>
                         <strong>{noche.orden}. {noche.nombre}</strong>
                         <p className={styles.itemMeta}>
-                          {noche.fecha ?? "Sin fecha"} · {noche.tipo} · {ETIQUETA_NOCHE[noche.estado] ?? noche.estado}
+                          {formatearFechaNoche(noche.fecha)} · {TIPO_NOCHE[noche.tipo] ?? noche.tipo} · {ETIQUETA_NOCHE[noche.estado] ?? noche.estado}
                         </p>
                       </div>
-                      {puedeAbrir && (
-                        <button
-                          type="button"
-                          aria-label={`Abrir ${noche.nombre}`}
-                          disabled={enviando}
-                          onClick={() => setNocheAAbrir(noche)}
-                        >
-                          Abrir jornada
-                        </button>
-                      )}
+                      <div className={styles.inlineActions}>
+                        {noche.tipo === "COMPETENCIA" && typeof cantidadOrden === "number" && (
+                          <span className={cantidadOrden > 0 ? styles.badgeOk : styles.badgeWarn}>
+                            {cantidadOrden > 0
+                              ? `Orden cargado (${cantidadOrden})`
+                              : "Sin orden de pasada"}
+                          </span>
+                        )}
+                        {mostrarBotonOrden && (
+                          <button
+                            type="button"
+                            aria-expanded={ordenAbierto}
+                            aria-controls={idPanelOrden}
+                            aria-label={ordenAbierto
+                              ? `Ocultar orden de ${noche.nombre}`
+                              : `Orden de pasada de ${noche.nombre}`}
+                            disabled={enviando}
+                            onClick={() => setNocheOrdenAbiertaId((prev) => (prev === noche.id ? null : noche.id))}
+                          >
+                            {ordenAbierto
+                              ? "Ocultar orden"
+                              : !soloLectura && noche.estado === "DRAFT"
+                                ? "Orden de pasada"
+                                : "Ver orden"}
+                          </button>
+                        )}
+                        {puedeAbrir && (
+                          <button
+                            type="button"
+                            aria-label={`Abrir ${noche.nombre}`}
+                            disabled={enviando || faltaOrden}
+                            title={faltaOrden ? "Primero definí el orden de pasada de esta jornada." : undefined}
+                            onClick={() => setNocheAAbrir(noche)}
+                          >
+                            Abrir jornada
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {ordenAbierto && (
+                      <div id={idPanelOrden} className={styles.ordenInlineContainer}>
+                        <PasoOrdenSalida
+                          edicion={edicion}
+                          noche={noche}
+                          api={api}
+                          soloLectura={soloLectura}
+                          alGuardarOrden={manejarOrdenGuardado}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -231,7 +363,7 @@ export function PasoOperacionEnVivo({
       {confirmarEdicion && (
         <Modal title="Abrir edición" onClose={() => setConfirmarEdicion(false)}>
           <p>
-            Vas a habilitar la operación de <strong>{edicion.nombre} {edicion.anio}</strong>. Todavía podés completar el reglamento y las planillas; el reglamento se publica al abrir la primera jornada.
+            Vas a habilitar la operación de <strong>{edicion.nombre} {edicion.anio}</strong>. Todavía podés completar el reglamento y definir el orden de pasada de cada jornada antes de abrirla.
           </p>
           <button type="button" disabled={enviando} onClick={() => setConfirmarEdicion(false)}>Cancelar</button>{" "}
           <button type="button" disabled={enviando} onClick={confirmarAperturaEdicion}>
@@ -243,7 +375,7 @@ export function PasoOperacionEnVivo({
       {nocheAAbrir && (
         <Modal title="Abrir jornada para votación" onClose={() => setNocheAAbrir(null)}>
           <p>
-            Vas a abrir <strong>{nocheAAbrir.nombre}</strong>. Al confirmar se congela el reglamento y el padrón, y se habilitan las planillas de los jurados asignados.
+            Vas a abrir <strong>{nocheAAbrir.nombre}</strong>. Al confirmar se congela el reglamento, el padrón y el orden de pasada de esta jornada, y se habilitan las planillas de los jurados asignados.
           </p>
           <button type="button" disabled={enviando} onClick={() => setNocheAAbrir(null)}>Cancelar</button>{" "}
           <button type="button" disabled={enviando} onClick={confirmarAperturaNoche}>
