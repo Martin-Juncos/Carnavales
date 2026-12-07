@@ -200,12 +200,14 @@ La ruta usa la conexión principal `DATABASE_URL`, requiere rol `ADMINISTRADOR` 
 | --- | --- | --- |
 | `POST` | `/:edicionId/noches/:nocheId/apertura` | Abre la noche y fija su versión y sus asignaciones activas en una instantánea, en la misma transacción que la auditoría. Un reenvío equivalente no la duplica. |
 
-Bloquea si no hay versión publicada, si faltan condiciones del checklist de publicación,
+Bloquea si no hay versión publicada, si faltan condiciones bloqueantes del checklist de publicación
+(el orden de presentación faltante en otras noches futuras es solo advertencia en el checklist),
 si alguna especialidad usada por un rubro no tiene jurado activo asignado a esa noche
 (salvo en una noche competitiva si su lista está confirmada como vacía),
-o si alguna comparsa activa carece de fila `SCHEDULED` en el orden. Al abrir la primera
-noche, la versión pasa a `CONGELADA`; la propia noche abierta congela el padrón por las
-restricciones existentes. Errores de checklist: `409 apertura_con_bloqueantes` (incluye
+si la propia noche competitiva no tiene orden de presentación (`noche_sin_orden`),
+o si alguna comparsa activa carece de fila `SCHEDULED` en el orden de esa noche. Al abrir la primera
+noche, la versión pasa a `CONGELADA`; las comparsas, participantes y sujetos quedan congelados
+al abrir la primera noche, mientras que `orden_presentacion` se congela por cada jornada al salir de `DRAFT` (migración `0038`). Errores de checklist: `409 apertura_con_bloqueantes` (incluye
 `bloqueantes`). Una noche competitiva también necesita una selección guardada
 para cada especialidad requerida por el reglamento o por una asignación activa
 (`especialidades_sin_planilla`). Una lista vacía bloquea si tiene un jurado
@@ -311,9 +313,10 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
   Un error de carga se corrige borrando el sujeto, lo que solo se permite sin historial (`409 con_dependencias`).
   Las sanciones se registran como penalizaciones, no cambiando el sujeto.
 - `PUT .../orden` recibe `{ "items": [{ "comparsaId", "orden" }] }`, reemplaza el orden completo
-  y solo funciona con la noche en `DRAFT`. El intercambio de lugares se resuelve en una sola transacción.
-- Con una noche fuera de `DRAFT`, el padrón completo (comparsas, participantes, sujetos y orden)
-  queda congelado: las escrituras responden `409 padron_congelado` o `409 noche_no_editable`.
+  y solo funciona con esa noche en `DRAFT` (incluso si otras noches ya están abiertas). El intercambio de lugares se resuelve en una sola transacción.
+- Con una noche fuera de `DRAFT`, el padrón general (comparsas, participantes y sujetos)
+  queda congelado (`409 padron_congelado`); el orden de presentación responde `409 noche_no_editable`
+  únicamente cuando la noche modificada ya salió de `DRAFT` (migración `0038`).
 - Una comparsa inactiva no admite sujetos ni orden (`409 comparsa_inactiva`), y una con padrón
   cargado no se desactiva (`409 comparsa_con_padron`).
 - Las pasadas (apariciones repetidas de un sujeto) todavía no tienen API; quedan para una issue propia.

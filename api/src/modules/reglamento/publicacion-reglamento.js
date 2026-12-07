@@ -94,10 +94,10 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     [edicionId],
   );
   for (const noche of nochesSinOrden) {
-    bloqueantes.push({
+    advertencias.push({
       codigo: "noche_sin_orden",
       elementoId: noche.id,
-      mensaje: `La noche de competencia «${noche.nombre}» no tiene orden de presentación.`,
+      mensaje: `La noche de competencia «${noche.nombre}» todavía no tiene orden de pasada.`,
       enlace: `/ediciones/${edicionId}/noches/${noche.id}/orden`,
     });
   }

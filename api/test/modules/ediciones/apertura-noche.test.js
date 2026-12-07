@@ -12,6 +12,7 @@ import { retirarEdicion } from "../../../src/modules/ediciones/ediciones.js";
 import { obtenerPlanillaJurado } from "../../../src/modules/votacion/planillas-jurado.js";
 import { consultarPlanillaNoche, guardarPlanillaNoche } from "../../../src/modules/reglamento/planillas-noche.js";
 import { eliminarNominacion, nominarSujeto } from "../../../src/modules/reglamento/planilla.js";
+import { guardarOrdenPresentacion } from "../../../src/modules/padron/padron-evento.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -462,5 +463,83 @@ test("el jurado lee la nominación de administración en la versión fijada al a
     );
     const planilla = await obtenerPlanillaJurado(pool, { asignacionId: asignacion.id, juradoId: jurado });
     assert.deepEqual(planilla.filas.map(({ id }) => id), [fila.id]);
+  });
+});
+
+test("permite abrir Noche 1 sin orden en Noche 2 y configurar y abrir Noche 2 después", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await completarChecklist(pool);
+    const fila = await crearFilaManual(pool);
+    await guardarSeleccion(pool, [fila.id]);
+
+    const nocheDos = (await crearNoche(pool, {
+      edicionId: edicion,
+      actorId: admin,
+      datos: { nombre: "Segunda noche", orden: 2, tipo: "COMPETENCIA" },
+    })).id;
+
+    // Noche 1 abre aunque Noche 2 no tenga orden de presentación ni planilla configurada.
+    const abiertaUno = await abrirNoche(pool, {
+      edicionId: edicion,
+      nocheId: noche,
+      claveOperacion: clave,
+      actorId: admin,
+    });
+    assert.equal(abiertaUno.estado, "OPEN");
+
+    const { rows: [verCongelada] } = await pool.query(
+      "SELECT estado FROM version_reglamento WHERE id = $1",
+      [version],
+    );
+    assert.equal(verCongelada.estado, "CONGELADA");
+
+    // Noche 2 todavía no puede abrir porque le falta su propio orden, planilla y jurado.
+    await assert.rejects(
+      abrirNoche(pool, { edicionId: edicion, nocheId: nocheDos, claveOperacion: clave2, actorId: admin }),
+      (error) => error.codigo === "apertura_con_bloqueantes",
+    );
+
+    // Noche 2 (en DRAFT) sí permite cargar su orden, planilla y jurado tras abrir Noche 1.
+    await guardarOrdenPresentacion(pool, {
+      edicionId: edicion,
+      nocheId: nocheDos,
+      actorId: admin,
+      datos: { items: [{ comparsaId: comparsa, orden: 1 }] },
+    });
+    await guardarPlanillaNoche(pool, {
+      edicionId: edicion,
+      versionId: version,
+      nocheId: nocheDos,
+      especialidadId: especialidad,
+      actorId: admin,
+      filaIds: [fila.id],
+    });
+    await pool.query(
+      `INSERT INTO asignacion_jurado (edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [edicion, jurado, nocheDos, especialidad, admin],
+    );
+
+    const abiertaDos = await abrirNoche(pool, {
+      edicionId: edicion,
+      nocheId: nocheDos,
+      claveOperacion: clave2,
+      actorId: admin,
+    });
+    assert.equal(abiertaDos.estado, "OPEN");
+
+    // Ambas noches abiertas protegen su orden contra cambios posteriores.
+    for (const nocheBloqueada of [noche, nocheDos]) {
+      await assert.rejects(
+        guardarOrdenPresentacion(pool, {
+          edicionId: edicion,
+          nocheId: nocheBloqueada,
+          actorId: admin,
+          datos: { items: [{ comparsaId: comparsa, orden: 1 }] },
+        }),
+        (error) => error.codigo === "noche_no_editable",
+      );
+    }
   });
 });

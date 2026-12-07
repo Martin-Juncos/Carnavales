@@ -501,13 +501,14 @@ El detalle fino queda para el diseño de auditoría común (fuera de alcance).
 
 **Decisión:** el reglamento y el padrón se congelan al abrir la **primera noche**. Así lo dice el texto de `AGENTS.md` («al abrir la jornada»). Abrir la edición no congela nada.
 
-- Mientras la edición está `OPEN` y ninguna noche se abrió, el padrón (comparsas, participantes, sujetos, orden de presentación y filas de planilla) puede ajustarse.
+- Mientras la edición está `OPEN` y ninguna noche se abrió, el padrón (comparsas, participantes, sujetos y filas de planilla) puede ajustarse.
 - Al abrir la primera noche, quedan congelados el reglamento vigente y el padrón. Esto resuelve H1.
-- Las noches siguientes se abren sin cambiar lo congelado.
+- El orden de presentación (`orden_presentacion`) y las `pasada`s se congelan **por noche**, al salir esa noche de `DRAFT`: las noches futuras en `DRAFT` pueden definir o modificar su orden de pasada después de abrir la primera noche (migración `0038`).
 
 | Acción | Efecto |
 |---|---|
-| Editar padrón (comparsas, participantes, sujetos, orden de presentación) | Permitido hasta abrir la primera noche |
+| Editar padrón (comparsas, participantes, sujetos) | Permitido hasta abrir la primera noche |
+| Editar orden de presentación y pasadas de una noche | Permitido mientras esa noche esté en `DRAFT` |
 | Editar reglamento (rubros, escalas, reglas, premios, filas de planilla) | Solo versión en `BORRADOR` |
 | Publicar versión | Antes de abrir la primera noche |
 | Abrir edición | No congela nada |

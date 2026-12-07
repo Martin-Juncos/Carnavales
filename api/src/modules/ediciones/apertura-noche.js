@@ -106,6 +106,15 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
       faltantes.push({ codigo: "comparsas_sin_orden", comparsas: comparsasSinOrden });
     }
     if (noche.tipo === "COMPETENCIA") {
+      const { rowCount: tieneOrden } = await client.query(
+        `SELECT 1 FROM orden_presentacion
+          WHERE edicion_id = $1 AND noche_id = $2 AND estado = 'SCHEDULED'
+          LIMIT 1`,
+        [edicionId, nocheId],
+      );
+      if (!tieneOrden && comparsasSinOrden.length === 0) {
+        faltantes.push("noche_sin_orden");
+      }
       const { rows: especialidades } = await client.query(
         `SELECT e.id, e.codigo, e.nombre FROM especialidad e
           WHERE e.edicion_id = $1

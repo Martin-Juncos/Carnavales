@@ -223,6 +223,34 @@ test("la vista previa agrupa por especialidad y comparsa y nunca incluye puntaje
   });
 });
 
+test("una noche competitiva sin orden aparece como advertencia y no bloquea publicar", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query(
+      "INSERT INTO escala_puntaje_version (version_id, edicion_id, minimo, maximo) VALUES ($1, $2, 1, 5)",
+      [version, edicion],
+    );
+    await configurarRubro(pool);
+    await pool.query(
+      `INSERT INTO noche (edicion_id, orden, nombre, tipo)
+       VALUES ($1, 1, 'Noche 1', 'COMPETENCIA'), ($1, 2, 'Noche 2', 'COMPETENCIA')`,
+      [edicion],
+    );
+
+    await conServidor(appPublicacion(pool), async (base) => {
+      const checklist = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.equal(checklist.status, 200);
+      assert.equal(checklist.cuerpo.publicable, true);
+      assert.equal(checklist.cuerpo.bloqueantes.some((item) => item.codigo === "noche_sin_orden"), false);
+      assert.equal(checklist.cuerpo.advertencias.filter((item) => item.codigo === "noche_sin_orden").length, 2);
+
+      const publicada = await pedir(base, `${prefijo}/publicar`, { metodo: "POST" });
+      assert.equal(publicada.status, 200);
+      assert.equal(publicada.cuerpo.estado, "PUBLICADA");
+    });
+  });
+});
+
 test("no administrador no puede consultar ni publicar la versión", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
