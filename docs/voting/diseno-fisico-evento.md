@@ -568,7 +568,7 @@ Se escriben antes que la migración, con base PostgreSQL descartable (`TEST_DATA
 
 ## 10. Decisiones que bloquean `0006`
 
-1. **Feature diferido (R1 a R11):** las reglas de nominativos y aleatorios quedan en `feat-reglamento-2027-pendiente.md` hasta tener el reglamento 2027 actualizado. Bloquea solo `regla_calculo_version`. El catálogo de `tipo_rubro` está confirmado (H9).
+1. **Feature diferido (R1 a R11):** las reglas de nominativos y aleatorios quedan en [la spec del reglamento 2027](../tasks/reglamento-2027/spec.md) hasta tener el reglamento 2027 actualizado. Bloquea solo `regla_calculo_version`. El catálogo de `tipo_rubro` está confirmado (H9).
 2. ~~Elegir la opción de congelación~~ **Resuelto: opción B** (§6).
 3. Ya están confirmados todos los supuestos: A1 a A14 (A14 resuelto: la edad la verifica la comparsa).
 4. Resolver H4 (algoritmos de cálculo) y D24. R4b resuelto: `puede_puntuar` es sí/no por requisito, configurado por el administrador.

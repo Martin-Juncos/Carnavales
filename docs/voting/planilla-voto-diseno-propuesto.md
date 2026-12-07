@@ -158,7 +158,7 @@ aquí para aplicarla al adaptar el borrador físico:
 2. **Evaluabilidad**: D7 dice «por rubro»; el diseño físico la define por fila.
    **Resuelto:** la fila hereda la condición del rubro.
 3. **Escala**: 1–5 confirmada frente a la propuesta 1–10 de
-   `feat-reglamento-2027-pendiente.md:26` (R5). **Resuelto:** el borrador se corrige
+   [spec del reglamento 2027](../tasks/reglamento-2027/spec.md) (R5). **Resuelto:** el borrador se corrige
    a 1–5 antes de restaurarse; ninguna migración fijó 1–10.
 4. **Rol Fiscal**: en `AGENTS.md` y specs frente a `COMISARIO` en la base.
    **Resuelto:** no se crea `FISCAL`; los cierres los ejecuta `ESCRIBANO`, rol ya
@@ -179,7 +179,7 @@ aquí para aplicarla al adaptar el borrador físico:
 | Paso | Contenido | Bloqueado por |
 |---|---|---|
 | P0 | Aprobar/ajustar las recomendaciones de las secciones 4 y 5. | Decisión del usuario. |
-| P1 | **Implementado:** las migraciones `0008`–`0014` integran el padrón, las filas y la instantánea. Al abrir la noche se registran la versión y las asignaciones activas. Ticket en `.scratch/votacion-offline/issues/01-catalogo-evaluacion-0008.md`. | P0 resuelto. |
+| P1 | **Implementado:** las migraciones `0008`–`0014` integran el padrón, las filas y la instantánea. Al abrir la noche se registran la versión y las asignaciones activas. Ticket en `docs/tasks/votacion-offline/issues/01-catalogo-evaluacion-0008.md`. | P0 resuelto. |
 | P2 | **Implementado:** rutas `GET /api/jurado/contextos` y `GET /api/jurado/planillas/:asignacionId`, con contrato en `jurado-api.md`. | P1 |
 | P3 | **Implementado:** completar, validar y confirmar en el dispositivo, incluso si se corta la conexión con la planilla abierta. Volver a abrirla requiere conexión. | P2 |
 | P4 | **Implementado:** recepción idempotente, auditoría y sincronización de planillas con versión verificable; no se envían automáticamente planillas anteriores sin versión. Contrato en `jurado-api.md`, esquema en `0017-recepcion-planillas.sql`. | P2, P3 |
@@ -230,7 +230,7 @@ ya abiertas: para esas noches se conserva la lectura anterior.
 
 - 2026-11-19: propuesta solicitada por el usuario tras completar los tickets
   01–08. Se basa en `AGENTS.md`, `docs/voting/`, `api/migrations/pendientes/README.md`
-  y los specs `.scratch/votacion-offline/spec.md` y `.scratch/cierre-resultados/spec.md`.
+  y los specs `docs/tasks/votacion-offline/spec.md` y `docs/tasks/cierre-resultados/spec.md`.
 - 2026-11-19: el hallazgo central es que **no falta solo una tabla de planilla**:
   falta el catálogo de filas evaluables, y su diseño pendiente contradice varias
   reglas ya confirmadas. Por eso la propuesta separa la resolución de conflictos

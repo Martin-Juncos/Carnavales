@@ -32,6 +32,7 @@ carnavales2027/
 ├── client/         # Frontend React/Vite
 ├── docs/
 │   ├── authentication/
+│   ├── tasks/       # Tareas, specs e historial por funcionalidad
 │   └── voting/      # Diseños; no son implementación
 ├── AGENTS.md
 ├── MEMORY.md
@@ -467,7 +468,7 @@ No sacrificar integridad o trazabilidad por conveniencia de implementación.
 
 ### Seguimiento de tareas
 
-Los issues y las especificaciones se guardan como archivos Markdown en `.scratch/<funcionalidad>/`. Ver `docs/agents/issue-tracker.md`.
+Los issues y las especificaciones se guardan como archivos Markdown en `docs/tasks/<funcionalidad>/`. Antes de crear o retomar una tarea, consultar `docs/tasks/README.md` y las convenciones de `docs/agents/issue-tracker.md`.
 
 ### Documentación del dominio
 

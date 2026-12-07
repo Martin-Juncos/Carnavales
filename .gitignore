@@ -11,6 +11,3 @@ client/node_modules/
 .vscode/
 .opencode/skills/impeccable/
 .opencode/commands/impeccable.md
-
-# API local: no subir a GitHub
-/server-local/

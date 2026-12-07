@@ -1,0 +1,58 @@
+# Seguimiento de tareas
+
+Punto de entrada único para tareas, especificaciones y evidencias de trabajo.
+Para operar el sistema o consultar sus contratos, usa el [índice de documentación](../README.md).
+
+## Pendiente
+
+- [Reglamento definitivo 2027](reglamento-2027/spec.md): ajuste diferido hasta
+  recibir el texto oficial; la base v1 ya está aprobada.
+- [Decisiones funcionales](../voting/decision-questions.md): fuente de verdad para
+  reglas abiertas y confirmadas.
+- La creación de una edición conserva un pendiente de verificación de extremo
+  a extremo en su [ticket original](crear-edicion/issues/01-crear-consultar-edicion.md).
+
+## Estado por funcionalidad
+
+| Funcionalidad | Estado actual |
+| --- | --- |
+| [Crear edición](crear-edicion/spec.md) | Creación de una edición vacía implementada. El [ticket original](crear-edicion/issues/01-crear-consultar-edicion.md) conserva su pendiente de verificación de extremo a extremo. |
+| [Configurar edición](configurar-edicion/spec.md) | Configuración, publicación y apertura implementadas dentro del [contrato vigente](../voting/configuracion-api.md). |
+| [Asignar jurados](asignaciones-jurado/spec.md) | Asignaciones y suplencias implementadas, incluido el traspaso de borradores. Consultar la [API vigente](../voting/asignaciones-api.md). |
+| [Votación sin conexión](votacion-offline/spec.md) | Confirmación local y recepción oficial idempotente implementadas. No hay excepción aprobada para dispositivos que no pueden sincronizar. |
+| [Cierre y resultados](cierre-resultados/spec.md) | Cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo/empates/publicación (P6C) y actas oficiales PDF/CSV con SHA-256 (P6D) implementados. |
+| Panel administrativo | Flujo por etapas implementado; consultar la [guía vigente](../user-guide.md). |
+| Retiro y eliminación de ediciones | Implementados; consultar el [contrato vigente](../voting/configuracion-api.md). |
+| Estructura modular | Convenciones vigentes en [API](../../api/README.md) y [cliente](../../client/README.md). |
+
+## Tickets y antecedentes por funcionalidad
+
+Las specs y los tickets originales conservan el alcance y la evidencia de su
+etapa. Los registros de `historial/` preservan decisiones, verificaciones y
+referencias a commits; sus bloqueos de revisión y rutas antiguas describen
+aquella etapa. Para retomar trabajo, contrastarlos con el contrato vigente.
+
+- **Configuración:** [issues](configurar-edicion/issues/),
+  [plan de diseño de datos](configurar-edicion/historial/diseno-base-datos.md),
+  [planillas por noche](configurar-edicion/historial/planillas-por-noche.md),
+  [panel de planillas](configurar-edicion/historial/planilla-noche-admin.md) y
+  [especialidades vacías](configurar-edicion/historial/apertura-especialidad-vacia.md).
+- **Asignaciones:** [issues](asignaciones-jurado/issues/) y
+  [suplencias](asignaciones-jurado/historial/suplencias-jurado.md).
+- **Votación:** [issues P1–P2](votacion-offline/issues/),
+  [planilla offline P3](votacion-offline/historial/planilla-jurado-offline.md) y
+  [recepción P4](votacion-offline/historial/recepcion-planilla-idempotente.md).
+- **Cierre y resultados:** [cierre de noche P5](cierre-resultados/historial/cierre-noche.md),
+  [cierre total P6A](cierre-resultados/historial/cierre-total-edicion.md),
+  [penalizaciones P6B](cierre-resultados/historial/penalizaciones-digitales.md) y
+  [resultados P6C](cierre-resultados/historial/resultados-publicacion.md).
+- **Administración:** [panel por etapas](panel-admin-flujo/historial/panel-admin-flujo.md) y
+  [retiro y eliminación](retiro-ediciones/historial/retiro-ediciones.md).
+- **Arquitectura:** [reorganización modular](estructura-modular/historial/estructura-modular.md).
+
+## Integraciones y verificaciones
+
+- [Revisión de integración](revision-integracion/issues/01-validar-y-promover.md): alcance y evidencia de la promoción.
+- [Actualización y sincronización de diciembre de 2026](actualizacion-2026-12/spec.md): evidencia de pruebas y límites de la actualización, sin intervención en bases existentes.
+
+Para registrar trabajo nuevo, seguir las [convenciones del tracker](../agents/issue-tracker.md).
