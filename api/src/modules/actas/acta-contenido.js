@@ -5,6 +5,7 @@
 // Diseño §7: no hay firma digital ni certificación definida, por lo que el
 // texto generado no afirma ninguna de esas cosas.
 
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
@@ -73,6 +74,7 @@ export function construirContenidoActa({
   snapshot,
   premios,
   penalizaciones,
+  numero: numeroActa,
   generadaEn,
   generador,
 } = {}) {
@@ -125,6 +127,7 @@ export function construirContenidoActa({
   });
 
   return {
+    numero: entero(numeroActa),
     edicion: {
       id: texto(edicion?.id),
       nombre: texto(edicion?.nombre),
@@ -187,6 +190,7 @@ function seccionesDe(contenido) {
       titulo: "Cabecera del acta",
       filas: [
         ["Acta oficial de resultados"],
+        ["Número de acta", celdaTexto(contenido.numero)],
         ["Edición", celdaTexto(contenido.edicion?.id), celdaTexto(contenido.edicion?.nombre),
           "Año", celdaTexto(contenido.edicion?.anio), "Cerrada en", celdaTexto(contenido.edicion?.cerradaEn)],
         ["Cálculo", celdaTexto(contenido.calculo?.id), "Número", celdaTexto(contenido.calculo?.numero),
@@ -274,8 +278,20 @@ export function generarCsv(contenido) {
 
 const ANCHO_PAGINA = 595.28;
 const ALTO_PAGINA = 841.89;
-const MARGEN = 42;
-const INTERLINEADO = 13;
+const MARGEN_LATERAL = 46;
+const MARGEN_SUPERIOR = 104;
+const MARGEN_INFERIOR = 80;
+const ANCHO_UTIL = ANCHO_PAGINA - 2 * MARGEN_LATERAL;
+const RUTA_LOGO_COLOR = new URL("./assets/logotipo-color.png", import.meta.url);
+const RUTA_LOGO_NEGRO = new URL("./assets/logotipo-negro.png", import.meta.url);
+
+// Paleta de identidad del sistema, expresada en el espacio 0..1 de pdf-lib.
+const COLOR_ROSE = rgb(0.914, 0.118, 0.388);
+const COLOR_INK = rgb(0, 0, 0);
+const COLOR_MUTED = rgb(0.502, 0.486, 0.486);
+const COLOR_LINE = rgb(0.82, 0.82, 0.82);
+const COLOR_FILL = rgb(0.972, 0.965, 0.969);
+const COLOR_WHITE = rgb(1, 1, 1);
 
 // Helvetica con codificación WinAnsi cubre acentos y eñe; el resto se
 // sustituye para que un carácter externo no invalide toda la generación.
@@ -285,49 +301,327 @@ function paraPdf(valor) {
     .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "?");
 }
 
+function fechaLegible(valor) {
+  if (!valor) return null;
+  const fechaValor = new Date(valor);
+  if (Number.isNaN(fechaValor.getTime())) return String(valor);
+  return fechaValor.toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" });
+}
+
+// Divide un texto en líneas que entran en el ancho indicado. Las palabras
+// más anchas que la columna se cortan por caracteres para no desbordar.
+function partirTexto(valor, ancho, tamano, fuente) {
+  const limpio = paraPdf(valor);
+  if (!limpio) return [""];
+
+  function cortarPalabra(palabra) {
+    const partes = [];
+    let actual = "";
+    for (const caracter of palabra) {
+      const candidata = actual + caracter;
+      if (actual && fuente.widthOfTextAtSize(candidata, tamano) > ancho) {
+        partes.push(actual);
+        actual = caracter;
+      } else {
+        actual = candidata;
+      }
+    }
+    if (actual) partes.push(actual);
+    return partes;
+  }
+
+  const lineas = [];
+  let actual = "";
+  for (const palabra of limpio.split(/\s+/).filter(Boolean)) {
+    const candidata = actual ? `${actual} ${palabra}` : palabra;
+    if (fuente.widthOfTextAtSize(candidata, tamano) <= ancho) {
+      actual = candidata;
+      continue;
+    }
+    if (actual) {
+      lineas.push(actual);
+      actual = "";
+    }
+    if (fuente.widthOfTextAtSize(palabra, tamano) > ancho) {
+      const partes = cortarPalabra(palabra);
+      lineas.push(...partes.slice(0, -1));
+      actual = partes[partes.length - 1] ?? "";
+    } else {
+      actual = palabra;
+    }
+  }
+  if (actual) lineas.push(actual);
+  return lineas.length > 0 ? lineas : [""];
+}
+
+// Columnas con más contenido textual reciben más espacio que las numéricas.
+function pesoColumna(encabezado) {
+  const textoEncabezado = paraPdf(encabezado).toLowerCase();
+  if (/(nombre|comparsa|sujeto|motivo|resolución|resolucion|candidatos|referencia|hash|algoritmo|rubro)/.test(textoEncabezado)) {
+    return 2.4;
+  }
+  if (/(categoría|categoria|ganador|descripción|descripcion)/.test(textoEncabezado)) return 1.4;
+  return 1;
+}
+
+function anchosDeColumna(encabezados) {
+  const pesos = encabezados.map(pesoColumna);
+  const total = pesos.reduce((suma, peso) => suma + peso, 0);
+  return pesos.map((peso) => (peso / total) * ANCHO_UTIL);
+}
+
 export async function generarPdf(contenido) {
   const documento = await PDFDocument.create();
   documento.setTitle("Acta oficial de resultados");
-  const fuente = await documento.embedFont(StandardFonts.Helvetica);
-  const anchoUtil = ANCHO_PAGINA - 2 * MARGEN;
+  documento.setSubject("Acta oficial de resultados del Carnaval");
+  documento.setProducer("Sistema Carnavales 2027");
+  documento.setCreator("Sistema Carnavales 2027");
+
+  const [fuente, fuenteNegrita, bytesLogoColor, bytesLogoNegro] = await Promise.all([
+    documento.embedFont(StandardFonts.Helvetica),
+    documento.embedFont(StandardFonts.HelveticaBold),
+    readFile(RUTA_LOGO_COLOR),
+    readFile(RUTA_LOGO_NEGRO),
+  ]);
+  const logoColor = await documento.embedPng(bytesLogoColor);
+  const logoNegro = await documento.embedPng(bytesLogoNegro);
+
+  const paginas = [];
   let pagina = documento.addPage([ANCHO_PAGINA, ALTO_PAGINA]);
-  let y = ALTO_PAGINA - MARGEN;
+  paginas.push(pagina);
+  let y = ALTO_PAGINA - MARGEN_SUPERIOR;
 
   function nuevaPagina() {
     pagina = documento.addPage([ANCHO_PAGINA, ALTO_PAGINA]);
-    y = ALTO_PAGINA - MARGEN;
+    paginas.push(pagina);
+    y = ALTO_PAGINA - MARGEN_SUPERIOR;
   }
 
-  function dibujar(linea, tamano) {
-    if (y - tamano < MARGEN) nuevaPagina();
-    pagina.drawText(linea, { x: MARGEN, y, size: tamano, font: fuente, color: rgb(0, 0, 0) });
-    y -= INTERLINEADO;
+  function asegurarEspacio(alto) {
+    if (y - alto < MARGEN_INFERIOR) nuevaPagina();
   }
 
-  function escribir(valor, tamano = 9) {
-    const limpio = paraPdf(valor);
-    if (!limpio) {
-      y -= INTERLINEADO;
-      return;
+  function dibujarParrafo(valor, { tamano = 10, negrita = false, color = COLOR_INK, altoLinea = tamano * 1.35 } = {}) {
+    const fuenteUsada = negrita ? fuenteNegrita : fuente;
+    for (const linea of partirTexto(valor, ANCHO_UTIL, tamano, fuenteUsada)) {
+      asegurarEspacio(altoLinea);
+      pagina.drawText(linea, { x: MARGEN_LATERAL, y: y - tamano, size: tamano, font: fuenteUsada, color });
+      y -= altoLinea;
     }
-    let actual = "";
-    for (const palabra of limpio.split(/\s+/).filter(Boolean)) {
-      const candidata = actual ? `${actual} ${palabra}` : palabra;
-      if (fuente.widthOfTextAtSize(candidata, tamano) <= anchoUtil || !actual) {
-        actual = candidata;
-      } else {
-        dibujar(actual, tamano);
-        actual = palabra;
+  }
+
+  function dibujarTituloSeccion(titulo) {
+    asegurarEspacio(34);
+    y -= 10;
+    pagina.drawRectangle({
+      x: MARGEN_LATERAL,
+      y: y - 2,
+      width: 28,
+      height: 3,
+      color: COLOR_ROSE,
+    });
+    pagina.drawText(paraPdf(titulo), {
+      x: MARGEN_LATERAL,
+      y: y - 16,
+      size: 12,
+      font: fuenteNegrita,
+      color: COLOR_INK,
+    });
+    y -= 26;
+  }
+
+  function dibujarTabla(encabezados, filas) {
+    const tamano = encabezados.length >= 9 ? 7 : encabezados.length >= 7 ? 7.6 : 8.6;
+    const relleno = 4;
+    const altoLinea = tamano * 1.28;
+    const anchos = anchosDeColumna(encabezados);
+    const altoEncabezado = altoLinea + relleno * 2;
+
+    function lineasDeFila(celdas, fuenteUsada, tamanoUsado) {
+      return celdas.map((celda, indice) =>
+        partirTexto(celda, Math.max(anchos[indice] - relleno * 2, 8), tamanoUsado, fuenteUsada));
+    }
+
+    function dibujarEncabezado() {
+      asegurarEspacio(altoEncabezado);
+      pagina.drawRectangle({
+        x: MARGEN_LATERAL,
+        y: y - altoEncabezado,
+        width: ANCHO_UTIL,
+        height: altoEncabezado,
+        color: COLOR_ROSE,
+      });
+      let x = MARGEN_LATERAL;
+      encabezados.forEach((encabezado, indice) => {
+        const lineas = partirTexto(encabezado, Math.max(anchos[indice] - relleno * 2, 8), tamano, fuenteNegrita);
+        lineas.forEach((linea, lineaIndice) => {
+          pagina.drawText(linea, {
+            x: x + relleno,
+            y: y - relleno - tamano - lineaIndice * altoLinea,
+            size: tamano,
+            font: fuenteNegrita,
+            color: COLOR_WHITE,
+          });
+        });
+        x += anchos[indice];
+      });
+      y -= altoEncabezado;
+    }
+
+    dibujarEncabezado();
+
+    filas.forEach((celdas, indiceFila) => {
+      const lineas = lineasDeFila(celdas, fuente, tamano);
+      const cantidadLineas = Math.max(1, ...lineas.map((linea) => linea.length));
+      const altoFila = cantidadLineas * altoLinea + relleno * 2;
+
+      if (y - altoFila < MARGEN_INFERIOR) {
+        nuevaPagina();
+        dibujarEncabezado();
       }
-    }
-    dibujar(actual, tamano);
+
+      if (indiceFila % 2 === 1) {
+        pagina.drawRectangle({
+          x: MARGEN_LATERAL,
+          y: y - altoFila,
+          width: ANCHO_UTIL,
+          height: altoFila,
+          color: COLOR_FILL,
+        });
+      }
+
+      let x = MARGEN_LATERAL;
+      lineas.forEach((lineasCelda, indiceColumna) => {
+        lineasCelda.forEach((linea, lineaIndice) => {
+          pagina.drawText(linea, {
+            x: x + relleno,
+            y: y - relleno - tamano - lineaIndice * altoLinea,
+            size: tamano,
+            font: fuente,
+            color: COLOR_INK,
+          });
+        });
+        x += anchos[indiceColumna];
+      });
+
+      pagina.drawLine({
+        start: { x: MARGEN_LATERAL, y: y - altoFila },
+        end: { x: ANCHO_PAGINA - MARGEN_LATERAL, y: y - altoFila },
+        thickness: 0.5,
+        color: COLOR_LINE,
+      });
+      y -= altoFila;
+    });
+    y -= 8;
   }
+
+  // Encabezado del documento en la primera página: título y edición.
+  pagina.drawText("ACTA OFICIAL DE RESULTADOS", {
+    x: MARGEN_LATERAL,
+    y: y - 4,
+    size: 18,
+    font: fuenteNegrita,
+    color: COLOR_INK,
+  });
+  y -= 30;
+
+  const nombreEdicion = contenido.edicion?.nombre
+    ? `${contenido.edicion.nombre}${contenido.edicion.anio ? ` · ${contenido.edicion.anio}` : ""}`
+    : "Edición sin identificar";
+  dibujarParrafo(nombreEdicion, { tamano: 11, negrita: true, color: COLOR_ROSE, altoLinea: 16 });
+  const generada = fechaLegible(contenido.generadaEn);
+  if (generada) dibujarParrafo(`Generada el ${generada}`, { tamano: 9, color: COLOR_MUTED, altoLinea: 13 });
+  y -= 14;
 
   for (const seccion of seccionesDe(contenido)) {
-    escribir(seccion.titulo, 12);
-    for (const fila of seccion.filas) escribir(fila.join(" | "), 9);
-    y -= 6;
+    dibujarTituloSeccion(seccion.titulo);
+    const largoPrimeraFila = seccion.filas[0]?.length ?? 0;
+    const tablaUniforme = seccion.filas.every((fila) => fila.length === largoPrimeraFila);
+
+    if (!tablaUniforme) {
+      const filas = seccion.titulo === "Cabecera del acta"
+        ? seccion.filas.filter((fila) => !(fila.length === 1 && /^acta oficial de resultados$/i.test(fila[0])))
+        : seccion.filas;
+      for (const fila of filas) {
+        dibujarParrafo(fila.filter((celda) => celda !== "").join(" · "), {
+          tamano: 9,
+          altoLinea: 13,
+        });
+        y -= 3;
+      }
+      y -= 8;
+      continue;
+    }
+
+    const [encabezados = [], ...filas] = seccion.filas;
+    dibujarTabla(encabezados, filas);
   }
+
+  const totalPaginas = paginas.length;
+  const altoLogoPie = 18;
+  paginas.forEach((paginaActual, indice) => {
+    const escalaPie = altoLogoPie / logoNegro.height;
+    paginaActual.drawImage(logoNegro, {
+      x: MARGEN_LATERAL,
+      y: 28,
+      width: logoNegro.width * escalaPie,
+      height: altoLogoPie,
+    });
+
+    const pie = paraPdf("Sistema Carnavales 2027 · Documento oficial de resultados");
+    paginaActual.drawText(pie, {
+      x: MARGEN_LATERAL + logoNegro.width * escalaPie + 12,
+      y: 36,
+      size: 7.5,
+      font: fuente,
+      color: COLOR_MUTED,
+    });
+
+    const numeroPagina = `Página ${indice + 1} de ${totalPaginas}`;
+    paginaActual.drawText(numeroPagina, {
+      x: ANCHO_PAGINA - MARGEN_LATERAL - fuente.widthOfTextAtSize(numeroPagina, 8),
+      y: 36,
+      size: 8,
+      font: fuenteNegrita,
+      color: COLOR_INK,
+    });
+
+    paginaActual.drawLine({
+      start: { x: MARGEN_LATERAL, y: 58 },
+      end: { x: ANCHO_PAGINA - MARGEN_LATERAL, y: 58 },
+      thickness: 0.6,
+      color: COLOR_LINE,
+    });
+  });
+
+  // El encabezado se dibuja al final para repetirlo en todas las páginas con
+  // el número de acta ya asignado por la base de datos.
+  const numeroActa = contenido.numero == null
+    ? "ACTA OFICIAL"
+    : `ACTA N.º ${String(contenido.numero).padStart(4, "0")}`;
+  const altoLogo = 28;
+  const escalaLogo = altoLogo / logoColor.height;
+  paginas.forEach((paginaActual) => {
+    paginaActual.drawImage(logoColor, {
+      x: MARGEN_LATERAL,
+      y: ALTO_PAGINA - 52,
+      width: logoColor.width * escalaLogo,
+      height: altoLogo,
+    });
+    paginaActual.drawText(numeroActa, {
+      x: ANCHO_PAGINA - MARGEN_LATERAL - fuenteNegrita.widthOfTextAtSize(numeroActa, 10),
+      y: ALTO_PAGINA - 42,
+      size: 10,
+      font: fuenteNegrita,
+      color: COLOR_ROSE,
+    });
+    paginaActual.drawLine({
+      start: { x: MARGEN_LATERAL, y: ALTO_PAGINA - 66 },
+      end: { x: ANCHO_PAGINA - MARGEN_LATERAL, y: ALTO_PAGINA - 66 },
+      thickness: 1,
+      color: COLOR_ROSE,
+    });
+  });
 
   return Buffer.from(await documento.save());
 }

@@ -38,7 +38,7 @@ test("keeps a juror with an active assignment out of other specialties on that n
   expect(selectorNoche).toHaveValue("n");
   fireEvent.change(selectorEspecialidad, { target: { value: "v" } });
   expect(within(selectorJurado).queryByRole("option", { name: "Ana" })).toBeNull();
-  expect(within(selectorJurado).getByRole("option", { name: "Beatriz" })).toBeInTheDocument();
+  expect(await within(selectorJurado).findByRole("option", { name: "Beatriz" })).toBeInTheDocument();
   fireEvent.change(selectorNoche, { target: { value: "m" } });
   expect(within(selectorJurado).getByRole("option", { name: "Ana" })).toBeInTheDocument();
   fireEvent.change(selectorJurado, { target: { value: "a" } });

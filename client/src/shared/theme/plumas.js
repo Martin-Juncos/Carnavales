@@ -4,7 +4,7 @@
  * Ninguna pantalla debe elegir el archivo por su cuenta.
  */
 import plumaClara from "../../assets/icons/pluma_rojo_salmon_ff5252.webp";
-import plumaOscura from "../../assets/icons/pluma_verde_8bc34a.webp";
+import plumaOscura from "../../assets/icons/plumaFondoOscuro.webp";
 import { TEMA_OSCURO } from "./tema.js";
 
 export const PLUMA_CLARA = plumaClara;

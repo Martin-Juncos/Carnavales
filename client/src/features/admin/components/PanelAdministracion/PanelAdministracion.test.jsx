@@ -3,6 +3,15 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 
+function abrirMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+}
+
+function irAVista(nombre) {
+  abrirMenu();
+  fireEvent.click(screen.getByRole("button", { name: nombre }));
+}
+
 beforeEach(() => {
   window.sessionStorage.clear();
 });
@@ -24,11 +33,11 @@ test("administration opens on voting and switches to account management without 
   fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Nombre" }), { target: { value: "Carnaval" } });
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Nuevo evento" }), { key: "Escape" });
-  fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
+  irAVista("Personas y accesos");
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Invitaciones" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Mis eventos" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Panel de control" }));
+  irAVista("Panel de control");
   fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
   expect(screen.getByRole("textbox", { name: "Nombre" })).toHaveValue("Carnaval");
 });
@@ -48,12 +57,13 @@ test("assignments live in their own navigation view, separate from the control p
   expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  irAVista("Asignaciones");
   expect(await screen.findByRole("heading", { name: "Asignaciones de jurado" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Mis eventos" })).toBeNull();
+  abrirMenu();
   expect(screen.getByRole("button", { name: "Asignaciones" })).toHaveAttribute("aria-pressed", "true");
 
-  fireEvent.click(screen.getByRole("button", { name: "Panel de control" }));
+  irAVista("Panel de control");
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
 });
 
@@ -76,8 +86,8 @@ test("the assignment selector follows changes to the Jurado role without reloadi
     retirarRol: async () => { roles = []; return respuesta({}); },
   }} />);
 
-  const irACuentas = () => fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
-  const irAAsignaciones = () => fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  const irACuentas = () => irAVista("Personas y accesos");
+  const irAAsignaciones = () => irAVista("Asignaciones");
   await screen.findByRole("heading", { name: "Mis eventos" });
   irAAsignaciones();
   const selector = within(await screen.findByRole("combobox", { name: "Jurado" }));
@@ -188,12 +198,13 @@ test("la sección activa de administración se conserva al recargar la página",
 
   const primeraCarga = render(<App api={api} />);
   expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
+  irAVista("Personas y accesos");
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   primeraCarga.unmount();
 
   const recarga = render(<App api={api} />);
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
+  abrirMenu();
   expect(screen.getByRole("button", { name: "Personas y accesos" })).toHaveAttribute("aria-pressed", "true");
   recarga.unmount();
   window.sessionStorage.clear();

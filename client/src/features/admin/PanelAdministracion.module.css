@@ -4,11 +4,15 @@
  */
 
 .shell {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  display: block;
   min-height: calc(100dvh - 4rem);
-  gap: 1.5rem;
-  align-items: start;
+}
+
+.topBarLead {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
 }
 
 .sidebar {
@@ -59,7 +63,7 @@
   text-transform: uppercase;
 }
 
-.shell .navItem {
+.navItem {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -78,19 +82,19 @@
   transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
-.shell .navItem:not(:disabled):hover {
+.navItem:not(:disabled):hover {
   background: var(--color-jurado-surface-subtle);
   border-color: var(--color-jurado-border);
   color: var(--color-ink);
 }
 
-.shell .navItemActive {
+.navItemActive {
   background: var(--color-jurado-accent);
   border-color: var(--color-jurado-accent);
   color: var(--color-white);
 }
 
-.shell .navItemActive:not(:disabled):hover {
+.navItemActive:not(:disabled):hover {
   background: var(--color-jurado-accent-hover);
   border-color: var(--color-jurado-accent-hover);
   color: var(--color-white);
@@ -104,41 +108,10 @@
   border-top: 1px solid var(--color-jurado-border);
 }
 
-/* En pantallas angostas la barra lateral pasa a ser una franja superior y deja de ser pegajosa. */
+/* El menú se despliega en un cajón, por lo que el layout no reserva columna. */
 @media (max-width: 900px) {
   .shell {
-    grid-template-columns: minmax(0, 1fr);
     min-height: 0;
-    gap: 1rem;
-  }
-
-  .sidebar {
-    position: static;
-    gap: 0.75rem;
-    padding: 1rem;
-  }
-
-  .navGroup {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .navGroupTitle {
-    width: 100%;
-    margin: 0;
-  }
-
-  .shell .navItem {
-    width: auto;
-    flex: 1 1 14rem;
-  }
-
-  .sidebarFooter {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding-top: 0.5rem;
   }
 }
 
@@ -322,16 +295,7 @@
 }
 
 @media (max-width: 54rem) {
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sidebar {
-    position: static;
-  }
-
-  .sidebarFooter {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .topBar {
+    align-items: flex-start;
   }
 }

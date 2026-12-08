@@ -6,6 +6,18 @@
 
 Formato: `fecha — archivo — cambio — motivo`.
 
+## 2026-12-08
+
+### Identidad visual: menús laterales, contraseña visible y pluma oscura
+
+- **`client/src/components/MenuLateral/MenuLateral.jsx`** y **`.module.css`** — Creados. Menú desplegable accesible con disparador de isotipo, fondo difuminado, cajón desplazable, cierre por botón, fondo o Escape, trampa y restauración de foco. El disparador se monta en el encabezado global de la aplicación. Reemplaza las barras laterales fijas sin alterar rutas ni opciones de cada rol.
+- **`client/src/App.jsx`** y **`client/src/shared/layout/acciones-header.jsx`** — Modificado y creado. El encabezado global expone un espacio de acciones donde el panel activo monta su disparador del menú.
+- **`client/src/features/admin/components/PanelAdministracion/PanelAdministracion.jsx`**, **`client/src/features/escribano/components/PanelEscribano/PanelEscribano.jsx`** y **`client/src/features/jurado/components/CabeceraJurado/CabeceraJurado.jsx`** — Modificados. Integran el menú compartido y conservan el contexto y las acciones de cuenta dentro del cajón.
+- **`client/src/features/admin/PanelAdministracion.module.css`**, **`client/src/features/escribano/PanelEscribano.module.css`** y **`client/src/features/jurado/components/PanelJurado/PanelJurado.module.css`** — Modificados. El layout deja de reservar una columna fija para la navegación y se adapta al cajón.
+- **`client/src/features/auth/components/LoginCard/LoginCard.jsx`** y **`.module.css`**, **`client/src/features/auth/components/AuthField/AuthField.jsx`** — Modificados. El acceso incorpora un botón accesible para mostrar u ocultar la contraseña, reutilizando el icono existente sin enviar el formulario ni perder el valor.
+- **`client/src/shared/theme/plumas.js`**, **`FeatherBackground`** y **`tokens.css`** — Modificados. El tema oscuro usa la pluma `plumaFondoOscuro.webp`; el tema claro conserva la pluma rojo salmón.
+- **Pruebas de cliente** — Actualizadas y ampliadas. Cubren apertura y cierre del menú, restauración de foco, navegación por rol, visibilidad de contraseña y selección de pluma por tema.
+
 ## 2026-11-30
 
 ### Base visual compartida: tema y plumas

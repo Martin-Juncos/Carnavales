@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
 import { PanelEdiciones } from "../../ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
@@ -90,59 +91,62 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
 
   return (
     <div className={`admin-contenido ${styles.shell}`}>
-      <aside className={styles.sidebar} aria-label="Menú de administración">
-        <div className={styles.sidebarBrand}>
-          <p className={styles.sidebarTitle}>Administración</p>
-          <p className={styles.sidebarUser}>{nombre} · Administrador</p>
-        </div>
-
-        <nav aria-label="Vistas de administración" className={styles.navGroup}>
-          <p className={styles.navGroupTitle}>Inicio</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "votacion" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "votacion"}
-            onClick={() => cambiarVista("votacion")}
-          >
-            <IconoEventos />
-            <span>Panel de control</span>
-          </button>
-
-          <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Personas</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "cuentas" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "cuentas"}
-            onClick={() => cambiarVista("cuentas")}
-          >
-            <IconoUsuarios />
-            <span>Personas y accesos</span>
-          </button>
-
-          <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Operación</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "asignaciones" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "asignaciones"}
-            onClick={() => cambiarVista("asignaciones")}
-          >
-            <IconoAsignaciones />
-            <span>Asignaciones</span>
-          </button>
-        </nav>
-
-        <div className={styles.sidebarFooter}>
-          <ThemeToggle />
-          {onCambiarRol && <button type="button" onClick={onCambiarRol}>Cambiar rol</button>}
-          <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
-        </div>
-      </aside>
-
       <div className={styles.workspace}>
         <header className={styles.topBar}>
-          <div>
-            <h2 className={styles.topBarTitle}>{VISTAS[vista].titulo}</h2>
-            <p className={styles.topBarSubtitle}>{VISTAS[vista].subtitulo}</p>
+          <div className={styles.topBarLead}>
+            <MenuLateral
+              titulo="Administración"
+              descripcion={nombre ? `${nombre} · Administrador` : "Rol Administrador"}
+              footer={(
+                <>
+                  <ThemeToggle />
+                  {onCambiarRol && <button type="button" onClick={onCambiarRol}>Cambiar rol</button>}
+                  <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
+                </>
+              )}
+            >
+              {({ cerrar }) => (
+                <nav aria-label="Vistas de administración" className={styles.navGroup}>
+                  <p className={styles.navGroupTitle}>Inicio</p>
+                  <button
+                    type="button"
+                    className={`${styles.navItem} ${vista === "votacion" ? styles.navItemActive : ""}`}
+                    aria-pressed={vista === "votacion"}
+                    onClick={() => { cambiarVista("votacion"); cerrar(); }}
+                  >
+                    <IconoEventos />
+                    <span>Panel de control</span>
+                  </button>
+
+                  <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Personas</p>
+                  <button
+                    type="button"
+                    className={`${styles.navItem} ${vista === "cuentas" ? styles.navItemActive : ""}`}
+                    aria-pressed={vista === "cuentas"}
+                    onClick={() => { cambiarVista("cuentas"); cerrar(); }}
+                  >
+                    <IconoUsuarios />
+                    <span>Personas y accesos</span>
+                  </button>
+
+                  <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Operación</p>
+                  <button
+                    type="button"
+                    className={`${styles.navItem} ${vista === "asignaciones" ? styles.navItemActive : ""}`}
+                    aria-pressed={vista === "asignaciones"}
+                    onClick={() => { cambiarVista("asignaciones"); cerrar(); }}
+                  >
+                    <IconoAsignaciones />
+                    <span>Asignaciones</span>
+                  </button>
+                </nav>
+              )}
+            </MenuLateral>
+
+            <div>
+              <h2 className={styles.topBarTitle}>{VISTAS[vista].titulo}</h2>
+              <p className={styles.topBarSubtitle}>{VISTAS[vista].subtitulo}</p>
+            </div>
           </div>
         </header>
 

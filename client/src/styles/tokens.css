@@ -128,7 +128,7 @@
 
 /*
  * Modo oscuro: fondo negro, textos blancos y superficies oscuras.
- * Las plumas verdes se eligen en plumas.js, no desde CSS.
+ * Las plumas del tema se eligen en plumas.js, no desde CSS.
  */
 :root[data-theme="oscuro"] {
   --color-coral-dark: var(--color-coral);

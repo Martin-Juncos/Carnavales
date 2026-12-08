@@ -7,7 +7,7 @@ main:has(> .admin-contenido) {
   background: var(--color-admin-page);
 }
 
-main:has(> .admin-contenido) > h1,
+main:has(> .admin-contenido) > .app-header,
 .admin-contenido {
   --font-size-xs: 0.9375rem;
   --font-size-sm: 1.0625rem;
@@ -21,10 +21,13 @@ main:has(> .admin-contenido) > h1,
   line-height: 1.5;
 }
 
-main:has(> .admin-contenido) > h1 {
+main:has(> .admin-contenido) > .app-header {
   margin-block: 0;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-admin-border);
+}
+
+main:has(> .admin-contenido) > .app-header .app-header-title {
   color: var(--color-admin-accent);
   font-size: 1rem;
 }

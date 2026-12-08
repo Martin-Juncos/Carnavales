@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
+import { MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
@@ -208,49 +209,48 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
 
   return (
     <div className={`escribano-contenido ${styles.shell}`}>
-      <aside className={styles.sidebar} aria-label="Menú del escribano">
-        <div className={styles.sidebarBrand}>
-          <p className={styles.sidebarTitle}>Escribanía</p>
-          <p className={styles.sidebarUser}>{nombre ? `${nombre} · Escribano` : "Rol Escribano"}</p>
-        </div>
-
-        <nav aria-label="Etapas del escribano" className={styles.navGroup}>
-          {navegacion.map(({ id, texto, Icono, pista }) => (
-            <button
-              key={id}
-              type="button"
-              className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
-              aria-pressed={vista === id}
-              onClick={() => irA(id)}
-            >
-              <Icono />
-              <span className={styles.navTexto}>
-                <span>{texto}</span>
-                {pista && <span className={styles.navPista}>{pista}</span>}
-              </span>
-            </button>
-          ))}
-        </nav>
-
-        {(onCambiarRol || onCerrarSesion) && (
-          <div className={styles.sidebarFooter}>
-            <ThemeToggle />
-            {onCambiarRol && (
-              <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
-                Cambiar rol
-              </button>
-            )}
-            {onCerrarSesion && (
-              <button type="button" className={styles.btnSecondary} onClick={onCerrarSesion}>
-                Cerrar sesión
-              </button>
-            )}
-          </div>
-        )}
-      </aside>
-
       <div className={styles.workspace}>
         <header className={styles.contexto}>
+          <MenuLateral
+            titulo="Escribanía"
+            descripcion={nombre ? `${nombre} · Escribano` : "Rol Escribano"}
+            footer={(
+              <>
+                <ThemeToggle />
+                {onCambiarRol && (
+                  <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
+                    Cambiar rol
+                  </button>
+                )}
+                {onCerrarSesion && (
+                  <button type="button" className={styles.btnSecondary} onClick={onCerrarSesion}>
+                    Cerrar sesión
+                  </button>
+                )}
+              </>
+            )}
+          >
+            {({ cerrar }) => (
+              <nav aria-label="Etapas del escribano" className={styles.navGroup}>
+                {navegacion.map(({ id, texto, Icono, pista }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+                    aria-pressed={vista === id}
+                    onClick={() => { irA(id); cerrar(); }}
+                  >
+                    <Icono />
+                    <span className={styles.navTexto}>
+                      <span>{texto}</span>
+                      {pista && <span className={styles.navPista}>{pista}</span>}
+                    </span>
+                  </button>
+                ))}
+              </nav>
+            )}
+          </MenuLateral>
+
           <div className={styles.contextoEvento}>
             {eventos.length > 1 ? (
               <label className={styles.eventoSelector}>

@@ -115,6 +115,7 @@ test("the Escribano calculates, resolves a pending tie, and publishes official r
   };
 
   render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Resultados y publicación/ }));
   const seccion = await screen.findByRole("region", { name: "Resultados y publicación" });
   await within(seccion).findByText("Todavía no se calcularon resultados para esta edición.");

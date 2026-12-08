@@ -21,7 +21,7 @@ describe("FeatherBackground", () => {
     expect(pluma.style.getPropertyValue("--feather-image")).toContain("pluma_rojo_salmon_ff5252");
   });
 
-  it("cambia al recurso verde sin recolorear cuando el tema es oscuro", () => {
+  it("cambia al recurso de fondo oscuro sin recolorear cuando el tema es oscuro", () => {
     const { container } = render(
       <ThemeProvider temaInicial={TEMA_OSCURO}>
         <FeatherBackground />
@@ -29,7 +29,7 @@ describe("FeatherBackground", () => {
     );
 
     const pluma = primerPluma(container);
-    expect(pluma.style.getPropertyValue("--feather-image")).toContain("pluma_verde_8bc34a");
+    expect(pluma.style.getPropertyValue("--feather-image")).toContain("plumaFondoOscuro");
     expect(pluma.style.getPropertyValue("--feather-image")).not.toContain("pluma_rojo_salmon");
   });
 });
