@@ -76,3 +76,110 @@ describe("MenuLateral", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
+
+describe("MenuLateral modo riel", () => {
+  it("inicia colapsado sin bloquear la página y se expande en su lugar desde el isotipo", () => {
+    const contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+
+    const { unmount } = render(
+      <ProveedorAccionesHeader contenedor={contenedor}>
+        <MenuLateral
+          modo="riel"
+          titulo="Administración"
+          descripcion="Ana · Administrador"
+          footer={({ expandido }) => (
+            <button type="button" data-expandido={String(expandido)}>Cerrar sesión</button>
+          )}
+        >
+          {({ cerrar, expandido }) => (
+            <button type="button" data-expandido={String(expandido)} onClick={cerrar}>
+              Inicio
+            </button>
+          )}
+        </MenuLateral>
+      </ProveedorAccionesHeader>,
+    );
+
+    const aside = screen.getByLabelText("Administración");
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(aside).not.toHaveAttribute("data-expandido");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Ana · Administrador")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+
+    const inicioColapsado = screen.getByRole("button", { name: "Inicio" });
+    expect(inicioColapsado).toHaveAttribute("data-expandido", "false");
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toHaveAttribute("data-expandido", "false");
+
+    const trigger = screen.getByRole("button", { name: "Abrir menú de navegación" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    expect(aside).not.toHaveAttribute("data-colapsado");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(screen.getByText("Ana · Administrador")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Inicio" })).toHaveAttribute("data-expandido", "true");
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toHaveAttribute("data-expandido", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar menú" }));
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    // Al hacer clic fuera (sobre el tablero difuminado) se colapsa el menú lateral.
+    fireEvent.pointerDown(document.body);
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+
+    // En móvil el telón también permite cerrar al tocar fuera.
+    fireEvent.click(trigger);
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    fireEvent.click(aside.previousElementSibling);
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+
+    const mobileTrigger = within(contenedor).getByLabelText("Abrir menú móvil");
+    expect(mobileTrigger).not.toBeVisible();
+    fireEvent.click(mobileTrigger);
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    fireEvent.click(mobileTrigger);
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+
+    unmount();
+    contenedor.remove();
+  });
+
+  it("funciona en modo autónomo sin encabezado global y colapsa al elegir una etapa", () => {
+    render(
+      <MenuLateral modo="riel" titulo="Escribanía">
+        {({ cerrar, expandido }) => (
+          <button type="button" onClick={cerrar}>
+            {expandido ? "Etapa expandida" : "Etapa compacta"}
+          </button>
+        )}
+      </MenuLateral>,
+    );
+
+    const aside = screen.getByLabelText("Escribanía");
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    expect(screen.getByRole("button", { name: "Etapa expandida" })).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Etapa expandida" }));
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(screen.getByRole("button", { name: "Etapa compacta" })).toBeVisible();
+  });
+});

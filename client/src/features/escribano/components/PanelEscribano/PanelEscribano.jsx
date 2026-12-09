@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
-import { MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
+import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
-import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
 import { SupervisionJornada } from "../SupervisionJornada/SupervisionJornada.jsx";
@@ -209,48 +208,44 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
 
   return (
     <div className={`escribano-contenido ${styles.shell}`}>
+      <MenuLateral
+        modo="riel"
+        titulo="Escribanía"
+        descripcion={nombre ? `${nombre} · Escribano` : "Rol Escribano"}
+        footer={({ expandido }) => (
+          <AccionesCuentaMenu
+            expandido={expandido}
+            onCambiarRol={onCambiarRol}
+            onCerrarSesion={onCerrarSesion}
+          />
+        )}
+      >
+        {({ cerrar, expandido }) => (
+          <nav aria-label="Etapas del escribano" className={styles.navGroup}>
+            {navegacion.map(({ id, texto, Icono, pista }) => (
+              <button
+                key={id}
+                type="button"
+                className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+                aria-pressed={vista === id}
+                data-tooltip={!expandido ? (pista ? `${texto} · ${pista}` : texto) : undefined}
+                onClick={() => { irA(id); cerrar(); }}
+              >
+                <span className={styles.navIcon} aria-hidden="true">
+                  <Icono />
+                </span>
+                <span className={expandido ? styles.navTexto : styles.visualmenteOculto}>
+                  <span>{texto}</span>
+                  {pista && <span className={styles.navPista}>{pista}</span>}
+                </span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </MenuLateral>
+
       <div className={styles.workspace}>
         <header className={styles.contexto}>
-          <MenuLateral
-            titulo="Escribanía"
-            descripcion={nombre ? `${nombre} · Escribano` : "Rol Escribano"}
-            footer={(
-              <>
-                <ThemeToggle />
-                {onCambiarRol && (
-                  <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
-                    Cambiar rol
-                  </button>
-                )}
-                {onCerrarSesion && (
-                  <button type="button" className={styles.btnSecondary} onClick={onCerrarSesion}>
-                    Cerrar sesión
-                  </button>
-                )}
-              </>
-            )}
-          >
-            {({ cerrar }) => (
-              <nav aria-label="Etapas del escribano" className={styles.navGroup}>
-                {navegacion.map(({ id, texto, Icono, pista }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
-                    aria-pressed={vista === id}
-                    onClick={() => { irA(id); cerrar(); }}
-                  >
-                    <Icono />
-                    <span className={styles.navTexto}>
-                      <span>{texto}</span>
-                      {pista && <span className={styles.navPista}>{pista}</span>}
-                    </span>
-                  </button>
-                ))}
-              </nav>
-            )}
-          </MenuLateral>
-
           <div className={styles.contextoEvento}>
             {eventos.length > 1 ? (
               <label className={styles.eventoSelector}>

@@ -373,3 +373,31 @@ test("the Escribano can open Supervisión de jornada and jump to night closure w
   fireEvent.click(await screen.findByRole("button", { name: "Ir a cerrar noche" }));
   expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
 });
+
+test("the Escribano can switch stages directly from the collapsed icon rail", async () => {
+  const api = {
+    listarNochesEscribano: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+    }),
+    consultarCierreNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+    }),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} nombre="Marta" />);
+  await screen.findByRole("region", { name: "Resumen del evento" });
+  const aside = screen.getByLabelText("Escribanía");
+  expect(screen.queryByRole("dialog", { name: "Escribanía" })).toBeNull();
+  expect(aside).toHaveAttribute("data-colapsado", "true");
+
+  fireEvent.click(screen.getByRole("button", { name: /^Cierre de noche/ }));
+  expect(await screen.findByRole("region", { name: "Cierre de noche" })).toBeVisible();
+
+  await abrirMenu();
+  expect(aside).toHaveAttribute("data-expandido", "true");
+  expect(document.body.style.overflow).toBe("");
+  expect(within(aside).getByText("Marta · Escribano")).toBeVisible();
+});

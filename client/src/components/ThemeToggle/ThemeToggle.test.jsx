@@ -42,4 +42,48 @@ describe("ThemeToggle", () => {
     expect(document.documentElement).toHaveAttribute("data-theme", TEMA_CLARO);
     expect(localStorage.getItem(CLAVE_TEMA)).toBe(TEMA_CLARO);
   });
+
+  it("en modo compacto muestra solo el icono y mantiene el rol switch accesible", async () => {
+    const usuario = userEvent.setup();
+    render(
+      <ThemeProvider temaInicial={TEMA_CLARO}>
+        <ThemeToggle compacto />
+      </ThemeProvider>,
+    );
+
+    const control = screen.getByRole("switch", { name: "Cambiar a modo oscuro" });
+    expect(control).toHaveAttribute("aria-checked", "false");
+    expect(control).toHaveAttribute("data-tooltip", "Cambiar a modo oscuro");
+    expect(screen.queryByText("Claro")).toBeNull();
+
+    await usuario.click(control);
+    expect(control).toHaveAttribute("aria-checked", "true");
+    expect(control).toHaveAccessibleName("Cambiar a modo claro");
+    expect(document.documentElement).toHaveAttribute("data-theme", TEMA_OSCURO);
+  });
+
+  it("en variante riel se alinea como fila limpia y alterna entre compacto y expandido", async () => {
+    const usuario = userEvent.setup();
+    const { rerender } = render(
+      <ThemeProvider temaInicial={TEMA_CLARO}>
+        <ThemeToggle variante="riel" compacto />
+      </ThemeProvider>,
+    );
+
+    const control = screen.getByRole("switch", { name: "Cambiar a modo oscuro" });
+    expect(control).toHaveAttribute("data-tooltip", "Cambiar a modo oscuro");
+
+    await usuario.click(control);
+    expect(control).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement).toHaveAttribute("data-theme", TEMA_OSCURO);
+
+    rerender(
+      <ThemeProvider temaInicial={TEMA_OSCURO}>
+        <ThemeToggle variante="riel" compacto={false} />
+      </ThemeProvider>,
+    );
+    const expandido = screen.getByRole("switch", { name: "Cambiar a modo claro" });
+    expect(expandido).not.toHaveAttribute("data-tooltip");
+    expect(expandido).toHaveTextContent("Tema oscuro");
+  });
 });

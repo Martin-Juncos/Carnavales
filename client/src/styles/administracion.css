@@ -3,7 +3,7 @@
 main:has(> .admin-contenido) {
   --content-max-width: 1560px;
   min-height: 100dvh;
-  padding: 1.25rem clamp(1rem, 4vw, 3rem) 3rem;
+  padding: 1.25rem clamp(1rem, 2.5vw, 2rem) 3rem 0.75rem;
   background: var(--color-admin-page);
 }
 
@@ -15,14 +15,12 @@ main:has(> .admin-contenido) > .app-header,
   --font-size-link: 1.3125rem;
   --font-size-xl: clamp(1.625rem, 1.3rem + 0.8vw, 2.25rem);
   --card-padding: clamp(24px, 2.4vw, 36px);
-  max-width: var(--content-max-width);
-  margin-inline: auto;
   font-size: var(--font-size-md);
   line-height: 1.5;
 }
 
 main:has(> .admin-contenido) > .app-header {
-  margin-block: 0;
+  margin-block: 0 1.25rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-admin-border);
 }
@@ -109,7 +107,7 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
   width: 100%;
 }
 
-.admin-contenido :is(input, select, button) {
+.admin-area-trabajo :is(input, select, button) {
   max-width: 100%;
   min-height: 3rem;
   padding: 0.5rem 0.9rem;
@@ -120,12 +118,12 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
   font: inherit;
 }
 
-.admin-contenido button {
+.admin-area-trabajo button {
   cursor: pointer;
   font-weight: 600;
 }
 
-.admin-contenido button:not(:disabled):hover {
+.admin-area-trabajo button:not(:disabled):hover {
   border-color: var(--color-admin-accent);
   background: var(--color-admin-accent-surface);
 }
@@ -145,7 +143,7 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
   text-underline-offset: 0.2em;
 }
 
-.admin-contenido button:disabled {
+.admin-area-trabajo button:disabled {
   background: var(--color-admin-page);
   color: var(--color-admin-muted);
   cursor: default;
@@ -267,5 +265,11 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
   .admin-tabla-ediciones :is(th, td):first-child {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 900px) {
+  main:has(> .admin-contenido) {
+    padding-inline: 1rem;
   }
 }

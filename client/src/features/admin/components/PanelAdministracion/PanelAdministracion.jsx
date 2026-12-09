@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
-import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
+import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
 import { PanelEdiciones } from "../../ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
 import { PanelInvitaciones } from "../../usuarios/components/PanelInvitaciones/PanelInvitaciones.jsx";
@@ -52,6 +51,12 @@ const VISTAS = {
   },
 };
 
+const SECCIONES_NAV = [
+  { id: "votacion", etiqueta: "Panel de control", Icono: IconoEventos },
+  { id: "cuentas", etiqueta: "Personas y accesos", Icono: IconoUsuarios },
+  { id: "asignaciones", etiqueta: "Asignaciones", Icono: IconoAsignaciones },
+];
+
 const CLAVE_VISTA_ADMIN = "adminVistaActiva";
 
 function leerVistaInicial(almacenamiento = globalThis.sessionStorage) {
@@ -91,58 +96,44 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
 
   return (
     <div className={`admin-contenido ${styles.shell}`}>
-      <div className={styles.workspace}>
+      <MenuLateral
+        modo="riel"
+        titulo="Administración"
+        descripcion={nombre ? `${nombre} · Administrador` : "Rol Administrador"}
+        footer={({ expandido }) => (
+          <AccionesCuentaMenu
+            expandido={expandido}
+            onCambiarRol={onCambiarRol}
+            onCerrarSesion={onCerrarSesion}
+          />
+        )}
+      >
+        {({ cerrar, expandido }) => (
+          <nav aria-label="Vistas de administración" className={styles.navGroup}>
+            {SECCIONES_NAV.map(({ id, etiqueta, Icono }) => (
+              <button
+                key={id}
+                type="button"
+                className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+                aria-pressed={vista === id}
+                data-tooltip={!expandido ? etiqueta : undefined}
+                onClick={() => { cambiarVista(id); cerrar(); }}
+              >
+                <span className={styles.navIcon} aria-hidden="true">
+                  <Icono />
+                </span>
+                <span className={expandido ? styles.navLabel : styles.visualmenteOculto}>
+                  {etiqueta}
+                </span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </MenuLateral>
+
+      <div className={`admin-area-trabajo ${styles.workspace}`}>
         <header className={styles.topBar}>
           <div className={styles.topBarLead}>
-            <MenuLateral
-              titulo="Administración"
-              descripcion={nombre ? `${nombre} · Administrador` : "Rol Administrador"}
-              footer={(
-                <>
-                  <ThemeToggle />
-                  {onCambiarRol && <button type="button" onClick={onCambiarRol}>Cambiar rol</button>}
-                  <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
-                </>
-              )}
-            >
-              {({ cerrar }) => (
-                <nav aria-label="Vistas de administración" className={styles.navGroup}>
-                  <p className={styles.navGroupTitle}>Inicio</p>
-                  <button
-                    type="button"
-                    className={`${styles.navItem} ${vista === "votacion" ? styles.navItemActive : ""}`}
-                    aria-pressed={vista === "votacion"}
-                    onClick={() => { cambiarVista("votacion"); cerrar(); }}
-                  >
-                    <IconoEventos />
-                    <span>Panel de control</span>
-                  </button>
-
-                  <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Personas</p>
-                  <button
-                    type="button"
-                    className={`${styles.navItem} ${vista === "cuentas" ? styles.navItemActive : ""}`}
-                    aria-pressed={vista === "cuentas"}
-                    onClick={() => { cambiarVista("cuentas"); cerrar(); }}
-                  >
-                    <IconoUsuarios />
-                    <span>Personas y accesos</span>
-                  </button>
-
-                  <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Operación</p>
-                  <button
-                    type="button"
-                    className={`${styles.navItem} ${vista === "asignaciones" ? styles.navItemActive : ""}`}
-                    aria-pressed={vista === "asignaciones"}
-                    onClick={() => { cambiarVista("asignaciones"); cerrar(); }}
-                  >
-                    <IconoAsignaciones />
-                    <span>Asignaciones</span>
-                  </button>
-                </nav>
-              )}
-            </MenuLateral>
-
             <div>
               <h2 className={styles.topBarTitle}>{VISTAS[vista].titulo}</h2>
               <p className={styles.topBarSubtitle}>{VISTAS[vista].subtitulo}</p>

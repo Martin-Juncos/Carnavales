@@ -209,3 +209,35 @@ test("la sección activa de administración se conserva al recargar la página",
   recarga.unmount();
   window.sessionStorage.clear();
 });
+
+test("el riel lateral permite cambiar de vista directo por icono y expandirse en su lugar", async () => {
+  const respuesta = (cuerpo) => ({ ok: true, cuerpo });
+  const listar = async () => respuesta({ items: [], total: 0 });
+  render(<App api={{
+    obtenerSesion: async () => respuesta({ user: { id: "admin", name: "Ana" } }),
+    obtenerMisRoles: async () => respuesta({ roles: ["ADMINISTRADOR"] }),
+    cerrarSesion: vi.fn().mockResolvedValue(respuesta({})),
+    listarEdiciones: listar, listarJurados: listar, listarNoches: listar,
+    listarEspecialidades: listar, listarAsignaciones: listar,
+    listarUsuarios: listar, listarInvitaciones: listar,
+  }} />);
+
+  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  const aside = screen.getByLabelText("Administración");
+  expect(aside).toHaveAttribute("data-colapsado", "true");
+  expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();
+
+  // Navega directamente desde el riel colapsado sin abrir el menú completo.
+  fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  expect(await screen.findByRole("heading", { name: "Asignaciones de jurado" })).toBeVisible();
+
+  // Al expandir en su lugar muestra la cabecera y textos sin bloquear ni difuminar la página.
+  abrirMenu();
+  expect(aside).toHaveAttribute("data-expandido", "true");
+  expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();
+  expect(document.body.style.overflow).toBe("");
+  expect(within(aside).getByText("Ana · Administrador")).toBeVisible();
+
+  fireEvent.click(within(aside).getByRole("button", { name: "Cerrar menú" }));
+  expect(aside).toHaveAttribute("data-colapsado", "true");
+});
