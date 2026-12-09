@@ -142,10 +142,11 @@ datos. Consultá los contratos vigentes de
 ## Desarrollo y pruebas de integración
 
 El comando `npm test` ejecuta node:test y descubre las pruebas de forma
-recursiva. Para incluir las que usan PostgreSQL, definí `TEST_DATABASE_URL`
-en el entorno de la terminal antes de ejecutarlo. Ese comando no carga por sí
-solo `.env`. Sin esa variable se omiten pruebas de integración: que el proceso
-termine correctamente no demuestra que esas operaciones se hayan probado.
+recursiva; carga las variables de `api/.env` si el archivo existe. Para incluir
+las pruebas que usan PostgreSQL, definí `TEST_DATABASE_URL` en `.env` o en el
+entorno de la terminal, apuntando a una base descartable. Sin esa variable se
+omiten pruebas de integración: que el proceso termine correctamente no demuestra
+que esas operaciones se hayan probado.
 
 La base de pruebas debe ser descartable y permitir crear y eliminar esquemas.
 Mantenela separada de la base de desarrollo y de producción. No elimines datos

@@ -15,8 +15,8 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 ## Comandos y seguridad
 
-- API: `npm test` en `api/`; integración PostgreSQL solo con `TEST_DATABASE_URL`
-  apuntando a una base descartable.
+- API: `npm test` en `api/` (carga `api/.env`); integración PostgreSQL solo con
+  `TEST_DATABASE_URL` apuntando a una base descartable.
 - Cliente: `npm test` en `client/`. No ejecutar builds locales salvo que la tarea
   lo requiera explícitamente.
 - `api/.env` es local e ignorado. No copiar secretos a ejemplos, documentación,

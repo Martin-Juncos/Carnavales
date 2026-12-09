@@ -91,9 +91,9 @@ para aquello que realmente usan varias partes del sistema.
 Hacé cambios pequeños y verificá el comportamiento, no solamente que el código
 compile. Las pruebas de la API se ejecutan con `npm test` desde `api/`;
 las del cliente, con el mismo comando desde `client/`. Para las pruebas de
-integración, `TEST_DATABASE_URL` debe estar definida en el entorno de la terminal
-y apuntar a una base descartable. Una suite con pruebas omitidas no equivale a
-una validación completa.
+integración, `TEST_DATABASE_URL` debe estar definida en `api/.env` (que `npm test`
+carga) o en el entorno de la terminal, y apuntar a una base descartable. Una suite
+con pruebas omitidas no equivale a una validación completa.
 
 Para actualizar una instalación existente, primero revisá su historial de
 migraciones y prepará una copia de seguridad. Las pruebas sobre una base

@@ -6,7 +6,7 @@
     "dev": "node --env-file-if-exists=.env --watch src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
     "migrate": "node --env-file-if-exists=.env src/cli/migrate.js",
-    "test": "node --test",
+    "test": "node --env-file-if-exists=.env --test",
     "bootstrap-admin": "node --env-file-if-exists=.env src/cli/bootstrap-admin.js"
   },
   "dependencies": {
