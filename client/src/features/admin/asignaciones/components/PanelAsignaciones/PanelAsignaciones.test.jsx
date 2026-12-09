@@ -38,7 +38,9 @@ test("keeps a juror with an active assignment out of other specialties on that n
   expect(selectorNoche).toHaveValue("n");
   fireEvent.change(selectorEspecialidad, { target: { value: "v" } });
   expect(within(selectorJurado).queryByRole("option", { name: "Ana" })).toBeNull();
-  expect(await within(selectorJurado).findByRole("option", { name: "Beatriz" })).toBeInTheDocument();
+  // El alta exitosa dispara una recarga: el selector muestra el placeholder
+  // mientras llegan los jurados, así que la opción debe esperarse de forma asíncrona.
+  expect(await within(selectorJurado).findByRole("option", { name: "Beatriz" }, { timeout: 5000 })).toBeInTheDocument();
   fireEvent.change(selectorNoche, { target: { value: "m" } });
   expect(within(selectorJurado).getByRole("option", { name: "Ana" })).toBeInTheDocument();
   fireEvent.change(selectorJurado, { target: { value: "a" } });
