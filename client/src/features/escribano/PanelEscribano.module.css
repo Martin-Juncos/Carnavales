@@ -9,11 +9,14 @@
   background: var(--color-admin-page);
 }
 
-:global(main:has(> .escribano-contenido) > h1) {
+:global(main:has(> .escribano-contenido) > .app-header) {
   max-width: var(--content-max-width);
   margin: 0 auto 1.25rem;
   padding-bottom: 0.85rem;
   border-bottom: 1px solid var(--color-jurado-border);
+}
+
+:global(main:has(> .escribano-contenido) > .app-header .app-header-title) {
   color: var(--color-admin-accent);
   font-size: 1rem;
 }
@@ -21,10 +24,7 @@
 .shell {
   max-width: var(--content-max-width);
   margin-inline: auto;
-  display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
+  display: block;
 }
 
 .sidebar {

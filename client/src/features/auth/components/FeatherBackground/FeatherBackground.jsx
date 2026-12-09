@@ -1,7 +1,7 @@
 /*
  * Fondo decorativo de plumas distribuidas sin superponerse.
- * El recurso oficial depende del tema global: rojo salmón en claro y verde en
- * oscuro, sin recolorear ni sustituir el WebP. La composición se recalcula si
+ * El recurso oficial depende del tema global: rojo salmón en claro y la pluma
+ * de fondo oscuro en oscuro, sin recolorear ni sustituir el WebP. La composición
  * cambia la ventana. Depende de plumas.js, feather-layout y su CSS Module.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';

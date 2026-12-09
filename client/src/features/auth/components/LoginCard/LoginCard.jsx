@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react';
 import isotipo from '../../../../assets/icons/isotipo.webp';
 import { isValidEmail } from '../../utils/auth.js';
 import { Button } from '../../../../components/Button/Button.jsx';
+import { IconoOjo } from '../AuthField/AuthField.jsx';
 import styles from './LoginCard.module.css';
 
 export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials, onRecuperar }) {
@@ -19,6 +20,7 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [visiblePassword, setVisiblePassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -108,23 +110,35 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           <label className={styles.label} htmlFor={passwordId}>
             Contraseña
           </label>
-          <input
-            ref={passwordRef}
-            id={passwordId}
-            className={styles.input}
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              if (errors.password || errors.form) {
-                setErrors((current) => ({ ...current, password: '', form: '' }));
-              }
-            }}
-            aria-invalid={errors.password ? 'true' : undefined}
-            aria-describedby={errors.password ? passwordErrorId : undefined}
-          />
+          <div className={styles.control}>
+            <input
+              ref={passwordRef}
+              id={passwordId}
+              className={`${styles.input} ${styles.conBoton}`}
+              type={visiblePassword ? 'text' : 'password'}
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (errors.password || errors.form) {
+                  setErrors((current) => ({ ...current, password: '', form: '' }));
+                }
+              }}
+              aria-invalid={errors.password ? 'true' : undefined}
+              aria-describedby={errors.password ? passwordErrorId : undefined}
+            />
+            <button
+              type="button"
+              className={styles.toggle}
+              onClick={() => setVisiblePassword((actual) => !actual)}
+              aria-label={visiblePassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              aria-pressed={visiblePassword}
+              disabled={submitting}
+            >
+              <IconoOjo visible={visiblePassword} />
+            </button>
+          </div>
           {errors.password && (
             <p id={passwordErrorId} className={styles.error} role="alert">
               {errors.password}

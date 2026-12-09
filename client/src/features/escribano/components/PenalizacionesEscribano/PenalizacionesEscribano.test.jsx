@@ -72,6 +72,7 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   };
 
   render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccionPenalizaciones = await screen.findByRole("region", { name: "Penalizaciones" });
 
@@ -135,6 +136,7 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
   };
 
   render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Las penalizaciones quedaron congeladas por el cierre total.");
@@ -167,6 +169,7 @@ test("failed penalty confirmation renders a single alert inside the modal and cl
   };
 
   render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Todavía no hay penalizaciones registradas.");

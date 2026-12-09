@@ -7,8 +7,8 @@ describe("plumas decorativas", () => {
     expect(plumaPorTema(TEMA_CLARO)).toContain("pluma_rojo_salmon_ff5252");
   });
 
-  it("usa el recurso verde en modo oscuro", () => {
-    expect(plumaPorTema(TEMA_OSCURO)).toContain("pluma_verde_8bc34a");
+  it("usa el recurso original de fondo oscuro en modo oscuro", () => {
+    expect(plumaPorTema(TEMA_OSCURO)).toContain("plumaFondoOscuro");
   });
 
   it("nunca entrega el mismo recurso para ambos temas", () => {

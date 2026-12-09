@@ -47,6 +47,31 @@ svg {
   max-width: 100%;
 }
 
+/* Encabezado común de las pantallas autenticadas. Cada panel monta sus acciones aquí. */
+.app-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1rem;
+}
+
+.app-header-title {
+  margin: 0;
+}
+
+.app-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
+}
+
+.app-header-actions:empty {
+  display: none;
+}
+
 a {
   color: inherit;
 }

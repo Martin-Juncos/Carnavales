@@ -13,17 +13,25 @@ import { borrarRolGuardado, elegirRolInicial, guardarRol, leerRolGuardado, puede
 import { etiquetaDeRol } from "./shared/utils/roles.js";
 import { esRutaAceptarInvitacion, esRutaRestablecerContrasena, tokenDeBusqueda, volverAlInicio } from "./features/auth/utils/ruta-invitacion.js";
 import { LoginPage } from "./features/auth/components/LoginPage/LoginPage.jsx";
+import { ProveedorAccionesHeader } from "./shared/layout/acciones-header.jsx";
 
 // Cliente único para toda la aplicación: una referencia estable evita repetir efectos en cada render.
 const apiPorDefecto = crearClienteApi();
 
 // Envoltorio común de las pantallas que no son el acceso: encabezado y landmark principal.
+// El panel activo monta su menú en el espacio de acciones del encabezado.
 function Pantalla({ children }) {
+  const [acciones, setAcciones] = useState(null);
   return (
-    <main>
-      <h1>Carnavales · Votación</h1>
-      {children}
-    </main>
+    <ProveedorAccionesHeader contenedor={acciones}>
+      <main>
+        <div className="app-header">
+          <div ref={setAcciones} className="app-header-actions" />
+          <h1 className="app-header-title">Carnavales · Votación</h1>
+        </div>
+        {children}
+      </main>
+    </ProveedorAccionesHeader>
   );
 }
 

@@ -144,6 +144,11 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       [actorId],
     );
 
+    const { rows: [{ siguiente }] } = await client.query(
+      "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM acta_resultado WHERE edicion_id = $1",
+      [edicionNorm],
+    );
+
     const contenido = construirContenidoActa({
       edicion: {
         id: edicion.id,
@@ -153,6 +158,7 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       },
       snapshot,
       penalizaciones,
+      numero: siguiente,
       generadaEn: new Date().toISOString(),
       generador: { id: actorId, nombre: actor?.nombre ?? actorId },
     });
@@ -162,11 +168,6 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       { formato: "CSV", contenido: csv, contentType: formatos.get("CSV").contentType },
       { formato: "PDF", contenido: pdf, contentType: formatos.get("PDF").contentType },
     ];
-
-    const { rows: [{ siguiente }] } = await client.query(
-      "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM acta_resultado WHERE edicion_id = $1",
-      [edicionNorm],
-    );
 
     const { rows: [cabecera] } = await client.query(
       `INSERT INTO acta_resultado (edicion_id, calculo_id, numero, generada_por, operation_id)

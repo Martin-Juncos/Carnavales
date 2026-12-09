@@ -133,6 +133,29 @@ describe('LoginPage', () => {
     expect(api.obtenerSesion).toHaveBeenCalled();
   });
 
+  it('muestra y oculta la contraseña sin perder el valor ni enviar el formulario', async () => {
+    const user = userEvent.setup();
+    const api = renderizar();
+    const input = screen.getByLabelText('Contraseña');
+
+    await user.type(input, credenciales.password);
+    expect(input).toHaveAttribute('type', 'password');
+
+    const mostrar = screen.getByRole('button', { name: 'Mostrar contraseña' });
+    expect(mostrar).toHaveAttribute('aria-pressed', 'false');
+    await user.click(mostrar);
+
+    expect(input).toHaveAttribute('type', 'text');
+    expect(input).toHaveValue(credenciales.password);
+    expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute('aria-pressed', 'true');
+    expect(api.iniciarSesion).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }));
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveValue(credenciales.password);
+    expect(api.iniciarSesion).not.toHaveBeenCalled();
+  });
+
   it('el enlace de olvido de contraseña avisa a la aplicación', async () => {
     const user = userEvent.setup();
     const onRecuperar = vi.fn();
