@@ -6,6 +6,15 @@
 
 Formato: `fecha — archivo — cambio — motivo`.
 
+## 2026-12-10
+
+### Rediseño de la pantalla de selección de rol
+
+- **`client/src/components/SelectorRol/SelectorRol.jsx`** y **`.module.css`** — Rediseñados y creado el CSS Module. La pantalla presenta isotipo, «Carnaval 2027», «Portal de votación» y bienvenida; los roles asignados se eligen con tarjetas completas y radios nativos accesibles. El botón «Ingresar al portal» permanece deshabilitado hasta elegir. Conserva tema claro/oscuro y cierre de sesión.
+- **`client/src/App.jsx`** — Modificado. La elección de rol ocupa la pantalla completa y recibe el nombre de la persona y la acción de cierre de sesión; el flujo de autenticación, roles y rutas no cambia.
+- **`client/src/components/SelectorRol/SelectorRol.test.jsx`** y **`PanelEscribano.test.jsx`** — Creada y actualizada. Cubren roles visibles, ingreso deshabilitado, cambio de selección, cierre de sesión y entrada al panel del Escribano.
+- **`docs/user-guide.md`** — Modificado. Describe la selección por tarjeta y el botón «Ingresar al portal».
+
 ## 2026-12-08
 
 ### Identidad visual: menús laterales, contraseña visible y pluma oscura

@@ -46,10 +46,11 @@ proveedor.
 
 ## 3. Elegir un rol
 
-Si la cuenta tiene un solo rol, se usa directamente. Si tiene varios, selecciona
-uno en **Elegí con qué rol entrar** y pulsa **Entrar con este rol**. Puedes usar
-**Cambiar rol** para elegir otro. La selección se guarda solo en la sesión de la
-pestaña; no asigna permisos nuevos.
+Si la cuenta tiene un solo rol, se usa directamente. Si tiene varios, el portal
+muestra una tarjeta por cada rol asignado. Selecciona una tarjeta y pulsa
+**Ingresar al portal**. Puedes usar **Cambiar rol** para volver a esa pantalla.
+La selección se guarda solo en la sesión de la pestaña; no asigna permisos
+nuevos.
 
 **Administrador** gestiona la configuración, las asignaciones, el retiro o
 eliminación de ediciones y la consulta de resultados post-cierre. **Jurado**

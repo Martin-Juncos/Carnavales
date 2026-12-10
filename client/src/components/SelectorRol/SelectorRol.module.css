@@ -1,0 +1,405 @@
+/*
+ * Pantalla de selección de rol.
+ * Fondo blanco en modo claro y negro en modo oscuro; las tarjetas usan las
+ * superficies y los tonos rosas oficiales como único acento.
+ * Consume exclusivamente tokens de styles/tokens.css.
+ */
+
+.page {
+  --fondo-tarjeta: var(--color-surface);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(84px, 11vh, 120px) var(--page-gutter) clamp(32px, 6vh, 64px);
+  overflow-x: hidden;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  isolation: isolate;
+}
+
+/* Halos rosas y un anillo geométrico muy tenue: profundidad sin iconografía. */
+.page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(55% 45% at 12% 6%, var(--color-admin-accent-surface) 0%, transparent 70%),
+    radial-gradient(52% 48% at 90% 94%, var(--color-jurado-rose-soft) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.page::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: min(78vw, 680px, 78vh);
+  aspect-ratio: 1;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 50%;
+  opacity: 0.35;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+:global(:root[data-theme="oscuro"]) .page {
+  --fondo-tarjeta: var(--color-surface-subtle);
+}
+
+/* Selector de tema: visible, pero fuera del recorrido principal de la pantalla. */
+.tema {
+  position: fixed;
+  z-index: 5;
+  top: clamp(14px, 2.5vw, 24px);
+  right: clamp(14px, 2.5vw, 24px);
+}
+
+.contenido {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: clamp(22px, 3vw, 34px);
+  width: min(820px, 100%);
+}
+
+.encabezado {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.isotipo {
+  width: clamp(84px, 9vw, 114px);
+  height: auto;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 10px 18px var(--color-card-shadow));
+}
+
+.titulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 6vw, 4.2rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.anio {
+  color: var(--color-rose);
+}
+
+.subtitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: clamp(1.05rem, 1.6vw, 1.35rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.bienvenida {
+  margin: 4px 0 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.bienvenida strong {
+  font-weight: 800;
+}
+
+.formulario {
+  display: grid;
+}
+
+.grupo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.leyenda {
+  display: block;
+  width: 100%;
+  margin: 0 0 clamp(14px, 2vw, 20px);
+  padding: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  text-align: center;
+}
+
+.opciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 222px), 1fr));
+  gap: clamp(14px, 2vw, 20px);
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+
+.opcion {
+  position: relative;
+  display: block;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Radio nativo accesible: se oculta visualmente, no del árbol de accesibilidad. */
+.control {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+.control:focus-visible {
+  outline: none;
+}
+
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(20px, 3vw, 30px);
+  height: 100%;
+  min-height: clamp(160px, 20vw, 192px);
+  padding: clamp(20px, 2.6vw, 28px);
+  border: 1px solid var(--color-jurado-border);
+  border-radius: var(--radius-modal);
+  background: var(--fondo-tarjeta);
+  box-shadow: 0 12px 28px var(--color-jurado-shadow);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.filaSuperior,
+.filaInferior {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nombreRol {
+  color: var(--color-ink);
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.indicador {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--color-jurado-border);
+  border-radius: 50%;
+  background: transparent;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.indicador::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-rose);
+  transform: scale(0);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.detalle {
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.62;
+}
+
+.estado {
+  flex: none;
+  color: var(--color-ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  opacity: 0.62;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .opcion:hover .tarjeta {
+    border-color: var(--color-jurado-accent-border);
+    box-shadow: 0 18px 36px var(--color-jurado-shadow);
+    transform: translateY(-3px);
+  }
+
+  .opcion:hover .indicador {
+    border-color: var(--color-jurado-accent-border);
+  }
+}
+
+.control:focus-visible + .tarjeta {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 4px;
+}
+
+.control:checked + .tarjeta {
+  border-color: var(--color-rose);
+  background: var(--color-jurado-rose-soft);
+  box-shadow:
+    0 0 0 2px var(--color-rose),
+    0 18px 38px var(--color-jurado-shadow);
+}
+
+.control:checked + .tarjeta .nombreRol {
+  color: var(--color-rose);
+}
+
+.control:checked + .tarjeta .indicador {
+  border-color: var(--color-rose);
+}
+
+.control:checked + .tarjeta .indicador::after {
+  transform: scale(1);
+}
+
+.control:checked + .tarjeta .estado {
+  opacity: 1;
+}
+
+.acciones {
+  display: flex;
+  justify-content: center;
+  margin-top: clamp(24px, 3.4vw, 34px);
+}
+
+/* El botón reutiliza Button; solo se ajusta el acento y el tamaño táctil. */
+.acciones .ingresar {
+  --button-bg: var(--color-rose);
+  --button-fg: var(--color-white);
+  --button-echo: var(--color-coral);
+  --echo-offset-x: 0px;
+  --echo-offset-y: 4px;
+
+  width: min(340px, 100%);
+  min-height: 58px;
+  font-size: var(--font-size-link);
+  font-weight: 800;
+  letter-spacing: 0.005em;
+}
+
+.acciones .ingresar:disabled {
+  --button-bg: var(--color-surface-subtle);
+  --button-fg: var(--color-ink);
+  --button-echo: transparent;
+
+  border-color: var(--color-jurado-border);
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.pie {
+  display: flex;
+  justify-content: center;
+}
+
+/* Acción secundaria: texto discreto, sin competir con la tarjeta seleccionada. */
+.salir {
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--color-jurado-border);
+  text-underline-offset: 4px;
+  opacity: 0.72;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.salir:hover {
+  background: var(--color-surface-subtle);
+  opacity: 1;
+}
+
+.salir:focus-visible {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .opciones {
+    grid-template-columns: 1fr;
+    width: min(520px, 100%);
+  }
+
+  .tarjeta {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .page {
+    padding-top: 78px;
+  }
+
+  .contenido {
+    gap: 22px;
+  }
+
+  .titulo {
+    font-size: clamp(2.4rem, 12vw, 3.2rem);
+  }
+
+  .subtitulo {
+    font-size: 1.05rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .tarjeta {
+    padding: 20px;
+  }
+
+  .filaInferior {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+}

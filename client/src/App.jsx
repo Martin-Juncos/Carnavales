@@ -104,6 +104,18 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
   }
 
   if (usuario) {
+    // La elección de rol ocupa la pantalla completa, sin el encabezado interno
+    // de los paneles, para que la composición quede centrada.
+    if (roles !== null && roles.length > 0 && rolActivo === null) {
+      return (
+        <SelectorRol
+          roles={roles}
+          nombre={usuario.name || usuario.email}
+          onElegir={elegirRol}
+          onCerrarSesion={cerrarSesion}
+        />
+      );
+    }
     return (
       <Pantalla>
         <Panel
@@ -112,7 +124,6 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
           rolActivo={rolActivo}
           api={api}
           guardarPlanillaLocal={guardarPlanillaLocal}
-          onElegir={elegirRol}
           onCambiarRol={cambiarRol}
           onCerrarSesion={cerrarSesion}
         />
@@ -166,8 +177,9 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
   return <LoginPage api={api} onSesionIniciada={setUsuario} onRecuperar={() => setRecuperando(true)} />;
 }
 
-// Vista de la persona con sesión: rol activo, selector si debe elegir y paneles según el rol.
-function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onElegir, onCambiarRol, onCerrarSesion }) {
+// Vista de la persona con sesión: rol activo y panel correspondiente.
+// La pantalla de elección de rol se resuelve antes, a nivel de App.
+function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onCambiarRol, onCerrarSesion }) {
   if (roles === null) {
     return <p>Cargando roles…</p>;
   }
@@ -176,16 +188,6 @@ function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onElegir,
       <section>
         <p>Bienvenido, {usuario.name || usuario.email}</p>
         <p>Tu cuenta no tiene roles asignados. Consultá con el administrador.</p>
-        <ThemeToggle />
-        <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
-      </section>
-    );
-  }
-  if (rolActivo === null) {
-    return (
-      <section>
-        <p>Bienvenido, {usuario.name || usuario.email}</p>
-        <SelectorRol roles={roles} onElegir={onElegir} />
         <ThemeToggle />
         <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
       </section>

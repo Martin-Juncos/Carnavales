@@ -193,7 +193,8 @@ test("the Escribano shell opens on the event summary and moves between stages", 
   };
 
   render(<App api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Entrar con este rol" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Escribano" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ingresar al portal" }));
   await abrirMenu();
   const nav = within(await screen.findByRole("navigation", { name: "Etapas del escribano" }));
   expect(nav.getByRole("button", { name: /^Resumen/ })).toHaveAttribute("aria-pressed", "true");
