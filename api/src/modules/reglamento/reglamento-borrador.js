@@ -329,7 +329,17 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
   }
 
   return transaccion(pool, async (client) => {
-    await exigirVersion(client, edicionId, versionId);
+    // Serializa reemplazos y publicación, incluso si la selección no cambia.
+    const { rows: [version] } = await client.query(
+      "SELECT estado FROM version_reglamento WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
+      [versionId, edicionId],
+    );
+    if (!version) {
+      throw new ErrorConfiguracion("version_inexistente", "La versión no existe en la edición.");
+    }
+    if (version.estado !== "BORRADOR") {
+      throw new ErrorConfiguracion("version_no_borrador", "La versión ya no está en borrador y no admite cambios.");
+    }
     const { rows: existentes } = await client.query(
       "SELECT id FROM rubro_version WHERE id = $1 AND version_id = $2 AND edicion_id = $3",
       [rubroId, versionId, edicionId],
@@ -337,11 +347,16 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
     if (existentes.length === 0) {
       throw new ErrorConfiguracion("rubro_inexistente", "El rubro no existe en la versión.");
     }
-    await client.query("DELETE FROM rubro_especialidad WHERE rubro_version_id = $1", [rubroId]);
+    // Conserva los vínculos que siguen seleccionados: pueden tener filas de planilla.
+    await client.query(
+      "DELETE FROM rubro_especialidad WHERE rubro_version_id = $1 AND NOT (especialidad_id = ANY($2::uuid[]))",
+      [rubroId, ids],
+    );
     for (const especialidadId of ids) {
       await client.query(
         `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
-         VALUES ($1, $2, $3)`,
+         VALUES ($1, $2, $3)
+         ON CONFLICT (rubro_version_id, especialidad_id) DO NOTHING`,
         [rubroId, especialidadId, edicionId],
       );
     }

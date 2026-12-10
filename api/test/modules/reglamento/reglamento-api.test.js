@@ -349,6 +349,56 @@ test("las especialidades de un rubro son de la misma edición y se reemplazan co
   });
 });
 
+test("agregar una especialidad conserva las filas de la especialidad existente", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const rubro = await crearRubro(base);
+      const ruta = `${rutaRubros}/${rubro.id}/especialidades`;
+      await pedir(base, ruta, { metodo: "PUT", cuerpo: { especialidadIds: [especialidadDos] } });
+      const { rows: [comparsa] } = await pool.query(
+        "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Comparsa', 'PRIMERA') RETURNING id",
+        [edicion],
+      );
+      const { rows: [sujeto] } = await pool.query(
+        `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre)
+         VALUES ($1, $2, 'CARRO', 'Carro') RETURNING id`,
+        [edicion, comparsa.id],
+      );
+      const { rows: [fila] } = await pool.query(
+        `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+         VALUES ($1, $2, $3, $4, 'GENERADA', 1) RETURNING *`,
+        [edicion, rubro.id, sujeto.id, especialidadDos],
+      );
+      for (let intento = 0; intento < 2; intento++) {
+        const respuesta = await pedir(base, ruta, {
+          metodo: "PUT", cuerpo: { especialidadIds: [especialidadUno, especialidadDos] },
+        });
+        assert.equal(respuesta.status, 200, JSON.stringify(respuesta.cuerpo));
+        assert.deepEqual(respuesta.cuerpo.especialidadIds, [especialidadUno, especialidadDos]);
+      }
+      const retiro = await pedir(base, ruta, {
+        metodo: "PUT", cuerpo: { especialidadIds: [especialidadUno] },
+      });
+      assert.equal(retiro.status, 409);
+      const listado = await pedir(base, rutaRubros);
+      assert.deepEqual(listado.cuerpo.items[0].especialidadIds, [especialidadUno, especialidadDos]);
+      const { rows } = await pool.query("SELECT * FROM fila_planilla WHERE id = $1", [fila.id]);
+      assert.deepEqual(rows, [fila]);
+      await pool.query(
+        `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2,
+         publicada_en = CURRENT_TIMESTAMP WHERE id = $1`,
+        [versionBorrador, admin],
+      );
+      const publicada = await pedir(base, ruta, {
+        metodo: "PUT", cuerpo: { especialidadIds: [especialidadUno, especialidadDos] },
+      });
+      assert.equal(publicada.status, 409);
+      assert.equal(publicada.cuerpo.error, "version_no_borrador");
+    });
+  });
+});
+
 test("un rubro con especialidades asignadas no se borra", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

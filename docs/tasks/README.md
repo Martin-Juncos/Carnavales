@@ -33,6 +33,7 @@ referencias a commits; sus bloqueos de revisión y rutas antiguas describen
 aquella etapa. Para retomar trabajo, contrastarlos con el contrato vigente.
 
 - **Configuración:** [issues](configurar-edicion/issues/),
+  [corrección al agregar especialidades con filas existentes](configurar-edicion/issues/08-agregar-especialidad-con-planilla.md),
   [plan de diseño de datos](configurar-edicion/historial/diseno-base-datos.md),
   [planillas por noche](configurar-edicion/historial/planillas-por-noche.md),
   [panel de planillas](configurar-edicion/historial/planilla-noche-admin.md) y

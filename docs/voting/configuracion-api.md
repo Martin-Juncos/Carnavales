@@ -84,6 +84,10 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 - En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.
 - Las especialidades de un rubro deben pertenecer a la misma edición.
+- Al guardar especialidades se conservan los vínculos que siguen seleccionados:
+  agregar otra especialidad en borrador no borra ni recrea las filas existentes.
+  Quitar una especialidad referenciada por filas de planilla devuelve `409 con_dependencias`
+  y revierte toda la operación. Una selección sin cambios también exige `BORRADOR`.
 - El orden de los rubros es único dentro de la versión (migración `0011`). Un orden repetido responde
   `409 orden_existente`; para cambiarlo de varios rubros a la vez, usar `PUT rubros/orden`.
 - Códigos nuevos: `version_inexistente` (404), `rubro_inexistente`, `requisito_inexistente`,
