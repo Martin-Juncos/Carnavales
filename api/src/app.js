@@ -22,9 +22,26 @@ import { manejarErrores } from "./http/manejo-errores.js";
 // auth es opcional: sin él solo quedan /health y, si hay clienteDir, el cliente web.
 export function createApp({ pool, auth, appUrl, enviarInvitacion, secret, baseUrl, clienteDir, trustProxy = false }) {
   const app = express();
+  app.disable("x-powered-by");
   // Con un proxy delante, request.ip sale de X-Forwarded-For solo si el número de saltos es confiable.
   // Sin esto, todos los usuarios detrás del proxy compartirían la IP y el límite por IP sería injusto.
   app.set("trust proxy", trustProxy);
+
+  const usaHttps = typeof baseUrl === "string" && baseUrl.startsWith("https://");
+  app.use((request, response, next) => {
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    );
+    if (request.secure || usaHttps) {
+      response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    next();
+  });
 
   // Better Auth gestiona sus propias rutas. Se monta antes de cualquier middleware de cuerpo.
   if (auth) {

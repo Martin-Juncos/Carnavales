@@ -74,20 +74,60 @@ export function loadAuthConfig(env = process.env, { port = 3000, host = "127.0.0
     throw new Error("BETTER_AUTH_SECRET must not use a development placeholder.");
   }
 
-  // Si no se indica BETTER_AUTH_URL, se arma con el host y el puerto del servidor.
+  const esProduccion = env.NODE_ENV === "production";
+  if (esProduccion && new Set(secret).size < 10) {
+    throw new Error("BETTER_AUTH_SECRET must have sufficient entropy in production.");
+  }
+
+  // Si no se indica BETTER_AUTH_URL, se arma con el host y el puerto del servidor (solo fuera de producción).
   // APP_URL es la dirección del cliente web (para los enlaces de invitación).
-  const baseUrl = env.BETTER_AUTH_URL?.trim() || `http://${host}:${port}`;
-  const appUrl = env.APP_URL?.trim() || "http://127.0.0.1:5173";
+  const rawBaseUrl = env.BETTER_AUTH_URL?.trim();
+  const rawAppUrl = env.APP_URL?.trim();
+  if (esProduccion && !rawBaseUrl) {
+    throw new Error("BETTER_AUTH_URL must be an https:// URL in production.");
+  }
+  if (esProduccion && !rawAppUrl) {
+    throw new Error("APP_URL must be an https:// URL in production.");
+  }
+
+  const baseUrl = rawBaseUrl || `http://${host}:${port}`;
+  const appUrl = rawAppUrl || "http://127.0.0.1:5173";
+  let parsedBaseUrl;
+  let parsedAppUrl;
   try {
-    new URL(baseUrl);
+    parsedBaseUrl = new URL(baseUrl);
   } catch {
     throw new Error("BETTER_AUTH_URL must be a valid URL.");
   }
   try {
-    new URL(appUrl);
+    parsedAppUrl = new URL(appUrl);
   } catch {
     throw new Error("APP_URL must be a valid URL.");
   }
 
+  if (esProduccion && parsedBaseUrl.protocol !== "https:") {
+    throw new Error("BETTER_AUTH_URL must be an https:// URL in production.");
+  }
+  if (esProduccion && parsedAppUrl.protocol !== "https:") {
+    throw new Error("APP_URL must be an https:// URL in production.");
+  }
+
   return { secret, baseUrl, appUrl };
+}
+
+// Tope de envíos OTP por IP dentro de la ventana de 10 minutos.
+// Por defecto 30 para contemplar múltiples jurados detrás del Wi-Fi/NAT del predio.
+export function loadOtpRateLimitConfig(env = process.env) {
+  const limpio = env.OTP_MAX_PER_IP?.trim();
+  if (limpio === undefined || limpio === "") {
+    return { maximoPorIp: 30 };
+  }
+  if (!/^\d+$/.test(limpio)) {
+    throw new Error("OTP_MAX_PER_IP must be an integer between 1 and 1000.");
+  }
+  const maximoPorIp = Number(limpio);
+  if (!Number.isInteger(maximoPorIp) || maximoPorIp < 1 || maximoPorIp > 1000) {
+    throw new Error("OTP_MAX_PER_IP must be an integer between 1 and 1000.");
+  }
+  return { maximoPorIp };
 }

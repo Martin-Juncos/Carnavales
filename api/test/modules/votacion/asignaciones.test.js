@@ -1009,3 +1009,29 @@ test("el catálogo de noches y especialidades exige administrador", { skip }, as
     });
   });
 });
+
+test("impide revocar una asignación sin suplencia cuando la noche ya está OPEN", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const asigNocheAbierta = "77777777-0000-0000-0000-000000000099";
+    await pool.query(
+      `INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [asigNocheAbierta, edicion2027, juradoUno, nocheDos, especialidadJ1, admin],
+    );
+
+    await conServidor(appAsignaciones(pool), async (base) => {
+      const respuesta = await del(base, `/api/admin/asignaciones/${asigNocheAbierta}`, admin);
+      assert.equal(respuesta.status, 409, JSON.stringify(respuesta.cuerpo));
+      assert.equal(respuesta.cuerpo.error, "noche_abierta");
+    });
+
+    await assert.rejects(
+      pool.query(
+        "UPDATE asignacion_jurado SET estado = 'REVOCADA', revocada_por = $2, revocada_en = now() WHERE id = $1",
+        [asigNocheAbierta, admin],
+      ),
+      { code: "23514", message: "NOCHE_ABIERTA" },
+    );
+  });
+});

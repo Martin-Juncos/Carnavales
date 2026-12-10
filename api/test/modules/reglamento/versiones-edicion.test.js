@@ -205,3 +205,48 @@ test(
     });
   }),
 );
+
+test(
+  "preserva la jerarquía padre_id y el indicador evaluable al copiar una versión",
+  { skip },
+  async () => withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const rubroPadre = "70000000-0000-0000-0000-000000000010";
+    const rubroHijo = "70000000-0000-0000-0000-000000000011";
+    const rubroInfo = "70000000-0000-0000-0000-000000000012";
+    await pool.query("ALTER TABLE rubro_version DISABLE TRIGGER ALL");
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, evaluable, orden)
+       VALUES
+         ($1, $4, $5, 'PADRE', 'Rubro Padre', 'BATERIA', false, 2),
+         ($2, $4, $5, 'HIJO', 'Subítem Hijo', 'BATERIA', true, 3),
+         ($3, $4, $5, 'INFO', 'Fila informativa', 'BATERIA', false, 4)`,
+      [rubroPadre, rubroHijo, rubroInfo, publicada, edicion],
+    );
+    await pool.query("UPDATE rubro_version SET padre_id = $1 WHERE id = $2", [rubroPadre, rubroHijo]);
+    await pool.query("ALTER TABLE rubro_version ENABLE TRIGGER ALL");
+
+    const app = appVersiones(pool);
+    await conServidor(app, async (base) => {
+      const res = await pedir(base, `/${edicion}/versiones`, {
+        metodo: "POST", cuerpo: { fuenteVersionId: publicada },
+      });
+      assert.equal(res.status, 201);
+
+      const { rows: [nueva] } = await pool.query(
+        "SELECT id FROM version_reglamento WHERE numero = 2 AND edicion_id = $1",
+        [edicion],
+      );
+      const { rows: copiados } = await pool.query(
+        "SELECT id, codigo, padre_id, evaluable FROM rubro_version WHERE version_id = $1 ORDER BY orden",
+        [nueva.id],
+      );
+      const porCodigo = new Map(copiados.map((r) => [r.codigo, r]));
+      assert.equal(porCodigo.get("PADRE").evaluable, false);
+      assert.equal(porCodigo.get("PADRE").padre_id, null);
+      assert.equal(porCodigo.get("HIJO").evaluable, true);
+      assert.equal(porCodigo.get("HIJO").padre_id, porCodigo.get("PADRE").id);
+      assert.equal(porCodigo.get("INFO").evaluable, false);
+    });
+  }),
+);

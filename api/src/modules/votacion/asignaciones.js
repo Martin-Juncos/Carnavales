@@ -307,8 +307,15 @@ export async function revocarAsignacion(pool, { id, actorId }) {
   const asignacionId = uuidRequerido(id, "La asignación debe ser un identificador válido.");
 
   return conTransaccion(pool, async (client) => {
+    const { rows: [noche] } = await client.query(
+      `SELECT n.estado FROM noche n JOIN asignacion_jurado a ON a.noche_id = n.id
+        WHERE a.id = $1 FOR SHARE OF n`, [asignacionId],
+    );
     await exigirAsignacionActiva(client, asignacionId);
     await impedirCambioGenericoDeSuplencia(client, asignacionId);
+    if (noche?.estado !== "DRAFT") {
+      throw new ErrorAsignacion("noche_abierta", "No se puede revocar una asignación después de abrir la noche.");
+    }
     await marcarRevocada(client, asignacionId, actorId);
     await registrarAuditoria(client, actorId, operacionRevocacion, asignacionId);
     return leerAsignacion(client, asignacionId);

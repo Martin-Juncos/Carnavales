@@ -126,6 +126,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0037` | Color primario visual opcional por comparsa (`comparsa.color_primario`, hexadecimal `#rrggbb`) para tematizar las tarjetas de votación del jurado sin conexión. |
 | `0038` | Orden de presentación por noche (`orden_presentacion`) editable mientras su propia jornada sigue en `DRAFT`. |
 | `0039` | Actas individuales de registro de votación por jornada (`acta_planilla_jornada`, PDF con SHA-256 y descarga en lote) para firma manuscrita del jurado y escribano. |
+| `0040` | Protección en BD contra la revocación directa de asignaciones de jurado una vez abierta la noche (`NOCHE_ABIERTA`), preservando relevos por suplencia. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

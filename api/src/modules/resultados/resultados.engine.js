@@ -25,10 +25,9 @@ function asignarPosiciones(lista, campoPuntaje) {
 
 // Motor puro GOYA_2026_V1: determinístico y libre de efectos secundarios.
 export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, penalizaciones, parametros }) {
-  const rubrosEvaluables = rubros.filter((r) => r.evaluable);
-  const rubroPorId = new Map(rubrosEvaluables.map((r) => [r.id, r]));
+  const rubroPorId = new Map(rubros.map((r) => [r.id, r]));
   const hijosPorPadre = new Map();
-  for (const r of rubrosEvaluables) {
+  for (const r of rubros) {
     if (r.padreId && rubroPorId.has(r.padreId)) {
       if (!hijosPorPadre.has(r.padreId)) hijosPorPadre.set(r.padreId, []);
       hijosPorPadre.get(r.padreId).push(r.id);
@@ -48,7 +47,8 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
   };
 
   for (const p of puntajes) {
-    if (!rubroPorId.has(p.rubroVersionId) || !sujetoPorId.has(p.sujetoId)) continue;
+    const rubro = rubroPorId.get(p.rubroVersionId);
+    if (!rubro || !rubro.evaluable || !sujetoPorId.has(p.sujetoId)) continue;
     if (hijosPorPadre.has(p.rubroVersionId)) continue; // D25: padre nunca recibe nota manual
     registrarScore(p.rubroVersionId, p.sujetoId, Number(p.valor));
   }
@@ -71,7 +71,7 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
       registrarScore(rubroId, sId, suma);
     }
   }
-  for (const r of rubrosEvaluables) resolverPadre(r.id);
+  for (const r of rubros) resolverPadre(r.id);
 
   // 3. Penalizaciones activas agrupadas
   const descuentoBateria = new Map(); // `${comparsaId}:${rubroId}` -> number
@@ -91,18 +91,32 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
     }
   }
 
-  // 4. Resultados y ranking por rubro evaluable (premios individuales y grupales)
+  const cacheDescuentoBateria = new Map();
+  function descuentoBateriaEfectivo(comparsaId, rubroId, visitados = new Set()) {
+    const cacheKey = `${comparsaId}:${rubroId}`;
+    if (cacheDescuentoBateria.has(cacheKey)) return cacheDescuentoBateria.get(cacheKey);
+    if (visitados.has(rubroId)) return 0;
+    visitados.add(rubroId);
+    let total = descuentoBateria.get(cacheKey) ?? 0;
+    for (const hijoId of hijosPorPadre.get(rubroId) ?? []) {
+      total = round2(total + descuentoBateriaEfectivo(comparsaId, hijoId, visitados));
+    }
+    cacheDescuentoBateria.set(cacheKey, total);
+    return total;
+  }
+
+  // 4. Resultados y ranking por rubro evaluable (o padre con hijos evaluables)
   const netoPorRS = new Map(); // `${rubroId}:${sujetoId}` -> { artistico, descuento, neto, comparsaId }
   const resultadosRubroSujeto = [];
   const empates = [];
 
-  for (const rubro of rubrosEvaluables) {
+  for (const rubro of rubros) {
     const sIds = [...(sujetosPorRubro.get(rubro.id) ?? [])];
     if (sIds.length === 0) continue;
     const candidatos = sIds.map((sId) => {
       const sujeto = sujetoPorId.get(sId);
       const art = artistico.get(claveRS(rubro.id, sId)) ?? 0;
-      const desc = descuentoBateria.get(`${sujeto.comparsaId}:${rubro.id}`) ?? 0;
+      const desc = descuentoBateriaEfectivo(sujeto.comparsaId, rubro.id);
       const neto = round2(Math.max(0, art - desc));
       netoPorRS.set(claveRS(rubro.id, sId), { artistico: art, descuento: desc, neto, comparsaId: sujeto.comparsaId });
       return {
@@ -141,8 +155,8 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
   }
 
   // 5. Resultado general de comparsas (D24 + A10 + D14)
-  const rubrosRaizComparsa = rubrosEvaluables.filter(
-    (r) => !r.padreId && r.sumaAComparsa && r.tipoRubro !== "ALEATORIO",
+  const rubrosRaizComparsa = rubros.filter(
+    (r) => !r.padreId && r.sumaAComparsa && r.tipoRubro !== "ALEATORIO" && (r.evaluable || hijosPorPadre.has(r.id)),
   );
   const categoriasElegibles = new Set(parametros.categoriasGenerales);
   const comparsasElegibles = comparsas.filter((c) => categoriasElegibles.has(c.categoria));
@@ -151,7 +165,8 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
     let puntajeFijos = 0;
     let puntajeNominativos = 0;
     let descuentoRubros = 0;
-    const carrosTotales = new Map(); // sujetoId -> total neto
+    let descuentoCarros = 0;
+    const carrosTotales = new Map(); // sujetoId -> total artístico
     const detalleRubros = [];
 
     for (const rubro of rubrosRaizComparsa) {
@@ -161,12 +176,13 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
 
       if (filasComparsa.length === 0) continue;
 
-      const descRubroComparsa = descuentoBateria.get(`${comparsa.id}:${rubro.id}`) ?? 0;
+      const descRubroComparsa = descuentoBateriaEfectivo(comparsa.id, rubro.id);
       descuentoRubros = round2(descuentoRubros + descRubroComparsa);
 
       if (rubro.tipoSujeto === "CARRO") {
+        descuentoCarros = round2(descuentoCarros + descRubroComparsa);
         for (const f of filasComparsa) {
-          carrosTotales.set(f.sId, round2((carrosTotales.get(f.sId) ?? 0) + f.neto));
+          carrosTotales.set(f.sId, round2((carrosTotales.get(f.sId) ?? 0) + f.artistico));
         }
       } else if (rubro.tipoRubro === "NOMINATIVO") {
         const mejor = Math.max(...filasComparsa.map((f) => f.neto));
@@ -185,7 +201,7 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
       .map(([sujetoId, puntaje]) => ({ sujetoId, puntaje }))
       .sort((a, b) => (b.puntaje - a.puntaje) || a.sujetoId.localeCompare(b.sujetoId));
     const carrosComputados = carrosOrdenados.slice(0, parametros.maxCarrosComparsa);
-    const puntajeCarros = round2(carrosComputados.reduce((acc, c) => acc + c.puntaje, 0));
+    const puntajeCarros = round2(Math.max(0, carrosComputados.reduce((acc, c) => acc + c.puntaje, 0) - descuentoCarros));
 
     const descuentoGeneral = descuentoGeneralPorComparsa.get(comparsa.id) ?? 0;
     const puntajeTotal = round2(Math.max(0, puntajeFijos + puntajeNominativos + puntajeCarros - descuentoGeneral));

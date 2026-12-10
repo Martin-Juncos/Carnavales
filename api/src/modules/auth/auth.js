@@ -1,11 +1,24 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import { contextoPeticion } from "../../http/contexto-peticion.js";
+import { HEADER_IP_INTERNA, contextoPeticion } from "../../http/contexto-peticion.js";
 import { registrarEnvioOtp } from "./limite-envio-otp.js";
 
 // Ruta interna de Better Auth que envía el código OTP del segundo factor.
 const rutaEnvioOtp = "/two-factor/send-otp";
+const rutaVerificarOtp = "/two-factor/verify-otp";
+
+// Endpoints de Better Auth deshabilitados por seguridad del dominio:
+// - 2FA por correo es obligatorio (no puede deshabilitarse ni usarse TOTP/códigos de respaldo).
+// - Los nombres oficiales mostrados en actas no pueden ser sobrescritos por el propio usuario.
+const rutasBloqueadas = new Set([
+  "/two-factor/disable",
+  "/two-factor/enable",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/update-user",
+]);
 
 // Devuelve el id del usuario al que pertenece el desafío de segundo factor.
 // Lee la cookie firmada `two_factor` del mismo modo que lo hace Better Auth.
@@ -35,20 +48,49 @@ export function createAuth({
   origenesConfiables = [],
   // Envía el enlace de recuperación de contraseña. Recibe { user, token }.
   enviarRecuperacion = sinEntregaConfigurada,
+  // Tope de envíos OTP por IP dentro de la ventana (configurable para Wi-Fi NAT del evento).
+  maximoOtpPorIp,
 }) {
   return betterAuth({
     // Better Auth rechaza con 403 cualquier petición cuyo origen no esté aquí (además de baseUrl).
     trustedOrigins: origenesConfiables,
+    // La IP del cliente se toma únicamente de la cabecera interna validada por Express trust proxy.
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [HEADER_IP_INTERNA],
+      },
+    },
     hooks: {
-      // Se ejecuta antes de cada petición. Solo actúa sobre el envío del OTP.
+      // Se ejecuta antes de cada petición. Bloquea rutas prohibidas, trustDevice y aplica límites OTP.
       before: createAuthMiddleware(async (ctx) => {
+        if (rutasBloqueadas.has(ctx.path)) {
+          throw APIError.from("FORBIDDEN", {
+            message: "Operación no permitida.",
+            code: "OPERACION_NO_PERMITIDA",
+          });
+        }
+        if (ctx.path === rutaVerificarOtp && ctx.body?.trustDevice) {
+          throw APIError.from("BAD_REQUEST", {
+            message: "No se permite omitir el segundo factor en este dispositivo.",
+            code: "TRUST_DEVICE_NO_PERMITIDO",
+          });
+        }
         if (ctx.path !== rutaEnvioOtp) return;
         const usuarioId = await usuarioDelDesafio(ctx);
-        if (!usuarioId) return; // Better Auth rechaza el desafío inválido.
+        if (!usuarioId) {
+          throw APIError.from("UNAUTHORIZED", {
+            message: "Desafío de segundo factor inválido o vencido.",
+            code: "DESAFIO_2FA_REQUERIDO",
+          });
+        }
 
         // Aplica la espera por cuenta y el límite por IP. Si no se cumplen, no se envía nada.
         const { ip } = contextoPeticion.getStore() ?? { ip: "desconocida" };
-        const resultado = await registrarEnvioOtp(pool, { usuarioId, ip });
+        const resultado = await registrarEnvioOtp(pool, {
+          usuarioId,
+          ip,
+          ...(maximoOtpPorIp !== undefined ? { maximoPorIp: maximoOtpPorIp } : {}),
+        });
         if (!resultado.permitido) {
           throw APIError.from("TOO_MANY_REQUESTS", {
             message:
@@ -171,8 +213,8 @@ export function createAuth({
           // El código se guarda cifrado, no en texto claro.
           storeOTP: "encrypted",
           digits: 6,
-          // Vence a los 3 minutos (180 segundos).
-          period: 3 * 60,
+          // Vence a los 3 minutos (Better Auth recibe el período en minutos).
+          period: 3,
           // Después de 5 intentos fallidos el código deja de servir.
           allowedAttempts: 5,
           // Envía el código usando la función recibida; si falla, marca la petición para responder error.

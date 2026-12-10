@@ -85,7 +85,8 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
 
     const { rows: rubros } = await client.query(
       `SELECT id, codigo, nombre, tipo_sujeto, suma_a_comparsa, tipo_rubro, nominados_maximos,
-              nominados_maximos_por_comparsa, permite_no_presentado, orden, categoria_id
+              nominados_maximos_por_comparsa, permite_no_presentado, orden, categoria_id,
+              padre_id, evaluable
          FROM rubro_version WHERE version_id = $1 ORDER BY orden`,
       [fuente.id],
     );
@@ -96,16 +97,28 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
         `INSERT INTO rubro_version
            (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa,
             tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa,
-            permite_no_presentado, orden, categoria_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+            permite_no_presentado, orden, categoria_id, evaluable)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [
           id, nueva.id, edicionId, rubro.codigo, rubro.nombre, rubro.tipo_sujeto,
           rubro.suma_a_comparsa, rubro.tipo_rubro, rubro.nominados_maximos,
           rubro.nominados_maximos_por_comparsa, rubro.permite_no_presentado,
           rubro.orden, rubro.categoria_id ? (categoriaIds.get(rubro.categoria_id) ?? null) : null,
+          rubro.evaluable,
         ],
       );
       rubroIds.set(rubro.id, id);
+    }
+
+    for (const rubro of rubros) {
+      if (!rubro.padre_id) continue;
+      const padreDestino = rubroIds.get(rubro.padre_id);
+      if (padreDestino) {
+        await client.query(
+          "UPDATE rubro_version SET padre_id = $1 WHERE id = $2",
+          [padreDestino, rubroIds.get(rubro.id)],
+        );
+      }
     }
 
     const { rows: relaciones } = await client.query(

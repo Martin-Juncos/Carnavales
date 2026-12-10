@@ -179,10 +179,97 @@ test("si la entrega del código falla, la respuesta es error y no hay sesión", 
 
     await conServidor(app, port, async (url) => {
       const desafio = await iniciarDesafio(url, datos.email, datos.password);
-      const envio = await pedirCodigo(url, desafio);
-      assert.equal(envio.status, 503);
-      const cuerpo = await envio.text();
+      const envio = await fetch(`${url}/api/auth/two-factor/send-otp`, { method: "POST", headers: { "content-type": "application/json", origin: url }, body: "{}" });
+      assert.equal(envio.status, 401);
+      const envio1 = await pedirCodigo(url, desafio);
+      assert.equal(envio1.status, 503);
+      const cuerpo = await envio1.text();
       assert.doesNotMatch(cuerpo, /SMTP caído/, "el detalle técnico no debe llegar al cliente");
+    });
+  });
+});
+
+test("endurecimiento 2FA: bloquea desactivar 2FA, update-user, trustDevice, send-otp sin desafío y expira OTP en 3 min", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const port = await puertoLibre();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    await bootstrapFirstAdmin({ pool, secret, baseUrl, ...datos });
+
+    const codigos = [];
+    const auth = createAuth({
+      pool,
+      secret,
+      baseUrl,
+      sendOTP: async ({ otp }) => {
+        codigos.push(otp);
+      },
+    });
+    const app = createApp({ pool, auth, baseUrl });
+
+    await conServidor(app, port, async (url) => {
+      const desafio = await iniciarDesafio(url, datos.email, datos.password);
+
+      // El envío OTP crea una verificación con vencimiento a ~3 minutos (no 180 minutos).
+      const antes = Date.now();
+      const envio = await pedirCodigo(url, desafio);
+      assert.equal(envio.status, 200);
+      assert.equal(codigos.length, 1);
+
+      const { rows: [verif] } = await pool.query(
+        "SELECT vence_en FROM verificacion WHERE identificador LIKE '2fa-otp-%' ORDER BY creado_en DESC LIMIT 1",
+      );
+      assert.ok(verif);
+      const ttlMs = verif.vence_en.getTime() - antes;
+      assert.ok(ttlMs > 120_000 && ttlMs <= 210_000, `TTL esperado ~3 min, recibido ${ttlMs} ms`);
+
+      // Cabeceras de seguridad HTTP activas y sin X-Powered-By.
+      assert.equal(envio.headers.get("x-powered-by"), null);
+      assert.equal(envio.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(envio.headers.get("x-frame-options"), "DENY");
+      assert.equal(envio.headers.get("referrer-policy"), "no-referrer");
+      assert.ok(envio.headers.get("content-security-policy"));
+
+      // trustDevice: true se rechaza explícitamente sin iniciar sesión ni emitir cookie de confianza.
+      const conTrust = await fetch(`${url}/api/auth/two-factor/verify-otp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url, cookie: desafio },
+        body: JSON.stringify({ code: codigos[0], trustDevice: true }),
+      });
+      assert.equal(conTrust.status, 400);
+      assert.equal(cookiesDe(conTrust), "");
+
+      // Verificación normal completa el inicio de sesión.
+      const verificacion = await fetch(`${url}/api/auth/two-factor/verify-otp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url, cookie: desafio },
+        body: JSON.stringify({ code: codigos[0] }),
+      });
+      assert.equal(verificacion.status, 200);
+      const sesion = cookiesDe(verificacion);
+
+      // send-otp con sesión autenticada pero sin cookie de desafío se rechaza (401) y no envía correos.
+      const sendConSesion = await fetch(`${url}/api/auth/two-factor/send-otp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url, cookie: sesion },
+        body: JSON.stringify({}),
+      });
+      assert.equal(sendConSesion.status, 401);
+      assert.equal(codigos.length, 1);
+
+      // Desactivar 2FA o renombrarse por cuenta propia están prohibidos (403).
+      const desactivar = await fetch(`${url}/api/auth/two-factor/disable`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url, cookie: sesion },
+        body: JSON.stringify({ password: datos.password }),
+      });
+      assert.equal(desactivar.status, 403);
+
+      const renombrar = await fetch(`${url}/api/auth/update-user`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url, cookie: sesion },
+        body: JSON.stringify({ name: "Nombre Falsificado" }),
+      });
+      assert.equal(renombrar.status, 403);
     });
   });
 });
