@@ -11,10 +11,11 @@ async function abrirMenu() {
 test("the closure client posts an explicit JSON confirmation", async () => {
   const fetch = vi.fn(async () => Response.json({ estado: "CLOSED" }));
   await crearClienteApi(fetch).cerrarNoche("e", "n");
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/noches/n/cierre", {
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/noches/n/cierre", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano sees a blocker and closes a ready night only after confirmation", async () => {
@@ -100,10 +101,11 @@ test("a failed night list can be retried without offering closure", async () => 
 test("the total-closure client posts an explicit JSON confirmation", async () => {
   const fetch = vi.fn(async () => Response.json({ edicionId: "e", estado: "CLOSED", cerradaEn: "2026-11-24T12:00:00Z" }));
   await crearClienteApi(fetch).cerrarVotacionTotal("e");
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/cierre", {
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/cierre", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano sees total-closure blockers and closes voting only after explicit confirmation", async () => {
@@ -196,7 +198,7 @@ test("the Escribano shell opens on the event summary and moves between stages", 
   fireEvent.click(await screen.findByRole("button", { name: "Entrar con este rol" }));
   await abrirMenu();
   const nav = within(await screen.findByRole("navigation", { name: "Etapas del escribano" }));
-  expect(nav.getByRole("button", { name: /^Resumen/ })).toHaveAttribute("aria-pressed", "true");
+  expect(nav.getByRole("button", { name: /^Resumen/ })).toHaveAttribute("aria-current", "page");
   expect(nav.getByRole("button", { name: /^Cierre de noche/ })).toHaveTextContent("1 de 2 cerradas");
   expect(screen.getByRole("button", { name: "Cambiar rol" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();

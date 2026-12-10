@@ -56,6 +56,7 @@ function ModalConfirmacion({ titulo, tono = "info", alConfirmar, alCancelar, env
       title={titulo}
       tone={tono}
       showCloseButton
+      closeDisabled={enviando}
       onClose={enviando ? () => {} : alCancelar}
       footer={(
         <>
@@ -76,7 +77,7 @@ function ModalConfirmacion({ titulo, tono = "info", alConfirmar, alCancelar, env
 // Panel administrativo de asignaciones. La API es la autoridad: si responde 403
 // no se muestra nada. Toda operación sensible pasa por un modal de confirmación;
 // cancelar no produce ninguna petición.
-export function PanelAsignaciones({ api, revisionCatalogos }) {
+export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
   const [datosPanel, setDatosPanel] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -95,7 +96,7 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
   const [recargar, setRecargar] = useState(0);
   // Se vuelve a consultar solo, para ver cambios hechos desde otro dispositivo; se pausa
   // mientras hay una confirmación abierta o un envío en curso.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmacion !== null || enviando });
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Las cuatro consultas son independientes, así que van en paralelo.
   useEffect(() => {
@@ -359,11 +360,11 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
             <div className="admin-tabla" role="region" aria-label="Cobertura de jurados" tabIndex={0}><table>
               <thead>
                 <tr>
-                  <th>Jurado</th>
-                  <th>Noche</th>
-                  <th>Especialidad</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
+                  <th scope="col">Jurado</th>
+                  <th scope="col">Noche</th>
+                  <th scope="col">Especialidad</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,33 +375,48 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
                     <td>{asignacion.especialidad.nombre}</td>
                     <td>{asignacion.estado}</td>
                     <td>
-                      {asignacion.estado === "ACTIVA" && !asignacion.suplencia && (
+                      {asignacion.estado === "ACTIVA" && !asignacion.suplencia && asignacion.noche.estado === "DRAFT" && (
                         <>
-                          {asignacion.noche.estado === "DRAFT" && (
-                            <button type="button" onClick={() => abrirReemplazo(asignacion)}>Reemplazar</button>
-                          )}{" "}
                           <button
                             type="button"
+                            aria-label={`Reemplazar asignación de ${nombreDe(asignacion)}`}
+                            onClick={() => abrirReemplazo(asignacion)}
+                          >
+                            Reemplazar
+                          </button>{" "}
+                          <button
+                            type="button"
+                            aria-label={`Revocar asignación de ${nombreDe(asignacion)}`}
                             onClick={() => setConfirmacion({ tipo: "revocacion", asignacion })}
                           >
                             Revocar
-                          </button>
-                          {asignacion.noche.estado === "DRAFT" && (
-                            <button type="button" onClick={() => {
+                          </button>{" "}
+                          <button
+                            type="button"
+                            aria-label={`Registrar suplentes para ${nombreDe(asignacion)}`}
+                            onClick={() => {
                               setSuplentes(["", ""]);
                               setConfirmacion({ tipo: "registroSuplentes", asignacion });
-                            }}>Registrar suplentes</button>
-                          )}
+                            }}
+                          >
+                            Registrar suplentes
+                          </button>
                         </>
                       )}
                       {asignacion.estado === "ACTIVA" && asignacion.suplencia && (
                         asignacion.suplencia.abiertaParaEditar && !asignacion.suplencia.borradorGuardado
                           ? <span>Planilla abierta para editar. Relevo directo bloqueado.</span>
                           : asignacion.noche.estado !== "CLOSED" && (
-                            <button type="button" onClick={() => {
-                              setSuplentes(["", ""]);
-                              setConfirmacion({ tipo: "activarSuplente", asignacion });
-                            }}>Activar suplente</button>
+                            <button
+                              type="button"
+                              aria-label={`Activar suplente para ${nombreDe(asignacion)}`}
+                              onClick={() => {
+                                setSuplentes(["", ""]);
+                                setConfirmacion({ tipo: "activarSuplente", asignacion });
+                              }}
+                            >
+                              Activar suplente
+                            </button>
                           )
                       )}
                     </td>

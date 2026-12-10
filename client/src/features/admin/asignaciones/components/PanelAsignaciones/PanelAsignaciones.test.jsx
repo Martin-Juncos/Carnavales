@@ -163,19 +163,39 @@ test("registers two substitutes and activates one only after confirmation", asyn
     activarSuplente: vi.fn(async () => ({ ok: true })),
   };
   render(<PanelAsignaciones api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Registrar suplentes" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Registrar suplentes/ }));
   let dialogo = within(screen.getByRole("dialog"));
   fireEvent.change(dialogo.getByLabelText("Primer suplente"), { target: { value: "b" } });
   fireEvent.change(dialogo.getByLabelText("Segundo suplente"), { target: { value: "c" } });
   expect(api.registrarSuplentes).not.toHaveBeenCalled();
   fireEvent.click(dialogo.getByRole("button", { name: "Registrar suplentes" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Activar suplente" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Activar suplente/ }));
   expect(api.registrarSuplentes).toHaveBeenCalledWith("a1", ["b", "c"]);
-  expect(screen.queryByRole("button", { name: "Revocar" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Revocar/ })).not.toBeInTheDocument();
   dialogo = within(screen.getByRole("dialog"));
   fireEvent.change(dialogo.getByLabelText("Suplente"), { target: { value: "c" } });
   expect(api.activarSuplente).not.toHaveBeenCalled();
   fireEvent.click(dialogo.getByRole("button", { name: "Activar suplente" }));
   await screen.findByText("Suplente activado.");
   expect(api.activarSuplente).toHaveBeenCalledWith("a1", "c");
+});
+
+test("no ofrece Revocar ni Reemplazar cuando la noche ya está OPEN o CLOSED", async () => {
+  const nocheAbierta = { id: "n-open", nombre: "Noche Abierta", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval", anio: 2027 } };
+  const nocheCerrada = { id: "n-closed", nombre: "Noche Cerrada", estado: "CLOSED", edicion: { id: "e1", nombre: "Carnaval", anio: 2027 } };
+  const esp = { id: "esp1", nombre: "Vestuario", codigo: "V", activa: true, edicion: { id: "e1", nombre: "Carnaval", anio: 2027 } };
+  const jur = { id: "j1", nombre: "Ana" };
+  render(<PanelAsignaciones api={{
+    listarJurados: async () => ok([jur]),
+    listarNoches: async () => ok([nocheAbierta, nocheCerrada]),
+    listarEspecialidades: async () => ok([esp]),
+    listarAsignaciones: async () => ok([
+      { id: "a-open", estado: "ACTIVA", jurado: jur, noche: nocheAbierta, especialidad: esp },
+      { id: "a-closed", estado: "ACTIVA", jurado: jur, noche: nocheCerrada, especialidad: esp },
+    ]),
+  }} />);
+
+  expect(await screen.findByRole("region", { name: "Cobertura de jurados" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Revocar/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Reemplazar/ })).not.toBeInTheDocument();
 });

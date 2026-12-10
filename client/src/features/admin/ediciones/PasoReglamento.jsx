@@ -66,11 +66,21 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const [rubroAEliminar, setRubroAEliminar] = useState(null);
   const [rubroAEditar, setRubroAEditar] = useState(null);
   const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
+  const [cambioEspecialidadPendiente, setCambioEspecialidadPendiente] = useState(null);
+  const [cambioTipoPendiente, setCambioTipoPendiente] = useState(null);
 
   const versionId = versionActiva?.id ?? null;
   const editable = !soloLectura && versionActiva?.estado === "BORRADOR";
-  // Rubros y categorías se vuelven a pedir solos (cambios de otro administrador); en pausa mientras se guarda.
-  const { pulso } = useActualizacionEnVivo({ pausado: guardando || rubroAEliminar !== null || categoriaAEliminar !== null });
+  // Rubros y categorías se vuelven a pedir solos (cambios de otro administrador); en pausa mientras se guarda o confirma.
+  const { pulso } = useActualizacionEnVivo({
+    pausado:
+      guardando
+      || rubroAEliminar !== null
+      || rubroAEditar !== null
+      || categoriaAEliminar !== null
+      || cambioEspecialidadPendiente !== null
+      || cambioTipoPendiente !== null,
+  });
 
   useEffect(() => {
     if (!versionId || typeof api.listarRubros !== "function") return;
@@ -251,8 +261,21 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     }
   }
 
-  async function alternarEspecialidad(rubro, especialidadId) {
+  function pedirCambioEspecialidad(rubro, especialidadId) {
     if (!editable || guardando || typeof api.asignarEspecialidadesRubro !== "function") return;
+    const especialidad = especialidades.find((e) => e.id === especialidadId);
+    const marcada = (rubro.especialidadIds ?? []).includes(especialidadId);
+    setCambioEspecialidadPendiente({
+      rubro,
+      especialidadId,
+      especialidadNombre: especialidad?.nombre ?? especialidadId,
+      marcada,
+    });
+  }
+
+  async function alternarEspecialidad() {
+    if (!cambioEspecialidadPendiente || !editable || guardando || typeof api.asignarEspecialidadesRubro !== "function") return;
+    const { rubro, especialidadId } = cambioEspecialidadPendiente;
     const actuales = new Set(rubro.especialidadIds ?? []);
     if (actuales.has(especialidadId)) actuales.delete(especialidadId);
     else actuales.add(especialidadId);
@@ -272,12 +295,19 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     } catch {
       avisar(grupo, "No se pudo actualizar el rubro. Revisá la conexión.", "error");
     } finally {
+      setCambioEspecialidadPendiente(null);
       setGuardando(false);
     }
   }
 
-  async function cambiarTipoSujeto(rubro, tipoSujeto) {
+  function pedirCambioTipo(rubro, tipoSujeto) {
     if (!editable || guardando || tipoSujeto === rubro.tipoSujeto || typeof api.actualizarRubro !== "function") return;
+    setCambioTipoPendiente({ rubro, tipoSujeto });
+  }
+
+  async function cambiarTipoSujeto() {
+    if (!cambioTipoPendiente || !editable || guardando || typeof api.actualizarRubro !== "function") return;
+    const { rubro, tipoSujeto } = cambioTipoPendiente;
     const grupo = grupoDe(rubro);
     setGuardando(true);
     setMensaje(null);
@@ -292,6 +322,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     } catch {
       avisar(grupo, "No se pudo actualizar el rubro. Revisá la conexión.", "error");
     } finally {
+      setCambioTipoPendiente(null);
       setGuardando(false);
     }
   }
@@ -444,8 +475,8 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 alAbrirFormulario={() => { setMensaje(null); setFormularioEn(grupo.clave); }}
                 alCerrarFormulario={() => setFormularioEn(null)}
                 alCrearRubro={(datos) => crearRubro(grupo.clave, datos)}
-                alAlternarEspecialidad={alternarEspecialidad}
-                alCambiarTipo={cambiarTipoSujeto}
+                alAlternarEspecialidad={pedirCambioEspecialidad}
+                alCambiarTipo={pedirCambioTipo}
                 alEliminarRubro={setRubroAEliminar}
                 alEditarRubro={setRubroAEditar}
                 alEliminarCategoria={setCategoriaAEliminar}
@@ -456,12 +487,16 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       </section>
 
       {categoriaAEliminar && (
-        <Modal title="Eliminar categoría" onClose={() => setCategoriaAEliminar(null)}>
+        <Modal
+          title="Eliminar categoría"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setCategoriaAEliminar(null); }}
+        >
           <p>
             ¿Confirmás eliminar la categoría <strong>{categoriaAEliminar.nombre}</strong>? No tiene rubros, así que
             no se pierde ningún ítem de la planilla.
           </p>
-          <button type="button" onClick={() => setCategoriaAEliminar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setCategoriaAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoCategoria}>
             Confirmar eliminación
           </button>
@@ -469,14 +504,58 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       )}
 
       {rubroAEliminar && (
-        <Modal title="Eliminar rubro" onClose={() => setRubroAEliminar(null)}>
+        <Modal
+          title="Eliminar rubro"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setRubroAEliminar(null); }}
+        >
           <p>
             ¿Confirmás eliminar el rubro <strong>{rubroAEliminar.nombre}</strong>? Los rubros siguientes se
             renumeran para no dejar huecos.
           </p>
-          <button type="button" onClick={() => setRubroAEliminar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setRubroAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoRubro}>
             Confirmar eliminación
+          </button>
+        </Modal>
+      )}
+
+      {cambioEspecialidadPendiente && (
+        <Modal
+          title="Cambiar especialidades del rubro"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setCambioEspecialidadPendiente(null); }}
+        >
+          <p>
+            ¿Confirmás {cambioEspecialidadPendiente.marcada ? "quitar" : "asignar"} la especialidad{" "}
+            <strong>{cambioEspecialidadPendiente.especialidadNombre}</strong> en el rubro{" "}
+            <strong>{cambioEspecialidadPendiente.rubro.nombre}</strong>?
+          </p>
+          <button type="button" disabled={guardando} onClick={() => setCambioEspecialidadPendiente(null)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={guardando} onClick={alternarEspecialidad}>
+            {guardando ? "Guardando…" : "Confirmar cambio"}
+          </button>
+        </Modal>
+      )}
+
+      {cambioTipoPendiente && (
+        <Modal
+          title="Cambiar sujeto del rubro"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setCambioTipoPendiente(null); }}
+        >
+          <p>
+            ¿Confirmás cambiar qué puntúa el rubro <strong>{cambioTipoPendiente.rubro.nombre}</strong> de{" "}
+            <strong>{etiquetaTipoSujeto(cambioTipoPendiente.rubro.tipoSujeto)}</strong> a{" "}
+            <strong>{etiquetaTipoSujeto(cambioTipoPendiente.tipoSujeto)}</strong>?
+          </p>
+          <button type="button" disabled={guardando} onClick={() => setCambioTipoPendiente(null)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={guardando} onClick={cambiarTipoSujeto}>
+            {guardando ? "Guardando…" : "Confirmar cambio"}
           </button>
         </Modal>
       )}
@@ -727,6 +806,7 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
       title="Editar rubro"
       icon="edit"
       showCloseButton
+      closeDisabled={guardando}
       initialFocusRef={nombreRef}
       onClose={alCerrar}
       footer={(

@@ -264,18 +264,18 @@ function TablaRanking({ comparsas, activo }) {
   return (
     <section className={styles.bloque}>
       <h4 className={styles.bloqueTitulo}>Ranking general de comparsas</h4>
-      <div className={styles.tablaWrap}>
+      <div className={styles.tablaWrap} role="region" tabIndex={0} aria-label="Ranking general de comparsas">
         <table>
           <thead>
             <tr>
-              <th>Pos.</th>
-              <th>Comparsa</th>
-              <th>Fijos</th>
-              <th>Nominativos</th>
-              <th>Carros</th>
-              <th>Desc. general</th>
-              <th>Total</th>
-              <th>Estado</th>
+              <th scope="col">Pos.</th>
+              <th scope="col">Comparsa</th>
+              <th scope="col">Fijos</th>
+              <th scope="col">Nominativos</th>
+              <th scope="col">Carros</th>
+              <th scope="col">Desc. general</th>
+              <th scope="col">Total</th>
+              <th scope="col">Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -345,16 +345,16 @@ function TablaRubros({ rubros, activo }) {
                 </p>
               ) : null}
             </div>
-            <div className={styles.tablaWrap}>
+            <div className={styles.tablaWrap} role="region" tabIndex={0} aria-label={`Resultados de ${tituloRubro(bloque.rubro)}`}>
               <table>
                 <thead>
                   <tr>
-                    <th>Pos.</th>
-                    <th>Sujeto</th>
-                    <th>Comparsa</th>
-                    <th>Artístico</th>
-                    <th>Descuento</th>
-                    <th>Neto</th>
+                    <th scope="col">Pos.</th>
+                    <th scope="col">Sujeto</th>
+                    <th scope="col">Comparsa</th>
+                    <th scope="col">Artístico</th>
+                    <th scope="col">Descuento</th>
+                    <th scope="col">Neto</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -401,17 +401,17 @@ function Escrutinio({ api, edicion, onCargar, cargando, error, puntajes }) {
       </button>
       {error && <p role="alert">{error}</p>}
       {puntajes && (
-        <div className={styles.tablaWrap}>
+        <div className={styles.tablaWrap} role="region" tabIndex={0} aria-label="Escrutinio de puntajes">
           <table>
             <thead>
               <tr>
-                <th>Noche</th>
-                <th>Especialidad</th>
-                <th>Jurado</th>
-                <th>Comparsa</th>
-                <th>Rubro</th>
-                <th>Sujeto</th>
-                <th>Nota</th>
+                <th scope="col">Noche</th>
+                <th scope="col">Especialidad</th>
+                <th scope="col">Jurado</th>
+                <th scope="col">Comparsa</th>
+                <th scope="col">Rubro</th>
+                <th scope="col">Sujeto</th>
+                <th scope="col">Nota</th>
               </tr>
             </thead>
             <tbody>

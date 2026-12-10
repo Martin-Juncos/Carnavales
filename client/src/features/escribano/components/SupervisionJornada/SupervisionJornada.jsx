@@ -685,7 +685,7 @@ export function SupervisionJornada({
                       <p className={styles.emptyStateCopy}>No hay planillas configuradas en esta jornada.</p>
                     </div>
                   ) : (
-                    <div className={styles.tableWrap}>
+                    <div className={styles.tableWrap} role="region" tabIndex={0} aria-label="Supervisión de planillas y evaluaciones">
                       <table>
                         <thead>
                           <tr>

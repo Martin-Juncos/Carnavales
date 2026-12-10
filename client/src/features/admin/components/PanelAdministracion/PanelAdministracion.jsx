@@ -115,7 +115,7 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
                 key={id}
                 type="button"
                 className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
-                aria-pressed={vista === id}
+                aria-current={vista === id ? "page" : undefined}
                 data-tooltip={!expandido ? etiqueta : undefined}
                 onClick={() => { cambiarVista(id); cerrar(); }}
               >
@@ -142,17 +142,17 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
         </header>
 
         <div className="admin-paneles" hidden={vista !== "votacion"}>
-          <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} />
+          <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} activo={vista === "votacion"} />
         </div>
 
         <div className="admin-paneles" hidden={vista !== "asignaciones"}>
-          <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} />
+          <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} activo={vista === "asignaciones"} />
         </div>
 
         {cuentasVisitadas && (
           <div className={`admin-paneles ${styles.cuentasPaneles}`} hidden={vista !== "cuentas"}>
-            <PanelUsuarios api={api} alCambiarJurados={actualizarCatalogos} />
-            <PanelInvitaciones api={api} />
+            <PanelUsuarios api={api} alCambiarJurados={actualizarCatalogos} activo={vista === "cuentas"} />
+            <PanelInvitaciones api={api} activo={vista === "cuentas"} />
           </div>
         )}
       </div>

@@ -361,7 +361,11 @@ export function PasoOperacionEnVivo({
       </div>
 
       {confirmarEdicion && (
-        <Modal title="Abrir edición" onClose={() => setConfirmarEdicion(false)}>
+        <Modal
+          title="Abrir edición"
+          closeDisabled={enviando}
+          onClose={() => { if (!enviando) setConfirmarEdicion(false); }}
+        >
           <p>
             Vas a habilitar la operación de <strong>{edicion.nombre} {edicion.anio}</strong>. Todavía podés completar el reglamento y definir el orden de pasada de cada jornada antes de abrirla.
           </p>
@@ -373,7 +377,11 @@ export function PasoOperacionEnVivo({
       )}
 
       {nocheAAbrir && (
-        <Modal title="Abrir jornada para votación" onClose={() => setNocheAAbrir(null)}>
+        <Modal
+          title="Abrir jornada para votación"
+          closeDisabled={enviando}
+          onClose={() => { if (!enviando) setNocheAAbrir(null); }}
+        >
           <p>
             Vas a abrir <strong>{nocheAAbrir.nombre}</strong>. Al confirmar se congela el reglamento, el padrón y el orden de pasada de esta jornada, y se habilitan las planillas de los jurados asignados.
           </p>

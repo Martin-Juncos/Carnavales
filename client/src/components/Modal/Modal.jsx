@@ -47,6 +47,7 @@ export function Modal({
   children,
   footer,
   onClose,
+  closeDisabled = false,
   initialFocusRef,
   describedBy,
   showCloseButton = false,
@@ -57,17 +58,32 @@ export function Modal({
 }) {
   const iconoNombre = icon ?? ICONO_POR_TONO[tone] ?? 'info';
   const titleId = useId();
+  const backdropRef = useRef(null);
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
   onCloseRef.current = onClose;
+  closeDisabledRef.current = closeDisabled;
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
     if (!dialog) return undefined;
 
     const previouslyFocused = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    const hermanasInertes = [];
+    if (backdrop) {
+      for (const hijo of document.body.children) {
+        if (hijo !== backdrop && !hijo.inert && !hijo.hasAttribute('inert')) {
+          hijo.setAttribute('inert', '');
+          try { hijo.inert = true; } catch {}
+          hermanasInertes.push(hijo);
+        }
+      }
+    }
 
     const focusTarget = initialFocusRef?.current ?? getFocusable(dialog)[0] ?? dialog;
     focusTarget.focus();
@@ -76,7 +92,7 @@ export function Modal({
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onCloseRef.current?.();
+        if (!closeDisabledRef.current) onCloseRef.current?.();
         return;
       }
 
@@ -108,12 +124,16 @@ export function Modal({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      for (const hijo of hermanasInertes) {
+        hijo.removeAttribute('inert');
+        try { hijo.inert = false; } catch {}
+      }
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
   }, [initialFocusRef]);
 
   return createPortal(
-    <div className={styles.backdrop}>
+    <div ref={backdropRef} className={styles.backdrop}>
       <div
         ref={dialogRef}
         className={`${styles.modal} ${size === 'wide' ? styles.wide : ''}`}
@@ -129,6 +149,7 @@ export function Modal({
             variant="secondary"
             className={styles.close}
             aria-label="Cerrar"
+            disabled={closeDisabled}
             onClick={onClose}
           >
             <svg

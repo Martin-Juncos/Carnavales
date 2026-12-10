@@ -7,21 +7,23 @@ test("the penalizaciones client posts explicit JSON confirmations", async () => 
   const fetch = vi.fn(async () => Response.json({ id: "p1" }));
   const api = crearClienteApi(fetch);
   await api.registrarPenalizacion("e1", { operationId: "op1", tipo: "MINIMO_INTEGRANTES" });
-  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/penalizaciones", {
+  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/penalizaciones", expect.objectContaining({
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ operationId: "op1", tipo: "MINIMO_INTEGRANTES", confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
   await api.anularPenalizacion("e1", "p1", { motivoAnulacion: "Error", referenciaActaAnulacion: "Acta 2" });
-  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/penalizaciones/p1/anular", {
+  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/penalizaciones/p1/anular", expect.objectContaining({
     method: "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ motivoAnulacion: "Error", referenciaActaAnulacion: "Acta 2", confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano previews D14 discount, registers after confirmation, and voids an active penalty", async () => {
@@ -95,7 +97,7 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   });
   expect(typeof api.registrarPenalizacion.mock.calls[0][1].operationId).toBe("string");
 
-  fireEvent.click(within(seccionPenalizaciones).getByRole("button", { name: "Anular" }));
+  fireEvent.click(within(seccionPenalizaciones).getByRole("button", { name: /^Anular/ }));
   const modalAnular = screen.getByRole("dialog");
   fireEvent.change(within(modalAnular).getByLabelText("Motivo de anulación"), { target: { value: "Rectificada" } });
   fireEvent.change(within(modalAnular).getByLabelText("Referencia de acta de anulación"), { target: { value: "Acta 13" } });
@@ -141,7 +143,7 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Las penalizaciones quedaron congeladas por el cierre total.");
   expect(within(seccion).queryByRole("button", { name: "Registrar penalización" })).toBeNull();
-  expect(within(seccion).queryByRole("button", { name: "Anular" })).toBeNull();
+  expect(within(seccion).queryByRole("button", { name: /^Anular/ })).toBeNull();
 });
 
 test("failed penalty confirmation renders a single alert inside the modal and clears on cancel", async () => {

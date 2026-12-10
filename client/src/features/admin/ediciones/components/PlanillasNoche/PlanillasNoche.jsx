@@ -257,8 +257,9 @@ export function PlanillasNoche({ edicion, api, planillas }) {
       {confirmacion && (
         <Modal
           title={confirmacion === "vacia" ? "Confirmar lista vacía" : "Guardar planilla"}
+          closeDisabled={guardando}
           initialFocusRef={cancelar}
-          onClose={() => setConfirmacion(null)}
+          onClose={() => { if (!guardando) setConfirmacion(null); }}
         >
           {confirmacion === "vacia" ? (
             <p>No se evaluará ninguna fila de <strong>{especialidad.nombre}</strong> en <strong>{noche.nombre}</strong>. La confirmación queda registrada en la auditoría.</p>

@@ -129,6 +129,7 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
 }
 
 .admin-vistas button[aria-pressed="true"],
+.admin-vistas button[aria-current="page"],
 .admin-paneles button[type="submit"]:not(:disabled) {
   border-color: var(--color-admin-accent);
   background: var(--color-admin-accent);
@@ -136,6 +137,7 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
 }
 
 .admin-vistas button[aria-pressed="true"]:hover,
+.admin-vistas button[aria-current="page"]:hover,
 .admin-paneles button[type="submit"]:not(:disabled):hover {
   background: var(--color-admin-accent);
   color: var(--color-white);

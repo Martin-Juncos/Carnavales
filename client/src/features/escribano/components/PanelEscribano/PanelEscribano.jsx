@@ -137,6 +137,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [intento, setIntento] = useState(0);
   const [revisionNoches, setRevisionNoches] = useState(0);
   const [revisionEdiciones, setRevisionEdiciones] = useState(0);
+  const [modalCierreAbierto, setModalCierreAbierto] = useState(false);
   const nochesRef = useRef(null);
   const edicionesRef = useRef(null);
 
@@ -145,7 +146,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const tienePenalizaciones = tieneCierreTotal && typeof api.listarPenalizaciones === "function";
   const tieneResultados = tieneCierreTotal && typeof api.obtenerResultadosEdicion === "function";
   // Noches y eventos se vuelven a consultar solos: así se ve cuándo otra persona abre o cierra una.
-  const { pulso, enLinea } = useActualizacionEnVivo();
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: modalCierreAbierto });
 
   useEffect(() => {
     let vigente = true;
@@ -247,7 +248,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                 key={id}
                 type="button"
                 className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
-                aria-pressed={vista === id}
+                aria-current={vista === id ? "page" : undefined}
                 data-tooltip={!expandido ? (pista ? `${texto} · ${pista}` : texto) : undefined}
                 onClick={() => { irA(id); cerrar(); }}
               >
@@ -376,6 +377,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                         key={noche.id}
                         api={api}
                         noche={noche}
+                        alPausar={setModalCierreAbierto}
                         alCerrar={() => {
                           setNoches((actual) => actual.map((item) =>
                             item.id === noche.id ? { ...item, estado: "CLOSED" } : item));
@@ -410,6 +412,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                     api={api}
                     edicion={evento}
                     revisionNoches={revisionNoches}
+                    alPausar={setModalCierreAbierto}
                     alCerrar={(cerradaEn) => {
                       setEdiciones((actual) => actual.map((item) =>
                         item.id === evento.id ? { ...item, estado: "CLOSED", cerradaEn } : item));
@@ -533,7 +536,7 @@ function ResumenEvento({ evento, noches, tieneCierreTotal, tienePenalizaciones, 
   );
 }
 
-function CierreNoche({ api, noche, alCerrar }) {
+function CierreNoche({ api, noche, alCerrar, alPausar }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
@@ -544,6 +547,11 @@ function CierreNoche({ api, noche, alCerrar }) {
   // Mientras la noche está abierta, el estado se vuelve a consultar cada pocos segundos para ver
   // llegar las planillas de los jurados. Se pausa mientras se confirma o se envía el cierre.
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
+
+  useEffect(() => {
+    alPausar?.(confirmar || enviando);
+    return () => alPausar?.(false);
+  }, [alPausar, confirmar, enviando]);
 
   useEffect(() => {
     if (cerrada) return;
@@ -698,7 +706,7 @@ function AvancePlanillas({ avance }) {
   );
 }
 
-function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
+function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
@@ -707,6 +715,11 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
   const { id } = edicion;
   const cerrada = edicion.estado === "CLOSED";
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
+
+  useEffect(() => {
+    alPausar?.(confirmar || enviando);
+    return () => alPausar?.(false);
+  }, [alPausar, confirmar, enviando]);
 
   useEffect(() => {
     if (cerrada) return;

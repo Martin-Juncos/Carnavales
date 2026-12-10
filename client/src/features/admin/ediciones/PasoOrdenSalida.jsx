@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 export function PasoOrdenSalida({
@@ -183,7 +184,7 @@ export function PasoOrdenSalida({
                       <li key={comparsaId} className={styles.ordenRow}>
                         <div className={styles.ordenRowIdentity}>
                           <span className={styles.ordenPos} aria-hidden="true">{idx + 1}</span>
-                          {comparsa?.logoDataUrl && (
+                          {esLogoDataUrlSeguro(comparsa?.logoDataUrl) && (
                             <img src={comparsa.logoDataUrl} alt="" className={styles.ordenMiniLogo} />
                           )}
                           <span className={styles.ordenNombre}>
@@ -259,10 +260,15 @@ export function PasoOrdenSalida({
       )}
 
       {confirmar && (
-        <Modal title="Guardar orden de salida" onClose={() => setConfirmar(false)}>
+        <Modal
+          title="Guardar orden de salida"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setConfirmar(false); }}
+        >
           <p>
             Guardar el orden de salida de <strong>{nocheSeleccionada?.nombre}</strong> con{" "}
-            {ordenIds?.length ?? 0} {(ordenIds?.length ?? 0) === 1 ? "comparsa" : "comparsas"}.
+            {ordenIds?.length ?? 0} {(ordenIds?.length ?? 0) === 1 ? "comparsa" : "comparsas"}.{" "}
+            Al guardar en una jornada en borrador, también se resincronizan sus selecciones de planilla.
           </p>
           <button type="button" disabled={guardando} onClick={() => setConfirmar(false)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={guardarOrden}>

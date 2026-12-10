@@ -4,6 +4,7 @@ import {
   normalizarColorHex,
   variablesEstiloComparsa,
 } from "../../../shared/theme/paleta-comparsa.js";
+import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./PasoPadron.module.css";
 
 const COLOR_BASE_SELECTOR = "#e91e63";
@@ -132,7 +133,7 @@ export function SelectorColorComparsa({
         >
           <div className={`${styles.colorPreviewHeader} ${tieneColor ? styles.colorPreviewHeaderThemed : ""}`}>
             <div className={styles.colorPreviewComparsaRow}>
-              {logoDataUrl?.startsWith("data:image/") ? (
+              {esLogoDataUrlSeguro(logoDataUrl) ? (
                 <img src={logoDataUrl} alt="" className={styles.colorPreviewLogo} />
               ) : (
                 <span className={styles.colorPreviewMonograma} aria-hidden="true">{inicial}</span>

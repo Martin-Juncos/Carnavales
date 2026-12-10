@@ -63,6 +63,8 @@ test("renombrar un sujeto actualiza solo su nombre", async () => {
   fireEvent.click(sec.getByRole("button", { name: "Editar Carro 1: Templo" }));
   fireEvent.change(sec.getByLabelText("Nuevo nombre"), { target: { value: "Carro 1: Nuevo" } });
   fireEvent.click(sec.getByRole("button", { name: "Guardar nombre" }));
+  expect(api.actualizarSujeto).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar nombre del sujeto" })).getByRole("button", { name: "Confirmar cambio" }));
 
   await waitFor(() => expect(api.actualizarSujeto).toHaveBeenCalledWith("e1", "s-carro", { nombre: "Carro 1: Nuevo" }));
   expect(await sec.findByText("Carro 1: Nuevo")).toBeVisible();
@@ -118,6 +120,12 @@ test("un grupo muestra sus integrantes: se agregan personas de la edición y se 
   await grupo.findByRole("option", { name: "Ana Gómez" });
   fireEvent.change(grupo.getByLabelText("Persona"), { target: { value: "p1" } });
   fireEvent.click(grupo.getByRole("button", { name: "Agregar integrante" }));
+  expect(api.agregarIntegranteGrupo).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Agregar integrante" })).getByRole("button", { name: "Cancelar" }));
+  expect(api.agregarIntegranteGrupo).not.toHaveBeenCalled();
+
+  fireEvent.click(grupo.getByRole("button", { name: "Agregar integrante" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Agregar integrante" })).getByRole("button", { name: "Confirmar" }));
 
   // La opción del selector también dice "Ana Gómez": se busca el integrante en la lista.
   await waitFor(() => expect(grupo.getByText("Ana Gómez", { selector: "span" })).toBeVisible());

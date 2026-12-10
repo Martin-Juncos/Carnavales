@@ -174,6 +174,16 @@ test("cambiar qué se puntúa en un rubro guarda el tipo elegido sin forzarlo a 
   const selector = await screen.findByRole("combobox", { name: "Puntúa Traje de reina" });
   expect(selector).toHaveValue("TRAJE");
   fireEvent.change(selector, { target: { value: "CARROZA_REINA" } });
+  expect(actualizarRubro).not.toHaveBeenCalled();
+
+  // Cancelar no modifica ni llama a la API
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar sujeto del rubro" })).getByRole("button", { name: "Cancelar" }));
+  expect(actualizarRubro).not.toHaveBeenCalled();
+  expect(selector).toHaveValue("TRAJE");
+
+  // Confirmar ejecuta la actualización
+  fireEvent.change(selector, { target: { value: "CARROZA_REINA" } });
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar sujeto del rubro" })).getByRole("button", { name: "Confirmar cambio" }));
 
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith("e1", "v1", "r1", { tipoSujeto: "CARROZA_REINA" }));
   expect(await screen.findByText(/ahora puntúa: Carroza de reina/)).toBeVisible();

@@ -43,21 +43,24 @@ test("the resultados client posts explicit JSON confirmations", async () => {
   const fetch = vi.fn(async () => Response.json({ id: "calc1" }));
   const api = crearClienteApi(fetch);
   await api.calcularResultados("e1");
-  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calcular", {
+  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calcular", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
   await api.resolverEmpate("e1", "calc1", "emp1", { ganadorId: "c1", motivoResolucion: "Sorteo", referenciaActa: "Acta 9" });
-  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calc1/empates/emp1/resolver", {
+  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calc1/empates/emp1/resolver", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ganadorId: "c1", motivoResolucion: "Sorteo", referenciaActa: "Acta 9", confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
   await api.publicarResultados("e1", "calc1");
-  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/resultados/calc1/publicar", {
+  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/resultados/calc1/publicar", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano calculates, resolves a pending tie, and publishes official results", async () => {

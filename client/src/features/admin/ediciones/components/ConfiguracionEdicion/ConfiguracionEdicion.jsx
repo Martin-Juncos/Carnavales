@@ -81,7 +81,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   // El progreso y el estado del reglamento se releen solos, para reflejar lo que cargan otros
   // administradores. Cada paso refresca además sus propias listas.
-  const { pulso, enLinea } = useActualizacionEnVivo();
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmarNuevaVersion || creandoVersion });
 
   // Relee los conteos al cambiar de etapa, para reflejar lo que se cargó en otra etapa (p. ej. comparsas).
   useEffect(() => {
@@ -356,7 +356,11 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       )}
 
       {confirmarNuevaVersion && (
-        <Modal title="Crear versión nueva del reglamento" onClose={() => setConfirmarNuevaVersion(false)}>
+        <Modal
+          title="Crear versión nueva del reglamento"
+          closeDisabled={creandoVersion}
+          onClose={() => { if (!creandoVersion) setConfirmarNuevaVersion(false); }}
+        >
           <p>
             Vas a copiar la <strong>Versión {versionActiva?.numero}</strong> en una nueva versión en
             borrador. La publicada queda intacta; las selecciones de planilla por noche no se
@@ -550,6 +554,7 @@ function Coleccion({
           title={tituloEdicion ?? `Editar ${nombreColeccion}`}
           icon="edit"
           showCloseButton
+          closeDisabled={guardandoEdicion}
           initialFocusRef={nombreEdicionRef}
           onClose={() => { if (!guardandoEdicion) setEditando(null); }}
           footer={(

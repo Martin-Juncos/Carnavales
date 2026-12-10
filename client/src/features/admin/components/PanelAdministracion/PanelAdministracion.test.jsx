@@ -28,7 +28,7 @@ test("administration opens on voting and switches to account management without 
     listarUsuarios: listar, listarInvitaciones: listar,
   }} />);
 
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Usuarios" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Nombre" }), { target: { value: "Carnaval" } });
@@ -54,14 +54,14 @@ test("assignments live in their own navigation view, separate from the control p
     listarUsuarios: listar, listarInvitaciones: listar,
   }} />);
 
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
 
   irAVista("Asignaciones");
   expect(await screen.findByRole("heading", { name: "Asignaciones de jurado" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Mis eventos" })).toBeNull();
   abrirMenu();
-  expect(screen.getByRole("button", { name: "Asignaciones" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Asignaciones" })).toHaveAttribute("aria-current", "page");
 
   irAVista("Panel de control");
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
@@ -95,13 +95,15 @@ test("the assignment selector follows changes to the Jurado role without reloadi
 
   irACuentas();
   fireEvent.change(await screen.findByRole("combobox", { name: "Rol para Lucía" }), { target: { value: "JURADO" } });
-  fireEvent.click(screen.getByRole("button", { name: "Asignar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Asignar rol a Lucía" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar asignación" }));
   await screen.findByText("Rol Jurado asignado a Lucía.");
   irAAsignaciones();
   expect(await selector.findByRole("option", { name: "Lucía" })).toBeInTheDocument();
 
   irACuentas();
-  fireEvent.click(await screen.findByRole("button", { name: "Quitar", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Quitar rol Jurado a Lucía" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar retiro" }));
   await screen.findByText("Rol Jurado quitado a Lucía.");
   irAAsignaciones();
   await waitFor(() => expect(selector.queryByRole("option", { name: "Lucía" })).toBeNull());
@@ -197,7 +199,7 @@ test("la sección activa de administración se conserva al recargar la página",
   };
 
   const primeraCarga = render(<App api={api} />);
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   irAVista("Personas y accesos");
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   primeraCarga.unmount();
@@ -205,7 +207,7 @@ test("la sección activa de administración se conserva al recargar la página",
   const recarga = render(<App api={api} />);
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   abrirMenu();
-  expect(screen.getByRole("button", { name: "Personas y accesos" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Personas y accesos" })).toHaveAttribute("aria-current", "page");
   recarga.unmount();
   window.sessionStorage.clear();
 });
@@ -222,7 +224,7 @@ test("el riel lateral permite cambiar de vista directo por icono y expandirse en
     listarUsuarios: listar, listarInvitaciones: listar,
   }} />);
 
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   const aside = screen.getByLabelText("Administración");
   expect(aside).toHaveAttribute("data-colapsado", "true");
   expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();

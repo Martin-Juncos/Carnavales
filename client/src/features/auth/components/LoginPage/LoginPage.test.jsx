@@ -165,4 +165,19 @@ describe('LoginPage', () => {
 
     expect(onRecuperar).toHaveBeenCalledTimes(1);
   });
+
+  it('el enlace de recuperación dentro del ErrorModal cierra el modal y abre recuperación', async () => {
+    const user = userEvent.setup();
+    const onRecuperar = vi.fn();
+    renderizar(apiFalsa({ iniciarSesion: vi.fn(async () => respuesta(false, 401)) }), { onRecuperar });
+
+    await fillCredentials(user, credenciales);
+    const dialog = await screen.findByRole('dialog', { name: 'Error' });
+    await user.click(within(dialog).getByRole('link', { name: 'Olvidé mi contraseña' }));
+
+    expect(onRecuperar).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Error' })).not.toBeInTheDocument();
+    });
+  });
 });

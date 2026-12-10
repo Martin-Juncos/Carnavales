@@ -191,7 +191,30 @@ test("cada integrante muestra su representación y la puede editar", async () =>
   fireEvent.click(sec.getByRole("button", { name: "Editar representación de Ana Gómez" }));
   fireEvent.change(sec.getByLabelText("Representa"), { target: { value: "Reina de Comparsa: Aldana" } });
   fireEvent.click(sec.getByRole("button", { name: "Guardar representación" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Guardar representación" })).getByRole("button", { name: "Confirmar" }));
 
   await waitFor(() => expect(actualizarSujeto).toHaveBeenCalledWith("e1", "s-ana", { representacion: "Reina de Comparsa: Aldana" }));
   expect(await sec.findByText("Representa: Reina de Comparsa: Aldana")).toBeVisible();
+});
+
+test("marcar un rubro en la tarjeta de integrante pide confirmación en modal antes de nominar", async () => {
+  const filaAna = {
+    id: "f-r-reina", rubroId: "r-reina", sujetoId: "s-ana", sujetoNombre: "Ana Gómez", comparsaId: "c1",
+    comparsaNombre: "Poramba", especialidadId: "esp1", origen: "MANUAL", excluida: false,
+  };
+  const { nominarEnRubro } = montar({}, [filaAna]);
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
+  const sec = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
+  const rubrosAna = within(await sec.findByRole("group", { name: "Rubros de Ana Gómez" }));
+
+  fireEvent.click(rubrosAna.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Cancelar" }));
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+
+  fireEvent.click(rubrosAna.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" }));
 });

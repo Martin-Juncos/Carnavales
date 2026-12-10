@@ -266,6 +266,13 @@ test("stepper opens Categorías y rubros, applies fixed scale 1-5, creates a rub
 
   const especialidadesRubro = within(regionRubros.getByRole("group", { name: "Especialidades que puntúan Batería de comparsa" }));
   fireEvent.click(especialidadesRubro.getByRole("checkbox", { name: "Batería" }));
+  expect(asignarEspecialidadesRubro).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar especialidades del rubro" })).getByRole("button", { name: "Cancelar" }));
+  expect(asignarEspecialidadesRubro).not.toHaveBeenCalled();
+
+  fireEvent.click(especialidadesRubro.getByRole("checkbox", { name: "Batería" }));
+  const modalEspecialidad = within(screen.getByRole("dialog", { name: "Cambiar especialidades del rubro" }));
+  fireEvent.click(modalEspecialidad.getByRole("button", { name: "Confirmar cambio" }));
   await seccion.findByText(/Especialidades actualizadas/);
   expect(asignarEspecialidadesRubro).toHaveBeenCalledWith("e1", "v1", "r1", ["esp1"]);
 });

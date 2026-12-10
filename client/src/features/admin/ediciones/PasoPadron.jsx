@@ -6,6 +6,7 @@ import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
 import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
+import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./PasoPadron.module.css";
 import controles from "./ControlesEdicion.module.css";
 
@@ -50,6 +51,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const [comparsaAEditar, setComparsaAEditar] = useState(null);
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
+  const [asignacionAAgregar, setAsignacionAAgregar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
   const [guardando, setGuardando] = useState(false);
   // Cada aviso se muestra junto a lo que lo produjo: la lista de comparsas o la comparsa abierta.
@@ -61,7 +63,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   // Comparsas, integrantes y sujetos se vuelven a pedir solos (cambios de otro administrador);
   // en pausa mientras se guarda o se confirma algo, para no pisar la operación en curso.
   const { pulso } = useActualizacionEnVivo({
-    pausado: guardando || comparsaAEditar !== null || comparsaAEliminar !== null || asignacionAQuitar !== null,
+    pausado:
+      guardando
+      || comparsaAEditar !== null
+      || comparsaAEliminar !== null
+      || asignacionAQuitar !== null
+      || asignacionAAgregar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
   const rubrosPersona = todosLosRubros
@@ -376,9 +383,16 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     const filaIds = persona.rubros.get(rubro.id) ?? [];
     if (filaIds.length > 0) {
       setAsignacionAQuitar({ comparsaId: comparsa.id, nombre: persona.nombre, rubroNombre: rubro.nombre, filaIds });
-    } else {
-      nominarRubroAPersona(comparsa, persona, rubro);
+    } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
+      setAsignacionAAgregar({ comparsa, persona, rubro });
     }
+  }
+
+  async function confirmarAgregarAsignacion() {
+    if (!asignacionAAgregar || guardando) return;
+    const { comparsa, persona, rubro } = asignacionAAgregar;
+    await nominarRubroAPersona(comparsa, persona, rubro);
+    setAsignacionAAgregar(null);
   }
 
   const puedeCrearComparsa = !soloLectura && typeof api.crearComparsa === "function";
@@ -406,7 +420,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                 <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
                   <div className={styles.comparsaFila}>
                     <div className={styles.comparsaIdentidad}>
-                      {comparsa.logoDataUrl?.startsWith("data:image/") ? (
+                      {esLogoDataUrlSeguro(comparsa.logoDataUrl) ? (
                         <img src={comparsa.logoDataUrl} alt={`Logo de ${comparsa.nombre}`} className={styles.logo} />
                       ) : (
                         <span className={styles.logoVacio} aria-hidden="true">{comparsa.nombre.charAt(0)}</span>
@@ -533,23 +547,48 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       )}
 
       {comparsaAEliminar && (
-        <Modal title="Eliminar comparsa" onClose={() => setComparsaAEliminar(null)}>
+        <Modal
+          title="Eliminar comparsa"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setComparsaAEliminar(null); }}
+        >
           <p>
             ¿Confirmás eliminar la comparsa <strong>{comparsaAEliminar.nombre}</strong>? Si ya tiene integrantes
             o historial, el sistema no la eliminará.
           </p>
-          <button type="button" onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoComparsa}>Confirmar eliminación</button>
         </Modal>
       )}
 
       {asignacionAQuitar && (
-        <Modal title="Quitar participante del rubro" onClose={() => setAsignacionAQuitar(null)}>
+        <Modal
+          title="Quitar participante del rubro"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAQuitar(null); }}
+        >
           <p>
             ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro <strong>{asignacionAQuitar.rubroNombre}</strong>?
           </p>
-          <button type="button" onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarQuitarAsignacion}>Confirmar</button>
+        </Modal>
+      )}
+
+      {asignacionAAgregar && (
+        <Modal
+          title="Asignar rubro al participante"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAAgregar(null); }}
+        >
+          <p>
+            ¿Confirmás nominar a <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+            <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+          </p>
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAAgregar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={confirmarAgregarAsignacion}>
+            {guardando ? "Asignando…" : "Confirmar asignación"}
+          </button>
         </Modal>
       )}
     </>
@@ -896,6 +935,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
       title="Editar comparsa"
       icon="edit"
       showCloseButton
+      closeDisabled={guardando}
       initialFocusRef={nombreRef}
       onClose={alCerrar}
       footer={(

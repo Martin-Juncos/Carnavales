@@ -182,4 +182,56 @@ describe("MenuLateral modo riel", () => {
     expect(aside).toHaveAttribute("data-colapsado", "true");
     expect(screen.getByRole("button", { name: "Etapa compacta" })).toBeVisible();
   });
+
+  it("en modo riel en móvil atrapa el foco, bloquea scroll del body y restaura foco al cerrar", () => {
+    const matchOriginal = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === "(max-width: 900px)",
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    const contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    try {
+      const { unmount } = render(
+        <ProveedorAccionesHeader contenedor={contenedor}>
+          <MenuLateral modo="riel" titulo="Administración">
+            {() => <button type="button">Sección 1</button>}
+          </MenuLateral>
+        </ProveedorAccionesHeader>,
+      );
+
+      const mobileTrigger = within(contenedor).getByLabelText("Abrir menú móvil");
+      mobileTrigger.style.display = "grid";
+      mobileTrigger.focus();
+      fireEvent.click(mobileTrigger);
+
+      const aside = screen.getByLabelText("Administración");
+      expect(aside).toHaveAttribute("data-expandido", "true");
+      expect(document.body.style.overflow).toBe("hidden");
+
+      const botones = within(aside).getAllByRole("button");
+      const primero = botones[0];
+      const ultimo = botones[botones.length - 1];
+      expect(primero).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+      expect(ultimo).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Tab" });
+      expect(primero).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(aside).toHaveAttribute("data-colapsado", "true");
+      expect(document.body.style.overflow).toBe("");
+      expect(mobileTrigger).toHaveFocus();
+
+      unmount();
+    } finally {
+      window.matchMedia = matchOriginal;
+      document.body.style.overflow = "";
+      contenedor.remove();
+    }
+  });
 });

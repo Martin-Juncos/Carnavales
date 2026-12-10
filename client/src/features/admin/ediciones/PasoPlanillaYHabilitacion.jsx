@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Modal } from "../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PlanillasNoche } from "./components/PlanillasNoche/PlanillasNoche.jsx";
 import { PasoOperacionEnVivo } from "./PasoOperacionEnVivo.jsx";
@@ -27,6 +28,7 @@ export function PasoPlanillaYHabilitacion({
   const [checklist, setChecklist] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState(null);
   const [sincronizando, setSincronizando] = useState(false);
+  const [confirmarSincronizacion, setConfirmarSincronizacion] = useState(false);
   const [mostrarExcepciones, setMostrarExcepciones] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -40,8 +42,8 @@ export function PasoPlanillaYHabilitacion({
   // sincronizan selecciones para las jornadas competitivas que sigan en borrador.
   const puedeSincronizar = !soloLectura && versionActiva
     && (esBorrador || hayNocheDraft);
-  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza.
-  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando });
+  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza o se confirma.
+  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando || confirmarSincronizacion });
 
   useEffect(() => {
     if (!versionId || typeof api.obtenerChecklistPublicacion !== "function") return;
@@ -68,28 +70,32 @@ export function PasoPlanillaYHabilitacion({
     setError("");
     setAviso("");
     setAvisosSincronizacion([]);
-    const res = await sincronizarPlanillaEdicion({
-      edicionId: edicion.id,
-      versionActiva,
-      noches,
-      especialidades,
-      api,
-      planillas,
-    });
-    setSincronizando(false);
-    if (!res.ok) {
-      setError(res.mensaje);
-      return;
+    try {
+      const res = await sincronizarPlanillaEdicion({
+        edicionId: edicion.id,
+        versionActiva,
+        noches,
+        especialidades,
+        api,
+        planillas,
+      });
+      if (!res.ok) {
+        setError(res.mensaje);
+        return;
+      }
+      setAviso(
+        `Planillas sincronizadas: ${res.seleccionesGuardadas} ${
+          res.seleccionesGuardadas === 1 ? "selección actualizada" : "selecciones actualizadas"
+        } en ${res.jornadasSincronizadas} ${
+          res.jornadasSincronizadas === 1 ? "jornada" : "jornadas"
+        }.`,
+      );
+      setAvisosSincronizacion(res.avisos ?? []);
+      setRecarga((n) => n + 1);
+    } finally {
+      setSincronizando(false);
+      setConfirmarSincronizacion(false);
     }
-    setAviso(
-      `Planillas sincronizadas: ${res.seleccionesGuardadas} ${
-        res.seleccionesGuardadas === 1 ? "selección actualizada" : "selecciones actualizadas"
-      } en ${res.jornadasSincronizadas} ${
-        res.jornadasSincronizadas === 1 ? "jornada" : "jornadas"
-      }.`,
-    );
-    setAvisosSincronizacion(res.avisos ?? []);
-    setRecarga((n) => n + 1);
   }
 
   const bloqueantes = checklist?.bloqueantes ?? [];
@@ -125,7 +131,7 @@ export function PasoPlanillaYHabilitacion({
       {!soloLectura && versionActiva && (
         <div className={styles.inlineActions} style={{ marginTop: "1rem", marginBottom: "1rem" }}>
           {puedeSincronizar && (
-            <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
+            <button type="button" disabled={sincronizando} onClick={() => setConfirmarSincronizacion(true)}>
               {sincronizando
                 ? "Sincronizando planillas…"
                 : esBorrador
@@ -209,6 +215,26 @@ export function PasoPlanillaYHabilitacion({
         alAbrirEdicion={alAbrirEdicion}
         alAbrirNoche={alAbrirNoche}
       />
+
+      {confirmarSincronizacion && (
+        <Modal
+          title={esBorrador ? "Preparar y sincronizar planillas" : "Sincronizar jornadas pendientes"}
+          closeDisabled={sincronizando}
+          onClose={() => { if (!sincronizando) setConfirmarSincronizacion(false); }}
+        >
+          <p>
+            {esBorrador
+              ? "Se generará la planilla base del reglamento en borrador y se sincronizarán las selecciones de las jornadas competitivas pendientes."
+              : "Se sincronizarán las selecciones de las jornadas competitivas que todavía están en borrador."}
+          </p>
+          <button type="button" disabled={sincronizando} onClick={() => setConfirmarSincronizacion(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
+            {sincronizando ? "Sincronizando…" : "Confirmar sincronización"}
+          </button>
+        </Modal>
+      )}
     </section>
   );
 }
