@@ -17,7 +17,7 @@ export function BrandPanel({ children }) {
           alt="Carnavales Goyanos"
         />
         <h1 id="portal-title" className={styles.title}>
-          Portal de votación
+          Portal oficial de votaciones
         </h1>
       </div>
       {children && <div className={styles.formSlot}>{children}</div>}
