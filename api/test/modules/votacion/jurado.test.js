@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
@@ -1506,5 +1507,50 @@ test("la planilla entrega logoDataUrl normalizado en comparsas sin duplicarlo en
         assert.equal("logoDataUrl" in f.sujeto.comparsa, false);
       }
     });
+  });
+});
+
+test("recepción rechaza No se presentó cuando el rubro tiene permite_no_presentado = false (API y trigger)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+
+    await conServidor(pool, async (base) => {
+      const rechazo = await enviar(base, juradoUno, {
+        operationId: randomUUID(),
+        asignacionId: asignacionActiva,
+        versionId: version,
+        puntajes: [
+          { filaId: primeraFila, valor: 5, noPresentado: false },
+          { filaId: ultimaFila, valor: 0, noPresentado: true },
+        ],
+      });
+      assert.equal(rechazo.status, 422);
+      assert.equal((await rechazo.json()).error, "puntajes_invalidos");
+    });
+
+    // Verificación directa en PostgreSQL del trigger sellar_planilla_recibida.
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const planillaId = randomUUID();
+      await client.query(
+        `INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id)
+         VALUES ($1, $2, 5, false, $4), ($1, $3, 0, true, $4)`,
+        [planillaId, primeraFila, ultimaFila, juradoUno],
+      );
+      await assert.rejects(
+        client.query(
+          `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [planillaId, randomUUID(), asignacionActiva, version, "a".repeat(64)],
+        ),
+        { code: "23514", message: "NO_PRESENTADO_NO_PERMITIDO" },
+      );
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
   });
 });

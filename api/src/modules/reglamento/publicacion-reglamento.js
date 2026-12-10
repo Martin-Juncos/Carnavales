@@ -274,6 +274,7 @@ export async function publicarVersion(pool, { edicionId, versionId, actorId }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "version_reglamento_publicada",
       entidadTipo: "version_reglamento",
       entidadId: versionId,

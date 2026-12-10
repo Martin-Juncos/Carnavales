@@ -167,6 +167,7 @@ export async function crearNoche(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_creada",
       entidadTipo: "noche",
       entidadId: noche.id,
@@ -224,6 +225,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_actualizada",
       entidadTipo: "noche",
       entidadId: nocheId,
@@ -321,6 +323,7 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_creada",
       entidadTipo: "especialidad",
       entidadId: especialidad.id,
@@ -379,6 +382,7 @@ export async function actualizarEspecialidad(pool, { edicionId, especialidadId, 
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_actualizada",
       entidadTipo: "especialidad",
       entidadId: especialidadId,

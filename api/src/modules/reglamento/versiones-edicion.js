@@ -170,10 +170,10 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
 
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "version_reglamento_creada_desde_publicada",
       entidadTipo: "version_reglamento",
       entidadId: nueva.id,
-      detalles: { numero: nueva.numero, copiadaDe: fuente.id },
     });
     await client.query("COMMIT");
     return {

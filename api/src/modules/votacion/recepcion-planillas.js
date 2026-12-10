@@ -39,7 +39,7 @@ function acuse(fila) {
 
 async function bloquearContexto(client, juradoId, asignacionId, permitirAcuseHistorico = false) {
   const { rows: [noche] } = await client.query(
-    `SELECT n.id, n.estado, ed.retirada_en, ed.estado AS estado_edicion
+    `SELECT n.id, n.estado, a.edicion_id, ed.retirada_en, ed.estado AS estado_edicion
        FROM noche n JOIN asignacion_jurado a ON a.noche_id = n.id
        JOIN edicion ed ON ed.id = a.edicion_id
       WHERE a.id = $1 AND a.jurado_id = $2 AND n.tipo = 'COMPETENCIA' FOR SHARE OF n, ed`,
@@ -73,7 +73,7 @@ async function recibir(client, juradoId, datos) {
   }
 
   const auditar = (operacion, entidadId) => registrarAuditoria(client, {
-    actorId: juradoId, operacion, entidadTipo: "planilla", entidadId,
+    actorId: juradoId, operacion, entidadTipo: "planilla", entidadId, edicionId: noche.edicion_id,
   });
   const rechazar = (codigo, mensaje) => { throw new ErrorAsignacion(codigo, mensaje); };
   if (noche.retirada_en || noche.estado_edicion === "CLOSED") {
@@ -122,6 +122,17 @@ async function recibir(client, juradoId, datos) {
     for (const { fila_id } of heredados) requeridas.delete(fila_id);
     if (!filas.length || puntajes.length !== requeridas.size || !puntajes.every((p) => requeridas.has(p.filaId))) {
       rechazar("puntajes_invalidos", "El envío debe incluir todas y solo las filas que requieren puntaje.");
+    }
+    const { rows: sinNoPresentado } = await client.query(
+      `SELECT f.id
+         FROM fila_planilla f
+         JOIN rubro_version r ON r.id = f.rubro_version_id
+        WHERE f.id = ANY($1::uuid[]) AND NOT r.permite_no_presentado`,
+      [[...requeridas]],
+    );
+    const prohibenNoPresentado = new Set(sinNoPresentado.map((r) => r.id));
+    if (puntajes.some((p) => p.noPresentado && prohibenNoPresentado.has(p.filaId))) {
+      rechazar("puntajes_invalidos", "Uno o más rubros no admiten «No se presentó».");
     }
     const id = randomUUID();
     const completos = [
@@ -229,8 +240,11 @@ export async function congelarBorradorTraspaso(pool, juradoId, asignacionId, cue
       [datos.asignacionId, datos.operationId, datos.versionId, juradoId, serializados],
     );
     await registrarAuditoria(client, {
-      actorId: juradoId, operacion: "borrador_traspaso_congelado", entidadTipo: "asignacion_jurado",
+      actorId: juradoId,
+      operacion: "borrador_traspaso_congelado",
+      entidadTipo: "asignacion_jurado",
       entidadId: datos.asignacionId,
+      edicionId: noche.edicion_id,
     });
     return { repetida: false, acuse: { ...acuse, confirmacionId: guardado.confirmacion_id } };
   });
@@ -242,7 +256,7 @@ export async function confirmarAcuseTraspaso(pool, juradoId, id, cuerpo) {
   const dispositivoId = uuidRequerido(cuerpo?.dispositivoId, "El dispositivo es obligatorio.").toLowerCase();
   const confirmacionId = uuidRequerido(cuerpo?.confirmacionId, "La confirmación es obligatoria.").toLowerCase();
   return conTransaccion(pool, async (client) => {
-    const { suplencia } = await bloquearContexto(client, juradoId, asignacionId);
+    const { noche, suplencia } = await bloquearContexto(client, juradoId, asignacionId);
     if (suplencia?.dispositivo_id !== dispositivoId) {
       throw new ErrorAsignacion("dispositivo_no_autorizado", "Solo el dispositivo registrado puede confirmar el acuse.");
     }
@@ -255,7 +269,11 @@ export async function confirmarAcuseTraspaso(pool, juradoId, id, cuerpo) {
         "UPDATE borrador_traspaso_jurado SET confirmado_en = CURRENT_TIMESTAMP WHERE asignacion_id = $1", [asignacionId],
       );
       await registrarAuditoria(client, {
-        actorId: juradoId, operacion: "acuse_traspaso_confirmado", entidadTipo: "asignacion_jurado", entidadId: asignacionId,
+        actorId: juradoId,
+        operacion: "acuse_traspaso_confirmado",
+        entidadTipo: "asignacion_jurado",
+        entidadId: asignacionId,
+        edicionId: noche.edicion_id,
       });
     }
     return { estado: "TRASPASO_CONFIRMADO", asignacionId, operationId };

@@ -5,8 +5,10 @@ import pg from "pg";
 export function createPool(databaseUrl) {
   const pool = new pg.Pool({
     connectionString: databaseUrl,
+    max: 20,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    statement_timeout: 30_000,
   });
   pool.on("error", () => {
     console.error("[db] error inesperado en conexión inactiva del pool");

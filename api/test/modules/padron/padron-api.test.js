@@ -383,6 +383,22 @@ test("sin administrador no se opera el padrón", { skip }, async () => {
         cuerpo: { nombreCompleto: "Ana" },
       });
       assert.equal(comoJurado.status, 403);
+
+      // UUIDs malformados en cuerpo responden 400 controlado (no 500 por error 22P02).
+      const comparsa = await crearComparsa(base, "Test UUID");
+      const sujetoInvalido = await pedir(base, `/${edicion}/comparsas/${comparsa.id}/sujetos`, {
+        metodo: "POST",
+        cuerpo: { tipoSujeto: "PERSONA", participanteId: "no-es-uuid" },
+      });
+      assert.equal(sujetoInvalido.status, 400);
+      assert.equal(sujetoInvalido.cuerpo.error, "sujeto_datos_invalidos");
+
+      const ordenInvalido = await pedir(base, `/${edicion}/noches/${noche}/orden`, {
+        metodo: "PUT",
+        cuerpo: { items: [{ comparsaId: "no-es-uuid", orden: 1 }] },
+      });
+      assert.equal(ordenInvalido.status, 400);
+      assert.equal(ordenInvalido.cuerpo.error, "orden_invalido");
     });
   });
 });

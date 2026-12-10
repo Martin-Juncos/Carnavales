@@ -102,8 +102,11 @@ export async function guardarPlanillaNoche(pool, { actorId, filaIds: entrada, ..
          JOIN fila_planilla f ON f.id = elegida.id`, [...claves, filaIds],
     );
     await registrarAuditoria(client, {
-      actorId, operacion: "planilla_noche_configurada", entidadTipo: "noche", entidadId: contexto.nocheId,
-      detalles: { versionId: contexto.versionId, especialidadId: contexto.especialidadId, vaciaConfirmada: filaIds.length === 0 },
+      actorId,
+      edicionId: contexto.edicionId,
+      operacion: "planilla_noche_configurada",
+      entidadTipo: "noche",
+      entidadId: contexto.nocheId,
     });
     return { configurada: true, filaIds };
   });

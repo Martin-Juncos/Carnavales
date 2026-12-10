@@ -75,7 +75,7 @@ El alta se permite mientras la noche esté en `DRAFT`, **incluso si la edición 
 
 ## `DELETE /api/admin/asignaciones/:id`
 
-Revoca la asignación. Es una **baja lógica**: el trigger de la migración 0007 rechaza cualquier `DELETE` físico y solo admite la transición `ACTIVA → REVOCADA`, conservando identidad, creador y fecha originales. La fila sigue apareciendo en el listado con `estado: "REVOCADA"` y `revocadaEn` poblado.
+Revoca la asignación mientras la noche esté en `DRAFT` (migración `0040`: si la noche está `OPEN` o `CLOSED`, responde `409 noche_abierta`). Es una **baja lógica**: el trigger de la migración 0007 rechaza cualquier `DELETE` físico y solo admite la transición `ACTIVA → REVOCADA`, conservando identidad, creador y fecha originales. La fila sigue apareciendo en el listado con `estado: "REVOCADA"` y `revocadaEn` poblado.
 
 Registra `asignacion_revocada` sobre la asignación original. Revocar dos veces responde `409` y no genera otra auditoría.
 
@@ -109,7 +109,7 @@ suplente registrado sin cambiar la noche ni la especialidad.
 | `especialidad_invalida` | 400 | La especialidad no existe, está inactiva o pertenece a otra edición. |
 | `asignacion_no_encontrada` | 404 | No existe la asignación indicada en la ruta. |
 | `asignacion_no_activa` | 409 | La asignación ya está revocada. |
-| `noche_abierta` | 409 | La noche está `OPEN` o `CLOSED`: no se admiten altas nuevas. |
+| `noche_abierta` | 409 | La noche está `OPEN` o `CLOSED`: no se admiten altas nuevas ni revocaciones directas (`0040`). |
 | `asignacion_duplicada` | 409 | Ya hay una asignación activa para ese jurado, noche y especialidad. |
 
 El índice único de asignaciones activas resuelve las peticiones simultáneas: de dos altas iguales, una responde `201` y la otra `409`. Las operaciones sobre la fila usan `FOR UPDATE`: de dos revocaciones o dos reemplazos concurrentes sobre la misma asignación, uno responde `200` y el otro `409 asignacion_no_activa`, sin operaciones duplicadas.

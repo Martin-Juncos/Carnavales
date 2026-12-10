@@ -61,6 +61,9 @@ export async function startServer({ env = process.env, logger = console } = {}) 
         trustProxy: config.trustProxy,
       }),
     );
+    server.keepAliveTimeout = 5_000;
+    server.headersTimeout = 15_000;
+    server.requestTimeout = 60_000;
 
     // Espera a que el servidor quede escuchando; si el puerto está ocupado, la promesa falla.
     await new Promise((resolve, reject) => {
@@ -73,9 +76,18 @@ export async function startServer({ env = process.env, logger = console } = {}) 
       pool,
       // Cierra primero el servidor (sin aceptar conexiones nuevas) y luego el pool de la base.
       close: async () => {
-        await new Promise((resolve, reject) => {
-          server.close((error) => (error ? reject(error) : resolve()));
-        });
+        const temporizador = setTimeout(() => {
+          server.closeAllConnections?.();
+        }, 10_000);
+        temporizador.unref?.();
+        try {
+          await new Promise((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+            server.closeIdleConnections?.();
+          });
+        } finally {
+          clearTimeout(temporizador);
+        }
         await pool.end();
       },
     };

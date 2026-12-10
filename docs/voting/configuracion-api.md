@@ -56,8 +56,7 @@ desvincula el origen y se preservan su contenido y estado. La inmutabilidad de
 votos y la auditoría append-only siguen vigentes fuera de esta operación.
 
 La ruta usa la conexión principal de la API (`DATABASE_URL`) invocando la rutina
-`SECURITY DEFINER` `eliminar_edicion_completa` (instalada por `0025` y
-habilitada sin cuenta dedicada en `0029-eliminar-edicion-sin-cuenta-dedicada.sql`),
+`SECURITY DEFINER` `eliminar_edicion_completa` (instalada por `0025`, habilitada sin cuenta dedicada en `0029-eliminar-edicion-sin-cuenta-dedicada.sql` y endurecida con menor privilegio y limpieza de `avance_planilla_jurado` en `0041`),
 protegida por sesión de `ADMINISTRADOR` y confirmación explícita en el modal.
 
 ## Reglamento en borrador
@@ -328,8 +327,7 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
   Agregar un participante que ya es integrante responde `409 integrante_ya_en_grupo`; quitar uno
   ausente responde `404 integrante_inexistente`. Igual que el resto del padrón, las escrituras se
   bloquean con `409 padron_congelado` si alguna noche de la edición ya no está en `DRAFT`. La
-  interfaz web (`SujetosSinPersona`) permite listar integrantes y exige confirmación explícita
-  para agregarlos o quitarlos.
+  interfaz web (`SujetosSinPersona` y `RepresentacionSujeto`) permite listar integrantes, renombrar sujetos y editar su representación exigiendo confirmación explícita en modal para cada cambio. Con la migración `0041`, además, el historial operativo asociado (`avance_planilla_jurado`) queda protegido frente a escrituras tras retirar la edición y la recepción rechaza `No se presentó` (`0`) cuando el rubro tiene `permite_no_presentado = false`.
 
 Códigos nuevos: `categoria_invalida` (del campo `categoria` de la comparsa, distinto de las
 categorías de rubro del reglamento), `tipo_sujeto_invalido`, `sujeto_datos_invalidos`,

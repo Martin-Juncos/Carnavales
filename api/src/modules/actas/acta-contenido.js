@@ -263,7 +263,7 @@ function seccionesDe(contenido) {
 
 function celdaCsv(valor) {
   const contenido = celdaTexto(valor);
-  const neutralizado = /^[=+\-@]/.test(contenido) ? `'${contenido}` : contenido;
+  const neutralizado = /^[\t\r]|^\s*[=+\-@]/.test(contenido) ? `'${contenido}` : contenido;
   return `"${neutralizado.replace(/"/g, '""')}"`;
 }
 
@@ -305,7 +305,11 @@ function fechaLegible(valor) {
   if (!valor) return null;
   const fechaValor = new Date(valor);
   if (Number.isNaN(fechaValor.getTime())) return String(valor);
-  return fechaValor.toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" });
+  return fechaValor.toLocaleString("es-AR", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
 }
 
 // Divide un texto en líneas que entran en el ancho indicado. Las palabras

@@ -169,6 +169,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "planilla_generada",
       entidadTipo: "version_reglamento",
       entidadId: versionId,
@@ -203,6 +204,7 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "nominacion_creada",
       entidadTipo: "fila_planilla",
       entidadId: fila.id,
@@ -261,6 +263,7 @@ export async function actualizarFilaPlanilla(pool, { edicionId, versionId, filaI
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "fila_planilla_actualizada",
       entidadTipo: "fila_planilla",
       entidadId: filaId,

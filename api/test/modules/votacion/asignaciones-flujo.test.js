@@ -149,10 +149,11 @@ test("una sesión real de administrador gestiona asignaciones y deja auditoría 
     // SELECT * incluye todas las columnas para que la búsqueda de secretos no se
     // limite a un subconjunto elegido a mano.
     const { rows: auditoria } = await pool.query("SELECT * FROM auditoria");
-    assert.equal(auditoria.length, 4);
-    assert.ok(auditoria.every((a) => a.actor_id === adminId && a.entidad_tipo === "asignacion_jurado"));
+    const asignacionesAud = auditoria.filter((a) => a.entidad_tipo === "asignacion_jurado");
+    assert.equal(asignacionesAud.length, 4);
+    assert.ok(asignacionesAud.every((a) => a.actor_id === adminId));
     assert.deepEqual(
-      auditoria.map((a) => `${a.operacion}:${a.entidad_id}`).sort(),
+      asignacionesAud.map((a) => `${a.operacion}:${a.entidad_id}`).sort(),
       [
         `asignacion_creada:${filaOriginal.id}`,
         `asignacion_creada:${filaNueva.id}`,
@@ -160,6 +161,8 @@ test("una sesión real de administrador gestiona asignaciones y deja auditoría 
         `asignacion_revocada:${filaNueva.id}`,
       ].sort(),
     );
-    assert.doesNotMatch(JSON.stringify(auditoria), /otp|token|password|contraseña|secreto|código/i);
+    assert.doesNotMatch(JSON.stringify(asignacionesAud), /otp|token|password|contraseña|secreto|código/i);
+    assert.ok(codigos.every((codigo) => !JSON.stringify(auditoria).includes(codigo)));
+    assert.ok(!JSON.stringify(auditoria).includes(datos.password));
   });
 });

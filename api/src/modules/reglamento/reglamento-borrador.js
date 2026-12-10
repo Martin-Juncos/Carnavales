@@ -256,6 +256,7 @@ export async function crearElemento(pool, { edicionId, versionId, entidad, actor
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: `${entidad.nombre}_creado`,
       entidadTipo: entidad.tabla,
       entidadId: fila.id,
@@ -283,6 +284,7 @@ export async function actualizarElemento(pool, { edicionId, versionId, elementoI
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: `${entidad.nombre}_actualizado`,
       entidadTipo: entidad.tabla,
       entidadId: elementoId,
@@ -343,6 +345,7 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "rubro_especialidades_guardadas",
       entidadTipo: "rubro_version",
       entidadId: rubroId,
@@ -386,6 +389,7 @@ export async function reordenarRubros(pool, { edicionId, versionId, actorId, ite
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "rubros_reordenados",
       entidadTipo: "rubro_version",
       entidadId: versionId,
@@ -418,6 +422,7 @@ export async function guardarEscala(pool, { edicionId, versionId, actorId, datos
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "escala_guardada",
       entidadTipo: "escala_puntaje_version",
       entidadId: versionId,

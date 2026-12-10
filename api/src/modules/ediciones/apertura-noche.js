@@ -195,10 +195,10 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_abierta",
       entidadTipo: "noche",
       entidadId: nocheId,
-      detalles: { versionId: version.id, claveOperacion },
     });
     await client.query("COMMIT");
     return { nocheId: abierta.id, estado: abierta.estado, abiertaEn: abierta.abierta_en.toISOString(), claveOperacion, repetida: false };
