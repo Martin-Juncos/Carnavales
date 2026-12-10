@@ -226,6 +226,7 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
   fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
   fireEvent.click(screen.getByRole("button", { name: "Guardar y bloquear" }));
   expect(await screen.findByText("Pendiente de recepción")).toBeInTheDocument();
+  expect(screen.queryByText(/ID de operación/i)).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: /Traje/ })).not.toBeInTheDocument();
   expect(entornoP3.peticiones.slice(peticionesAntes).every(([ruta, metodo]) =>
     ruta === "/api/jurado/planillas" && metodo === "POST")).toBe(true);
@@ -321,7 +322,7 @@ test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva
   registros.set(claveLocal, confirmada);
   const vista = montar();
   await abrir();
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder.mock.calls).toEqual(Array.from({ length: 2 }, () => [{
     operationId: "op-1",
     asignacionId: "asignacion-1",
@@ -333,7 +334,7 @@ test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva
   vista.unmount();
   montar();
   await abrir();
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder).toHaveBeenCalledTimes(2);
 });
 
@@ -391,7 +392,7 @@ test("Reintentar ahora conserva el UUID y un acuse de otra operación no cambia 
   expect(await screen.findByText("No se pudo obtener el acuse del servidor.")).toBeInTheDocument();
   expect(registros.get(claveLocal)).toEqual(confirmada);
   fireEvent.click(screen.getByRole("button", { name: "Reintentar ahora" }));
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder.mock.calls[0]).toEqual(responder.mock.calls[1]);
 });
 
@@ -419,7 +420,7 @@ test("volver a la pestaña no reinicia el envío de la misma planilla", async ()
       operationId,
       recibidaEn: "2026-11-20T12:00:00.000Z",
     }));
-    expect(await screen.findByText("Recibida")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
   } finally {
     view.unmount();
@@ -489,7 +490,7 @@ test("muestra la comparsa arriba del rubro sin etiquetas redundantes y oculta su
   expect(dialogo.textContent).not.toMatch(/subtotal|\bpts\b|\bpuntos\b/i);
 });
 
-test("mantiene el diseño nuevo después de confirmar en estado pendiente y recibida", async () => {
+test("mantiene el diseño limpio después de confirmar en estado recibida sin exponer IDs técnicos", async () => {
   const recibidaEn = "2026-11-20T15:00:00.000Z";
   const responder = vi.fn(({ operationId, asignacionId }) =>
     Response.json({ estado: "RECIBIDA", operationId, asignacionId, recibidaEn }));
@@ -498,7 +499,11 @@ test("mantiene el diseño nuevo después de confirmar en estado pendiente y reci
   montar();
   await abrir();
 
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
+  expect(screen.queryByText(/op-1/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/\bID\b|ID:/i)).not.toBeInTheDocument();
+  expect(screen.queryByText("Acuse oficial")).not.toBeInTheDocument();
+  expect(registros.get(claveLocal)).toMatchObject({ estado: "recibida", operationId: "op-1", recibidaEn });
   // Mantiene la cabecera del flujo del jurado (contexto de noche y especialidad)
   expect(screen.getByRole("banner")).toHaveTextContent(/Primera noche/);
   expect(screen.getByRole("banner")).toHaveTextContent(/Vestuario/);
@@ -725,7 +730,7 @@ test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar co
     await act(async () => {
       window.dispatchEvent(new Event("online"));
     });
-    expect(await screen.findByText("Recibida")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
     expect(responder).toHaveBeenCalledTimes(6);
     expect(responder.mock.calls[0][0].operationId).toBe(responder.mock.calls[5][0].operationId);
   } finally {

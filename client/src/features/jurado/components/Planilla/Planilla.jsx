@@ -9,10 +9,22 @@ import {
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
-import { textoParticipante, formatearFechaAcuse } from "../../utils/formateadores.js";
+import { textoParticipante } from "../../utils/formateadores.js";
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
 import { esLogoDataUrlSeguro } from "../../../../shared/utils/logo-comparsa.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
+
+function formatearFechaSimple(iso) {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
+  try {
+    return new Date(iso).toLocaleString("es-AR", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 function LogoComparsa({ src, size = "md", ringColor = null }) {
   if (!esLogoDataUrlSeguro(src)) return null;
@@ -351,35 +363,36 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
 
   const { planilla, local, dispositivoId } = carga;
 
-  // Estado 1: Recibida oficialmente por el servidor (mantiene el mismo diseño nuevo!)
+  // Estado 1: Recibida oficialmente por el servidor
   if (local.estado === "recibida") {
-    const fechaAcuse = formatearFechaAcuse(local.recibidaEn);
+    const fechaRegistro = formatearFechaSimple(local.recibidaEn);
     return (
-      <article className={`${styles.stateCard} ${styles.stateCardSuccess}`}>
-        <div className={styles.stateHeader}>
-          <div className={styles.stateHeadingGroup} style={{ color: "var(--color-jurado-success)" }}>
-            <IconoCheck size={26} />
-            <h2 id="titulo-planilla" className={styles.stateHeading}>
-              {planilla.noche.nombre} · {planilla.especialidad.nombre}
-            </h2>
+      <div className={styles.receiptWrap}>
+        <article className={styles.receiptCard}>
+          <div className={`${styles.receiptEmblem} ${styles.receiptEmblemSuccess}`} aria-hidden="true">
+            <IconoCheck size={30} />
           </div>
-          <span className={`${styles.badge} ${styles.badgeSuccess}`}>Acuse oficial</span>
-        </div>
-        <p role="status" className={styles.stateCopy}>
-          <strong>Recibida</strong> por el servidor. Tus puntuaciones quedaron registradas e inmutables para el cierre de noche.
-        </p>
-        {(fechaAcuse || local.operationId) ? (
-          <div className={styles.stateMetaBox}>
-            {fechaAcuse ? `Recibida el ${fechaAcuse}` : "Recepción verificada"}
-            {local.operationId ? ` · ID: ${local.operationId}` : ""}
+          <h2 id="titulo-planilla" className={styles.receiptTitle}>
+            Planilla recibida
+          </h2>
+          <p className={styles.receiptContext}>
+            {planilla.noche.nombre} · {planilla.especialidad.nombre}
+          </p>
+          <p role="status" className={styles.receiptMessage}>
+            Tus puntuaciones quedaron registradas y no se pueden modificar.
+          </p>
+          {fechaRegistro ? (
+            <p className={styles.receiptTimestamp}>
+              Registrada el {fechaRegistro}
+            </p>
+          ) : null}
+          <div className={styles.receiptActions}>
+            <button type="button" className={styles.btnPrimary} onClick={onVolver}>
+              Volver a las asignaciones
+            </button>
           </div>
-        ) : null}
-        <div className={styles.stateActions}>
-          <button type="button" className={styles.btnSecondary} onClick={onVolver}>
-            Volver a las asignaciones
-          </button>
-        </div>
-      </article>
+        </article>
+      </div>
     );
   }
 
