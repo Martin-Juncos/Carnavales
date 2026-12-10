@@ -62,6 +62,9 @@ const estadosDeError = {
   formato_invalido: 400,
   acta_inexistente: 404,
   resultado_no_publicado: 409,
+  // Actas por jornada
+  noche_no_habilitada: 409,
+  sin_planillas_recibidas: 409,
   // Invitaciones (administración y aceptación pública)
   cuenta_existente: 409,
   pendiente_existente: 409,
@@ -132,7 +135,8 @@ export function manejarErrores(error, request, response, next) {
     if (error.message === "RETIRO_REQUIERE_ADMINISTRADOR"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"
-      || error.message === "ACTA_REQUIERE_ESCRIBANO") {
+      || error.message === "ACTA_REQUIERE_ESCRIBANO"
+      || error.message === "ACTA_JORNADA_REQUIERE_ESCRIBANO") {
       return response.status(403).json({ error: "sin_permiso" });
     }
   }

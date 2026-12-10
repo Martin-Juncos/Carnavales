@@ -49,3 +49,10 @@ exponen conteos de filas resueltas, estados operativos y metadatos de custodia.
 - Responde `200` con
   `{ planillaId, coincide, hashAlmacenado, hashRecalculado, verificadaEn }` sin
   exponer ningún puntaje ni autoría.
+
+## Actas individuales por jornada para firma manuscrita
+
+La pestaña **Custodia** permite además al `ESCRIBANO` emitir, listar,
+descargar, verificar por SHA-256 e imprimir en lote las actas individuales en
+PDF de las planillas `RECIBIDA` (excepción acotada a `D15`, migración `0039`).
+Consultar el contrato completo en [actas-jornada-api.md](actas-jornada-api.md).

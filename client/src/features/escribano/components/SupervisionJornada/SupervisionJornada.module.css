@@ -647,6 +647,99 @@
   font-weight: 600;
 }
 
+.custodiaTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.custodiaActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.actasSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.actasSectionTitle {
+  margin: 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.actasSubList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actasSubItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 10px;
+  background: var(--color-admin-page);
+}
+
+.actasSubRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.actasSubInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  color: var(--color-ink);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.actasSubMeta {
+  color: var(--color-admin-muted);
+}
+
+.modalCopy {
+  margin: 0 0 0.75rem;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.modalCopyMuted {
+  margin: 0 0 0.75rem;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.modalFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
 .emptyState {
   padding: 1.5rem 1.25rem;
   border: 1px dashed var(--color-admin-border);

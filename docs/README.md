@@ -32,7 +32,8 @@ interna de un cambio de comportamiento.
 
 El sistema implementa configuración, autenticación, votación con guardado local,
 recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
-resolución manual de empates, publicación y actas oficiales PDF/CSV con SHA-256.
+resolución manual de empates, publicación, actas individuales por jornada para
+firma manuscrita (`0039`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
 La emisión de actas no incluye firma digital ni certificación legal. Las
 definiciones reglamentarias aún abiertas se mantienen en su registro: no quedan
 resueltas por aparecer una implementación.
@@ -45,6 +46,7 @@ resueltas por aparecer una implementación.
   [asignaciones y suplencias](voting/asignaciones-api.md),
   [planilla y recepción del Jurado](voting/jurado-api.md),
   [supervisión de la jornada](voting/supervision-noche-api.md),
+  [actas por jornada](voting/actas-jornada-api.md),
   [cierre de noche](voting/cierre-noche-api.md),
   [cierre total de la votación](voting/cierre-total-api.md),
   [penalizaciones digitales](voting/penalizaciones-api.md),
@@ -80,6 +82,9 @@ despliegue, que siguen siendo pasos distintos.
 - [Diseño físico de actas oficiales (P6D)](voting/actas-diseno.md) y su
   [contrato de API](voting/actas-api.md): aprobados por el responsable del
   proyecto e implementados en la migración `0035`; ya no son borradores.
+- [Diseño de actas individuales por jornada](voting/actas-jornada-diseno.md) y su
+  [contrato de API](voting/actas-jornada-api.md): aprobados e implementados en la
+  migración `0039`.
 - [Reglamento 2027](tasks/reglamento-2027/spec.md): trabajo diferido hasta contar con el reglamento actualizado.
 - [Seguimiento de tareas](tasks/README.md): estado por funcionalidad
   y enlaces a los tickets originales. No es una referencia de la API.

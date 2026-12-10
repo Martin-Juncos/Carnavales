@@ -101,9 +101,10 @@ PDF y CSV y conserva el hash de los bytes de cada archivo. Descargar o verificar
 un acta requiere los permisos del contrato. Un hash permite comprobar integridad;
 no equivale a una firma digital ni a una certificación legal.
 
-Consultá el [contrato de actas](../docs/voting/actas-api.md) antes de cambiar ese
-flujo. La pantalla no debe reemplazar los documentos emitidos por versiones
-regeneradas en el navegador.
+Consultá el [contrato de actas](../docs/voting/actas-api.md) y el
+[contrato de actas por jornada](../docs/voting/actas-jornada-api.md) antes de
+cambiar esos flujos. La pantalla no debe reemplazar los documentos emitidos por
+versiones regeneradas en el navegador.
 
 ## Ejecutar y verificar
 

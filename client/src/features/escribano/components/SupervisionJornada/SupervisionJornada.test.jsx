@@ -178,9 +178,10 @@ test("shows empty state for DRAFT night without snapshot and jumps to closure wh
         },
       });
 
+    const listarActasJornada = vi.fn().mockResolvedValue({ ok: true, cuerpo: { items: [] } });
     const { rerender } = render(
       <SupervisionJornada
-        api={{ consultarSupervisionNoche }}
+        api={{ consultarSupervisionNoche, listarActasJornada }}
         evento={evento}
         noches={noches}
         nocheSeleccionadaId="n-2"
@@ -190,6 +191,7 @@ test("shows empty state for DRAFT night without snapshot and jumps to closure wh
     );
 
     expect(await screen.findByText("Jornada sin planillas congeladas")).toBeVisible();
+    expect(listarActasJornada).not.toHaveBeenCalled();
 
     rerender(
       <SupervisionJornada
@@ -245,4 +247,232 @@ test("live polling refreshes SupervisionJornada every 5 seconds", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("Custodia emite acta individual con confirmación, conserva operationId al reintentar, descarga, verifica y emite lote sin exponer puntajes", async () => {
+  const emitirActaPlanillaJornada = vi.fn()
+    .mockRejectedValueOnce(new TypeError("Fallo de red"))
+    .mockResolvedValueOnce({
+      ok: true,
+      cuerpo: {
+        id: "acta-j-1",
+        edicionId: "ed-1",
+        nocheId: "n-1",
+        planillaId: "plan-rec-2",
+        numero: 1,
+        generadaEn: "2027-02-10T23:50:00.000Z",
+        generadaPorNombre: "Escribano Oficial",
+        hashPlanillaOrigen: "a".repeat(64),
+        sha256: "c".repeat(64),
+        tamanioBytes: 1200,
+        contentType: "application/pdf",
+      },
+    });
+
+  const descargarActaJornada = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: { blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }), nombreArchivo: "acta-jornada-0001.pdf" },
+  });
+
+  const verificarActaJornada = vi.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      cuerpo: { coincide: true, hashAlmacenado: "c".repeat(64), hashRecalculado: "c".repeat(64) },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      cuerpo: { coincide: false, hashAlmacenado: "c".repeat(64), hashRecalculado: "d".repeat(64) },
+    });
+
+  const descargarLoteActasJornada = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: { blob: new Blob(["%PDF-1.4 lote"], { type: "application/pdf" }), nombreArchivo: "actas-jornada-noche-1.pdf" },
+  });
+
+  const listarActasJornada = vi.fn().mockResolvedValue({ ok: true, cuerpo: { items: [] } });
+
+  const api = {
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: supervisionEnVivo }),
+    verificarCustodiaPlanilla: vi.fn(),
+    listarActasJornada,
+    emitirActaPlanillaJornada,
+    descargarActaJornada,
+    verificarActaJornada,
+    descargarLoteActasJornada,
+  };
+
+  render(
+    <SupervisionJornada
+      api={api}
+      evento={evento}
+      noches={[noches[0]]}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  await screen.findByRole("tabpanel");
+  fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
+
+  expect(screen.getByRole("button", { name: /Imprimir lote de actas \(PDF\)/ })).toBeVisible();
+  const btnEmitir = screen.getByRole("button", { name: /Emitir acta \(PDF\)/ });
+  fireEvent.click(btnEmitir);
+
+  // Modal de confirmación: todavía no llama a la API.
+  const dialogIndividual = await screen.findByRole("dialog");
+  expect(within(dialogIndividual).getByText(/Emitir acta de registro de votación/)).toBeVisible();
+  expect(emitirActaPlanillaJornada).not.toHaveBeenCalled();
+
+  // Primer intento falla y conserva operationId en el segundo intento.
+  const btnConfirmarEmision = within(dialogIndividual).getByRole("button", { name: "Confirmar emisión y descargar" });
+  fireEvent.click(btnConfirmarEmision);
+  expect(await within(dialogIndividual).findByRole("alert")).toHaveTextContent(/Podés reintentar con el mismo identificador/);
+
+  fireEvent.click(btnConfirmarEmision);
+  expect(await screen.findByText("Acta N° 0001")).toBeVisible();
+  expect(emitirActaPlanillaJornada).toHaveBeenCalledTimes(2);
+  expect(emitirActaPlanillaJornada.mock.calls[0][3]).toBe(emitirActaPlanillaJornada.mock.calls[1][3]);
+  expect(descargarActaJornada).toHaveBeenCalledWith("ed-1", "n-1", "acta-j-1");
+
+  // El botón cambia a "Emitir nueva versión".
+  expect(screen.getByRole("button", { name: /Emitir nueva versión/ })).toBeVisible();
+
+  // Descarga manual y verificación PDF (válida y discrepante).
+  fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
+  expect(await screen.findByText(/PDF listo para descarga\.|Descarga iniciada\./)).toBeVisible();
+
+  const btnVerificarPdf = screen.getByRole("button", { name: "Verificar PDF" });
+  fireEvent.click(btnVerificarPdf);
+  expect(await screen.findByText("Integridad del PDF verificada.")).toBeVisible();
+
+  fireEvent.click(btnVerificarPdf);
+  expect(await screen.findByText(/Discrepancia detectada en el PDF del acta/)).toBeVisible();
+
+  // Lote en PDF con modal de confirmación.
+  fireEvent.click(screen.getByRole("button", { name: /Imprimir lote de actas \(PDF\)/ }));
+  const dialogLote = await screen.findByRole("dialog");
+  expect(within(dialogLote).getByText(/Imprimir lote de actas de la jornada/)).toBeVisible();
+  expect(descargarLoteActasJornada).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialogLote).getByRole("button", { name: "Confirmar y descargar lote" }));
+  expect(await screen.findByText(/Lote de actas PDF generado correctamente\.|Descarga del lote de actas iniciada\./)).toBeVisible();
+  expect(descargarLoteActasJornada).toHaveBeenCalledWith("ed-1", "n-1");
+});
+
+test("descarta respuestas tardías de verificación SHA-256 al cambiar de jornada", async () => {
+  let resolverVerificacion;
+  const verificarCustodiaPlanilla = vi.fn(
+    () => new Promise((resolve) => {
+      resolverVerificacion = resolve;
+    }),
+  );
+
+  const consultarSupervisionNoche = vi.fn((_edId, nocheId) => Promise.resolve({
+    ok: true,
+    cuerpo: nocheId === "n-1"
+      ? supervisionEnVivo
+      : {
+          ...supervisionEnVivo,
+          noche: { ...supervisionEnVivo.noche, id: "n-2", nombre: "Segunda noche", estado: "DRAFT" },
+          instantaneaDisponible: false,
+          planillas: [],
+        },
+  }));
+
+  const api = {
+    consultarSupervisionNoche,
+    verificarCustodiaPlanilla,
+  };
+
+  const { rerender } = render(
+    <SupervisionJornada
+      api={api}
+      evento={evento}
+      noches={noches}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  await screen.findByRole("tabpanel");
+  fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Verificar SHA-256" }));
+  expect(verificarCustodiaPlanilla).toHaveBeenCalledTimes(1);
+
+  rerender(
+    <SupervisionJornada
+      api={api}
+      evento={evento}
+      noches={noches}
+      nocheSeleccionadaId="n-2"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByText("Jornada sin planillas congeladas")).toBeVisible();
+
+  await act(async () => {
+    resolverVerificacion({
+      ok: true,
+      cuerpo: {
+        planillaId: "plan-rec-2",
+        coincide: true,
+        hashAlmacenado: "a".repeat(64),
+        hashRecalculado: "a".repeat(64),
+        verificadaEn: "2027-02-10T23:46:00.000Z",
+      },
+    });
+  });
+
+  expect(screen.queryByText(/Integridad SHA-256 verificada/)).toBeNull();
+});
+
+test("carga actas emitidas si la jornada figura DRAFT localmente pero el servidor responde CLOSED", async () => {
+  const consultarSupervisionNoche = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: {
+      ...supervisionEnVivo,
+      noche: { ...supervisionEnVivo.noche, id: "n-2", nombre: "Segunda noche", estado: "CLOSED", cerradaEn: "2027-02-11T03:00:00.000Z" },
+      instantaneaDisponible: true,
+    },
+  });
+  const listarActasJornada = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: {
+      items: [
+        {
+          id: "acta-j-9",
+          edicionId: "ed-1",
+          nocheId: "n-2",
+          planillaId: "plan-rec-2",
+          numero: 1,
+          generadaEn: "2027-02-11T02:55:00.000Z",
+          generadaPorNombre: "Escribano Oficial",
+          hashPlanillaOrigen: "a".repeat(64),
+          sha256: "e".repeat(64),
+          tamanioBytes: 1200,
+          contentType: "application/pdf",
+        },
+      ],
+    },
+  });
+
+  render(
+    <SupervisionJornada
+      api={{ consultarSupervisionNoche, listarActasJornada }}
+      evento={evento}
+      noches={[noches[1]]}
+      nocheSeleccionadaId="n-2"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  await screen.findByRole("tabpanel");
+  expect(listarActasJornada).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
+  expect(await screen.findByText("Acta N° 0001")).toBeVisible();
 });

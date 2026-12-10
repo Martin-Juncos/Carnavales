@@ -16,6 +16,13 @@ import {
   resolverEmpateResultado,
 } from "../resultados/resultados.js";
 import { generarActa } from "../actas/actas.js";
+import {
+  descargarActaJornada,
+  generarActaPlanillaJornada,
+  generarLoteActasJornada,
+  listarActasJornada,
+  verificarActaJornada,
+} from "../actas/actas-jornada.js";
 
 export function crearRutasEscribano({ pool, obtenerSesion }) {
   const router = express.Router();
@@ -291,6 +298,104 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
         response.status(404).json({ error: "planilla_inexistente", mensaje: "La planilla recibida no existe en esa noche." });
         return;
       }
+      response.json(verificacion);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/actas", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const { edicionId, nocheId } = request.params;
+      response.json(await listarActasJornada(pool, { edicionId, nocheId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/noches/:nocheId/planillas/:planillaId/actas",
+    express.json({ limit: "1kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La emisión del acta requiere confirmación explícita.",
+        });
+      }
+      try {
+        const { repetida, acta } = await generarActaPlanillaJornada(pool, {
+          edicionId: request.params.edicionId,
+          nocheId: request.params.nocheId,
+          planillaId: request.params.planillaId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response.status(repetida ? 200 : 201).json(acta);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/ediciones/:edicionId/noches/:nocheId/actas/lote",
+    express.json({ limit: "1kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La emisión del lote requiere confirmación explícita.",
+        });
+      }
+      try {
+        const lote = await generarLoteActasJornada(pool, {
+          edicionId: request.params.edicionId,
+          nocheId: request.params.nocheId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response
+          .set("Content-Type", "application/pdf")
+          .set("Content-Disposition", `attachment; filename="${lote.filename}"`)
+          .set("X-Actas-Cantidad", String(lote.cantidad))
+          .set("X-Actas-Numeros", lote.numeros.join(","))
+          .send(lote.contenido);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/descargar", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const archivo = await descargarActaJornada(pool, {
+        edicionId: request.params.edicionId,
+        nocheId: request.params.nocheId,
+        actaId: request.params.actaId,
+      });
+      response
+        .set("Content-Type", archivo.contentType)
+        .set("Content-Disposition", `attachment; filename="${archivo.filename}"`)
+        .set("X-Acta-SHA256", archivo.sha256)
+        .send(archivo.contenido);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/verificar", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const verificacion = await verificarActaJornada(pool, {
+        edicionId: request.params.edicionId,
+        nocheId: request.params.nocheId,
+        actaId: request.params.actaId,
+      });
       response.json(verificacion);
     } catch (error) {
       next(error);

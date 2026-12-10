@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./SupervisionJornada.module.css";
 
@@ -22,6 +23,24 @@ function formatearHora(iso) {
     second: "2-digit",
     hourCycle: "h23",
   });
+}
+
+function guardarBlob(blob, nombreArchivo) {
+  if (!blob || typeof URL.createObjectURL !== "function") return false;
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombreArchivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return true;
+}
+
+function formatearNumeroActa(numero) {
+  if (numero === null || numero === undefined) return "0000";
+  return String(numero).padStart(4, "0");
 }
 
 function nombreEvento(evento) {
@@ -72,6 +91,24 @@ function IconoActualizar() {
   );
 }
 
+function IconoActa() {
+  return (
+    <svg className={styles.icon} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconoImpresora() {
+  return (
+    <svg className={styles.icon} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <rect x="7" y="14" width="10" height="6" rx="1" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 export function SupervisionJornada({
   api,
   evento,
@@ -93,17 +130,48 @@ export function SupervisionJornada({
   const [refrescando, setRefrescando] = useState(false);
   const [intentoManual, setIntentoManual] = useState(0);
   const [verificaciones, setVerificaciones] = useState({});
+  const [actasJornada, setActasJornada] = useState([]);
+  const [modalEmision, setModalEmision] = useState(null);
+  const [emitiendo, setEmitiendo] = useState(false);
+  const [errorEmision, setErrorEmision] = useState("");
+  const [confirmarLote, setConfirmarLote] = useState(false);
+  const [descargandoLote, setDescargandoLote] = useState(false);
+  const [errorLote, setErrorLote] = useState("");
+  const [avisoLote, setAvisoLote] = useState("");
+  const [estadosActa, setEstadosActa] = useState({});
+
+  const contextoId = `${evento?.id ?? ""}:${nocheActiva?.id ?? ""}`;
+  const contextoRef = useRef(contextoId);
+  contextoRef.current = contextoId;
+  const datosRef = useRef(null);
+
+  const pausadoEnVivo = !nocheActiva
+    || (datos?.noche?.estado ?? nocheActiva.estado) === "CLOSED"
+    || modalEmision !== null
+    || confirmarLote
+    || emitiendo
+    || descargandoLote;
 
   const { pulso, enLinea } = useActualizacionEnVivo({
     intervaloMs: 5_000,
-    pausado: !nocheActiva || (datos?.noche?.estado ?? nocheActiva.estado) === "CLOSED",
+    pausado: pausadoEnVivo,
   });
 
   useEffect(() => {
+    datosRef.current = null;
     setDatos(null);
     setError("");
     setAvisoRefresco("");
     setVerificaciones({});
+    setActasJornada([]);
+    setModalEmision(null);
+    setEmitiendo(false);
+    setErrorEmision("");
+    setConfirmarLote(false);
+    setDescargandoLote(false);
+    setErrorLote("");
+    setAvisoLote("");
+    setEstadosActa({});
     setCargandoInicial(Boolean(nocheActiva));
   }, [evento?.id, nocheActiva?.id]);
 
@@ -113,24 +181,40 @@ export function SupervisionJornada({
     const controller = new AbortController();
 
     setRefrescando(true);
-    api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal)
-      .then(({ ok, cuerpo }) => {
+    const estadoActual = datosRef.current?.noche?.estado ?? nocheActiva.estado;
+    const consultoActas = estadoActual !== "DRAFT" && typeof api.listarActasJornada === "function";
+    const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal);
+    const promesaActas = consultoActas
+      ? api.listarActasJornada(evento.id, nocheActiva.id, controller.signal).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([promesaSupervision, promesaActas])
+      .then(async ([resSup, resActas]) => {
         if (!vigente) return;
-        if (!ok || !cuerpo?.noche) throw new Error();
-        setDatos(cuerpo);
+        if (!resSup?.ok || !resSup.cuerpo?.noche) throw new Error();
+        datosRef.current = resSup.cuerpo;
+        setDatos(resSup.cuerpo);
+        if (resActas?.ok && Array.isArray(resActas.cuerpo?.items)) {
+          setActasJornada(resActas.cuerpo.items);
+        } else if (!consultoActas && resSup.cuerpo.noche.estado !== "DRAFT" && typeof api.listarActasJornada === "function") {
+          const resActasTardias = await api
+            .listarActasJornada(evento.id, nocheActiva.id, controller.signal)
+            .catch(() => null);
+          if (vigente && resActasTardias?.ok && Array.isArray(resActasTardias.cuerpo?.items)) {
+            setActasJornada(resActasTardias.cuerpo.items);
+          }
+        }
+        if (!vigente) return;
         setError("");
         setAvisoRefresco("");
       })
       .catch((err) => {
         if (!vigente || err?.name === "AbortError") return;
-        setDatos((actual) => {
-          if (actual) {
-            setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
-          } else {
-            setError("No se pudo cargar la supervisión de la jornada.");
-          }
-          return actual;
-        });
+        if (datosRef.current) {
+          setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+        } else {
+          setError("No se pudo cargar la supervisión de la jornada.");
+        }
       })
       .finally(() => {
         if (vigente) {
@@ -147,12 +231,15 @@ export function SupervisionJornada({
 
   async function verificarCustodia(planillaId) {
     if (!evento?.id || !nocheActiva?.id || !planillaId || typeof api.verificarCustodiaPlanilla !== "function") return;
+    const contextoInicial = contextoRef.current;
     setVerificaciones((prev) => ({ ...prev, [planillaId]: { cargando: true, resultado: null, error: "" } }));
     try {
       const { ok, cuerpo } = await api.verificarCustodiaPlanilla(evento.id, nocheActiva.id, planillaId);
+      if (contextoRef.current !== contextoInicial) return;
       if (!ok || !cuerpo?.planillaId) throw new Error();
       setVerificaciones((prev) => ({ ...prev, [planillaId]: { cargando: false, resultado: cuerpo, error: "" } }));
     } catch {
+      if (contextoRef.current !== contextoInicial) return;
       setVerificaciones((prev) => ({
         ...prev,
         [planillaId]: {
@@ -161,6 +248,139 @@ export function SupervisionJornada({
           error: "No se pudo verificar la integridad SHA-256 en este momento. Volvé a intentarlo.",
         },
       }));
+    }
+  }
+
+  function actualizarEstadoActa(actaId, cambios) {
+    setEstadosActa((prev) => ({ ...prev, [actaId]: { ...prev[actaId], ...cambios } }));
+  }
+
+  async function descargarActaPdf(acta) {
+    if (!evento?.id || !nocheActiva?.id || !acta?.id || typeof api.descargarActaJornada !== "function") return;
+    const contextoInicial = contextoRef.current;
+    actualizarEstadoActa(acta.id, { descargando: true, avisoDescarga: "", errorDescarga: "" });
+    try {
+      const res = await api.descargarActaJornada(evento.id, nocheActiva.id, acta.id);
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok) {
+        actualizarEstadoActa(acta.id, {
+          descargando: false,
+          errorDescarga: res.cuerpo?.mensaje ?? "No se pudo descargar el PDF del acta.",
+        });
+        return;
+      }
+      const guardado = guardarBlob(
+        res.cuerpo?.blob,
+        res.cuerpo?.nombreArchivo ?? `acta-jornada-${formatearNumeroActa(acta.numero)}.pdf`,
+      );
+      actualizarEstadoActa(acta.id, {
+        descargando: false,
+        avisoDescarga: guardado ? "Descarga iniciada." : "PDF listo para descarga.",
+      });
+    } catch {
+      if (contextoRef.current !== contextoInicial) return;
+      actualizarEstadoActa(acta.id, {
+        descargando: false,
+        errorDescarga: "No se pudo descargar el PDF del acta. Revisá la conexión.",
+      });
+    }
+  }
+
+  async function verificarActaPdf(actaId) {
+    if (!evento?.id || !nocheActiva?.id || !actaId || typeof api.verificarActaJornada !== "function") return;
+    const contextoInicial = contextoRef.current;
+    actualizarEstadoActa(actaId, { verificando: true, verificacion: null, errorVerificacion: "" });
+    try {
+      const res = await api.verificarActaJornada(evento.id, nocheActiva.id, actaId);
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok) {
+        actualizarEstadoActa(actaId, {
+          verificando: false,
+          errorVerificacion: res.cuerpo?.mensaje ?? "No se pudo verificar la integridad del PDF.",
+        });
+        return;
+      }
+      actualizarEstadoActa(actaId, { verificando: false, verificacion: res.cuerpo, errorVerificacion: "" });
+    } catch {
+      if (contextoRef.current !== contextoInicial) return;
+      actualizarEstadoActa(actaId, {
+        verificando: false,
+        errorVerificacion: "No se pudo verificar la integridad del PDF. Volvé a intentarlo.",
+      });
+    }
+  }
+
+  function abrirModalEmision(item) {
+    setErrorEmision("");
+    setModalEmision({
+      item,
+      planillaId: item.custodia.planillaId,
+      operationId: globalThis.crypto.randomUUID(),
+    });
+  }
+
+  async function confirmarEmisionActa() {
+    if (emitiendo || !modalEmision || !evento?.id || !nocheActiva?.id) return;
+    if (typeof api.emitirActaPlanillaJornada !== "function") return;
+    const contextoInicial = contextoRef.current;
+    setEmitiendo(true);
+    setErrorEmision("");
+    try {
+      const res = await api.emitirActaPlanillaJornada(
+        evento.id,
+        nocheActiva.id,
+        modalEmision.planillaId,
+        modalEmision.operationId,
+      );
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok || !res.cuerpo?.id) {
+        setErrorEmision(res.cuerpo?.mensaje ?? "No se pudo emitir el acta de registro de votación.");
+        return;
+      }
+      const nueva = res.cuerpo;
+      setActasJornada((prev) => [nueva, ...prev.filter((a) => a.id !== nueva.id)].sort((a, b) => b.numero - a.numero));
+      setModalEmision(null);
+      setErrorEmision("");
+      if (typeof api.descargarActaJornada === "function") {
+        void descargarActaPdf(nueva);
+      }
+    } catch {
+      if (contextoRef.current !== contextoInicial) return;
+      setErrorEmision("No se pudo emitir el acta. Podés reintentar con el mismo identificador.");
+    } finally {
+      if (contextoRef.current === contextoInicial) {
+        setEmitiendo(false);
+      }
+    }
+  }
+
+  async function ejecutarDescargaLote() {
+    if (descargandoLote || !evento?.id || !nocheActiva?.id || typeof api.descargarLoteActasJornada !== "function") return;
+    const contextoInicial = contextoRef.current;
+    setDescargandoLote(true);
+    setErrorLote("");
+    setAvisoLote("");
+    try {
+      const res = await api.descargarLoteActasJornada(evento.id, nocheActiva.id);
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok) {
+        setErrorLote(res.cuerpo?.mensaje ?? "No se pudo generar el lote de actas en PDF.");
+        return;
+      }
+      const guardado = guardarBlob(
+        res.cuerpo?.blob,
+        res.cuerpo?.nombreArchivo ?? `actas-jornada-noche-${datos?.noche?.orden ?? 1}.pdf`,
+      );
+      setConfirmarLote(false);
+      setAvisoLote(guardado ? "Descarga del lote de actas iniciada." : "Lote de actas PDF generado correctamente.");
+      setIntentoManual((n) => n + 1);
+    } catch {
+      if (contextoRef.current !== contextoInicial) return;
+      setErrorLote("No se pudo generar el lote de actas. Revisá la conexión e intentá nuevamente.");
+    } finally {
+      if (contextoRef.current === contextoInicial) {
+        setDescargandoLote(false);
+      }
     }
   }
 
@@ -541,10 +761,38 @@ export function SupervisionJornada({
 
               {pestana === "custodia" && (
                 <div role="tabpanel" id="panel-supervision-custodia" aria-labelledby="tab-supervision-custodia">
-                  <h3 className={styles.sectionTitle}>Custodia oficial de planillas</h3>
-                  <p className={styles.sectionLead}>
-                    Registro inmutable con verificación criptográfica SHA-256 sobre los votos recibidos, sin exponer puntajes.
-                  </p>
+                  <div className={styles.custodiaTopBar}>
+                    <div>
+                      <h3 className={styles.sectionTitle}>Custodia oficial de planillas</h3>
+                      <p className={styles.sectionLead}>
+                        Registro inmutable con verificación criptográfica SHA-256 sobre los votos recibidos y emisión de actas individuales para firma manuscrita.
+                      </p>
+                    </div>
+                    {resumen.confirmadas > 0 && typeof api.descargarLoteActasJornada === "function" && (
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        onClick={() => {
+                          setErrorLote("");
+                          setAvisoLote("");
+                          setConfirmarLote(true);
+                        }}
+                      >
+                        <IconoImpresora />
+                        Imprimir lote de actas (PDF)
+                      </button>
+                    )}
+                  </div>
+                  {avisoLote && (
+                    <p role="status" className={`${styles.statusBanner} ${styles.statusOk}`}>
+                      {avisoLote}
+                    </p>
+                  )}
+                  {errorLote && !confirmarLote && (
+                    <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>
+                      {errorLote}
+                    </p>
+                  )}
                   {!planillas.length ? (
                     <div className={styles.emptyState}>
                       <p className={styles.emptyStateTitle}>Sin planillas en custodia</p>
@@ -556,6 +804,9 @@ export function SupervisionJornada({
                         const enCustodia = item.custodia.estado === "EN_CUSTODIA";
                         const planillaId = item.custodia.planillaId;
                         const estadoVerif = planillaId ? verificaciones[planillaId] : null;
+                        const actasDePlanilla = planillaId
+                          ? actasJornada.filter((acta) => acta.planillaId === planillaId)
+                          : [];
                         return (
                           <li key={item.id} className={styles.custodiaItem}>
                             <div className={styles.custodiaHeader}>
@@ -580,14 +831,26 @@ export function SupervisionJornada({
                                 </h4>
                               </div>
                               {enCustodia && planillaId && (
-                                <button
-                                  type="button"
-                                  className={styles.btnSecondary}
-                                  disabled={Boolean(estadoVerif?.cargando)}
-                                  onClick={() => void verificarCustodia(planillaId)}
-                                >
-                                  {estadoVerif?.cargando ? "Verificando…" : "Verificar SHA-256"}
-                                </button>
+                                <div className={styles.custodiaActions}>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={Boolean(estadoVerif?.cargando)}
+                                    onClick={() => void verificarCustodia(planillaId)}
+                                  >
+                                    {estadoVerif?.cargando ? "Verificando…" : "Verificar SHA-256"}
+                                  </button>
+                                  {typeof api.emitirActaPlanillaJornada === "function" && (
+                                    <button
+                                      type="button"
+                                      className={styles.btnPrimary}
+                                      onClick={() => abrirModalEmision(item)}
+                                    >
+                                      <IconoActa />
+                                      {actasDePlanilla.length > 0 ? "Emitir nueva versión" : "Emitir acta (PDF)"}
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
 
@@ -630,6 +893,78 @@ export function SupervisionJornada({
                                     )}
                                   </div>
                                 )}
+                                {actasDePlanilla.length > 0 && (
+                                  <div className={styles.actasSection}>
+                                    <p className={styles.actasSectionTitle}>Actas emitidas para firma manuscrita</p>
+                                    <ul className={styles.actasSubList}>
+                                      {actasDePlanilla.map((acta) => {
+                                        const st = estadosActa[acta.id] ?? {};
+                                        return (
+                                          <li key={acta.id} className={styles.actasSubItem}>
+                                            <div className={styles.actasSubRow}>
+                                              <div className={styles.actasSubInfo}>
+                                                <strong>Acta N° {formatearNumeroActa(acta.numero)}</strong>
+                                                <span className={styles.actasSubMeta}>
+                                                  Emitida {formatearHora(acta.generadaEn)}
+                                                  {acta.generadaPorNombre ? ` · ${acta.generadaPorNombre}` : ""}
+                                                </span>
+                                              </div>
+                                              <div className={styles.custodiaActions}>
+                                                {typeof api.descargarActaJornada === "function" && (
+                                                  <button
+                                                    type="button"
+                                                    className={styles.btnSecondary}
+                                                    disabled={Boolean(st.descargando)}
+                                                    onClick={() => void descargarActaPdf(acta)}
+                                                  >
+                                                    {st.descargando ? "Descargando…" : "Descargar PDF"}
+                                                  </button>
+                                                )}
+                                                {typeof api.verificarActaJornada === "function" && (
+                                                  <button
+                                                    type="button"
+                                                    className={styles.btnSecondary}
+                                                    disabled={Boolean(st.verificando)}
+                                                    onClick={() => void verificarActaPdf(acta.id)}
+                                                  >
+                                                    {st.verificando ? "Verificando…" : "Verificar PDF"}
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
+                                            {st.avisoDescarga && (
+                                              <p role="status" className={`${styles.verifyResult} ${styles.statusOk}`}>
+                                                {st.avisoDescarga}
+                                              </p>
+                                            )}
+                                            {st.errorDescarga && (
+                                              <p role="alert" className={`${styles.verifyResult} ${styles.statusDanger}`}>
+                                                {st.errorDescarga}
+                                              </p>
+                                            )}
+                                            {st.errorVerificacion && (
+                                              <p role="alert" className={`${styles.verifyResult} ${styles.statusDanger}`}>
+                                                {st.errorVerificacion}
+                                              </p>
+                                            )}
+                                            {st.verificacion && (
+                                              <p
+                                                role="status"
+                                                className={`${styles.verifyResult} ${
+                                                  st.verificacion.coincide ? styles.statusOk : styles.statusDanger
+                                                }`}
+                                              >
+                                                {st.verificacion.coincide
+                                                  ? "Integridad del PDF verificada."
+                                                  : `Discrepancia detectada en el PDF del acta. Almacenado: ${st.verificacion.hashAlmacenado} · Recalculado: ${st.verificacion.hashRecalculado}`}
+                                              </p>
+                                            )}
+                                          </li>
+                                        );
+                                      })}
+                                    </ul>
+                                  </div>
+                                )}
                               </>
                             )}
                           </li>
@@ -643,6 +978,89 @@ export function SupervisionJornada({
           )}
         </>
       ) : null}
+
+      {modalEmision && (
+        <Modal
+          title="Emitir acta de registro de votación"
+          tone="info"
+          onClose={() => { if (!emitiendo) { setModalEmision(null); setErrorEmision(""); } }}
+          footer={(
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                disabled={emitiendo}
+                onClick={() => { setModalEmision(null); setErrorEmision(""); }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                disabled={emitiendo}
+                onClick={() => void confirmarEmisionActa()}
+              >
+                {emitiendo ? "Emitiendo…" : "Confirmar emisión y descargar"}
+              </button>
+            </div>
+          )}
+        >
+          <p className={styles.modalCopy}>
+            Vas a emitir una versión oficial e inmutable del acta de{" "}
+            <strong>{modalEmision.item.especialidad.nombre}</strong> correspondiente a{" "}
+            <strong>{modalEmision.item.jurado.nombre}</strong>.
+          </p>
+          <p className={styles.modalCopyMuted}>
+            El PDF incluirá únicamente las calificaciones individuales emitidas en esta planilla para imprimir y recabar firma manuscrita. La emisión quedará registrada en auditoría.
+          </p>
+          {errorEmision && (
+            <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>
+              {errorEmision}
+            </p>
+          )}
+        </Modal>
+      )}
+
+      {confirmarLote && (
+        <Modal
+          title="Imprimir lote de actas de la jornada"
+          tone="info"
+          onClose={() => { if (!descargandoLote) { setConfirmarLote(false); setErrorLote(""); } }}
+          footer={(
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                disabled={descargandoLote}
+                onClick={() => { setConfirmarLote(false); setErrorLote(""); }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                disabled={descargandoLote}
+                onClick={() => void ejecutarDescargaLote()}
+              >
+                {descargandoLote ? "Generando lote…" : "Confirmar y descargar lote"}
+              </button>
+            </div>
+          )}
+        >
+          <p className={styles.modalCopy}>
+            Se emitirán las actas oficiales faltantes de las{" "}
+            <strong>{resumen.confirmadas}</strong> planillas recibidas en esta jornada y se descargará un único PDF multipágina listo para imprimir y firmar.
+          </p>
+          <p className={styles.modalCopyMuted}>
+            Cada planilla incluirá las calificaciones individuales del jurado correspondiente y cada nueva emisión quedará registrada en auditoría.
+          </p>
+          {errorLote && (
+            <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>
+              {errorLote}
+            </p>
+          )}
+        </Modal>
+      )}
     </section>
   );
 }

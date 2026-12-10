@@ -299,3 +299,43 @@ test("supervisión de jornada, verificación SHA-256 y avance del jurado usan su
   assert.equal(llamadas[2].opciones.method, "GET");
   assert.equal(llamadas[2].opciones.cache, "no-store");
 });
+
+test("actas individuales por jornada y descarga en lote usan rutas de escribano sin cache", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    if (ruta.endsWith("/descargar") || ruta.endsWith("/lote")) {
+      return new Response(new Blob([new Uint8Array([1, 2])]), {
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          "content-disposition": 'attachment; filename="acta-jornada-0001.pdf"',
+        },
+      });
+    }
+    return respuesta(200, { items: [] });
+  });
+
+  await api.listarActasJornada("ed-1", "n-1");
+  await api.emitirActaPlanillaJornada("ed-1", "n-1", "p-1", "op-j-1");
+  await api.descargarActaJornada("ed-1", "n-1", "a-1");
+  await api.verificarActaJornada("ed-1", "n-1", "a-1");
+  await api.descargarLoteActasJornada("ed-1", "n-1");
+
+  assert.equal(llamadas[0].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas");
+  assert.equal(llamadas[0].opciones.method, "GET");
+
+  assert.equal(llamadas[1].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/planillas/p-1/actas");
+  assert.equal(llamadas[1].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[1].opciones.body), { operationId: "op-j-1", confirmar: true });
+
+  assert.equal(llamadas[2].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/a-1/descargar");
+  assert.equal(llamadas[2].opciones.method, "GET");
+
+  assert.equal(llamadas[3].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/a-1/verificar");
+  assert.equal(llamadas[3].opciones.method, "GET");
+
+  assert.equal(llamadas[4].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/lote");
+  assert.equal(llamadas[4].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[4].opciones.body), { confirmar: true });
+});

@@ -124,6 +124,8 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0035` | Actas oficiales PDF/CSV con SHA-256 (P6D): `acta_resultado` y `acta_representacion` sobre el snapshot publicado de resultados. |
 | `0036` | Telemetría operativa de avance parcial por jurado (`avance_planilla_jurado`, solo `fila_ids_resueltas` sin puntajes) para la supervisión de jornada. |
 | `0037` | Color primario visual opcional por comparsa (`comparsa.color_primario`, hexadecimal `#rrggbb`) para tematizar las tarjetas de votación del jurado sin conexión. |
+| `0038` | Orden de presentación por noche (`orden_presentacion`) editable mientras su propia jornada sigue en `DRAFT`. |
+| `0039` | Actas individuales de registro de votación por jornada (`acta_planilla_jornada`, PDF con SHA-256 y descarga en lote) para firma manuscrita del jurado y escribano. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de
@@ -132,6 +134,7 @@ datos. Consultá los contratos vigentes de
 [asignaciones y suplencias](../docs/voting/asignaciones-api.md),
 [Jurado](../docs/voting/jurado-api.md),
 [supervisión de la jornada](../docs/voting/supervision-noche-api.md),
+[actas por jornada](../docs/voting/actas-jornada-api.md),
 [cierre de noche (P5)](../docs/voting/cierre-noche-api.md),
 [cierre total (P6A)](../docs/voting/cierre-total-api.md),
 [penalizaciones (P6B)](../docs/voting/penalizaciones-api.md),

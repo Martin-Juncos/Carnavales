@@ -16,10 +16,17 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
 
   // Descarga binaria con cookies del mismo origen. Devuelve el blob y el nombre de archivo;
   // nunca incluye credenciales, tokens ni secretos en el valor devuelto.
-  const llamarBinario = async (ruta) => {
-    const respuesta = await fetchImpl(ruta, {
-      method: "GET", credentials: "same-origin", cache: "no-store",
-    });
+  const llamarBinario = async (ruta, { metodo = "GET", cuerpo } = {}) => {
+    const opciones = {
+      method: metodo,
+      credentials: "same-origin",
+      cache: "no-store",
+    };
+    if (cuerpo !== undefined) {
+      opciones.headers = { "Content-Type": "application/json" };
+      opciones.body = JSON.stringify(cuerpo);
+    }
+    const respuesta = await fetchImpl(ruta, opciones);
     if (!respuesta.ok) {
       return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
     }
@@ -287,6 +294,30 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(
         `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/verificar`,
         { metodo: "GET", cache: "no-store" },
+      ),
+    listarActasJornada: (edicionId, nocheId, signal) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas`,
+        { metodo: "GET", cache: "no-store", signal },
+      ),
+    emitirActaPlanillaJornada: (edicionId, nocheId, planillaId, operationId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/actas`,
+        { cache: "no-store", cuerpo: { operationId, confirmar: true } },
+      ),
+    descargarActaJornada: (edicionId, nocheId, actaId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/descargar`,
+      ),
+    verificarActaJornada: (edicionId, nocheId, actaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
+    descargarLoteActasJornada: (edicionId, nocheId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/lote`,
+        { metodo: "POST", cuerpo: { confirmar: true } },
       ),
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,

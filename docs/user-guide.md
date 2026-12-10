@@ -187,7 +187,10 @@ constancia nueva.
    conteos de planillas en carga, confirmadas y reemplazadas; **Jurados** con
    progreso parcial reportado por cada jurado sin exponer puntajes; **Planillas**
    con avance por comparsa; y **Custodia** con verificación bajo demanda de la
-   huella SHA-256 de cada planilla sellada), con atajo a **Cierre de noche**
+   huella SHA-256 de cada planilla sellada, emisión/descarga/verificación de
+   **actas individuales en PDF** por planilla recibida e impresión en **lote** de
+   todas las actas de la jornada para firma manuscrita de jurado y escribano), con
+   atajo a **Cierre de noche**
    apenas llegan todas las planillas esperadas. En **Cierre de noche** ve
    las noches de ese evento; la que está en votación queda elegida y su estado se
    actualiza solo cada pocos segundos. Si
