@@ -444,7 +444,7 @@ export async function eliminarEspecialidad(pool, { edicionId, especialidadId, ac
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    if (error.code === "23503") {
+    if (error.code === "23001" || error.code === "23503") {
       throw new ErrorConfiguracion(
         "especialidad_con_dependencias",
         "La especialidad tiene dependencias y no puede borrarse.",

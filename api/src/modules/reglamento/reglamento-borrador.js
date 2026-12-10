@@ -9,7 +9,7 @@ import { tiposDeSujeto } from "../padron/padron-evento.js";
 const tiposDeRubro = new Set(["NOMINATIVO", "ALEATORIO"]);
 const modalidadesDePremio = new Set(["INDIVIDUAL", "GRUPAL"]);
 
-function traducirErrorReglamento(error) {
+function traducirErrorReglamento(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514" && mensaje.includes("VERSION_NO_BORRADOR")) {
     return new ErrorConfiguracion("version_no_borrador", "La versión ya no está en borrador y no admite cambios.");
@@ -31,20 +31,22 @@ function traducirErrorReglamento(error) {
       return new ErrorConfiguracion("orden_existente", "Ya existe una categoría con ese orden en la versión.");
     }
   }
+  // En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 y PostgreSQL <= 17 devuelve 23503.
+  const esRestriccionBorrado = error.code === "23001" || (esBorrado && error.code === "23503");
   // Borrar una categoría que tiene rubros: Postgres informa que la clave sigue referenciada.
-  if (error.code === "23001" && error.constraint === "rubro_version_categoria_fk") {
+  if (esRestriccionBorrado && error.constraint === "rubro_version_categoria_fk") {
     return new ErrorConfiguracion("categoria_con_rubros", "La categoría tiene rubros asignados. Quitalos antes de borrarla.");
+  }
+  if (esRestriccionBorrado) {
+    return new ErrorConfiguracion("con_dependencias", "El elemento tiene historial asociado y no puede borrarse.");
   }
   if (error.code === "23503") {
     return new ErrorConfiguracion("referencia_inexistente", "Alguna referencia no existe en la edición.");
   }
-  if (error.code === "23001") {
-    return new ErrorConfiguracion("con_dependencias", "El elemento tiene historial asociado y no puede borrarse.");
-  }
   return error;
 }
 
-async function transaccion(pool, operacion) {
+async function transaccion(pool, operacion, { esBorrado = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -53,7 +55,7 @@ async function transaccion(pool, operacion) {
     return resultado;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    throw traducirErrorReglamento(error);
+    throw traducirErrorReglamento(error, { esBorrado });
   } finally {
     client.release();
   }
@@ -310,7 +312,7 @@ export async function eliminarElemento(pool, { edicionId, versionId, elementoId,
       entidadTipo: entidad.tabla,
       entidadId: elementoId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // Reemplaza las especialidades que evalúan un rubro. Solo acepta especialidades de la misma edición.

@@ -94,7 +94,7 @@ function filaASujeto(fila) {
 }
 
 // Traduce las violaciones de la base a errores de dominio; las demás se relanzan.
-function traducirErrorPadron(error) {
+function traducirErrorPadron(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514") {
     if (mensaje.includes("PADRON_CONGELADO")) {
@@ -127,17 +127,18 @@ function traducirErrorPadron(error) {
       return new ErrorConfiguracion("orden_existente", "Dos comparsas no pueden ocupar el mismo lugar de la noche.");
     }
   }
+  // En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 y PostgreSQL <= 17 devuelve 23503.
+  if (error.code === "23001" || (esBorrado && error.code === "23503")) {
+    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
+  }
   if (error.code === "23503") {
     return new ErrorConfiguracion("referencia_inexistente", "Alguna referencia no existe en la edición.");
-  }
-  if (error.code === "23001") {
-    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
   }
   return error;
 }
 
 // Ejecuta la operación en una transacción con auditoría y traduce errores de la base.
-async function transaccion(pool, operacion) {
+async function transaccion(pool, operacion, { esBorrado = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -146,7 +147,7 @@ async function transaccion(pool, operacion) {
     return resultado;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    throw traducirErrorPadron(error);
+    throw traducirErrorPadron(error, { esBorrado });
   } finally {
     client.release();
   }
@@ -280,7 +281,7 @@ export async function eliminarComparsa(pool, { edicionId, comparsaId, actorId })
       entidadTipo: "comparsa",
       entidadId: comparsaId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -589,7 +590,7 @@ export async function eliminarSujeto(pool, { edicionId, sujetoId, actorId }) {
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------

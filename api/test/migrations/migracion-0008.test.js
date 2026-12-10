@@ -62,9 +62,14 @@ async function esperarCodigo(consulta, codigo, contexto) {
 const check = (consulta, contexto) => esperarCodigo(consulta, "23514", contexto);
 const unica = (consulta, contexto) => esperarCodigo(consulta, "23505", contexto);
 const fk = (consulta, contexto) => esperarCodigo(consulta, "23503", contexto);
-// DELETE/UPDATE de un padre con ON DELETE RESTRICT produce restrict_violation (23001),
-// distinto del foreign_key_violation (23503) de un valor de FK inexistente.
-const restrict = (consulta, contexto) => esperarCodigo(consulta, "23001", contexto);
+// En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 (restrict_violation) y
+// PostgreSQL <= 17 devuelve 23503 (foreign_key_violation).
+const restrict = (consulta, contexto) =>
+  assert.rejects(
+    consulta,
+    (error) => error.code === "23001" || error.code === "23503",
+    `${contexto} (se esperaba SQLSTATE 23001 o 23503)`,
+  );
 
 async function preparar(pool) {
   await pool.query(
