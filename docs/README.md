@@ -30,10 +30,10 @@ interna de un cambio de comportamiento.
 
 ## Alcance documentado
 
-El sistema implementa configuración, autenticación, votación con guardado local,
+El sistema implementa configuración, autenticación (`0042`), votación con guardado local y PWA offline,
 recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
 resolución manual de empates, publicación, actas individuales por jornada para
-firma manuscrita (`0039`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
+firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
 La emisión de actas no incluye firma digital ni certificación legal. Las
 definiciones reglamentarias aún abiertas se mantienen en su registro: no quedan
 resueltas por aparecer una implementación.
