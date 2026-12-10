@@ -154,7 +154,14 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - Un nominado es un sujeto distinto: el mismo sujeto en J1 y en J3 cuenta una vez para el tope.
 - Los topes (`nominadosMaximos` por edición y `nominadosMaximosPorComparsa`) se aplican solo a
   las nominaciones manuales. La generación automática no se limita por topes.
-- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` de tipo `PERSONA` (evitando cruces entre personas y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente solo rubros `NOMINATIVO` cuyo tipo de sujeto no es `PERSONA`.
+- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` de tipo `PERSONA` o `PAREJA` (evitando cruces entre figuras y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente solo rubros `NOMINATIVO` cuyo tipo de sujeto no es `PERSONA` ni `PAREJA`. El checklist tampoco exige esos cruces automáticos.
+- Las parejas se registran en el mismo panel de participantes: se eligen rubros de
+  tipo `PAREJA` y se ingresan dos nombres. Se conserva un único sujeto evaluable
+  con nombre conjunto y una fila por rubro/especialidad seleccionada; no se
+  crean dos puntuaciones individuales ni dos registros de participante.
+  Las parejas anteriores mantienen sus IDs, nombres y filas. Las filas
+  `GENERADA` anteriores se pueden excluir/restaurar en borrador, nunca borrar;
+  no se reclasifican automáticamente como nominaciones manuales.
 - Códigos nuevos: `fila_inexistente` (404), `padron_congelado`, `sujeto_no_corresponde`,
   `nominados_excedidos`, `nominados_comparsa_excedidos`, `fila_existente`, `rubro_no_aleatorio`,
   `solo_manual_se_borra` (409).

@@ -25,7 +25,7 @@
 .ayudaBloque {
   max-width: 68ch;
   margin: 0;
-  color: var(--color-admin-muted);
+  color: color-mix(in srgb, var(--color-ink) 75%, transparent);
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
@@ -147,7 +147,7 @@
 }
 
 .metaAlerta {
-  color: var(--color-jurado-warning);
+  color: var(--color-ink);
   font-weight: 700;
 }
 
@@ -275,13 +275,13 @@
 .coberturaOk {
   border-color: var(--color-jurado-success-border);
   background: var(--color-jurado-success-bg);
-  color: var(--color-jurado-success);
+  color: var(--color-ink);
 }
 
 .coberturaFalta {
   border-color: var(--color-jurado-warning-border);
   background: var(--color-jurado-warning-bg);
-  color: var(--color-jurado-warning);
+  color: var(--color-ink);
 }
 
 .integrantes {
@@ -309,6 +309,18 @@
   overflow-wrap: anywhere;
 }
 
+.accionesPareja {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.accionesPareja button {
+  min-height: 2.75rem;
+  font-size: var(--font-size-sm);
+  box-shadow: none;
+}
+
 .integranteRubros {
   display: grid;
   gap: 0.375rem;
@@ -323,7 +335,7 @@
 
 .grupoEtiqueta {
   min-width: 6.5rem;
-  color: var(--color-admin-muted);
+  color: color-mix(in srgb, var(--color-ink) 75%, transparent);
   font-size: var(--font-size-xs);
   font-weight: 700;
 }
@@ -629,6 +641,7 @@
 
 .filaCampos .campoNombre {
   flex: 1 1 16rem;
+  min-width: 0;
   max-width: 28rem;
 }
 

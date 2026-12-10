@@ -11,7 +11,6 @@ export const TIPOS_SIN_PERSONA = [
   { codigo: "BATERIA", etiqueta: "Batería" },
   { codigo: "BANDA_MUSICAL", etiqueta: "Banda musical" },
   { codigo: "TEMA_INEDITO", etiqueta: "Tema inédito" },
-  { codigo: "PAREJA", etiqueta: "Pareja de baile" },
   { codigo: "GRUPO", etiqueta: "Grupo" },
 ];
 

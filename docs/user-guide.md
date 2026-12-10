@@ -138,7 +138,8 @@ lineal en 4 etapas:
 3. **Comparsas y figuras:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
-   como Reina, con confirmación en modal al asignar o quitar rubros), sujetos `GRUPO` con sus integrantes (altas y bajas con
+    como Reina, con confirmación en modal al asignar o quitar rubros), parejas en el
+    mismo panel de participantes y sujetos `GRUPO` con sus integrantes (altas y bajas con
    confirmación en modal), renombrado con confirmación y una representación textual opcional por sujeto (guardado con confirmación).
 4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
     (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
@@ -160,6 +161,27 @@ Usa **Volver a mis eventos** para cambiar de año. En **Mis eventos**, **Elimina
 borra la edición completa tras confirmar en doble modal. Se bloquea solo si una
 noche competitiva está en votación. La eliminación es definitiva y no deja una
 constancia nueva.
+
+### Anotar cordoneras u otras parejas
+
+1. En **Categorías y rubros**, el rubro debe tener **Qué se puntúa: Pareja** y
+   las especialidades que lo evalúan.
+2. En **Comparsas y figuras**, abrí **Participantes** de la comparsa y pulsá
+   **Agregar participante**. Marcá el rubro, por ejemplo **Mejores Cordoneras del Carnaval**.
+3. Completá **Primer integrante** y **Segundo integrante**, pulsá **Guardar pareja**
+   y confirmá. Se muestra una ficha con ambos nombres y sus rubros; cada pareja
+   recibe una puntuación conjunta por especialidad.
+4. Usá las casillas de la ficha para agregar o quitar rubros, siempre con
+   confirmación. Una pareja no se asigna automáticamente a otros rubros de parejas.
+5. En **Planilla y apertura**, prepará y sincronizá las planillas para las jornadas.
+
+Las parejas cargadas anteriormente aparecen en este panel, incluso sin un rubro.
+**Editar integrantes** permite reemplazar su nombre anterior por ambos nombres
+sin perder la identidad ni las asignaciones. Las filas generadas con el flujo
+anterior se conservan: revisá sus rubros y desmarcá los incorrectos mientras el
+reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
+
+### Asignaciones y operación por rol
 
 1. **Administrador:** en **Asignaciones de jurado** elegí primero el **Evento**
    (por defecto, el más reciente). Noches, especialidades, cobertura y el alta

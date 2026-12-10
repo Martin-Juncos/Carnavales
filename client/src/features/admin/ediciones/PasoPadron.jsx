@@ -4,6 +4,7 @@ import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
+import { IdentidadPareja } from "./IdentidadPareja.jsx";
 import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
 import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
 import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
@@ -37,8 +38,7 @@ function cupoDeRubro(rubro) {
   return rubro.tipoRubro === "ALEATORIO" && rubro.nominadosMaximosPorComparsa ? rubro.nominadosMaximosPorComparsa : null;
 }
 
-// Comparsas y, dentro de cada una, sus integrantes nominados en los rubros que evalúan a una persona
-// (Reina, Bastonera…), además de los sujetos con nombre propio (carros, batería, banda, tema).
+// Personas y parejas comparten la asignación explícita de rubros.
 export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const idComparsas = useId();
 
@@ -53,6 +53,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
   const [asignacionAAgregar, setAsignacionAAgregar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
+  const [sujetosPorComparsa, setSujetosPorComparsa] = useState({});
   const [guardando, setGuardando] = useState(false);
   // Cada aviso se muestra junto a lo que lo produjo: la lista de comparsas o la comparsa abierta.
   const [mensaje, setMensaje] = useState(null);
@@ -71,23 +72,23 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       || asignacionAAgregar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
-  const rubrosPersona = todosLosRubros
-    .filter((r) => r.tipoSujeto === "PERSONA")
+  const rubrosFiguras = todosLosRubros
+    .filter((r) => ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
     .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  const rubrosPersonaIds = new Set(rubrosPersona.map((r) => r.id));
+  const rubrosFigurasIds = new Set(rubrosFiguras.map((r) => r.id));
 
-  // Rubros de persona agrupados por categoría del reglamento; los que no tienen categoría, al final.
+  // Rubros de persona o pareja agrupados por categoría; sin categoría, al final.
   const idsCategorias = new Set(categorias.map((c) => c.id));
   const gruposRubros = [
     ...categorias.map((categoria) => ({
       clave: categoria.id,
       nombre: categoria.nombre,
-      rubros: rubrosPersona.filter((r) => r.categoriaId === categoria.id),
+      rubros: rubrosFiguras.filter((r) => r.categoriaId === categoria.id),
     })),
     {
       clave: SIN_CATEGORIA,
       nombre: categorias.length > 0 ? "Sin categoría" : "Rubros",
-      rubros: rubrosPersona.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
+      rubros: rubrosFiguras.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
     },
   ].filter((grupo) => grupo.rubros.length > 0);
 
@@ -136,8 +137,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     api.listarSujetosComparsa(edicion.id, comparsaActivaId, controlador.signal).then((res) => {
       if (!controlador.signal.aborted && res.ok) {
         setRepresentaciones(Object.fromEntries(res.cuerpo.items.map((s) => [s.id, s.representacion ?? null])));
+        setSujetosPorComparsa((previos) => ({ ...previos, [comparsaActivaId]: res.cuerpo.items }));
+      } else if (!controlador.signal.aborted) {
+        avisar(comparsaActivaId, "No se pudieron cargar las parejas. Volvé a abrir la comparsa para reintentar.", "error");
       }
-    }).catch(() => {});
+    }).catch(() => {
+      if (!controlador.signal.aborted) avisar(comparsaActivaId, "No se pudieron cargar las parejas. Revisá la conexión.", "error");
+    });
     return () => controlador.abort();
   }, [api, edicion.id, comparsaActivaId, recargaPlanilla, pulso]);
 
@@ -145,14 +151,21 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setMensaje({ ambito, texto, tipo });
   }
 
-  // Integrantes de una comparsa: cada persona con las filas de planilla que tiene en cada rubro.
+  // Participaciones individuales o en pareja, con sus filas por rubro.
   function integrantesDe(comparsa) {
     const porSujeto = new Map();
+    // También se muestran las parejas anteriores sin rubro y las altas parcialmente nominadas.
+    for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
+      if (sujeto.tipoSujeto === "PAREJA") {
+        porSujeto.set(sujeto.id, { sujetoId: sujeto.id, nombre: sujeto.nombre, tipoSujeto: "PAREJA", rubros: new Map() });
+      }
+    }
     for (const fila of filasPlanilla) {
-      if (fila.excluida || !rubrosPersonaIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
+      if (fila.excluida || !rubrosFigurasIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
       const actual = porSujeto.get(fila.sujetoId) ?? {
         sujetoId: fila.sujetoId,
         nombre: fila.sujetoNombre ?? fila.sujetoId,
+        tipoSujeto: rubrosFiguras.find((r) => r.id === fila.rubroId)?.tipoSujeto,
         rubros: new Map(),
       };
       const filasRubro = actual.rubros.get(fila.rubroId) ?? [];
@@ -252,7 +265,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         };
       }
       for (const especialidadId of especialidadIds) {
-        const resNom = await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
+        const anterior = filasPlanilla.find((fila) => fila.sujetoId === sujetoId
+          && fila.rubroId === rubro.id && fila.especialidadId === especialidadId);
+        if (anterior && !anterior.excluida) continue;
+        const resNom = anterior
+          ? await api.actualizarFilaPlanilla(edicion.id, versionId, anterior.id, { excluida: false })
+          : await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
         if (!resNom.ok) {
           return { ok: false, filas: nuevasFilas, mensaje: resNom.cuerpo?.mensaje ?? `No se pudo asignar a «${rubro.nombre}».` };
         }
@@ -272,8 +290,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   function aplicarNominacion(comparsa, resultado, exito) {
     if (resultado.filas.length > 0) {
       setFilasPlanilla((prev) => {
-        const conocidas = new Set(prev.map((f) => f.id));
-        return [...prev, ...resultado.filas.filter((f) => !conocidas.has(f.id))];
+        const actualizadas = new Map(prev.map((f) => [f.id, f]));
+        for (const fila of resultado.filas) actualizadas.set(fila.id, fila);
+        return [...actualizadas.values()];
       });
     }
     if (resultado.ok) avisar(comparsa.id, exito);
@@ -298,9 +317,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
   // Alta de integrante: un nombre y los rubros en los que compite. Si ya hay un integrante con ese
   // nombre en la comparsa, se reutiliza su sujeto y solo se agregan los rubros nuevos.
-  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds }) {
+  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds, tipoSujeto = "PERSONA" }) {
     if (!versionId || guardando) return false;
-    const elegidos = rubrosPersona.filter((rubro) => rubroIds.includes(rubro.id));
+    const elegidos = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id) && rubro.tipoSujeto === tipoSujeto);
     if (elegidos.length === 0) {
       avisar(comparsa.id, "Elegí al menos un rubro para el integrante.", "error");
       return false;
@@ -310,11 +329,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setGuardando(true);
     setMensaje(null);
     try {
-      const existente = integrantesDe(comparsa).find((p) => normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
+      const existente = integrantesDe(comparsa).find((p) => p.tipoSujeto === tipoSujeto && normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
       let sujetoId = existente?.sujetoId;
       let nombre = existente?.nombre ?? nombreCompleto;
       const rubrosANominar = existente
-        ? elegidos.filter((rubro) => !(existente.rubros.get(rubro.id)?.length))
+        ? elegidos.filter((rubro) => (rubro.especialidadIds ?? []).some((especialidadId) => !filasPlanilla.some(
+          (fila) => fila.sujetoId === sujetoId && fila.rubroId === rubro.id && fila.especialidadId === especialidadId && !fila.excluida,
+        )))
         : elegidos;
 
       if (existente) {
@@ -322,6 +343,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
           avisar(comparsa.id, `«${nombre}» ya compite en esos rubros.`, "error");
           return false;
         }
+      } else if (tipoSujeto === "PAREJA") {
+        const resSujeto = await api.crearSujetoComparsa(edicion.id, comparsa.id, { tipoSujeto, nombre: nombreCompleto });
+        if (!resSujeto.ok) {
+          avisar(comparsa.id, resSujeto.cuerpo?.mensaje ?? "No se pudo registrar la pareja.", "error");
+          return false;
+        }
+        sujetoId = resSujeto.cuerpo.id;
+        setSujetosPorComparsa((previos) => ({
+          ...previos,
+          [comparsa.id]: [...(previos[comparsa.id] ?? []), resSujeto.cuerpo],
+        }));
       } else {
         const resPart = await api.crearParticipante(edicion.id, { nombreCompleto, esMenor, activo: true });
         if (!resPart.ok) {
@@ -362,19 +394,26 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setMensaje(null);
     try {
       for (const filaId of filaIds) {
-        const res = await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
+        const fila = filasPlanilla.find((f) => f.id === filaId);
+        const res = fila?.origen === "GENERADA"
+          ? await api.actualizarFilaPlanilla(edicion.id, versionId, filaId, { excluida: true })
+          : await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
         if (!res.ok) {
           avisar(comparsaId, res.cuerpo?.mensaje ?? "No se pudo quitar la asignación.", "error");
           return;
         }
       }
       const quitadas = new Set(filaIds);
-      setFilasPlanilla((prev) => prev.filter((f) => !quitadas.has(f.id)));
+      setFilasPlanilla((prev) => prev.flatMap((f) => {
+        if (!quitadas.has(f.id)) return [f];
+        return f.origen === "GENERADA" ? [{ ...f, excluida: true }] : [];
+      }));
       avisar(comparsaId, `Se quitó a «${nombre}» de ${rubroNombre}.`);
     } catch {
       avisar(comparsaId, "No se pudo quitar la asignación. Revisá la conexión.", "error");
     } finally {
       setAsignacionAQuitar(null);
+      setRecargaPlanilla((n) => n + 1);
       setGuardando(false);
     }
   }
@@ -415,7 +454,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
             {comparsas.map((comparsa) => {
               const abierta = comparsa.id === comparsaActivaId;
               const integrantes = integrantesDe(comparsa);
-              const faltantes = rubrosPersona.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
+              const faltantes = rubrosFiguras.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
               return (
                 <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
                   <div className={styles.comparsaFila}>
@@ -440,9 +479,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                         <p className={styles.comparsaMeta}>
                           {CATEGORIAS_COMPARSA[comparsa.categoria] ?? comparsa.categoria}
                           {!comparsa.activa && " · Inactiva"}
-                          {rubrosPersona.length > 0 && (
+                          {rubrosFiguras.length > 0 && (
                             <>
-                              {" · "}{integrantes.length} {integrantes.length === 1 ? "integrante" : "integrantes"}
+                              {" · "}{integrantes.length} {integrantes.length === 1 ? "participación" : "participaciones"}
                               {faltantes > 0 && (
                                 <span className={styles.metaAlerta}>
                                   {" · "}{faltantes} {faltantes === 1 ? "rubro sin nadie" : "rubros sin nadie"}
@@ -500,13 +539,21 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       guardando={guardando}
                       integrantes={integrantes}
                       gruposRubros={gruposRubros}
-                      hayRubrosPersona={rubrosPersona.length > 0}
+                      hayRubrosPersona={rubrosFiguras.length > 0}
                       representaciones={representaciones}
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
                       alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
                       alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
+                      alCambiarPareja={(sujetoId, nombre) => {
+                        setSujetosPorComparsa((previos) => ({
+                          ...previos,
+                          [comparsa.id]: (previos[comparsa.id] ?? []).flatMap((s) => s.id !== sujetoId ? [s] : nombre === null ? [] : [{ ...s, nombre }]),
+                        }));
+                        if (nombre !== null) setFilasPlanilla((previas) => previas.map((f) => f.sujetoId === sujetoId ? { ...f, sujetoNombre: nombre } : f));
+                        setRecargaPlanilla((n) => n + 1);
+                      }}
                     />
                   )}
                 </li>
@@ -616,11 +663,13 @@ function Mensaje({ mensaje }) {
 
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
-  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion,
+  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
   const [formularioAbierto, setFormularioAbierto] = useState(false);
+  const hayParejas = gruposRubros.some((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PAREJA"))
+    || integrantes.some((p) => p.tipoSujeto === "PAREJA");
   const puedeAgregar = !soloLectura && typeof api.crearParticipante === "function" && typeof api.nominarEnRubro === "function";
 
   return (
@@ -631,29 +680,29 @@ function PanelComparsa({
 
       <section aria-labelledby={idIntegrantes} className={styles.bloque}>
         <div className={styles.bloqueCabecera}>
-          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>Integrantes por rubro</h5>
+          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>{hayParejas ? "Participantes por rubro" : "Integrantes por rubro"}</h5>
           {hayRubrosPersona && puedeAgregar && !formularioAbierto && (
             <button
               type="button"
               className={styles.botonAgregar}
               disabled={guardando}
-              aria-label={`Agregar integrante a ${comparsa.nombre}`}
+              aria-label={`Agregar ${hayParejas ? "participante" : "integrante"} a ${comparsa.nombre}`}
               onClick={() => setFormularioAbierto(true)}
             >
               <IconoMas />
-              Agregar integrante
+              {hayParejas ? "Agregar participante" : "Agregar integrante"}
             </button>
           )}
         </div>
 
-        {!hayRubrosPersona ? (
+        {!hayRubrosPersona && integrantes.length === 0 ? (
           <p className={styles.ayudaBloque}>
-            Ningún rubro evalúa a una persona todavía. En el paso 2, elegí «Persona (figura nominada)» en
-            «Evalúa» para rubros como Reina o Bastonera.
+            Primero configurá un rubro de tipo Persona o Pareja en «Categorías y rubros».
           </p>
         ) : (
           <>
             <Cobertura gruposRubros={gruposRubros} nominadosEnRubro={nominadosEnRubro} />
+            {hayParejas && <p className={styles.ayudaBloque}>Elegí el rubro y cargá una persona o los dos integrantes de una pareja. Cada pareja recibe una nota conjunta por especialidad.</p>}
 
             {formularioAbierto && (
               <FormularioIntegrante
@@ -673,9 +722,22 @@ function PanelComparsa({
               <ul className={styles.integrantes}>
                 {integrantes.map((persona) => (
                   <li key={persona.sujetoId} className={styles.integrante}>
-                    <p className={styles.integranteNombre}>{persona.nombre}</p>
+                    {persona.tipoSujeto === "PAREJA" ? (
+                      <IdentidadPareja
+                        pareja={persona}
+                        edicionId={edicion.id}
+                        api={api}
+                        soloLectura={soloLectura}
+                        alCambiar={alCambiarPareja}
+                      />
+                    ) : <p className={styles.integranteNombre}>{persona.nombre}</p>}
+                    {persona.tipoSujeto === "PAREJA" && (
+                      <p className={styles.ayudaBloque}>Pareja · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}</p>
+                    )}
                     <div className={styles.integranteRubros} role="group" aria-label={`Rubros de ${persona.nombre}`}>
-                      {gruposRubros.map((grupo) => (
+                      {gruposRubros.map((grupo) => ({
+                        ...grupo, rubros: grupo.rubros.filter((r) => r.tipoSujeto === persona.tipoSujeto),
+                      })).filter((grupo) => grupo.rubros.length > 0).map((grupo) => (
                         <div key={grupo.clave} className={styles.grupoChips}>
                           <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
                           <div className={controles.chips}>
@@ -743,17 +805,25 @@ function Cobertura({ gruposRubros, nominadosEnRubro }) {
   );
 }
 
-const INTEGRANTE_INICIAL = { nombreCompleto: "", esMenor: false, rubroIds: [] };
+const INTEGRANTE_INICIAL = { nombreCompleto: "", segundoNombre: "", esMenor: false, rubroIds: [] };
 
 function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEnRubro, guardando, alEnviar, alCerrar }) {
   const idTitulo = useId();
   const nombreRef = useRef(null);
   const [datos, setDatos] = useState(INTEGRANTE_INICIAL);
+  const [confirmacion, setConfirmacion] = useState(null);
+  const rubros = gruposRubros.flatMap((grupo) => grupo.rubros);
+  const hayParejas = rubros.some((r) => r.tipoSujeto === "PAREJA");
+  const tipoElegido = rubros.find((r) => datos.rubroIds.includes(r.id))?.tipoSujeto;
+  const esPareja = tipoElegido === "PAREJA";
+  const nombreConjunto = esPareja
+    ? `${datos.nombreCompleto.trim()} y ${datos.segundoNombre.trim()}`
+    : datos.nombreCompleto.trim();
 
   useEffect(() => { nombreRef.current?.focus(); }, []);
 
   const existente = datos.nombreCompleto.trim()
-    ? integrantes.find((p) => normalizarNombre(p.nombre) === normalizarNombre(datos.nombreCompleto))
+    ? integrantes.find((p) => p.tipoSujeto === (tipoElegido ?? "PERSONA") && normalizarNombre(p.nombre) === normalizarNombre(nombreConjunto))
     : null;
 
   function alternar(rubroId) {
@@ -767,9 +837,18 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
 
   async function enviar(evento) {
     evento.preventDefault();
-    const nombreCompleto = datos.nombreCompleto.trim();
-    if (!nombreCompleto) return;
-    const guardado = await alEnviar({ ...datos, nombreCompleto });
+    if (guardando || !datos.nombreCompleto.trim() || (esPareja && !datos.segundoNombre.trim())) return;
+    const entrada = { ...datos, nombreCompleto: nombreConjunto, tipoSujeto: tipoElegido ?? "PERSONA" };
+    if (esPareja) {
+      setConfirmacion(entrada);
+      return;
+    }
+    await guardar(entrada);
+  }
+
+  async function guardar(entrada) {
+    const guardado = await alEnviar(entrada);
+    setConfirmacion(null);
     // Queda abierto para cargar al siguiente integrante de la misma comparsa.
     if (guardado) {
       setDatos(INTEGRANTE_INICIAL);
@@ -778,45 +857,15 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
   }
 
   return (
+    <>
     <form
       className={styles.formulario}
       onSubmit={enviar}
       aria-busy={guardando}
       aria-labelledby={idTitulo}
-      onKeyDown={(e) => { if (e.key === "Escape") alCerrar(); }}
+      onKeyDown={(e) => { if (e.key === "Escape" && !guardando) alCerrar(); }}
     >
-      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo integrante en {comparsa.nombre}</p>
-
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
-          Nombre del integrante
-          <input
-            ref={nombreRef}
-            name="nombreCompleto"
-            required
-            autoComplete="off"
-            value={datos.nombreCompleto}
-            disabled={guardando}
-            onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
-          />
-        </label>
-        <label className={styles.casilla}>
-          <input
-            name="esMenor"
-            type="checkbox"
-            checked={datos.esMenor}
-            disabled={guardando || Boolean(existente)}
-            onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
-          />
-          Es menor de edad
-        </label>
-      </div>
-
-      {existente && (
-        <p className={styles.aviso} role="status">
-          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
-        </p>
-      )}
+      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo {hayParejas ? "participante" : "integrante"} en {comparsa.nombre}</p>
 
       <fieldset className={styles.rubrosFieldset} disabled={guardando}>
         <legend>Rubros en los que está nominado</legend>
@@ -833,7 +882,7 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
                     <input
                       type="checkbox"
                       checked={yaAsignado || datos.rubroIds.includes(rubro.id)}
-                      disabled={yaAsignado || completo}
+                      disabled={yaAsignado || completo || Boolean(tipoElegido && rubro.tipoSujeto !== tipoElegido)}
                       onChange={() => alternar(rubro.id)}
                     />
                     <span>
@@ -848,15 +897,76 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
         ))}
       </fieldset>
 
+      {hayParejas && (
+        <p className={styles.ayudaBloque} role="status">
+          {esPareja
+            ? "Este rubro evalúa una pareja. Cargá ambos nombres: compartirán una ficha y una puntuación."
+            : tipoElegido ? "Este rubro evalúa a una persona." : "Elegí primero un rubro para saber a quiénes registrar."}
+        </p>
+      )}
+      {(!hayParejas || tipoElegido) && (
+        <div className={styles.filaCampos}>
+          <label className={styles.campoNombre}>
+            {esPareja ? "Primer integrante" : "Nombre del integrante"}
+            <input
+              ref={nombreRef}
+              name="nombreCompleto"
+              required
+              autoComplete="off"
+              value={datos.nombreCompleto}
+              disabled={guardando}
+              onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
+            />
+          </label>
+          {esPareja ? (
+            <label className={styles.campoNombre}>
+              Segundo integrante
+              <input
+                name="segundoNombre"
+                required
+                autoComplete="off"
+                value={datos.segundoNombre}
+                disabled={guardando}
+                onChange={(e) => setDatos((previo) => ({ ...previo, segundoNombre: e.target.value }))}
+              />
+            </label>
+          ) : (
+            <label className={styles.casilla}>
+              <input
+                name="esMenor"
+                type="checkbox"
+                checked={datos.esMenor}
+                disabled={guardando || Boolean(existente)}
+                onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
+              />
+              Es menor de edad
+            </label>
+          )}
+        </div>
+      )}
+      {existente && (
+        <p className={styles.aviso} role="status">
+          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
+        </p>
+      )}
       <div className={styles.formularioAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
           Cerrar
         </button>
-        <button type="submit" disabled={guardando}>
-          {guardando ? "Guardando…" : existente ? "Sumar rubros" : "Guardar integrante"}
+        <button type="submit" disabled={guardando || (hayParejas && !tipoElegido)}>
+          {guardando ? "Guardando…" : existente ? "Sumar rubros" : esPareja ? "Guardar pareja" : "Guardar integrante"}
         </button>
       </div>
     </form>
+    {confirmacion && (
+      <Modal title="Registrar pareja" closeDisabled={guardando} onClose={() => { if (!guardando) setConfirmacion(null); }}>
+        <p>¿Confirmás registrar a <strong>{confirmacion.nombreCompleto}</strong> en {comparsa.nombre}?</p>
+        <p>Compiten juntos en: {rubros.filter((r) => confirmacion.rubroIds.includes(r.id)).map((r) => r.nombre).join(", ")}.</p>
+        <Button variant="secondary" disabled={guardando} onClick={() => setConfirmacion(null)}>Cancelar</Button>{" "}
+        <Button variant="primary" disabled={guardando} onClick={() => guardar(confirmacion)}>{guardando ? "Guardando…" : "Confirmar"}</Button>
+      </Modal>
+    )}
+    </>
   );
 }
 

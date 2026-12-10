@@ -1,6 +1,6 @@
 /*
  * Pruebas de los sujetos con nombre que no son personas (carros, batería, banda, tema inédito,
- * carroza de reina, pareja): se listan sin mostrar a las personas, se agregan con su tipo y
+ * carroza de reina, grupos): se listan sin mostrar a las personas ni parejas, se agregan con su tipo y
  * nombre, se renombran y se quitan con confirmación. Depende de SujetosSinPersona,
  * Testing Library y vitest.
  */

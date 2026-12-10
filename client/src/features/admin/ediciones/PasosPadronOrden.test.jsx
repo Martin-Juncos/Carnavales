@@ -344,7 +344,7 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Ita Vera" }));
 
   const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Ita Vera" }));
-  expect(await secParticipantes.findByText(/Ningún rubro evalúa a una persona todavía/)).toBeVisible();
+  expect(await secParticipantes.findByText(/Primero configurá un rubro de tipo Persona o Pareja/)).toBeVisible();
   // El reglamento ya no se edita desde este paso: no hay casillas para cambiar el tipo de los rubros.
   expect(secParticipantes.queryByRole("group", { name: "Rubros que requieren nombre de participante" })).toBeNull();
   expect(secParticipantes.queryByRole("button", { name: "Agregar integrante a Ita Vera" })).toBeNull();

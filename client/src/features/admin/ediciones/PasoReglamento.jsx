@@ -1028,7 +1028,7 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
             <>Para una figura individual, como Reina o bastonera. Cargá a cada persona en «Comparsas y figuras».</>
           )}
           {datos.tipoSujeto === "PAREJA" && (
-            <>Para dos personas que se puntúan juntas, como cordoneras o pareja de baile. En «Comparsas y figuras», creá una Pareja y escribí ambos nombres en el campo Nombre; no se cargan por separado.</>
+            <>Para dos personas que se puntúan juntas, como cordoneras o pareja de baile. En «Comparsas y figuras», usá «Agregar participante», elegí este rubro y cargá los dos nombres.</>
           )}
           {datos.tipoSujeto === "GRUPO" && (
             <>Para tres o más personas que se puntúan juntas, como pasistas o comisión de frente. En «Comparsas y figuras», creá el Grupo y cargá sus integrantes.</>

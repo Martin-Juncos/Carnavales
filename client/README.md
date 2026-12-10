@@ -64,6 +64,14 @@ datos de una planilla.
 
 ## Relación con la API
 
+En **Comparsas y figuras**, personas y parejas comparten el panel de participantes
+y la selección explícita de rubros. Para una pareja, el alta pide dos nombres y
+confirmación; guarda un único sujeto con nombre conjunto. `IdentidadPareja`
+permite corregir los nombres o solicitar su baja con confirmación. Las parejas
+anteriores se muestran incluso sin nominaciones y conservan sus filas; las
+generadas se excluyen/restauran en borrador. Ya no se cargan bajo carros/batería
+ni se cruzan automáticamente con todos los rubros de tipo pareja.
+
 La interfaz consulta el servidor mediante los clientes de API; el transporte
 compartido está en `src/shared/api/`. Allí se resuelven aspectos comunes de
 las solicitudes, en lugar de repetirlos en cada pantalla.
