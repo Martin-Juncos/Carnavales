@@ -81,6 +81,8 @@ const estadosDeError = {
   no_asignado: 404,
   rol_ya_asignado: 409,
   rol_protegido: 409,
+  auto_retiro_no_permitido: 409,
+  auto_eliminacion_no_permitida: 409,
   usuario_protegido: 409,
   usuario_con_historial: 409,
 };
@@ -132,7 +134,14 @@ export function manejarErrores(error, request, response, next) {
     if (error.message === "EDICION_EN_VOTACION") {
       return response.status(409).json({ error: "edicion_en_votacion", mensaje: "Hay una jornada competitiva en votación." });
     }
+    if (error.message === "NO_PRESENTADO_NO_PERMITIDO") {
+      return response.status(422).json({
+        error: "puntajes_invalidos",
+        mensaje: "Uno o más rubros no admiten «No se presentó».",
+      });
+    }
     if (error.message === "RETIRO_REQUIERE_ADMINISTRADOR"
+      || error.message === "ELIMINACION_REQUIERE_ADMINISTRADOR"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"
       || error.message === "ACTA_REQUIERE_ESCRIBANO"

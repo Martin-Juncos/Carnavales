@@ -127,10 +127,18 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0038` | Orden de presentación por noche (`orden_presentacion`) editable mientras su propia jornada sigue en `DRAFT`. |
 | `0039` | Actas individuales de registro de votación por jornada (`acta_planilla_jornada`, PDF con SHA-256 y descarga en lote) para firma manuscrita del jurado y escribano. |
 | `0040` | Protección en BD contra la revocación directa de asignaciones de jurado una vez abierta la noche (`NOCHE_ABIERTA`), preservando relevos por suplencia. |
+| `0041` | Protección de ediciones retiradas sobre `avance_planilla_jurado` (y su limpieza en `eliminar_edicion_completa`), auditoría por edición en cierres/traspasos, validación BD de `permite_no_presentado = false` y menor privilegio en `eliminar_edicion_completa`. |
+| `0042` | Backfill de filas en `doble_factor` para cuentas con OTP activo y default `true` en `usuario.doble_factor_habilitado`. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de
-datos. Consultá los contratos vigentes de
+datos. Si producción utiliza un rol PostgreSQL distinto del propietario de las
+migraciones, ese rol debe pertenecer a `carnavales_servicio_eliminar_edicion`
+para ejecutar `eliminar_edicion_completa`. Los tokens públicos de invitación y
+recuperación se prevalidan vía `POST /api/invitaciones/consultar` y
+`POST /api/recuperacion/validar` (con el token en el cuerpo JSON), sujetos a
+limitación de peticiones en PostgreSQL y política de contraseñas de 10+
+caracteres. Consultá los contratos vigentes de
 [configuración y apertura](../docs/voting/configuracion-api.md),
 [asignaciones y suplencias](../docs/voting/asignaciones-api.md),
 [Jurado](../docs/voting/jurado-api.md),

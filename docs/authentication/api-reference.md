@@ -36,7 +36,7 @@ este middleware.
 | `GET` | `/api/auth/get-session` | Sesión | Devuelve la sesión actual. |
 | `POST` | `/api/auth/sign-out` | Sesión | Cierra la sesión actual. |
 | `POST` | `/api/auth/request-password-reset` | Público | Solicita un enlace de recuperación; no revela si existe el correo. |
-| `GET` | `/api/recuperacion/validar?token=...` | Público con token | Comprueba que el enlace de recuperación siga vigente sin consumirlo. |
+| `POST` | `/api/recuperacion/validar` | Público con token | Comprueba mediante cuerpo `{ "token" }` que el enlace de recuperación siga vigente sin consumirlo ni exponerlo en la URL. |
 | `POST` | `/api/auth/reset-password` | Token de recuperación | Cambia la contraseña y revoca las sesiones de esa cuenta. |
 
 Better Auth también atiende otras rutas bajo `/api/auth/*`; las anteriores son
@@ -46,7 +46,7 @@ las utilizadas por el cliente actual.
 
 | Método | Ruta | Acceso | Uso |
 |---|---|---|---|
-| `GET` | `/api/invitaciones?token=...` | Público con token | Devuelve correo y vencimiento de una invitación pendiente para precargar la pantalla, sin consumir el token. |
+| `POST` | `/api/invitaciones/consultar` | Público con token | Devuelve correo, rol y nombre de una invitación pendiente mediante cuerpo `{ "token" }`, sin consumir ni exponer el token en query/logs. |
 | `POST` | `/api/invitaciones/aceptar` | Público con token | Crea la cuenta desde una invitación. No inicia sesión automáticamente. |
 | `GET` | `/api/mi-cuenta/roles` | Sesión | Devuelve los códigos de rol asignados a la persona actual. |
 
@@ -67,8 +67,8 @@ Todas estas rutas requieren rol `ADMINISTRADOR`.
 |---|---|---|
 | `GET` | `/api/admin/usuarios` | `pagina`, `limite` (máximo 100) y `buscar` opcionales. Busca por correo o nombre. |
 | `POST` | `/api/admin/usuarios/:id/roles/:codigo` | Asigna un rol existente. |
-| `DELETE` | `/api/admin/usuarios/:id/roles/:codigo` | Retira un rol; no permite retirar la asignación inicial protegida. |
-| `DELETE` | `/api/admin/usuarios/:id` | Elimina al usuario sin historial; responde `409` si es el primer administrador (`usuario_protegido`) o si otras filas lo referencian (`usuario_con_historial`: asignaciones, auditoría, ediciones o versiones de reglamento). |
+| `DELETE` | `/api/admin/usuarios/:id/roles/:codigo` | Retira un rol e invalida las sesiones del usuario; impide retirar la asignación inicial protegida (`usuario_protegido`) y el auto-retiro de `ADMINISTRADOR` (`409 auto_retiro_no_permitido`). |
+| `DELETE` | `/api/admin/usuarios/:id` | Elimina al usuario sin historial; responde `409` si intenta eliminarse a sí mismo (`auto_eliminacion_no_permitida`), si es el primer administrador (`usuario_protegido`) o si otras filas lo referencian (`usuario_con_historial`: asignaciones, auditoría, ediciones o versiones de reglamento). |
 | `GET` | `/api/admin/asignaciones` | Consulta de asignaciones por noche y especialidad; contrato en `docs/voting/asignaciones-api.md`. |
 | `GET` | `/api/admin/jurados` | Usuarios con rol `JURADO`; contrato en `docs/voting/asignaciones-api.md`. |
 | `GET` | `/api/admin/noches` | Catálogo de noches para el panel de asignaciones; contrato en `docs/voting/asignaciones-api.md`. |
@@ -90,6 +90,4 @@ código propios.
 - No hay endpoints de captura de votos, resultados ni actas; las rutas de consulta de asignaciones de jurados están documentadas en `docs/voting/asignaciones-api.md`.
 - No existe una ruta para cambiar el propio rol activo en el servidor: la
   selección del rol es del cliente y no amplía permisos de API.
-- La implementación no impide que un administrador posterior se modifique sus
-  roles o elimine su propia cuenta; la base protege específicamente al primer
-  administrador. Considera este comportamiento antes de exponer el sistema.
+- La API impide que un administrador se retire su propio rol `ADMINISTRADOR` (`409 auto_retiro_no_permitido`) o elimine su propia cuenta (`409 auto_eliminacion_no_permitida`), y la base protege específicamente al primer administrador. Todas las mutaciones Express fuera de `/api/auth/*` validan origen CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) y cuentan con límites en PostgreSQL cuando corresponde.

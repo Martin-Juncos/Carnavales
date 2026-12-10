@@ -12,6 +12,7 @@ function clienteDePrueba() {
   const dir = mkdtempSync(join(tmpdir(), "cliente-"));
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>cliente</title>");
+  writeFileSync(join(dir, "sw.js"), "self.addEventListener('fetch', () => {});");
   writeFileSync(join(dir, "assets", "app.js"), "console.log('ok');");
   return dir;
 }
@@ -33,14 +34,21 @@ test("sirve el cliente compilado y su fallback de aplicación, sin tapar /api", 
     await conServidor(app, async (base) => {
       const raiz = await fetch(`${base}/`);
       assert.equal(raiz.status, 200);
+      assert.equal(raiz.headers.get("cache-control"), "no-cache");
       assert.match(await raiz.text(), /cliente/);
 
       const ruta = await fetch(`${base}/aceptar-invitacion?token=x`);
       assert.equal(ruta.status, 200);
+      assert.equal(ruta.headers.get("cache-control"), "no-cache");
       assert.match(await ruta.text(), /cliente/);
+
+      const sw = await fetch(`${base}/sw.js`);
+      assert.equal(sw.status, 200);
+      assert.equal(sw.headers.get("cache-control"), "no-cache");
 
       const archivo = await fetch(`${base}/assets/app.js`);
       assert.equal(archivo.status, 200);
+      assert.equal(archivo.headers.get("cache-control"), "public, max-age=31536000, immutable");
       assert.match(await archivo.text(), /console\.log/);
 
       const salud = await fetch(`${base}/health`);

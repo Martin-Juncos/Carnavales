@@ -2,11 +2,16 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { HEADER_IP_INTERNA, contextoPeticion } from "../../http/contexto-peticion.js";
+import { crearStorageRateLimitAuth } from "../../http/limite-peticiones.js";
+import { registrarAuditoria } from "../../shared/auditoria.js";
 import { registrarEnvioOtp } from "./limite-envio-otp.js";
 
-// Ruta interna de Better Auth que envía el código OTP del segundo factor.
+// Rutas internas de Better Auth usadas en hooks y auditoría.
+const rutaInicioSesion = "/sign-in/email";
+const rutaCierreSesion = "/sign-out";
 const rutaEnvioOtp = "/two-factor/send-otp";
 const rutaVerificarOtp = "/two-factor/verify-otp";
+const rutaCambioContrasena = "/change-password";
 
 // Endpoints de Better Auth deshabilitados por seguridad del dominio:
 // - 2FA por correo es obligatorio (no puede deshabilitarse ni usarse TOTP/códigos de respaldo).
@@ -15,6 +20,7 @@ const rutasBloqueadas = new Set([
   "/two-factor/disable",
   "/two-factor/enable",
   "/two-factor/generate-backup-codes",
+  "/two-factor/get-totp-uri",
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code",
   "/update-user",
@@ -50,10 +56,28 @@ export function createAuth({
   enviarRecuperacion = sinEntregaConfigurada,
   // Tope de envíos OTP por IP dentro de la ventana (configurable para Wi-Fi NAT del evento).
   maximoOtpPorIp,
+  // Rate limiting de Better Auth respaldado por PostgreSQL (activo en producción por defecto).
+  habilitarRateLimit = process.env.NODE_ENV === "production",
 }) {
+  const topeNat = Math.max(30, maximoOtpPorIp ?? 30);
   return betterAuth({
     // Better Auth rechaza con 403 cualquier petición cuyo origen no esté aquí (además de baseUrl).
     trustedOrigins: origenesConfiables,
+    rateLimit: {
+      enabled: habilitarRateLimit,
+      window: 60,
+      max: Math.max(120, topeNat * 4),
+      customStorage: crearStorageRateLimitAuth(pool),
+      customRules: {
+        // Umbrales compatibles con Wi-Fi NAT del evento (anulan el límite global de 3/10s).
+        "/sign-in/email": { window: 60, max: topeNat },
+        "/two-factor/send-otp": { window: 60, max: topeNat },
+        "/two-factor/verify-otp": { window: 60, max: topeNat * 2 },
+        "/request-password-reset": { window: 60, max: 10 },
+        "/reset-password": { window: 60, max: 10 },
+        "/change-password": { window: 60, max: 10 },
+      },
+    },
     // La IP del cliente se toma únicamente de la cabecera interna validada por Express trust proxy.
     advanced: {
       ipAddress: {
@@ -69,11 +93,35 @@ export function createAuth({
             code: "OPERACION_NO_PERMITIDA",
           });
         }
-        if (ctx.path === rutaVerificarOtp && ctx.body?.trustDevice) {
-          throw APIError.from("BAD_REQUEST", {
-            message: "No se permite omitir el segundo factor en este dispositivo.",
-            code: "TRUST_DEVICE_NO_PERMITIDO",
-          });
+        const peticion = contextoPeticion.getStore();
+        if (ctx.path === rutaVerificarOtp) {
+          if (ctx.body?.trustDevice) {
+            throw APIError.from("BAD_REQUEST", {
+              message: "No se permite omitir el segundo factor en este dispositivo.",
+              code: "TRUST_DEVICE_NO_PERMITIDO",
+            });
+          }
+          const usuarioId = await usuarioDelDesafio(ctx);
+          if (peticion && usuarioId) peticion.usuarioOtpId = usuarioId;
+          return;
+        }
+        if (ctx.path === rutaCierreSesion) {
+          const tokenSesion = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (tokenSesion) {
+            const sesionActual = await ctx.context.internalAdapter
+              .findSession(tokenSesion)
+              .catch(() => null);
+            if (sesionActual?.session && peticion) {
+              peticion.sesionCerrada = {
+                usuarioId: sesionActual.session.userId,
+                sesionId: sesionActual.session.id,
+              };
+            }
+          }
+          return;
         }
         if (ctx.path !== rutaEnvioOtp) return;
         const usuarioId = await usuarioDelDesafio(ctx);
@@ -85,7 +133,8 @@ export function createAuth({
         }
 
         // Aplica la espera por cuenta y el límite por IP. Si no se cumplen, no se envía nada.
-        const { ip } = contextoPeticion.getStore() ?? { ip: "desconocida" };
+        const ip = peticion?.ip ?? "desconocida";
+        if (peticion) peticion.usuarioOtpId = usuarioId;
         const resultado = await registrarEnvioOtp(pool, {
           usuarioId,
           ip,
@@ -104,12 +153,97 @@ export function createAuth({
       // Se ejecuta después de cada petición. Si la entrega del OTP falló, responde un error genérico.
       // El detalle del fallo queda fuera de la respuesta.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== rutaEnvioOtp) return;
-        if (contextoPeticion.getStore()?.entregaFallida) {
-          throw APIError.from("SERVICE_UNAVAILABLE", {
-            message: "No se pudo enviar el código. Intentá de nuevo más tarde.",
-            code: "ENTREGA_OTP_FALLIDA",
-          });
+        const peticion = contextoPeticion.getStore();
+        const fallo = ctx.context.returned instanceof APIError || ctx.context.returned instanceof Error;
+
+        if (ctx.path === rutaEnvioOtp) {
+          if (peticion?.entregaFallida) {
+            throw APIError.from("SERVICE_UNAVAILABLE", {
+              message: "No se pudo enviar el código. Intentá de nuevo más tarde.",
+              code: "ENTREGA_OTP_FALLIDA",
+            });
+          }
+          if (!fallo && peticion?.usuarioOtpId) {
+            await registrarAuditoria(pool, {
+              actorId: peticion.usuarioOtpId,
+              operacion: "otp_enviado",
+              entidadTipo: "autenticacion",
+              entidadId: peticion.usuarioOtpId,
+            });
+          }
+          return;
+        }
+
+        if (ctx.path === rutaVerificarOtp) {
+          if (!fallo && ctx.context.newSession?.session?.id) {
+            // Una sola sesión activa por cuenta, aplicada únicamente después de superar el 2FA.
+            await pool.query("DELETE FROM sesion WHERE usuario_id = $1 AND id <> $2", [
+              ctx.context.newSession.user.id,
+              ctx.context.newSession.session.id,
+            ]);
+            await registrarAuditoria(pool, {
+              actorId: ctx.context.newSession.user.id,
+              operacion: "sesion_iniciada",
+              entidadTipo: "sesion",
+              entidadId: ctx.context.newSession.session.id,
+            });
+          } else if (fallo && peticion?.usuarioOtpId) {
+            const { rows: [existe] } = await pool.query(
+              "SELECT id FROM usuario WHERE id = $1",
+              [peticion.usuarioOtpId],
+            );
+            if (existe) {
+              await registrarAuditoria(pool, {
+                actorId: existe.id,
+                operacion: "otp_fallido",
+                entidadTipo: "autenticacion",
+                entidadId: existe.id,
+              });
+            }
+          }
+          return;
+        }
+
+        if (ctx.path === rutaInicioSesion) {
+          if (fallo && typeof ctx.body?.email === "string" && ctx.body.email.trim()) {
+            const { rows: [usuario] } = await pool.query(
+              "SELECT id FROM usuario WHERE lower(correo) = lower($1)",
+              [ctx.body.email.trim()],
+            );
+            if (usuario) {
+              await registrarAuditoria(pool, {
+                actorId: usuario.id,
+                operacion: "login_fallido",
+                entidadTipo: "autenticacion",
+                entidadId: usuario.id,
+              });
+            }
+          }
+          return;
+        }
+
+        if (ctx.path === rutaCierreSesion) {
+          if (!fallo && peticion?.sesionCerrada) {
+            await registrarAuditoria(pool, {
+              actorId: peticion.sesionCerrada.usuarioId,
+              operacion: "sesion_cerrada",
+              entidadTipo: "sesion",
+              entidadId: peticion.sesionCerrada.sesionId,
+            });
+          }
+          return;
+        }
+
+        if (ctx.path === rutaCambioContrasena) {
+          const actorId = ctx.context.session?.user?.id;
+          if (!fallo && actorId) {
+            await registrarAuditoria(pool, {
+              actorId,
+              operacion: "contrasena_cambiada",
+              entidadTipo: "autenticacion",
+              entidadId: actorId,
+            });
+          }
         }
       }),
     },
@@ -179,6 +313,8 @@ export function createAuth({
     // Acceso con correo y contraseña.
     emailAndPassword: {
       enabled: true,
+      requireEmailVerification: true,
+      minPasswordLength: 10,
       // Con allowSignUp en false, nadie puede registrarse por su cuenta.
       disableSignUp: !allowSignUp,
       // La aceptación de una invitación no inicia sesión: primero viene el segundo factor.
@@ -187,19 +323,39 @@ export function createAuth({
       revokeSessionsOnPasswordReset: true,
       // El enlace de recuperación vence a los 60 minutos.
       resetPasswordTokenExpiresIn: 60 * 60,
-      sendResetPassword: async ({ user, token }) => enviarRecuperacion({ user, token }),
+      sendResetPassword: async ({ user, token }) => {
+        await enviarRecuperacion({ user, token });
+        if (user?.id) {
+          await registrarAuditoria(pool, {
+            actorId: user.id,
+            operacion: "recuperacion_solicitada",
+            entidadTipo: "autenticacion",
+            entidadId: user.id,
+          });
+        }
+      },
+      onPasswordReset: async ({ user }) => {
+        if (user?.id) {
+          await registrarAuditoria(pool, {
+            actorId: user.id,
+            operacion: "contrasena_restablecida",
+            entidadTipo: "autenticacion",
+            entidadId: user.id,
+          });
+        }
+      },
     },
 
     databaseHooks: {
-      session: {
+      user: {
         create: {
-          // Una sola sesión por cuenta: al crear una nueva, se eliminan las demás de ese usuario.
-          after: async (session) => {
-            await pool.query("DELETE FROM sesion WHERE usuario_id = $1 AND id <> $2", [
-              session.userId,
-              session.id,
-            ]);
-          },
+          // Toda cuenta nace con el segundo factor obligatorio activado.
+          before: async (user) => ({
+            data: {
+              ...user,
+              twoFactorEnabled: true,
+            },
+          }),
         },
       },
     },
@@ -209,6 +365,9 @@ export function createAuth({
       twoFactor({
         // Tabla física donde se guardan los datos del segundo factor.
         twoFactorTable: "doble_factor",
+        totpOptions: {
+          disable: true,
+        },
         otpOptions: {
           // El código se guarda cifrado, no en texto claro.
           storeOTP: "encrypted",

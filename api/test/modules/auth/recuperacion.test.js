@@ -71,11 +71,11 @@ test("recuperar la contraseña: envía el token, cambia la clave y cierra las se
       assert.equal(noExiste.status, 200);
       assert.equal(recuperaciones.length, 1, "solo el correo existente recibe el token");
 
-      // La verificación previa del enlace no consume el token.
-      const validacion = await fetch(`${baseUrl}/api/recuperacion/validar?token=${encodeURIComponent(recuperaciones[0].token)}`);
+      // La verificación previa del enlace no consume el token ni lo expone en la URL.
+      const validacion = await post(baseUrl, "/api/recuperacion/validar", { token: recuperaciones[0].token });
       assert.equal(validacion.status, 200);
       assert.deepEqual(await validacion.json(), { valido: true });
-      const validacionInvalida = await fetch(`${baseUrl}/api/recuperacion/validar?token=inventado`);
+      const validacionInvalida = await post(baseUrl, "/api/recuperacion/validar", { token: "inventado" });
       assert.equal(validacionInvalida.status, 400);
 
       // Cambio de contraseña con el token recibido.
@@ -90,6 +90,13 @@ test("recuperar la contraseña: envía el token, cambia la clave y cierra las se
       // La sesión abierta antes del cambio ya no identifica a nadie.
       const yo = await fetch(`${baseUrl}/api/auth/get-session`, { headers: { cookie: sesionAnterior } });
       assert.equal(await yo.json(), null);
+
+      const { rows: eventos } = await pool.query(
+        "SELECT operacion FROM auditoria ORDER BY ocurrida_en, id",
+      );
+      assert.ok(eventos.some((e) => e.operacion === "recuperacion_solicitada"));
+      assert.ok(eventos.some((e) => e.operacion === "contrasena_restablecida"));
+      assert.ok(eventos.some((e) => e.operacion === "login_fallido"));
     } finally {
       await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
     }
