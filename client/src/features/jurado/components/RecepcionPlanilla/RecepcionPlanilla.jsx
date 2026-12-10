@@ -3,7 +3,8 @@ import { guardarRespuestaRecepcion } from "../../utils/planilla-local.js";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
 const transitorios = new Set([429, 502, 503, 504]);
-const maxIntentos = 3;
+const maxIntentos = 5;
+const esperasBaseMs = [500, 2_000, 6_000, 15_000];
 
 function crearSenalConTimeout(padre, ms) {
   const hijo = new AbortController();
@@ -47,7 +48,7 @@ function IconoConflicto() {
   );
 }
 
-export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, setCarga, dispositivoId, onVolver }) {
+export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, setCarga, dispositivoId, onVolver, onReautenticar }) {
   const [intentoManual, setIntentoManual] = useState(0);
   const [estado, setEstado] = useState("pendiente");
   const intentos = useRef(0);
@@ -100,12 +101,15 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
           if (!controlador.signal.aborted) setEstado(conflicto ? "conflicto" : "almacenamiento");
         }
       } else if (respuesta?.status === 401) {
+        detenido.current = true;
         intentos.current = maxIntentos;
         setEstado("sesion_expirada");
       } else {
         setEstado("error");
         if ((!respuesta || transitorios.has(respuesta.status)) && intentos.current < maxIntentos) {
-          temporizador = setTimeout(enviar, 200 * 2 ** (intentos.current - 1) * (1 + Math.random()));
+          const base = esperasBaseMs[intentos.current - 1] ?? 15_000;
+          const espera = base + Math.round(Math.random() * Math.min(base * 0.5, 5_000));
+          temporizador = setTimeout(enviar, espera);
         } else {
           intentos.current = maxIntentos;
         }
@@ -113,6 +117,7 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
     }
     function iniciarEnvio() { void enviar(); }
     function alReconectar() {
+      if (detenido.current) return;
       intentos.current = 0;
       void enviar();
     }
@@ -182,10 +187,19 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
       ) : null}
 
       <div className={styles.stateActions}>
-        {verificable && !esConflicto ? (
+        {estado === "sesion_expirada" && onReautenticar ? (
           <button
             type="button"
             className={styles.btnPrimary}
+            onClick={() => void onReautenticar()}
+          >
+            Volver a iniciar sesión
+          </button>
+        ) : null}
+        {verificable && !esConflicto ? (
+          <button
+            type="button"
+            className={estado === "sesion_expirada" && onReautenticar ? styles.btnSecondary : styles.btnPrimary}
             disabled={estado === "enviando"}
             onClick={() => {
               intentos.current = 0;

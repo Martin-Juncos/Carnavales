@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
+import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 
 const noche = { nombre: "Primera noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } };
@@ -700,7 +701,7 @@ test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar co
     let llamadas = 0;
     const responder = vi.fn(({ operationId, asignacionId }) => {
       llamadas += 1;
-      if (llamadas <= 3) return Response.json({}, { status: 503 });
+      if (llamadas <= 5) return Response.json({}, { status: 503 });
       return Response.json({
         estado: "RECIBIDA",
         operationId,
@@ -714,22 +715,26 @@ test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar co
     montar();
     await abrir();
 
-    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(5));
     expect(await screen.findByText("No se pudo obtener el acuse del servidor.")).toBeInTheDocument();
 
     await act(async () => {
       window.dispatchEvent(new Event("online"));
     });
     expect(await screen.findByText("Recibida")).toBeInTheDocument();
-    expect(responder).toHaveBeenCalledTimes(4);
-    expect(responder.mock.calls[0][0].operationId).toBe(responder.mock.calls[3][0].operationId);
+    expect(responder).toHaveBeenCalledTimes(6);
+    expect(responder.mock.calls[0][0].operationId).toBe(responder.mock.calls[5][0].operationId);
   } finally {
     Object.defineProperty(AbortSignal, "any", { value: origAny, configurable: true });
     vi.useRealTimers();
   }
 });
 
-test("RecepcionPlanilla informa sesión vencida ante 401 sin borrar la planilla pendiente", async () => {
+test("RecepcionPlanilla informa sesión vencida ante 401, no reintenta al reconectar y permite reautenticar sin perder la planilla", async () => {
   const responder = vi.fn(() => Response.json({ error: "no_autenticado" }, { status: 401 }));
   const { montar, registros } = entorno(planilla, responder);
   registros.set(claveLocal, confirmada);
@@ -738,4 +743,124 @@ test("RecepcionPlanilla informa sesión vencida ante 401 sin borrar la planilla 
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
   expect(registros.get(claveLocal)).toEqual(confirmada);
+
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(responder).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(await screen.findByRole("region", { name: "Iniciar sesión" })).toBeInTheDocument();
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+});
+
+test("ante 503 del servidor carga contextos y planilla desde cacheOffline, sin usarlo ante 409", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  let estadoServidor = 200;
+  const api = crearClienteApi(async (url) => {
+    if (estadoServidor >= 500) return Response.json({ error: "error_interno" }, { status: estadoServidor });
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") return Response.json({ ...planilla, requiereDispositivo: true });
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  const primera = render(<PanelJurado api={api} juradoId="j-503" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  await buscarGrupo(/Comparsa · Traje/);
+  primera.unmount();
+
+  estadoServidor = 503;
+  const segunda = render(<PanelJurado api={api} juradoId="j-503" guardar={guardar} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  expect(screen.getByText(/Sin conexión: trabajando con la copia guardada en este dispositivo/)).toBeVisible();
+  segunda.unmount();
+});
+
+test("si otra pestaña ya votó el ítem con otra nota, no confirma ¡Voto registrado! con el valor rechazado", async () => {
+  const { montar, registros } = entorno();
+  montar();
+  await abrir();
+  const traje = await buscarGrupo(/Traje/);
+
+  fireEvent.click(botonDeNota(traje, 5));
+  const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });
+
+  // Simulamos que otra pestaña persistió primero el puntaje 2 para el ítem "1".
+  registros.set(claveLocal, { estado: "borrador", versionId: "version-1", puntajes: { 1: 2 } });
+
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar voto" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otra pestaña/i);
+  expect(screen.queryByRole("dialog", { name: /¡Voto registrado!/i })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText(/Votado · 2 pts/)).toBeInTheDocument();
+});
+
+test("sin red carga contextos y planilla desde copia local, pero 409 dispositivo_no_autorizado no usa caché", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  let desconectadoJurado = false;
+  const api = crearClienteApi(async (url) => {
+    if (url.startsWith("/api/jurado") && desconectadoJurado) throw new TypeError("Offline");
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") {
+      return Response.json({ ...planilla, requiereDispositivo: true });
+    }
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") {
+      return Response.json({ ...planilla, requiereDispositivo: true });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  // Primera apertura en línea guarda contextos y planilla en cacheOffline sin contaminar registros de voto.
+  const primera = render(<PanelJurado api={api} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  await buscarGrupo(/Comparsa · Traje/);
+  primera.unmount();
+
+  // Segunda apertura con fallo de red sobre /api/jurado/* recupera contextos y planilla desde cacheOffline.
+  desconectadoJurado = true;
+  const segunda = render(<PanelJurado api={api} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  expect(screen.getByText(/Sin conexión: trabajando con la copia guardada en este dispositivo/)).toBeVisible();
+  segunda.unmount();
+
+  // Respuesta autoritativa 409 dispositivo_no_autorizado en abrir-edicion jamás recurre al caché.
+  const con409 = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") {
+      return Response.json({ error: "dispositivo_no_autorizado" }, { status: 409 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<PanelJurado api={con409} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otro dispositivo/);
+  expect(screen.queryByRole("group", { name: /Comparsa · Traje/ })).toBeNull();
 });

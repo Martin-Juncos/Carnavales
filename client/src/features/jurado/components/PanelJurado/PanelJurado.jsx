@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { useEstadoConexion } from "../../hooks/use-estado-conexion.js";
+import {
+  cacheOfflinePorDefecto,
+  claveCacheContextos,
+  solicitarPersistenciaAlmacenamiento,
+} from "../../utils/planilla-local.js";
 import { CabeceraJurado } from "../CabeceraJurado/CabeceraJurado.jsx";
 import { Planilla } from "../Planilla/Planilla.jsx";
 import styles from "./PanelJurado.module.css";
@@ -10,28 +15,83 @@ function etiquetaEstadoNoche(estado) {
   return { texto: "En preparación", clase: styles.badgeWarning };
 }
 
-export function PanelJurado({ api, juradoId, guardar, nombre, onCambiarRol, onCerrarSesion }) {
+export function PanelJurado({
+  api,
+  juradoId,
+  guardar,
+  cacheOffline = cacheOfflinePorDefecto,
+  nombre,
+  onCambiarRol,
+  onCerrarSesion,
+  onReautenticar,
+}) {
   const [contextos, setContextos] = useState(null);
   const [error, setError] = useState(false);
+  const [modoOffline, setModoOffline] = useState(false);
   const [intento, setIntento] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [estadoPlanilla, setEstadoPlanilla] = useState("");
   const enLinea = useEstadoConexion();
 
   useEffect(() => {
+    void solicitarPersistenciaAlmacenamiento();
+  }, []);
+
+  useEffect(() => {
     let vigente = true;
-    async function cargar() {
+    async function cargarDesdeCache() {
+      if (!juradoId || typeof cacheOffline?.leer !== "function") return false;
       try {
-        const { ok, cuerpo } = await api.listarContextosJurado();
-        if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-        if (vigente) setContextos(cuerpo.items);
+        const cache = await cacheOffline.leer(claveCacheContextos(juradoId));
+        if (!vigente) return true;
+        if (Array.isArray(cache?.items)) {
+          setContextos(cache.items);
+          setModoOffline(true);
+          setError(false);
+          return true;
+        }
       } catch {
+        // Si la lectura local falla, se informa el error de conexión.
+      }
+      return false;
+    }
+
+    async function cargar() {
+      let resultado;
+      try {
+        resultado = await api.listarContextosJurado();
+      } catch {
+        if (!vigente) return;
+        if (await cargarDesdeCache()) return;
         if (vigente) setError(true);
+        return;
+      }
+
+      if (!vigente) return;
+      const { ok, status, cuerpo } = resultado ?? {};
+      if (!ok && status >= 500) {
+        if (await cargarDesdeCache()) return;
+        if (vigente) setError(true);
+        return;
+      }
+      if (!ok || !Array.isArray(cuerpo?.items)) {
+        setError(true);
+        return;
+      }
+      setContextos(cuerpo.items);
+      setModoOffline(false);
+      setError(false);
+      if (juradoId && typeof cacheOffline?.escribir === "function") {
+        try {
+          await cacheOffline.escribir(claveCacheContextos(juradoId), { items: cuerpo.items });
+        } catch {
+          // El caché offline no debe bloquear la operación en línea.
+        }
       }
     }
     cargar();
     return () => { vigente = false; };
-  }, [api, intento]);
+  }, [api, cacheOffline, intento, juradoId]);
 
   function volverAlInicio() {
     setSeleccion(null);
@@ -55,9 +115,11 @@ export function PanelJurado({ api, juradoId, guardar, nombre, onCambiarRol, onCe
             api={api}
             juradoId={juradoId}
             guardar={guardar}
+            cacheOffline={cacheOffline}
             contexto={seleccion}
             onVolver={volverAlInicio}
             onCambioEstado={setEstadoPlanilla}
+            onReautenticar={onReautenticar}
           />
         ) : (
           <>
@@ -69,6 +131,12 @@ export function PanelJurado({ api, juradoId, guardar, nombre, onCambiarRol, onCe
                 </p>
               </div>
             </div>
+
+            {modoOffline && !error ? (
+              <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+                Sin conexión: mostrando tus asignaciones guardadas en este dispositivo.
+              </p>
+            ) : null}
 
             {error ? (
               <div className={`${styles.stateCard} ${styles.stateCardDanger}`}>

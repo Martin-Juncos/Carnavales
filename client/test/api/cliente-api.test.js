@@ -86,7 +86,7 @@ test("aceptar invitación envía token, nombre y contraseña al endpoint públic
   assert.deepEqual(resultado, { ok: true, status: 201, cuerpo: { estado: "cuenta_creada" } });
 });
 
-test("consultar una invitación usa GET y codifica el token", async () => {
+test("consultar una invitación usa POST con el token en el cuerpo", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {
     llamadas.push({ ruta, opciones });
@@ -95,8 +95,9 @@ test("consultar una invitación usa GET y codifica el token", async () => {
 
   const resultado = await api.consultarInvitacion("tok/1 +");
 
-  assert.equal(llamadas[0].ruta, "/api/invitaciones?token=tok%2F1%20%2B");
-  assert.equal(llamadas[0].opciones.method, "GET");
+  assert.equal(llamadas[0].ruta, "/api/invitaciones/consultar");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { token: "tok/1 +" });
   assert.equal(llamadas[0].opciones.cache, "no-store");
   assert.equal(resultado.ok, true);
 });
@@ -181,7 +182,7 @@ test("obtener mis roles usa la ruta propia por GET", async () => {
   assert.deepEqual(resultado.cuerpo, { roles: ["JURADO"] });
 });
 
-test("validar el enlace de recuperación usa GET y codifica el token", async () => {
+test("validar el enlace de recuperación usa POST con el token en el cuerpo", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {
     llamadas.push({ ruta, opciones });
@@ -190,8 +191,9 @@ test("validar el enlace de recuperación usa GET y codifica el token", async () 
 
   const resultado = await api.validarRecuperacion("tok/9 +");
 
-  assert.equal(llamadas[0].ruta, "/api/recuperacion/validar?token=tok%2F9%20%2B");
-  assert.equal(llamadas[0].opciones.method, "GET");
+  assert.equal(llamadas[0].ruta, "/api/recuperacion/validar");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { token: "tok/9 +" });
   assert.equal(llamadas[0].opciones.cache, "no-store");
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { valido: true } });
 });
@@ -338,4 +340,19 @@ test("actas individuales por jornada y descarga en lote usan rutas de escribano 
   assert.equal(llamadas[4].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/lote");
   assert.equal(llamadas[4].opciones.method, "POST");
   assert.deepEqual(JSON.parse(llamadas[4].opciones.body), { confirmar: true });
+});
+
+test("crearLlamador aborta peticiones colgadas al vencer timeoutMs", async () => {
+  const { crearLlamador } = await import("../../src/shared/api/http.js");
+  const llamar = crearLlamador(
+    (_ruta, opciones) =>
+      new Promise((_resolve, reject) => {
+        opciones.signal.addEventListener("abort", () => {
+          reject(new DOMException("Timeout", "AbortError"));
+        });
+      }),
+    { metodoPorDefecto: "GET", timeoutMs: 25 },
+  );
+
+  await assert.rejects(() => llamar("/api/jurado/contextos"), { name: "AbortError" });
 });

@@ -83,11 +83,15 @@ La aplicación distingue ese estado del acuse recibido desde la API. Los
 reintentos conservan el identificador original para no duplicar el envío. Un
 conflicto no habilita una edición silenciosa de la planilla.
 
-Este almacenamiento pertenece al perfil del navegador: cambiar de dispositivo
-o borrar los datos del sitio puede dejar inaccesible una copia pendiente.
-Después de cerrar o recargar la aplicación, se necesita conexión y acceso a la
-asignación para volver a abrirla. No se debe interpretar el guardado local como
-una garantía de funcionamiento completamente offline.
+Este almacenamiento vive en IndexedDB dentro del perfil del navegador (`carnavales-planillas`
+y `carnavales-cache-offline` para la última copia leída de contextos y planilla, además
+del Service Worker `public/sw.js` con precaching de compilación en `vite.config.js` y
+`manifest.webmanifest`). Las peticiones HTTP (`src/shared/api/http.js`) aplican un
+timeout de 15 segundos para activar el respaldo offline cuando la red se cuelga o responde `5xx`.
+El panel raíz cuenta con `ErrorBoundary`, carga diferida por rol mediante `React.lazy`,
+y un diálogo de confirmación si un jurado intenta cerrar sesión con planillas pendientes de recepción.
+Cambiar de dispositivo o borrar los datos del sitio deja inaccesible una copia pendiente,
+por lo que debe conservarse el mismo perfil hasta recibir confirmación oficial (`Recibida`).
 
 Para modificar este flujo, consultá primero el
 [contrato del Jurado](../docs/voting/jurado-api.md). Un cambio de carpetas no

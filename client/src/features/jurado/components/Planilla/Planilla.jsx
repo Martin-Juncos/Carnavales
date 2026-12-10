@@ -3,7 +3,7 @@ import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
 import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
-  bloquearBorradorParaTraspaso, borradorVacio, confirmar, esTraspaso, guardarAcuseTraspaso,
+  bloquearBorradorParaTraspaso, borradorVacio, cacheOfflinePorDefecto, claveCachePlanilla, confirmar, esTraspaso, guardarAcuseTraspaso,
   notas, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
 } from "../../utils/planilla-local.js";
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
@@ -11,12 +11,11 @@ import styles from "../PanelJurado/PanelJurado.module.css";
 
 import { textoParticipante, formatearFechaAcuse } from "../../utils/formateadores.js";
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
+import { esLogoDataUrlSeguro } from "../../../../shared/utils/logo-comparsa.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
 
-const PATRON_LOGO_SEGURO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
-
 function LogoComparsa({ src, size = "md", ringColor = null }) {
-  if (typeof src !== "string" || !PATRON_LOGO_SEGURO.test(src)) return null;
+  if (!esLogoDataUrlSeguro(src)) return null;
   const esChico = size === "sm";
   return (
     <img
@@ -28,11 +27,12 @@ function LogoComparsa({ src, size = "md", ringColor = null }) {
   );
 }
 
-export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioEstado }) {
+export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
   const [carga, setCarga] = useState(null);
   const [error, setError] = useState("");
+  const [modoOffline, setModoOffline] = useState(false);
   const [escriturasActivas, setEscriturasActivas] = useState(0);
   const [revisar, setRevisar] = useState(false);
   const [verResumen, setVerResumen] = useState(false);
@@ -58,13 +58,25 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     async function actualizarLocal() {
       try {
         const local = await guardar(clave, (actual) => actual);
-        if (vigente && (local?.estado === "pendiente" || local?.estado === "recibida" || esTraspaso(local))) {
+        if (!vigente || !local) return;
+        const sincronizable = local.estado === "pendiente"
+          || local.estado === "recibida"
+          || local.estado === "borrador"
+          || esTraspaso(local);
+        if (sincronizable) {
           setCarga((previa) => {
             if (!previa || previa.local.estado === "recibida") return previa;
             const actual = previa.local;
             // IndexedDB devuelve otra instancia incluso si no cambió nada.
-            if (actual.estado === local.estado && actual.operationId === local.operationId
-              && actual.conflicto === local.conflicto) return previa;
+            if (
+              actual.estado === local.estado
+              && actual.operationId === local.operationId
+              && actual.conflicto === local.conflicto
+              && actual.versionId === local.versionId
+              && JSON.stringify(actual.puntajes ?? {}) === JSON.stringify(local.puntajes ?? {})
+            ) {
+              return previa;
+            }
             return { ...previa, local };
           });
         }
@@ -82,12 +94,42 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     }
     document.addEventListener("visibilitychange", alVolver);
 
+    async function cargarDesdeCache() {
+      try {
+        const cache = typeof cacheOffline?.leer === "function"
+          ? await cacheOffline.leer(claveCachePlanilla(juradoId, asignacionId))
+          : null;
+        const local = await guardar(clave, (actual) => actual);
+        const dispositivoGuardado = await guardar([...clave, "dispositivo"], (actual) => actual);
+        if (!vigente) return false;
+        if (cache?.planilla?.asignacionId === asignacionId && Array.isArray(cache.planilla.filas)) {
+          setModoOffline(true);
+          setCarga({
+            planilla: cache.planilla,
+            local: local ?? borradorVacio,
+            dispositivoId: dispositivoGuardado ?? cache.dispositivoId,
+          });
+          autorizado = true;
+          return true;
+        }
+      } catch {
+        // Sin copia local utilizable, se reporta el fallo de apertura.
+      }
+      return false;
+    }
+
     async function cargar() {
       try {
-        const { ok, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
+        const { ok, status, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
         if (!vigente) return;
+        if (!ok && status >= 500) {
+          if (await cargarDesdeCache()) return;
+          if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+          return;
+        }
         if (!ok || cuerpo?.asignacionId !== asignacionId || !Array.isArray(cuerpo.filas)) {
-          throw new Error();
+          setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+          return;
         }
         const local = await guardar(clave, (actual) => actual);
         if (!vigente) return;
@@ -103,17 +145,35 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
             setError("Esta planilla ya se abrió para editar en otro dispositivo.");
             return;
           }
+          if (reclamo && !reclamo.ok && reclamo.status >= 500) {
+            if (await cargarDesdeCache()) return;
+            if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+            return;
+          }
           if (reclamo) {
             if (!reclamo.ok || reclamo.cuerpo?.asignacionId !== asignacionId
-              || !reclamo.cuerpo.recepcionHabilitada || !Array.isArray(reclamo.cuerpo.filas)) throw new Error();
+              || !reclamo.cuerpo.recepcionHabilitada || !Array.isArray(reclamo.cuerpo.filas)) {
+              setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+              return;
+            }
             planilla = reclamo.cuerpo;
           }
         }
+        if (typeof cacheOffline?.escribir === "function") {
+          try {
+            await cacheOffline.escribir(claveCachePlanilla(juradoId, asignacionId), { planilla, dispositivoId });
+          } catch {
+            // El caché offline no debe impedir mostrar la planilla obtenida en línea.
+          }
+        }
         if (vigente) {
+          setModoOffline(false);
           setCarga({ planilla, local: local ?? borradorVacio, dispositivoId });
           autorizado = true;
         }
       } catch {
+        if (!vigente) return;
+        if (await cargarDesdeCache()) return;
         if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
       }
     }
@@ -124,7 +184,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
       canal.current = null;
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [api, asignacionId, guardar, juradoId]);
+  }, [api, asignacionId, cacheOffline, guardar, juradoId]);
 
   const estadoBarra = !carga ? "Cargando…"
     : carga.local.estado === "recibida" ? "Recibida oficialmente"
@@ -217,8 +277,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
       const clave = [juradoId, asignacionId];
       const local = await guardar(clave, cambiar);
       setCarga((previa) => (previa.local.estado === "borrador" ? { ...previa, local } : previa));
-      if (local.estado === "pendiente" || esTraspaso(local)) canal.current?.postMessage(clave);
-      else if (esConfirmacion) {
+      if (local) canal.current?.postMessage(clave);
+      if (esConfirmacion && local?.estado !== "pendiente") {
         setRevisar(false);
         setError("La planilla cambió en otra pestaña. Revisá los puntajes antes de confirmar.");
       }
@@ -344,7 +404,13 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
             ? "Borrador guardado en el servidor. La planilla quedó bloqueada."
             : "Borrador pendiente de guardar para el traspaso."}
         </p>
-        {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
+        {modoOffline ? (
+        <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+          Sin conexión: trabajando con la copia guardada en este dispositivo. Podés puntuar y confirmar localmente; se enviará al recuperar conexión.
+        </p>
+      ) : null}
+
+      {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
         <div className={styles.stateActions}>
           {!guardado ? (
             <button
@@ -380,6 +446,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           setCarga={setCarga}
           dispositivoId={dispositivoId}
           onVolver={onVolver}
+          onReautenticar={onReautenticar}
         />
       </>
     );
@@ -556,6 +623,10 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     const resultado = await guardarCambio((actual) => puntuar(actual, planilla.versionId, requeridas, seleccionado.id, seleccionado.valor));
     setVotoPendiente(null);
     if (!resultado || resultado.estado !== "borrador") return;
+    if (resultado.puntajes?.[seleccionado.id] !== seleccionado.valor) {
+      setError("Este ítem ya tenía una votación registrada en otra pestaña. Se conservó la decisión previa.");
+      return;
+    }
 
     setUltimoVoto({ comparsa: seleccionado.comparsa, rubro: seleccionado.rubro, valor: seleccionado.valor });
   }
@@ -573,7 +644,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           <p className={styles.pageSubtitle}>
             {verResumen
               ? "El cierre incluye todas las comparsas de esta planilla. No se cierra una sola comparsa."
-              : "Podés completar esta planilla sin conexión mientras siga abierta. Para volver a abrirla, necesitás conexión."}
+              : "Podés puntuar y confirmar esta planilla sin conexión; las puntuaciones se guardan en este dispositivo y se envían al recuperar conexión."}
           </p>
         </div>
 
@@ -599,6 +670,12 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           ) : null}
         </div>
       </div>
+
+      {modoOffline ? (
+        <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+          Sin conexión: trabajando con la copia guardada en este dispositivo. Podés puntuar y confirmar localmente; se enviará al recuperar conexión.
+        </p>
+      ) : null}
 
       {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
 

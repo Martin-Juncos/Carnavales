@@ -101,3 +101,107 @@ export async function guardarPlanillaLocal(clave, actualizar) {
     base.close();
   }
 }
+
+export function claveCacheContextos(juradoId) {
+  return [juradoId, "__cache_contextos__"];
+}
+
+export function claveCachePlanilla(juradoId, asignacionId) {
+  return [juradoId, asignacionId, "__cache_planilla__"];
+}
+
+export async function solicitarPersistenciaAlmacenamiento() {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.storage?.persist !== "function") {
+      return false;
+    }
+    return Boolean(await navigator.storage.persist());
+  } catch {
+    return false;
+  }
+}
+
+function abrirBaseCacheOffline() {
+  return new Promise((resolve, reject) => {
+    const solicitud = indexedDB.open("carnavales-cache-offline", 1);
+    solicitud.onupgradeneeded = () => solicitud.result.createObjectStore("cache");
+    solicitud.onsuccess = () => resolve(solicitud.result);
+    solicitud.onerror = () => reject(solicitud.error);
+  });
+}
+
+export const cacheOfflinePorDefecto = {
+  async leer(clave) {
+    if (typeof indexedDB === "undefined") return null;
+    let base;
+    try {
+      base = await abrirBaseCacheOffline();
+      return await new Promise((resolve) => {
+        const tx = base.transaction("cache", "readonly");
+        const lectura = tx.objectStore("cache").get(clave);
+        lectura.onsuccess = () => resolve(lectura.result ?? null);
+        lectura.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      });
+    } catch {
+      return null;
+    } finally {
+      base?.close();
+    }
+  },
+  async escribir(clave, valor) {
+    if (typeof indexedDB === "undefined") return;
+    let base;
+    try {
+      base = await abrirBaseCacheOffline();
+      await new Promise((resolve) => {
+        const tx = base.transaction("cache", "readwrite");
+        tx.objectStore("cache").put(valor, clave);
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    } catch {
+      // Ignora fallos de almacenamiento del caché de solo lectura.
+    } finally {
+      base?.close();
+    }
+  },
+};
+
+export async function tienePlanillasPendientes(juradoId) {
+  if (!juradoId || typeof indexedDB === "undefined") return false;
+  let base;
+  try {
+    base = await abrirBase();
+    return await new Promise((resolve) => {
+      const tx = base.transaction("planillas", "readonly");
+      const solicitud = tx.objectStore("planillas").openCursor();
+      solicitud.onsuccess = () => {
+        const cursor = solicitud.result;
+        if (!cursor) {
+          resolve(false);
+          return;
+        }
+        const { key, value } = cursor;
+        if (
+          Array.isArray(key)
+          && key.length === 2
+          && key[0] === juradoId
+          && typeof key[1] === "string"
+          && !key[1].startsWith("__")
+          && (value?.estado === "pendiente" || value?.estado === "traspaso_pendiente")
+        ) {
+          resolve(true);
+          return;
+        }
+        cursor.continue();
+      };
+      solicitud.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    });
+  } catch {
+    return false;
+  } finally {
+    base?.close();
+  }
+}
