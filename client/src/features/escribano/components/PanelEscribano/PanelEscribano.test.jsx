@@ -401,3 +401,33 @@ test("the Escribano can switch stages directly from the collapsed icon rail", as
   expect(document.body.style.overflow).toBe("");
   expect(within(aside).getByText("Marta · Escribano")).toBeVisible();
 });
+
+test("transient polling failures keep the active Escribano workspace mounted", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const api = {
+      listarNochesEscribano: vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+        })
+        .mockRejectedValueOnce(new TypeError("Offline")),
+      consultarCierreNoche: vi.fn().mockResolvedValue({
+        ok: true,
+        cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+      }),
+      cerrarNoche: vi.fn(),
+    };
+
+    render(<PanelEscribano api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
+    expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+    expect(screen.getByText("La noche puede cerrarse.")).toBeVisible();
+    expect(screen.getByText(/Se conservan los últimos datos recibidos/)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});

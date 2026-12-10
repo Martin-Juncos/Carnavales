@@ -44,6 +44,8 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
   const [usuario, setUsuario] = useState(null);
   // roles: códigos asignados a la persona; null mientras se cargan.
   const [roles, setRoles] = useState(null);
+  const [errorRoles, setErrorRoles] = useState("");
+  const [intentoRoles, setIntentoRoles] = useState(0);
   // rolActivo: rol con el que entró; null si todavía debe elegir.
   const [rolActivo, setRolActivo] = useState(null);
   // Tras crear una cuenta por invitación se vuelve al acceso.
@@ -68,16 +70,27 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
   useEffect(() => {
     if (!usuario) return;
     let cancelado = false;
-    api.obtenerMisRoles().then((resultado) => {
-      if (cancelado) return;
-      const lista = resultado.ok ? resultado.cuerpo?.roles ?? [] : [];
-      setRoles(lista);
-      setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
-    });
+    setErrorRoles("");
+    api.obtenerMisRoles()
+      .then((resultado) => {
+        if (cancelado) return;
+        if (!resultado?.ok) {
+          setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
+          return;
+        }
+        const lista = resultado.cuerpo?.roles ?? [];
+        setRoles(lista);
+        setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
+        }
+      });
     return () => {
       cancelado = true;
     };
-  }, [api, usuario]);
+  }, [api, usuario, intentoRoles]);
 
   // Guarda la elección del selector y entra con ese rol.
   function elegirRol(rol) {
@@ -96,6 +109,7 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
     borrarRolGuardado();
     setRolActivo(null);
     setRoles(null);
+    setErrorRoles("");
     setUsuario(null);
   }
 
@@ -109,6 +123,8 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
         <Panel
           usuario={usuario}
           roles={roles}
+          errorRoles={errorRoles}
+          onReintentarRoles={() => setIntentoRoles((n) => n + 1)}
           rolActivo={rolActivo}
           api={api}
           guardarPlanillaLocal={guardarPlanillaLocal}
@@ -167,8 +183,17 @@ export function App({ api = apiPorDefecto, guardarPlanillaLocal = almacenamiento
 }
 
 // Vista de la persona con sesión: rol activo, selector si debe elegir y paneles según el rol.
-function Panel({ usuario, roles, rolActivo, api, guardarPlanillaLocal, onElegir, onCambiarRol, onCerrarSesion }) {
+function Panel({ usuario, roles, errorRoles, onReintentarRoles, rolActivo, api, guardarPlanillaLocal, onElegir, onCambiarRol, onCerrarSesion }) {
   if (roles === null) {
+    if (errorRoles) {
+      return (
+        <section>
+          <p role="alert">{errorRoles}</p>
+          <button type="button" onClick={onReintentarRoles}>Reintentar</button>{" "}
+          <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
+        </section>
+      );
+    }
     return <p>Cargando roles…</p>;
   }
   if (roles.length === 0) {

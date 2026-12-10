@@ -74,6 +74,7 @@ async function asignacionVisible(pool, { asignacionId, juradoId }, paraEditar = 
 }
 
 export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, dispositivoId }) {
+  const idAsignacion = uuidRequerido(asignacionId, "La asignación debe ser un identificador válido.");
   // La comprobación de la asignación y la lectura de filas van en la misma
   // transacción. FOR SHARE bloquea cualquier revocación concurrente: no se
   // puede entregar la planilla de una asignación que deja de estar activa.
@@ -84,10 +85,10 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
       dispositivoId = uuidRequerido(dispositivoId, "El dispositivo es obligatorio.").toLowerCase();
       await client.query(
         `SELECT n.id FROM noche n JOIN asignacion_jurado a ON a.noche_id = n.id
-          WHERE a.id = $1 AND a.jurado_id = $2 FOR SHARE OF n`, [asignacionId, juradoId],
+          WHERE a.id = $1 AND a.jurado_id = $2 FOR SHARE OF n`, [idAsignacion, juradoId],
       );
     }
-    const asignacion = await asignacionVisible(client, { asignacionId, juradoId }, dispositivoId !== undefined);
+    const asignacion = await asignacionVisible(client, { asignacionId: idAsignacion, juradoId }, dispositivoId !== undefined);
     const { rows: [suplencia] } = await client.query(
       "SELECT dispositivo_id FROM suplentes_asignacion_jurado WHERE asignacion_activa_id = $1", [asignacion.id],
     );
@@ -108,7 +109,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
                   r.tipo_rubro, r.padre_id, r.evaluable,
                   s.id AS sujeto_id, s.tipo_sujeto, s.nombre AS sujeto_nombre,
                   p.nombre_completo AS participante_nombre,
-                  c.id AS comparsa_id, c.nombre AS comparsa_nombre, c.logo_data_url AS comparsa_logo_data_url,
+                  c.id AS comparsa_id, c.nombre AS comparsa_nombre,
                   c.color_primario AS comparsa_color_primario
              FROM fila_planilla f
              JOIN rubro_version r ON r.id = f.rubro_version_id
@@ -142,6 +143,16 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
     const { rows: heredadas } = suplencia ? await client.query(
       "SELECT fila_id FROM puntajes_heredados_traspaso($1) ORDER BY fila_id", [asignacion.id],
     ) : { rows: [] };
+    const comparsaIds = [...new Set(filas.rows.map((f) => f.comparsa_id))];
+    const { rows: comparsasRows } = comparsaIds.length
+      ? await client.query(
+          `SELECT id, nombre, logo_data_url, color_primario
+             FROM comparsa
+            WHERE id = ANY($1::uuid[])
+            ORDER BY nombre, id`,
+          [comparsaIds],
+        )
+      : { rows: [] };
     await client.query("COMMIT");
 
     return {
@@ -161,6 +172,12 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
         nombre: asignacion.especialidad_nombre,
         codigo: asignacion.especialidad_codigo,
       },
+      comparsas: comparsasRows.map((c) => ({
+        id: c.id,
+        nombre: c.nombre,
+        ...(c.logo_data_url ? { logoDataUrl: c.logo_data_url } : {}),
+        ...(c.color_primario ? { colorPrimario: c.color_primario } : {}),
+      })),
       filas: filas.rows.map((fila) => ({
         id: fila.id,
         orden: fila.orden,
@@ -180,7 +197,6 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           comparsa: {
             id: fila.comparsa_id,
             nombre: fila.comparsa_nombre,
-            ...(fila.comparsa_logo_data_url ? { logoDataUrl: fila.comparsa_logo_data_url } : {}),
             ...(fila.comparsa_color_primario ? { colorPrimario: fila.comparsa_color_primario } : {}),
           },
         },

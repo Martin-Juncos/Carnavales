@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.jsx";
+import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary.jsx";
 import { ThemeProvider } from "./shared/theme/ThemeProvider.jsx";
 import { aplicarTema, temaInicialDelEntorno } from "./shared/theme/tema.js";
 import "./styles/tokens.css";
@@ -15,7 +16,9 @@ aplicarTema(temaInicial);
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <ThemeProvider temaInicial={temaInicial}>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </ThemeProvider>
   </StrictMode>,
 );

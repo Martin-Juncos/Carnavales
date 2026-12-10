@@ -13,8 +13,10 @@ import { textoParticipante, formatearFechaAcuse } from "../../utils/formateadore
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
 
+const PATRON_LOGO_SEGURO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
+
 function LogoComparsa({ src, size = "md", ringColor = null }) {
-  if (typeof src !== "string" || !src.startsWith("data:image/")) return null;
+  if (typeof src !== "string" || !PATRON_LOGO_SEGURO.test(src)) return null;
   const esChico = size === "sm";
   return (
     <img
@@ -446,15 +448,17 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const camposDeshabilitados = revisar || anteriorSinVersion || prepararTraspaso || Boolean(votoPendiente);
 
   // Agrupación por comparsa conservando el orden de la planilla
+  const comparsaCatalogo = new Map((planilla.comparsas ?? []).map((c) => [c.id, c]));
   const comparsasOrdenadas = [];
   const comparsaMapa = new Map();
   for (const filaActual of planilla.filas) {
     const nombreComparsa = filaActual.sujeto.comparsa.nombre;
+    const comparsaCatalogada = comparsaCatalogo.get(filaActual.sujeto.comparsa.id);
     if (!comparsaMapa.has(nombreComparsa)) {
       const grupo = {
         nombre: nombreComparsa,
-        logoDataUrl: filaActual.sujeto.comparsa.logoDataUrl ?? null,
-        colorPrimario: filaActual.sujeto.comparsa.colorPrimario ?? null,
+        logoDataUrl: comparsaCatalogada?.logoDataUrl ?? filaActual.sujeto.comparsa.logoDataUrl ?? null,
+        colorPrimario: comparsaCatalogada?.colorPrimario ?? filaActual.sujeto.comparsa.colorPrimario ?? null,
         filas: [],
         requeridas: 0,
         completadas: 0,
@@ -773,7 +777,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
               {filaActual ? (() => {
                 const { id, rubro, sujeto } = filaActual;
                 const comparsa = sujeto.comparsa.nombre;
-                const logoComparsa = sujeto.comparsa.logoDataUrl ?? null;
+                const logoComparsa = comparsaCatalogo.get(sujeto.comparsa.id)?.logoDataUrl ?? sujeto.comparsa.logoDataUrl ?? null;
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
                 const hayAnterior = indiceFilaActual > 0;
                 const idxComparsa = comparsasOrdenadas.findIndex((g) => g.nombre === comparsaSeleccionada?.nombre);
@@ -872,7 +876,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                               </span>
                               <div className={styles.decisionTextGroup}>
                                 <strong className={styles.decisionHeadline}>
-                                  {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
+                                  {ausente ? "No se presentó" : `${valor} ${valor === 1 ? "punto" : "puntos"}`}
                                 </strong>
                                 <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
                               </div>

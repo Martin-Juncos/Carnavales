@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
 import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
@@ -133,9 +133,12 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [eventoId, setEventoId] = useState(null);
   const [nocheId, setNocheId] = useState(null);
   const [error, setError] = useState("");
+  const [avisoRefresco, setAvisoRefresco] = useState("");
   const [intento, setIntento] = useState(0);
   const [revisionNoches, setRevisionNoches] = useState(0);
   const [revisionEdiciones, setRevisionEdiciones] = useState(0);
+  const nochesRef = useRef(null);
+  const edicionesRef = useRef(null);
 
   const tieneSupervision = typeof api.consultarSupervisionNoche === "function";
   const tieneCierreTotal = typeof api.listarEdicionesEscribano === "function";
@@ -149,11 +152,18 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     api.listarNochesEscribano().then(({ ok, cuerpo }) => {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
       if (vigente) {
+        nochesRef.current = cuerpo.items;
         setError("");
+        setAvisoRefresco("");
         setNoches(cuerpo.items);
       }
     }).catch(() => {
-      if (vigente) setError("No se pudieron consultar las noches.");
+      if (!vigente) return;
+      if (nochesRef.current !== null || edicionesRef.current !== null) {
+        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setError("No se pudieron consultar las noches.");
+      }
     });
     return () => { vigente = false; };
   }, [api, intento, pulso]);
@@ -163,9 +173,19 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     let vigente = true;
     api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) setEdiciones(cuerpo.items);
+      if (vigente) {
+        edicionesRef.current = cuerpo.items;
+        setError("");
+        setAvisoRefresco("");
+        setEdiciones(cuerpo.items);
+      }
     }).catch(() => {
-      if (vigente) setError("No se pudieron consultar los eventos.");
+      if (!vigente) return;
+      if (edicionesRef.current !== null || nochesRef.current !== null) {
+        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setError("No se pudieron consultar los eventos.");
+      }
     });
     return () => { vigente = false; };
   }, [api, tieneCierreTotal, intento, pulso, revisionNoches, revisionEdiciones]);
@@ -289,6 +309,11 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
           </section>
         ) : (
           <>
+            {avisoRefresco && (
+              <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
+                {avisoRefresco}
+              </p>
+            )}
             {vista === "resumen" && (
               <ResumenEvento
                 evento={evento}

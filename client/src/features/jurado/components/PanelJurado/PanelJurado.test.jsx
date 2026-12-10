@@ -666,3 +666,76 @@ test("cuando no hay participante propio, la cabecera muestra solo el rubro sin s
   expect(within(tarjeta).getByRole("heading", { level: 3, name: "Impacto visual" })).toBeVisible();
   expect(within(tarjeta).queryByText("·")).toBeNull();
 });
+
+test("lee logo normalizado desde planilla.comparsas y muestra el número de puntos al votar", async () => {
+  const logo = "data:image/png;base64,iVBORw0KGgo=";
+  const normalizada = {
+    ...planilla,
+    comparsas: [{ id: "c-1", nombre: "Aramí", logoDataUrl: logo, colorPrimario: "#1a73e8" }],
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Traje" },
+        sujeto: { nombre: "Persona Uno", comparsa: { id: "c-1", nombre: "Aramí" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(normalizada);
+  montar();
+  await abrir();
+
+  const traje = await buscarGrupo(/Aramí · Traje/);
+  expect(traje.querySelector("img")).toHaveAttribute("src", logo);
+  await puntuarEnGrupo(traje, 4);
+  expect(await within(traje).findByText("4 puntos")).toBeVisible();
+});
+
+test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar conexión", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const origAny = AbortSignal.any;
+  Object.defineProperty(AbortSignal, "any", { value: undefined, configurable: true });
+  try {
+    let llamadas = 0;
+    const responder = vi.fn(({ operationId, asignacionId }) => {
+      llamadas += 1;
+      if (llamadas <= 3) return Response.json({}, { status: 503 });
+      return Response.json({
+        estado: "RECIBIDA",
+        operationId,
+        asignacionId,
+        recibidaEn: "2026-11-20T15:00:00.000Z",
+      });
+    });
+
+    const { montar, registros } = entorno(planilla, responder);
+    registros.set(claveLocal, confirmada);
+    montar();
+    await abrir();
+
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("No se pudo obtener el acuse del servidor.")).toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(await screen.findByText("Recibida")).toBeInTheDocument();
+    expect(responder).toHaveBeenCalledTimes(4);
+    expect(responder.mock.calls[0][0].operationId).toBe(responder.mock.calls[3][0].operationId);
+  } finally {
+    Object.defineProperty(AbortSignal, "any", { value: origAny, configurable: true });
+    vi.useRealTimers();
+  }
+});
+
+test("RecepcionPlanilla informa sesión vencida ante 401 sin borrar la planilla pendiente", async () => {
+  const responder = vi.fn(() => Response.json({ error: "no_autenticado" }, { status: 401 }));
+  const { montar, registros } = entorno(planilla, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+});

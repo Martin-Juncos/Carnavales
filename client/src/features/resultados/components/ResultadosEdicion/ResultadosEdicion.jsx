@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import panelStyles from "../../../escribano/PanelEscribano.module.css";
@@ -451,33 +451,52 @@ function guardarBlob(blob, nombreArchivo) {
   document.body.appendChild(enlace);
   enlace.click();
   enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return true;
 }
 
 function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   const [actas, setActas] = useState(null);
   const [errorCarga, setErrorCarga] = useState("");
+  const [avisoRefresco, setAvisoRefresco] = useState("");
   const [recarga, setRecarga] = useState(0);
   const [confirmarEmision, setConfirmarEmision] = useState(false);
   const [operationId, setOperationId] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [errorEmision, setErrorEmision] = useState("");
   const [estados, setEstados] = useState({});
+  const actasRef = useRef(null);
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 15_000, pausado: confirmarEmision || enviando });
+
+  useEffect(() => {
+    actasRef.current = null;
+    setAvisoRefresco("");
+  }, [edicion.id]);
 
   useEffect(() => {
     let vigente = true;
     api.listarActas(edicion.id).then(({ ok, cuerpo }) => {
       if (!vigente) return;
       if (!ok) {
-        setErrorCarga(cuerpo?.mensaje ?? "No se pudieron consultar las actas oficiales.");
+        if (actasRef.current !== null) {
+          setAvisoRefresco("No se pudieron actualizar las actas en este intento. Se conservan los últimos datos recibidos.");
+        } else {
+          setErrorCarga(cuerpo?.mensaje ?? "No se pudieron consultar las actas oficiales.");
+        }
         return;
       }
+      const lista = cuerpo?.items ?? [];
+      actasRef.current = lista;
       setErrorCarga("");
-      setActas(cuerpo?.items ?? []);
+      setAvisoRefresco("");
+      setActas(lista);
     }).catch(() => {
-      if (vigente) setErrorCarga("No se pudieron consultar las actas oficiales.");
+      if (!vigente) return;
+      if (actasRef.current !== null) {
+        setAvisoRefresco("No se pudieron actualizar las actas en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setErrorCarga("No se pudieron consultar las actas oficiales.");
+      }
     });
     return () => { vigente = false; };
   }, [api, edicion.id, recarga, pulso]);
@@ -573,6 +592,9 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
         )}
       </div>
 
+      {avisoRefresco && !errorCarga && (
+        <p role="status" className={styles.bloqueSubtitulo}>{avisoRefresco}</p>
+      )}
       {errorCarga ? (
         <div className={styles.acciones}>
           <p role="alert">{errorCarga}</p>
@@ -663,6 +685,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [datos, setDatos] = useState(null);
   const [calculoSeleccionado, setCalculoSeleccionado] = useState("");
   const [errorCarga, setErrorCarga] = useState("");
+  const [avisoRefresco, setAvisoRefresco] = useState("");
   const [recarga, setRecarga] = useState(0);
 
   const [confirmarCalculo, setConfirmarCalculo] = useState(false);
@@ -677,23 +700,40 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [puntajes, setPuntajes] = useState(null);
   const [cargandoPuntajes, setCargandoPuntajes] = useState(false);
   const [errorPuntajes, setErrorPuntajes] = useState("");
+  const datosRef = useRef(null);
   const { pulso } = useActualizacionEnVivo({
     intervaloMs: 15_000,
-    pausado: confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando,
+    pausado: confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando || datos?.activo?.estado === "PUBLICADO",
   });
+
+  useEffect(() => {
+    datosRef.current = null;
+    setAvisoRefresco("");
+  }, [edicion.id]);
 
   useEffect(() => {
     let vigente = true;
     api.obtenerResultadosEdicion(edicion.id, calculoSeleccionado || undefined).then(({ ok, cuerpo }) => {
       if (!vigente) return;
       if (!ok) {
-        setErrorCarga(cuerpo?.mensaje ?? "No se pudieron consultar los resultados.");
+        if (datosRef.current !== null) {
+          setAvisoRefresco("No se pudieron actualizar los resultados en este intento. Se conservan los últimos datos recibidos.");
+        } else {
+          setErrorCarga(cuerpo?.mensaje ?? "No se pudieron consultar los resultados.");
+        }
         return;
       }
+      datosRef.current = cuerpo;
       setErrorCarga("");
+      setAvisoRefresco("");
       setDatos(cuerpo);
     }).catch(() => {
-      if (vigente) setErrorCarga("No se pudieron consultar los resultados.");
+      if (!vigente) return;
+      if (datosRef.current !== null) {
+        setAvisoRefresco("No se pudieron actualizar los resultados en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setErrorCarga("No se pudieron consultar los resultados.");
+      }
     });
     return () => { vigente = false; };
   }, [api, edicion.id, calculoSeleccionado, recarga, pulso]);
@@ -832,6 +872,9 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
         <p role="status">Cargando resultados…</p>
       ) : (
         <div className={styles.vista}>
+          {avisoRefresco && (
+            <p role="status" className={styles.bloqueSubtitulo}>{avisoRefresco}</p>
+          )}
           <div className={styles.barraEstado}>
             <EstadoSnapshot activo={activo} hayEmpatesPendientes={hayEmpatesPendientes} />
             {snapshots.length > 1 && (

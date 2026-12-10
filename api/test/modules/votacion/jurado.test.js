@@ -1477,6 +1477,34 @@ test("no se puede consultar una planilla ajena, revocada ni con un id inválido"
         assert.equal(respuesta.status, estado, ruta);
         assert.equal((await respuesta.json()).error, codigo, ruta);
       }
+
+      const abrirInvalido = await fetch(`${base}/planillas/no-es-un-uuid/abrir-edicion`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": juradoUno, "content-type": "application/json" },
+        body: JSON.stringify({ dispositivoId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
+      });
+      assert.equal(abrirInvalido.status, 400);
+      assert.equal((await abrirInvalido.json()).error, "campos_invalidos");
+    });
+  });
+});
+
+test("la planilla entrega logoDataUrl normalizado en comparsas sin duplicarlo en filas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const logo = `data:image/png;base64,${"A".repeat(32)}`;
+    await pool.query("UPDATE comparsa SET logo_data_url = $2, color_primario = '#e91e63' WHERE id = $1", [comparsa, logo]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas.length, 2);
+      assert.deepEqual(cuerpo.comparsas, [
+        { id: comparsa, nombre: "Comparsa Uno", logoDataUrl: logo, colorPrimario: "#e91e63" },
+      ]);
+      for (const f of cuerpo.filas) {
+        assert.equal("logoDataUrl" in f.sujeto.comparsa, false);
+      }
     });
   });
 });

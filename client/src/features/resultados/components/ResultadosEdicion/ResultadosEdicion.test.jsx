@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEdiciones } from "../../../admin/ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
@@ -484,4 +484,27 @@ test("una verificación que no coincide se muestra como error con ambos hashes",
   const aviso = await within(seccion).findByRole("alert");
   expect(aviso).toHaveTextContent(/Integridad no verificada: PDF y CSV no coinciden con su SHA-256/);
   expect(aviso).toHaveTextContent(new RegExp(`recalculado: ${"c".repeat(64)}`));
+});
+
+test("un fallo transitorio en el polling conserva los resultados cargados y muestra aviso", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const snapshotCalculado = { ...calculoPublicado, estado: "CALCULADO" };
+    const obtenerResultadosEdicion = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        cuerpo: { edicion: edicionActas, snapshots: [snapshotCalculado], activo: snapshotCalculado },
+      })
+      .mockRejectedValueOnce(new TypeError("Offline"));
+
+    render(<VistaResultadosEdicion api={apiConActas({ obtenerResultadosEdicion })} edicion={edicionActas} />);
+    expect(await screen.findByText("Snapshot #1")).toBeVisible();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+
+    expect(screen.getByText("Snapshot #1")).toBeVisible();
+    expect(screen.getByText(/Se conservan los últimos datos recibidos/)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

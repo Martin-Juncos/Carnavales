@@ -5,6 +5,24 @@ import styles from "../PanelJurado/PanelJurado.module.css";
 const transitorios = new Set([429, 502, 503, 504]);
 const maxIntentos = 3;
 
+function crearSenalConTimeout(padre, ms) {
+  const hijo = new AbortController();
+  const abortar = () => hijo.abort();
+  if (padre.aborted) {
+    hijo.abort();
+    return { signal: hijo.signal, limpiar: () => {} };
+  }
+  padre.addEventListener("abort", abortar, { once: true });
+  const id = setTimeout(abortar, ms);
+  return {
+    signal: hijo.signal,
+    limpiar: () => {
+      clearTimeout(id);
+      padre.removeEventListener("abort", abortar);
+    },
+  };
+}
+
 function acuseValido(cuerpo, envio) {
   return cuerpo?.estado === "RECIBIDA" && cuerpo.operationId === envio.operationId
     && cuerpo.asignacionId === envio.asignacionId
@@ -57,13 +75,13 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
       setEstado("enviando");
       intentos.current += 1;
       let respuesta;
+      const peticion = crearSenalConTimeout(controlador.signal, 6000);
       try {
-        respuesta = await api.recibirPlanillaJurado(
-          envio,
-          AbortSignal.any([controlador.signal, AbortSignal.timeout(6000)]),
-        );
+        respuesta = await api.recibirPlanillaJurado(envio, peticion.signal);
       } catch {
         // Una desconexión o timeout puede ocurrir después de recibir la planilla.
+      } finally {
+        peticion.limpiar();
       }
       if (controlador.signal.aborted) return;
       ocupado = false;
@@ -81,6 +99,9 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         } catch {
           if (!controlador.signal.aborted) setEstado(conflicto ? "conflicto" : "almacenamiento");
         }
+      } else if (respuesta?.status === 401) {
+        intentos.current = maxIntentos;
+        setEstado("sesion_expirada");
       } else {
         setEstado("error");
         if ((!respuesta || transitorios.has(respuesta.status)) && intentos.current < maxIntentos) {
@@ -90,14 +111,18 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         }
       }
     }
-    function alConectar() { void enviar(); }
+    function iniciarEnvio() { void enviar(); }
+    function alReconectar() {
+      intentos.current = 0;
+      void enviar();
+    }
     // StrictMode cancela la primera suscripción sin consumir un intento.
-    queueMicrotask(alConectar);
-    window.addEventListener("online", alConectar);
+    queueMicrotask(iniciarEnvio);
+    window.addEventListener("online", alReconectar);
     return () => {
       controlador.abort();
       clearTimeout(temporizador);
-      window.removeEventListener("online", alConectar);
+      window.removeEventListener("online", alReconectar);
     };
   }, [api, asignacionId, dispositivoId, guardar, intentoManual, juradoId, local, setCarga, verificable]);
 
@@ -135,6 +160,11 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
           {estado === "error" ? (
             <p className={`${styles.banner} ${styles.bannerWarning}`}>
               No se pudo obtener el acuse del servidor.
+            </p>
+          ) : null}
+          {estado === "sesion_expirada" ? (
+            <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>
+              Tu sesión venció. Volvé a iniciar sesión en este dispositivo para enviar la planilla pendiente (tus votos siguen guardados localmente).
             </p>
           ) : null}
           {estado === "almacenamiento" ? (
