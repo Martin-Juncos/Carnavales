@@ -91,6 +91,33 @@ test("el rol ADMINISTRADOR inicial no se puede retirar; el de un administrador p
   });
 });
 
+test("retirar un rol revoca las sesiones activas de la cuenta y bloquea el auto-retiro de ADMINISTRADOR", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const vence = new Date("2026-12-01T00:00:00Z");
+    await pool.query(
+      `INSERT INTO sesion (id, usuario_id, vence_en, token, creado_en, actualizado_en)
+       VALUES ('s-j1', $1, $2, 'tok-j1', now(), now()), ('s-a2', $3, $2, 'tok-a2', now(), now())`,
+      [jurado, vence, otroAdmin],
+    );
+
+    await assert.rejects(
+      retirarRol(pool, { usuarioId: otroAdmin, rolCodigo: "ADMINISTRADOR", actorId: otroAdmin }),
+      { codigo: "auto_retiro_no_permitido" },
+    );
+    assert.equal(
+      (await pool.query("SELECT count(*)::int AS n FROM sesion WHERE usuario_id = $1", [otroAdmin])).rows[0].n,
+      1,
+    );
+
+    await retirarRol(pool, { usuarioId: jurado, rolCodigo: "JURADO", actorId: admin });
+    assert.equal(
+      (await pool.query("SELECT count(*)::int AS n FROM sesion WHERE usuario_id = $1", [jurado])).rows[0].n,
+      0,
+    );
+  });
+});
+
 test("las rutas de roles exigen administrador y devuelven los códigos esperados", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

@@ -231,8 +231,8 @@ async function conTransaccion(pool, operacion) {
   }
 }
 
-function registrarAuditoria(client, actorId, operacion, entidadId) {
-  return registrarAuditoriaCompartida(client, { actorId, operacion, entidadTipo: entidadAsignacion, entidadId });
+function registrarAuditoria(client, actorId, operacion, entidadId, edicionId) {
+  return registrarAuditoriaCompartida(client, { actorId, operacion, entidadTipo: entidadAsignacion, entidadId, edicionId });
 }
 
 // Baja lógica compartida. El trigger de la migración 0007 garantiza que esta
@@ -272,7 +272,7 @@ export async function crearAsignacion(pool, { juradoId, nocheId, especialidadId,
        RETURNING id`,
       [edicionId, datos.juradoId, datos.nocheId, datos.especialidadId, creadaPor],
     );
-    await registrarAuditoria(client, creadaPor, operacionCreacion, insertada.id);
+    await registrarAuditoria(client, creadaPor, operacionCreacion, insertada.id, edicionId);
     return leerAsignacion(client, insertada.id);
   });
 }
@@ -307,10 +307,17 @@ export async function revocarAsignacion(pool, { id, actorId }) {
   const asignacionId = uuidRequerido(id, "La asignación debe ser un identificador válido.");
 
   return conTransaccion(pool, async (client) => {
-    await exigirAsignacionActiva(client, asignacionId);
+    const { rows: [noche] } = await client.query(
+      `SELECT n.estado FROM noche n JOIN asignacion_jurado a ON a.noche_id = n.id
+        WHERE a.id = $1 FOR SHARE OF n`, [asignacionId],
+    );
+    const asignacion = await exigirAsignacionActiva(client, asignacionId);
     await impedirCambioGenericoDeSuplencia(client, asignacionId);
+    if (noche?.estado !== "DRAFT") {
+      throw new ErrorAsignacion("noche_abierta", "No se puede revocar una asignación después de abrir la noche.");
+    }
     await marcarRevocada(client, asignacionId, actorId);
-    await registrarAuditoria(client, actorId, operacionRevocacion, asignacionId);
+    await registrarAuditoria(client, actorId, operacionRevocacion, asignacionId, asignacion.edicion_id);
     return leerAsignacion(client, asignacionId);
   });
 }
@@ -344,7 +351,7 @@ export async function registrarSuplentes(pool, { id, suplenteIds, actorId }) {
        VALUES ($1, $1, $2, $3) ON CONFLICT DO NOTHING`, [asignacionId, ...ids],
     );
     if (!rowCount) throw new ErrorAsignacion("suplentes_ya_registrados", "Ya se registraron los suplentes.");
-    await registrarAuditoria(client, actorId, "suplentes_jurado_registrados", asignacionId);
+    await registrarAuditoria(client, actorId, "suplentes_jurado_registrados", asignacionId, asignacion.edicion_id);
     return { asignacionId, suplenteIds: ids };
   });
 }
@@ -403,21 +410,21 @@ export async function activarSuplente(pool, { id, juradoId, actorId }) {
       `UPDATE suplentes_asignacion_jurado SET asignacion_activa_id = $2, detalle_esperado_id = $3, dispositivo_id = NULL
         WHERE asignacion_activa_id = $1`, [asignacionId, nuevoId, detalleEsperadoId],
     );
-    await registrarAuditoria(client, actorId, "suplente_jurado_activado", nuevoId);
-    if (borradorGuardado) await registrarAuditoria(client, actorId, "borrador_traspaso_entregado", nuevoId);
+    await registrarAuditoria(client, actorId, "suplente_jurado_activado", nuevoId, original.edicion_id);
+    if (borradorGuardado) await registrarAuditoria(client, actorId, "borrador_traspaso_entregado", nuevoId, original.edicion_id);
     return leerAsignacion(client, nuevoId);
   });
 }
 
 async function sustituirAsignacion(client, original, { juradoId, especialidadId, actorId }) {
   await marcarRevocada(client, original.id, actorId);
-  await registrarAuditoria(client, actorId, operacionReemplazo, original.id);
+  await registrarAuditoria(client, actorId, operacionReemplazo, original.id, original.edicion_id);
   const { rows: [insertada] } = await client.query(
     `INSERT INTO asignacion_jurado (edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [original.edicion_id, juradoId, original.noche_id, especialidadId, actorId],
   );
-  await registrarAuditoria(client, actorId, operacionCreacion, insertada.id);
+  await registrarAuditoria(client, actorId, operacionCreacion, insertada.id, original.edicion_id);
   return insertada.id;
 }
 

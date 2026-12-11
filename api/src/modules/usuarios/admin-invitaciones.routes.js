@@ -79,7 +79,11 @@ export function crearRutasAdminInvitaciones({ pool, obtenerSesion, appUrl, envia
   // POST /:id/revocar — revoca una invitación pendiente para que su enlace deje de servir.
   router.post("/:id/revocar", async (request, response, next) => {
     try {
-      const resultado = await revocarInvitacion(pool, { id: request.params.id, ahora: new Date() });
+      const resultado = await revocarInvitacion(pool, {
+        id: request.params.id,
+        ahora: new Date(),
+        actorId: request.usuario.id,
+      });
       response.status(200).json(resultado);
     } catch (error) {
       next(error);

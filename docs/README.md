@@ -5,6 +5,17 @@ explicar los contratos que debe respetar el código y conservar las decisiones
 que llevaron al diseño actual. Separarlos evita tratar una propuesta antigua
 como si fuera una regla vigente.
 
+## Organización
+
+- `authentication/`: contratos y documentación de autenticación.
+- `voting/`: contratos, diseños y decisiones de votación.
+- `tasks/`: tareas y specs por funcionalidad, con sus issues y antecedentes.
+- `agents/`: convenciones de trabajo para agentes.
+- `user-guide.md`: guía de operación por rol.
+
+El [índice de tareas](tasks/README.md) reúne el seguimiento del proyecto.
+Las convenciones para registrar trabajo están en [el tracker](agents/issue-tracker.md).
+
 ## Por dónde empezar
 
 Si te incorporás al desarrollo, empezá por el [README principal](../README.md).
@@ -19,9 +30,10 @@ interna de un cambio de comportamiento.
 
 ## Alcance documentado
 
-El sistema implementa configuración, autenticación, votación con guardado local,
+El sistema implementa configuración, autenticación (`0042`), votación con guardado local y PWA offline,
 recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
-resolución manual de empates, publicación y actas oficiales PDF/CSV con SHA-256.
+resolución manual de empates, publicación, actas individuales por jornada para
+firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
 La emisión de actas no incluye firma digital ni certificación legal. Las
 definiciones reglamentarias aún abiertas se mantienen en su registro: no quedan
 resueltas por aparecer una implementación.
@@ -33,6 +45,8 @@ resueltas por aparecer una implementación.
 - **API de votación:** [configuración y apertura](voting/configuracion-api.md),
   [asignaciones y suplencias](voting/asignaciones-api.md),
   [planilla y recepción del Jurado](voting/jurado-api.md),
+  [supervisión de la jornada](voting/supervision-noche-api.md),
+  [actas por jornada](voting/actas-jornada-api.md),
   [cierre de noche](voting/cierre-noche-api.md),
   [cierre total de la votación](voting/cierre-total-api.md),
   [penalizaciones digitales](voting/penalizaciones-api.md),
@@ -52,7 +66,7 @@ cambio (no como tarea separada posterior):
   pantalla o un flujo visible.
 - El índice de migraciones en `api/README.md` y el resumen de `MEMORY.md`
   cuando cambie el esquema.
-- El estado vigente en el seguimiento de tareas (`.scratch/`) correspondiente.
+- El estado vigente en el seguimiento de tareas (`docs/tasks/`) correspondiente.
 
 Un documento histórico o un borrador superado se anota como tal junto a un
 enlace al contrato vigente que lo reemplaza; no se reescribe silenciosamente
@@ -68,8 +82,11 @@ despliegue, que siguen siendo pasos distintos.
 - [Diseño físico de actas oficiales (P6D)](voting/actas-diseno.md) y su
   [contrato de API](voting/actas-api.md): aprobados por el responsable del
   proyecto e implementados en la migración `0035`; ya no son borradores.
-- [Reglamento 2027](voting/feat-reglamento-2027-pendiente.md): trabajo diferido hasta contar con el reglamento actualizado.
-- [Seguimiento de tareas](../.scratch/README.md): estado por funcionalidad
+- [Diseño de actas individuales por jornada](voting/actas-jornada-diseno.md) y su
+  [contrato de API](voting/actas-jornada-api.md): aprobados e implementados en la
+  migración `0039`.
+- [Reglamento 2027](tasks/reglamento-2027/spec.md): trabajo diferido hasta contar con el reglamento actualizado.
+- [Seguimiento de tareas](tasks/README.md): estado por funcionalidad
   y enlaces a los tickets originales. No es una referencia de la API.
 
 ## Histórico: consultar solo para entender el origen de una decisión
@@ -79,6 +96,6 @@ comportamiento vigente ni autorizan nuevas reglas o migraciones.
 
 - [Planilla, recepción y cierres](voting/planilla-voto-diseno-propuesto.md): diseño de P1–P5 y registro de decisiones.
 - [Flujo de creación del evento](voting/flujo-creacion-evento.md): propuesta de asistente administrativo.
-- [Modelo conceptual](voting/database-design.md), [plan de trabajo de base de datos](voting/event-database-plan.md)
+- [Modelo conceptual](voting/database-design.md), [plan de trabajo de base de datos](tasks/configurar-edicion/historial/diseno-base-datos.md)
   y [diseño físico del evento](voting/diseno-fisico-evento.md).
 - [Diseño físico inicial de asignaciones](voting/asignaciones-jurado-diseno.md): alcance de la migración `0007`, anterior a las suplencias.

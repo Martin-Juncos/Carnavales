@@ -3,6 +3,15 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 
+function abrirMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+}
+
+function irAVista(nombre) {
+  abrirMenu();
+  fireEvent.click(screen.getByRole("button", { name: nombre }));
+}
+
 beforeEach(() => {
   window.sessionStorage.clear();
 });
@@ -19,16 +28,16 @@ test("administration opens on voting and switches to account management without 
     listarUsuarios: listar, listarInvitaciones: listar,
   }} />);
 
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Usuarios" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Nombre" }), { target: { value: "Carnaval" } });
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Nuevo evento" }), { key: "Escape" });
-  fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
+  irAVista("Personas y accesos");
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Invitaciones" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Mis eventos" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Panel de control" }));
+  irAVista("Panel de control");
   fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
   expect(screen.getByRole("textbox", { name: "Nombre" })).toHaveValue("Carnaval");
 });
@@ -45,15 +54,16 @@ test("assignments live in their own navigation view, separate from the control p
     listarUsuarios: listar, listarInvitaciones: listar,
   }} />);
 
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  irAVista("Asignaciones");
   expect(await screen.findByRole("heading", { name: "Asignaciones de jurado" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Mis eventos" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Asignaciones" })).toHaveAttribute("aria-pressed", "true");
+  abrirMenu();
+  expect(screen.getByRole("button", { name: "Asignaciones" })).toHaveAttribute("aria-current", "page");
 
-  fireEvent.click(screen.getByRole("button", { name: "Panel de control" }));
+  irAVista("Panel de control");
   expect(screen.queryByRole("heading", { name: "Asignaciones de jurado" })).toBeNull();
 });
 
@@ -76,8 +86,8 @@ test("the assignment selector follows changes to the Jurado role without reloadi
     retirarRol: async () => { roles = []; return respuesta({}); },
   }} />);
 
-  const irACuentas = () => fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
-  const irAAsignaciones = () => fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  const irACuentas = () => irAVista("Personas y accesos");
+  const irAAsignaciones = () => irAVista("Asignaciones");
   await screen.findByRole("heading", { name: "Mis eventos" });
   irAAsignaciones();
   const selector = within(await screen.findByRole("combobox", { name: "Jurado" }));
@@ -85,13 +95,15 @@ test("the assignment selector follows changes to the Jurado role without reloadi
 
   irACuentas();
   fireEvent.change(await screen.findByRole("combobox", { name: "Rol para Lucía" }), { target: { value: "JURADO" } });
-  fireEvent.click(screen.getByRole("button", { name: "Asignar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Asignar rol a Lucía" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar asignación" }));
   await screen.findByText("Rol Jurado asignado a Lucía.");
   irAAsignaciones();
   expect(await selector.findByRole("option", { name: "Lucía" })).toBeInTheDocument();
 
   irACuentas();
-  fireEvent.click(await screen.findByRole("button", { name: "Quitar", exact: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "Quitar rol Jurado a Lucía" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar retiro" }));
   await screen.findByText("Rol Jurado quitado a Lucía.");
   irAAsignaciones();
   await waitFor(() => expect(selector.queryByRole("option", { name: "Lucía" })).toBeNull());
@@ -148,6 +160,7 @@ test("crearClienteApi exposes existing admin configuration, padron, publication,
   await api.listarRubros("ed-1", "v-1");
   await api.guardarOrdenNoche("ed-1", "n-1", [{ comparsaId: "c-1", orden: 1 }]);
   await api.publicarVersion("ed-1", "v-1");
+  await api.crearVersionDesdePublicada("ed-1", "v-1");
 
   expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/admin/ediciones/ed-1/retiro", expect.objectContaining({
     method: "POST", body: JSON.stringify({ confirmar: true }),
@@ -167,6 +180,9 @@ test("crearClienteApi exposes existing admin configuration, padron, publication,
   expect(fetchMock).toHaveBeenNthCalledWith(6, "/api/admin/ediciones/ed-1/versiones/v-1/publicar", expect.objectContaining({
     method: "POST",
   }));
+  expect(fetchMock).toHaveBeenNthCalledWith(7, "/api/admin/ediciones/ed-1/versiones", expect.objectContaining({
+    method: "POST", body: JSON.stringify({ fuenteVersionId: "v-1" }),
+  }));
 });
 
 test("la sección activa de administración se conserva al recargar la página", async () => {
@@ -183,14 +199,47 @@ test("la sección activa de administración se conserva al recargar la página",
   };
 
   const primeraCarga = render(<App api={api} />);
-  expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Personas y accesos" }));
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
+  irAVista("Personas y accesos");
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
   primeraCarga.unmount();
 
   const recarga = render(<App api={api} />);
   expect(await screen.findByRole("heading", { name: "Usuarios" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Personas y accesos" })).toHaveAttribute("aria-pressed", "true");
+  abrirMenu();
+  expect(screen.getByRole("button", { name: "Personas y accesos" })).toHaveAttribute("aria-current", "page");
   recarga.unmount();
   window.sessionStorage.clear();
+});
+
+test("el riel lateral permite cambiar de vista directo por icono y expandirse en su lugar", async () => {
+  const respuesta = (cuerpo) => ({ ok: true, cuerpo });
+  const listar = async () => respuesta({ items: [], total: 0 });
+  render(<App api={{
+    obtenerSesion: async () => respuesta({ user: { id: "admin", name: "Ana" } }),
+    obtenerMisRoles: async () => respuesta({ roles: ["ADMINISTRADOR"] }),
+    cerrarSesion: vi.fn().mockResolvedValue(respuesta({})),
+    listarEdiciones: listar, listarJurados: listar, listarNoches: listar,
+    listarEspecialidades: listar, listarAsignaciones: listar,
+    listarUsuarios: listar, listarInvitaciones: listar,
+  }} />);
+
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
+  const aside = screen.getByLabelText("Administración");
+  expect(aside).toHaveAttribute("data-colapsado", "true");
+  expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();
+
+  // Navega directamente desde el riel colapsado sin abrir el menú completo.
+  fireEvent.click(screen.getByRole("button", { name: "Asignaciones" }));
+  expect(await screen.findByRole("heading", { name: "Asignaciones de jurado" })).toBeVisible();
+
+  // Al expandir en su lugar muestra la cabecera y textos sin bloquear ni difuminar la página.
+  abrirMenu();
+  expect(aside).toHaveAttribute("data-expandido", "true");
+  expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();
+  expect(document.body.style.overflow).toBe("");
+  expect(within(aside).getByText("Ana · Administrador")).toBeVisible();
+
+  fireEvent.click(within(aside).getByRole("button", { name: "Cerrar menú" }));
+  expect(aside).toHaveAttribute("data-colapsado", "true");
 });

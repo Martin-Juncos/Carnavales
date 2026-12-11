@@ -49,6 +49,13 @@ export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
        RETURNING numero, estado`,
       [edicion.id, fuenteInicial, creadaPor],
     );
+    await registrarAuditoria(client, {
+      actorId: creadaPor,
+      operacion: "edicion_creada",
+      entidadTipo: "edicion",
+      entidadId: edicion.id,
+      edicionId: edicion.id,
+    });
     await client.query("COMMIT");
     return {
       id: edicion.id,

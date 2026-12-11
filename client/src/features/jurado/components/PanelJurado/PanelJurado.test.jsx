@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
+import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 
 const noche = { nombre: "Primera noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } };
@@ -225,6 +226,7 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
   fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
   fireEvent.click(screen.getByRole("button", { name: "Guardar y bloquear" }));
   expect(await screen.findByText("Pendiente de recepción")).toBeInTheDocument();
+  expect(screen.queryByText(/ID de operación/i)).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: /Traje/ })).not.toBeInTheDocument();
   expect(entornoP3.peticiones.slice(peticionesAntes).every(([ruta, metodo]) =>
     ruta === "/api/jurado/planillas" && metodo === "POST")).toBe(true);
@@ -320,7 +322,7 @@ test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva
   registros.set(claveLocal, confirmada);
   const vista = montar();
   await abrir();
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder.mock.calls).toEqual(Array.from({ length: 2 }, () => [{
     operationId: "op-1",
     asignacionId: "asignacion-1",
@@ -332,7 +334,7 @@ test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva
   vista.unmount();
   montar();
   await abrir();
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder).toHaveBeenCalledTimes(2);
 });
 
@@ -390,7 +392,7 @@ test("Reintentar ahora conserva el UUID y un acuse de otra operación no cambia 
   expect(await screen.findByText("No se pudo obtener el acuse del servidor.")).toBeInTheDocument();
   expect(registros.get(claveLocal)).toEqual(confirmada);
   fireEvent.click(screen.getByRole("button", { name: "Reintentar ahora" }));
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
   expect(responder.mock.calls[0]).toEqual(responder.mock.calls[1]);
 });
 
@@ -418,7 +420,7 @@ test("volver a la pestaña no reinicia el envío de la misma planilla", async ()
       operationId,
       recibidaEn: "2026-11-20T12:00:00.000Z",
     }));
-    expect(await screen.findByText("Recibida")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
   } finally {
     view.unmount();
@@ -488,7 +490,7 @@ test("muestra la comparsa arriba del rubro sin etiquetas redundantes y oculta su
   expect(dialogo.textContent).not.toMatch(/subtotal|\bpts\b|\bpuntos\b/i);
 });
 
-test("mantiene el diseño nuevo después de confirmar en estado pendiente y recibida", async () => {
+test("mantiene el diseño limpio después de confirmar en estado recibida sin exponer IDs técnicos", async () => {
   const recibidaEn = "2026-11-20T15:00:00.000Z";
   const responder = vi.fn(({ operationId, asignacionId }) =>
     Response.json({ estado: "RECIBIDA", operationId, asignacionId, recibidaEn }));
@@ -497,7 +499,11 @@ test("mantiene el diseño nuevo después de confirmar en estado pendiente y reci
   montar();
   await abrir();
 
-  expect(await screen.findByText("Recibida")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
+  expect(screen.queryByText(/op-1/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/\bID\b|ID:/i)).not.toBeInTheDocument();
+  expect(screen.queryByText("Acuse oficial")).not.toBeInTheDocument();
+  expect(registros.get(claveLocal)).toMatchObject({ estado: "recibida", operationId: "op-1", recibidaEn });
   // Mantiene la cabecera del flujo del jurado (contexto de noche y especialidad)
   expect(screen.getByRole("banner")).toHaveTextContent(/Primera noche/);
   expect(screen.getByRole("banner")).toHaveTextContent(/Vestuario/);
@@ -551,4 +557,315 @@ test("muestra el logo de la comparsa junto a su nombre al votar cuando está con
   const imgs = traje.querySelectorAll("img");
   expect(imgs.length).toBeGreaterThanOrEqual(1);
   expect(imgs[0]).toHaveAttribute("src", logo);
+});
+
+test("reporta el avance parcial sin puntajes con debounce y no bloquea si falla la red", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const avances = [];
+    const registros = new Map();
+    const api = crearClienteApi(async (url, opciones) => {
+      if (url === "/api/jurado/planillas/asignacion-1/avance" && opciones.method === "PUT") {
+        avances.push(JSON.parse(opciones.body));
+        if (avances.length === 1) throw new TypeError("Offline");
+        return Response.json({ estado: "EN_CARGA", resueltas: 1, totalRequeridas: 2 });
+      }
+      const datos = {
+        "/api/auth/get-session": { user: { id: "jurado-1", name: "Jurado" } },
+        "/api/mi-cuenta/roles": { roles: ["JURADO"] },
+        "/api/jurado/contextos": { items: [contexto] },
+        "/api/jurado/planillas/asignacion-1": planilla,
+      };
+      return Response.json(datos[url] ?? {}, { status: url in datos ? 200 : 404 });
+    });
+    const guardar = vi.fn(async (clave, actualizar) => {
+      const id = JSON.stringify(clave);
+      const actual = registros.get(id);
+      const siguiente = actualizar(actual);
+      if (siguiente !== actual) registros.set(id, siguiente);
+      return siguiente;
+    });
+
+    render(<App api={api} guardarPlanillaLocal={guardar} />);
+    await abrir();
+    const traje = await buscarGrupo(/Traje/);
+
+    // Primer reporte tras abrir (sin filas resueltas), falla por red pero no muestra alerta
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(avances).toHaveLength(1);
+    expect(avances[0]).toEqual({ versionId: "version-1", filaIdsResueltas: [] });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Puntuamos un ítem: debe enviar solo el ID de fila resuelta, jamás puntajes
+    await puntuarEnGrupo(traje, 4);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(avances).toHaveLength(2);
+    expect(avances[1]).toEqual({ versionId: "version-1", filaIdsResueltas: ["1"] });
+    expect("puntajes" in avances[1]).toBe(false);
+    expect("valor" in avances[1]).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("aplica la paleta derivada de la comparsa cuando tiene colorPrimario y vuelve al predeterminado al cambiar a otra sin color", async () => {
+  const conColores = {
+    ...planilla,
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Traje" },
+        sujeto: { nombre: "Persona Uno", comparsa: { nombre: "Poramba", colorPrimario: "#1a73e8" } },
+      },
+      {
+        id: "2",
+        evaluable: true,
+        rubro: { id: "2", nombre: "Tocado" },
+        sujeto: { nombre: "Persona Dos", comparsa: { nombre: "Aymara" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(conColores);
+  montar();
+  await abrir();
+
+  const traje = await buscarGrupo(/Poramba · Traje/);
+  const workspace = traje.closest("div[style]") ?? traje.parentElement.closest("[style]");
+  expect(workspace).not.toBeNull();
+  expect(workspace.style.getPropertyValue("--comparsa-header-bg")).not.toBe("");
+  expect(workspace.style.getPropertyValue("--comparsa-header-fg")).not.toBe("");
+  expect(workspace.style.getPropertyValue("--color-jurado-accent")).not.toBe("");
+
+  const cabeceraPoramba = traje.firstElementChild;
+  expect(cabeceraPoramba.className).toMatch(/scoreCardHeaderThemed/);
+  expect(within(traje).getByRole("heading", { level: 3, name: "Traje" })).toBeVisible();
+  expect(within(traje).getByText("Persona Uno")).toBeVisible();
+
+  // Al cambiar a Aymara (sin colorPrimario) vuelve al estilo predeterminado
+  fireEvent.click(screen.getByRole("button", { name: /2\. Aymara/ }));
+  const tocado = await buscarGrupo(/Aymara · Tocado/);
+  expect(workspace.style.getPropertyValue("--comparsa-header-bg")).toBe("");
+  expect(workspace.style.getPropertyValue("--color-jurado-accent")).toBe("");
+  expect(tocado.firstElementChild.className).not.toMatch(/scoreCardHeaderThemed/);
+});
+
+test("cuando no hay participante propio, la cabecera muestra solo el rubro sin separador", async () => {
+  const sinParticipante = {
+    ...planilla,
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Impacto visual" },
+        sujeto: { nombre: "Aramí", comparsa: { nombre: "Aramí", colorPrimario: "#1a73e8" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(sinParticipante);
+  montar();
+  await abrir();
+
+  const tarjeta = await buscarGrupo(/Aramí · Impacto visual/);
+  expect(within(tarjeta).getByRole("heading", { level: 3, name: "Impacto visual" })).toBeVisible();
+  expect(within(tarjeta).queryByText("·")).toBeNull();
+});
+
+test("lee logo normalizado desde planilla.comparsas y muestra el número de puntos al votar", async () => {
+  const logo = "data:image/png;base64,iVBORw0KGgo=";
+  const normalizada = {
+    ...planilla,
+    comparsas: [{ id: "c-1", nombre: "Aramí", logoDataUrl: logo, colorPrimario: "#1a73e8" }],
+    filas: [
+      {
+        id: "1",
+        evaluable: true,
+        rubro: { id: "1", nombre: "Traje" },
+        sujeto: { nombre: "Persona Uno", comparsa: { id: "c-1", nombre: "Aramí" } },
+      },
+    ],
+  };
+
+  const { montar } = entorno(normalizada);
+  montar();
+  await abrir();
+
+  const traje = await buscarGrupo(/Aramí · Traje/);
+  expect(traje.querySelector("img")).toHaveAttribute("src", logo);
+  await puntuarEnGrupo(traje, 4);
+  expect(await within(traje).findByText("4 puntos")).toBeVisible();
+});
+
+test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar conexión", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const origAny = AbortSignal.any;
+  Object.defineProperty(AbortSignal, "any", { value: undefined, configurable: true });
+  try {
+    let llamadas = 0;
+    const responder = vi.fn(({ operationId, asignacionId }) => {
+      llamadas += 1;
+      if (llamadas <= 5) return Response.json({}, { status: 503 });
+      return Response.json({
+        estado: "RECIBIDA",
+        operationId,
+        asignacionId,
+        recibidaEn: "2026-11-20T15:00:00.000Z",
+      });
+    });
+
+    const { montar, registros } = entorno(planilla, responder);
+    registros.set(claveLocal, confirmada);
+    montar();
+    await abrir();
+
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_000);
+    });
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(5));
+    expect(await screen.findByText("No se pudo obtener el acuse del servidor.")).toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeInTheDocument();
+    expect(responder).toHaveBeenCalledTimes(6);
+    expect(responder.mock.calls[0][0].operationId).toBe(responder.mock.calls[5][0].operationId);
+  } finally {
+    Object.defineProperty(AbortSignal, "any", { value: origAny, configurable: true });
+    vi.useRealTimers();
+  }
+});
+
+test("RecepcionPlanilla informa sesión vencida ante 401, no reintenta al reconectar y permite reautenticar sin perder la planilla", async () => {
+  const responder = vi.fn(() => Response.json({ error: "no_autenticado" }, { status: 401 }));
+  const { montar, registros } = entorno(planilla, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(responder).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(await screen.findByRole("region", { name: "Iniciar sesión" })).toBeInTheDocument();
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+});
+
+test("ante 503 del servidor carga contextos y planilla desde cacheOffline, sin usarlo ante 409", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  let estadoServidor = 200;
+  const api = crearClienteApi(async (url) => {
+    if (estadoServidor >= 500) return Response.json({ error: "error_interno" }, { status: estadoServidor });
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") return Response.json({ ...planilla, requiereDispositivo: true });
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  const primera = render(<PanelJurado api={api} juradoId="j-503" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  await buscarGrupo(/Comparsa · Traje/);
+  primera.unmount();
+
+  estadoServidor = 503;
+  const segunda = render(<PanelJurado api={api} juradoId="j-503" guardar={guardar} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  expect(screen.getByText(/Sin conexión: trabajando con la copia guardada en este dispositivo/)).toBeVisible();
+  segunda.unmount();
+});
+
+test("si otra pestaña ya votó el ítem con otra nota, no confirma ¡Voto registrado! con el valor rechazado", async () => {
+  const { montar, registros } = entorno();
+  montar();
+  await abrir();
+  const traje = await buscarGrupo(/Traje/);
+
+  fireEvent.click(botonDeNota(traje, 5));
+  const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });
+
+  // Simulamos que otra pestaña persistió primero el puntaje 2 para el ítem "1".
+  registros.set(claveLocal, { estado: "borrador", versionId: "version-1", puntajes: { 1: 2 } });
+
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar voto" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otra pestaña/i);
+  expect(screen.queryByRole("dialog", { name: /¡Voto registrado!/i })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText(/Votado · 2 pts/)).toBeInTheDocument();
+});
+
+test("sin red carga contextos y planilla desde copia local, pero 409 dispositivo_no_autorizado no usa caché", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  let desconectadoJurado = false;
+  const api = crearClienteApi(async (url) => {
+    if (url.startsWith("/api/jurado") && desconectadoJurado) throw new TypeError("Offline");
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") {
+      return Response.json({ ...planilla, requiereDispositivo: true });
+    }
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") {
+      return Response.json({ ...planilla, requiereDispositivo: true });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  // Primera apertura en línea guarda contextos y planilla en cacheOffline sin contaminar registros de voto.
+  const primera = render(<PanelJurado api={api} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  await buscarGrupo(/Comparsa · Traje/);
+  primera.unmount();
+
+  // Segunda apertura con fallo de red sobre /api/jurado/* recupera contextos y planilla desde cacheOffline.
+  desconectadoJurado = true;
+  const segunda = render(<PanelJurado api={api} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  expect(screen.getByText(/Sin conexión: trabajando con la copia guardada en este dispositivo/)).toBeVisible();
+  segunda.unmount();
+
+  // Respuesta autoritativa 409 dispositivo_no_autorizado en abrir-edicion jamás recurre al caché.
+  const con409 = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url === "/api/jurado/planillas/asignacion-1/abrir-edicion") {
+      return Response.json({ error: "dispositivo_no_autorizado" }, { status: 409 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<PanelJurado api={con409} juradoId="j-off" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otro dispositivo/);
+  expect(screen.queryByRole("group", { name: /Comparsa · Traje/ })).toBeNull();
 });

@@ -281,17 +281,17 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       ))}
 
       {items.length === 0 ? <p>Todavía no hay penalizaciones registradas.</p> : (
-        <div className={styles.tableWrap}>
+        <div className={styles.tableWrap} role="region" tabIndex={0} aria-label="Penalizaciones registradas">
           <table>
             <thead>
               <tr>
-                <th>Noche</th>
-                <th>Comparsa</th>
-                <th>Tipo</th>
-                <th>Efecto</th>
-                <th>Motivo y acta</th>
-                <th>Estado</th>
-                {abierta && <th>Acciones</th>}
+                <th scope="col">Noche</th>
+                <th scope="col">Comparsa</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Efecto</th>
+                <th scope="col">Motivo y acta</th>
+                <th scope="col">Estado</th>
+                {abierta && <th scope="col">Acciones</th>}
               </tr>
             </thead>
             <tbody>
@@ -319,6 +319,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
                         <button
                           type="button"
                           className={styles.btnDanger}
+                          aria-label={`Anular ${etiquetasTipo[item.tipo] ?? item.tipo} de ${item.comparsa.nombre}`}
                           onClick={() => {
                             setErrorAnulacion("");
                             setMotivoAnulacion("");

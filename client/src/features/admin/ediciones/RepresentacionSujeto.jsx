@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../../components/Button/Button.jsx";
+import { Modal } from "../../../components/Modal/Modal.jsx";
 import styles from "./ConfiguracionEdicion.module.css";
 
 export const LARGO_MAXIMO_REPRESENTACION = 1000;
@@ -9,6 +10,7 @@ export const LARGO_MAXIMO_REPRESENTACION = 1000;
 export function RepresentacionSujeto({ api, edicionId, sujetoId, nombre, valor, soloLectura = false, alGuardar }) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState("");
+  const [confirmar, setConfirmar] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
 
@@ -18,14 +20,21 @@ export function RepresentacionSujeto({ api, edicionId, sujetoId, nombre, valor, 
     setEditando(true);
   }
 
-  async function guardar(evento) {
+  function solicitarConfirmacion(evento) {
     evento.preventDefault();
+    if (guardando) return;
+    setError("");
+    setConfirmar(true);
+  }
+
+  async function confirmarGuardado() {
     if (guardando) return;
     setGuardando(true);
     setError("");
     try {
       const res = await api.actualizarSujeto(edicionId, sujetoId, { representacion: texto });
       if (res.ok) {
+        setConfirmar(false);
         setEditando(false);
         alGuardar?.(res.cuerpo?.representacion ?? null);
       } else {
@@ -40,24 +49,47 @@ export function RepresentacionSujeto({ api, edicionId, sujetoId, nombre, valor, 
 
   if (editando) {
     return (
-      <form onSubmit={guardar} aria-busy={guardando} className={styles.formIntegrante}>
-        <label>
-          Representa
-          <textarea
-            value={texto}
-            maxLength={LARGO_MAXIMO_REPRESENTACION}
-            rows={3}
-            disabled={guardando}
-            onChange={(e) => setTexto(e.target.value)}
-          />
-        </label>
-        <p className={styles.itemMeta}>{texto.length}/{LARGO_MAXIMO_REPRESENTACION}</p>
-        {error && <p role="alert" className="admin-aviso">{error}</p>}
-        <div className={styles.inlineActions}>
-          <Button type="submit" variant="primary" disabled={guardando}>Guardar representación</Button>
-          <Button variant="secondary" disabled={guardando} onClick={() => setEditando(false)}>Cancelar</Button>
-        </div>
-      </form>
+      <>
+        <form onSubmit={solicitarConfirmacion} aria-busy={guardando} className={styles.formIntegrante}>
+          <label>
+            Representa
+            <textarea
+              value={texto}
+              maxLength={LARGO_MAXIMO_REPRESENTACION}
+              rows={3}
+              disabled={guardando}
+              onChange={(e) => setTexto(e.target.value)}
+            />
+          </label>
+          <p className={styles.itemMeta}>{texto.length}/{LARGO_MAXIMO_REPRESENTACION}</p>
+          {error && <p role="alert" className="admin-aviso">{error}</p>}
+          <div className={styles.inlineActions}>
+            <Button type="submit" variant="primary" disabled={guardando}>Guardar representación</Button>
+            <Button variant="secondary" disabled={guardando} onClick={() => setEditando(false)}>Cancelar</Button>
+          </div>
+        </form>
+
+        {confirmar && (
+          <Modal
+            title="Guardar representación"
+            closeDisabled={guardando}
+            onClose={() => { if (!guardando) setConfirmar(false); }}
+            footer={(
+              <>
+                <Button variant="secondary" disabled={guardando} onClick={() => setConfirmar(false)}>Cancelar</Button>
+                <Button variant="primary" disabled={guardando} onClick={confirmarGuardado}>
+                  {guardando ? "Guardando…" : "Confirmar"}
+                </Button>
+              </>
+            )}
+          >
+            <p>
+              ¿Confirmás guardar la representación de <strong>{nombre}</strong>?
+            </p>
+            {error && <p role="alert" className="admin-aviso">{error}</p>}
+          </Modal>
+        )}
+      </>
     );
   }
 

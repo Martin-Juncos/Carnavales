@@ -1,4 +1,5 @@
 import { ErrorDominio } from "../../shared/errores.js";
+import { registrarAuditoria } from "../../shared/auditoria.js";
 import { escaparLike } from "../../shared/texto.js";
 
 // Error de dominio para el módulo de usuarios. `codigo` identifica el caso para que la ruta elija el estado HTTP.
@@ -71,30 +72,62 @@ export async function listarUsuarios(pool, { pagina = 1, limite = limitePorDefec
 // Las asignaciones y la auditoría no se borran: sus FK con RESTRICT (migración 0007)
 // impiden la eliminación mientras haya evidencia asociada.
 // El primer administrador lo impide el trigger de la migración 0003 (check_violation).
-export async function eliminarUsuario(pool, { usuarioId }) {
-  // Primero se comprueba que exista, para responder "no encontrado" con un mensaje claro.
-  const { rows } = await pool.query("SELECT id FROM usuario WHERE id = $1", [usuarioId]);
-  if (rows.length === 0) {
-    throw new ErrorUsuario("usuario_no_encontrado", "El usuario no existe.");
+async function ejecutarConCliente(pool, operacion) {
+  if (typeof pool.connect !== "function") {
+    return { resultado: await operacion(pool, false) };
   }
+  const client = await pool.connect();
   try {
-    await pool.query("DELETE FROM usuario WHERE id = $1", [usuarioId]);
+    await client.query("BEGIN");
+    const resultado = await operacion(client, true);
+    await client.query("COMMIT");
+    return { resultado };
   } catch (error) {
-    // 23514: el trigger protege al primer administrador y rechaza el borrado.
-    if (error.code === "23514") {
-      throw new ErrorUsuario("usuario_protegido", "No se puede eliminar al primer administrador.");
-    }
-    // Con RESTRICT, PostgreSQL 18+ devuelve 23001 (restrict_violation); en
-    // versiones anteriores (y con NO ACTION) devuelve 23503 (foreign_key_violation).
-    // En este DELETE ambos significan que el usuario tiene historial: se traduce
-    // a un código de dominio sin filtrar SQL.
-    if (error.code === "23001" || error.code === "23503") {
-      throw new ErrorUsuario(
-        "usuario_con_historial",
-        "El usuario tiene historial asociado y no puede eliminarse.",
-      );
-    }
+    await client.query("ROLLBACK").catch(() => {});
     throw error;
+  } finally {
+    client.release();
   }
-  return { id: usuarioId };
+}
+
+export async function eliminarUsuario(pool, { usuarioId, actorId }) {
+  if (actorId && actorId === usuarioId) {
+    throw new ErrorUsuario("auto_eliminacion_no_permitida", "No podés eliminar tu propia cuenta.");
+  }
+  const { resultado } = await ejecutarConCliente(pool, async (client, enTransaccion) => {
+    // Primero se comprueba que exista, para responder "no encontrado" con un mensaje claro.
+    const { rows } = await client.query("SELECT id FROM usuario WHERE id = $1", [usuarioId]);
+    if (rows.length === 0) {
+      throw new ErrorUsuario("usuario_no_encontrado", "El usuario no existe.");
+    }
+    try {
+      await client.query("DELETE FROM usuario WHERE id = $1", [usuarioId]);
+    } catch (error) {
+      // 23514: el trigger protege al primer administrador y rechaza el borrado.
+      if (error.code === "23514") {
+        throw new ErrorUsuario("usuario_protegido", "No se puede eliminar al primer administrador.");
+      }
+      // Con RESTRICT, PostgreSQL 18+ devuelve 23001 (restrict_violation); en
+      // versiones anteriores (y con NO ACTION) devuelve 23503 (foreign_key_violation).
+      // En este DELETE ambos significan que el usuario tiene historial: se traduce
+      // a un código de dominio sin filtrar SQL.
+      if (error.code === "23001" || error.code === "23503") {
+        throw new ErrorUsuario(
+          "usuario_con_historial",
+          "El usuario tiene historial asociado y no puede eliminarse.",
+        );
+      }
+      throw error;
+    }
+    if (enTransaccion && actorId && actorId !== usuarioId) {
+      await registrarAuditoria(client, {
+        actorId,
+        operacion: "usuario_eliminado",
+        entidadTipo: "usuario",
+        entidadId: usuarioId,
+      });
+    }
+    return { id: usuarioId };
+  });
+  return resultado;
 }

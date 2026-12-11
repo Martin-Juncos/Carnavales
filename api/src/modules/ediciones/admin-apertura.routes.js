@@ -25,10 +25,10 @@ export function crearRutasAdminApertura({ pool, obtenerSesion }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
   router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json());
+  const json = express.json();
 
   // POST /:edicionId/apertura — abre la edición. Repetir la misma claveOperacion es seguro.
-  router.post("/:edicionId/apertura", async (request, response, next) => {
+  router.post("/:edicionId/apertura", json, async (request, response, next) => {
     try {
       const resultado = await abrirEdicion(pool, {
         edicionId: request.params.edicionId,
@@ -48,7 +48,7 @@ export function crearRutasAdminApertura({ pool, obtenerSesion }) {
   });
 
   // POST /:edicionId/noches/:nocheId/apertura — abre una noche de forma idempotente.
-  router.post("/:edicionId/noches/:nocheId/apertura", async (request, response, next) => {
+  router.post("/:edicionId/noches/:nocheId/apertura", json, async (request, response, next) => {
     try {
       const resultado = await abrirNoche(pool, {
         edicionId: request.params.edicionId,

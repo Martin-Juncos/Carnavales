@@ -158,7 +158,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND rv.tipo_rubro = 'NOMINATIVO'
-          AND rv.tipo_sujeto <> 'PERSONA'
+           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
             SELECT 1 FROM fila_planilla o
@@ -169,6 +169,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "planilla_generada",
       entidadTipo: "version_reglamento",
       entidadId: versionId,
@@ -189,9 +190,9 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     await exigirVersion(client, edicionId, versionId);
     const rubro = await exigirRubroDeVersion(client, { edicionId, versionId, rubroId });
     const admiteNominacion = rubro.tipo_rubro === "ALEATORIO"
-      || (rubro.tipo_rubro === "NOMINATIVO" && rubro.tipo_sujeto === "PERSONA");
+       || (rubro.tipo_rubro === "NOMINATIVO" && ["PERSONA", "PAREJA"].includes(rubro.tipo_sujeto));
     if (!admiteNominacion) {
-      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona.");
+      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona o pareja.");
     }
     const { rows: [fila] } = await client.query(
       `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
@@ -203,6 +204,7 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "nominacion_creada",
       entidadTipo: "fila_planilla",
       entidadId: fila.id,
@@ -261,6 +263,7 @@ export async function actualizarFilaPlanilla(pool, { edicionId, versionId, filaI
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "fila_planilla_actualizada",
       entidadTipo: "fila_planilla",
       entidadId: filaId,

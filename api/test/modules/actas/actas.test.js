@@ -179,7 +179,7 @@ async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [edicionId, escribano]);
   }
 
-  return { edicionId, versionId, c1, c2, s1, s2, rubroId, nocheId };
+  return { edicionId, versionId, especialidadId, filaId, c1, c2, s1, s2, rubroId, nocheId };
 }
 
 // Inserta un snapshot con detalle en una única transacción, como hace el motor.
@@ -742,6 +742,135 @@ test("API de actas: RBAC, precondiciones, idempotencia, descarga, verificación 
       }
       const restaurada = await pedir(base, `${rutaListado}/${acta.id}/csv/verificar`, { actor: escribano });
       assert.equal((await restaurada.json()).coincide, true);
+    });
+  });
+});
+
+test("actas excluyen penalizaciones de noches no puntuables, serializan operationId entre ediciones y neutralizan CSV", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararActores(pool);
+    const ctx1 = await prepararEdicion(pool, { estado: "OPEN", anio: 2027 });
+    const ctx2 = await prepararEdicion(pool, { estado: "CLOSED", anio: 2028 });
+
+    // Noche no puntuable (4.ª noche) en ctx1 creada en DRAFT, cerrada válidamente y con penalización activa.
+    const nocheNoPuntuableId = randomUUID();
+    const asigN4 = randomUUID();
+    const instN4 = randomUUID();
+    const planN4 = randomUUID();
+    await pool.query(
+      `INSERT INTO noche (id, edicion_id, orden, nombre, tipo, cuenta_para_puntaje, estado)
+       VALUES ($1, $2, 4, 'Cuarta noche', 'COMPETENCIA', false, 'DRAFT')`,
+      [nocheNoPuntuableId, ctx1.edicionId],
+    );
+    await pool.query(
+      `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, 1)`,
+      [ctx1.edicionId, nocheNoPuntuableId, ctx1.c1],
+    );
+    await pool.query(
+      `INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id)
+       VALUES ($1, $2, $3, $4)`,
+      [ctx1.edicionId, ctx1.versionId, nocheNoPuntuableId, ctx1.especialidadId],
+    );
+    await pool.query(
+      `INSERT INTO configuracion_planilla_noche_fila
+         (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden)
+       VALUES ($1, $2, $3, $4, $5, $6, 1)`,
+      [ctx1.edicionId, ctx1.versionId, nocheNoPuntuableId, ctx1.especialidadId, ctx1.filaId, ctx1.rubroId],
+    );
+    await pool.query(
+      `INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [asigN4, ctx1.edicionId, jurado, nocheNoPuntuableId, ctx1.especialidadId, admin],
+    );
+    await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = now() WHERE id = $1", [nocheNoPuntuableId]);
+    await pool.query(
+      `INSERT INTO instantanea_planillas_esperadas
+         (id, edicion_id, noche_id, version_id, congelada_en, filas_configuradas)
+       VALUES ($1, $2, $3, $4, now(), true)`,
+      [instN4, ctx1.edicionId, nocheNoPuntuableId, ctx1.versionId],
+    );
+    await pool.query(
+      `INSERT INTO instantanea_planilla_esperada_detalle (instantanea_id, edicion_id, noche_id, asignacion_id)
+       VALUES ($1, $2, $3, $4)`,
+      [instN4, ctx1.edicionId, nocheNoPuntuableId, asigN4],
+    );
+    const clientN4 = await pool.connect();
+    try {
+      await clientN4.query("BEGIN");
+      await clientN4.query(
+        "INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id) VALUES ($1, $2, 5, false, $3)",
+        [planN4, ctx1.filaId, jurado],
+      );
+      await clientN4.query(
+        `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [planN4, randomUUID(), asigN4, ctx1.versionId, "b".repeat(64)],
+      );
+      await clientN4.query("COMMIT");
+    } finally {
+      clientN4.release();
+    }
+    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [nocheNoPuntuableId, escribano]);
+
+    await pool.query(
+      `INSERT INTO penalizacion
+         (edicion_id, noche_id, comparsa_id, tipo, minutos, puntos_descuento, motivo, referencia_acta, operation_id, registrada_por)
+       VALUES ($1, $2, $3, 'RETRASO_INGRESO', 10, 5.00, 'No puntuable oculta', 'ACTA-N4', $4, $5)`,
+      [ctx1.edicionId, nocheNoPuntuableId, ctx1.c1, randomUUID(), escribano],
+    );
+    // Penalización puntuable con fórmula CSV peligrosa (prefijo \t= y espacio =).
+    await pool.query(
+      `INSERT INTO penalizacion
+         (edicion_id, noche_id, comparsa_id, tipo, minutos, puntos_descuento, motivo, referencia_acta, operation_id, registrada_por)
+       VALUES ($1, $2, $3, 'RETRASO_INGRESO', 2, 1.00, $4, ' =cmd|test', $5, $6)`,
+      [ctx1.edicionId, ctx1.nocheId, ctx1.c1, "\t=1+1", randomUUID(), escribano],
+    );
+    await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx1.edicionId, escribano]);
+
+    const calculo1 = await crearSnapshot(pool, ctx1);
+    const calculo2 = await crearSnapshot(pool, ctx2);
+
+    await conApp(pool, async (base) => {
+      const opId = randomUUID();
+      const [r1, r2] = await Promise.all([
+        pedir(base, `/api/escribano/ediciones/${ctx1.edicionId}/resultados/${calculo1}/actas`, {
+          actor: escribano,
+          method: "POST",
+          body: { operationId: opId, confirmar: true },
+        }),
+        pedir(base, `/api/escribano/ediciones/${ctx2.edicionId}/resultados/${calculo2}/actas`, {
+          actor: escribano,
+          method: "POST",
+          body: { operationId: opId, confirmar: true },
+        }),
+      ]);
+      const estados = [r1.status, r2.status].sort((a, b) => a - b);
+      assert.deepEqual(estados, [201, 409]);
+      const conflicto = r1.status === 409 ? await r1.json() : await r2.json();
+      assert.equal(conflicto.error, "operacion_conflictiva");
+
+      // Verifica el CSV generado en ctx1 si r1 ganó (o genera uno propio en ctx1 si r2 ganó).
+      let actaCtx1Id;
+      if (r1.status === 201) {
+        actaCtx1Id = (await r1.json()).id;
+      } else {
+        const res = await pedir(base, `/api/escribano/ediciones/${ctx1.edicionId}/resultados/${calculo1}/actas`, {
+          actor: escribano,
+          method: "POST",
+          body: { operationId: randomUUID(), confirmar: true },
+        });
+        assert.equal(res.status, 201);
+        actaCtx1Id = (await res.json()).id;
+      }
+
+      const csvRes = await pedir(base, `/api/resultados/ediciones/${ctx1.edicionId}/actas/${actaCtx1Id}/csv/descargar`, {
+        actor: escribano,
+      });
+      const csvTexto = await csvRes.text();
+      assert.equal(csvTexto.includes("No puntuable oculta"), false);
+      assert.equal(csvTexto.includes('"\'\t=1+1"'), true);
+      assert.equal(csvTexto.includes('"\' =cmd|test"'), true);
     });
   });
 });

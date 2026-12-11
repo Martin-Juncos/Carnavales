@@ -18,6 +18,19 @@ function nombreDe(asignacion) {
   return `${asignacion.jurado.nombre} · ${asignacion.noche.nombre} · ${asignacion.especialidad.nombre}`;
 }
 
+// Los catálogos traen la edición de cada noche y especialidad; las asignaciones no,
+// pero se puede derivar por el id de la noche. El evento siempre se elige antes que
+// la noche, para no repetir nombres entre ediciones con el mismo nombre.
+function claveEdicion(edicion, fallback = "") {
+  return edicion?.id ?? edicion?.nombre ?? fallback;
+}
+
+function etiquetaEdicion(edicion) {
+  return [edicion?.nombre, edicion?.anio]
+    .filter((parte) => parte !== null && parte !== undefined && parte !== "")
+    .join(" ");
+}
+
 function Selector({ etiqueta, valor, onChange, opciones, placeholder }) {
   return (
     <label className={styles.campo}>
@@ -43,6 +56,7 @@ function ModalConfirmacion({ titulo, tono = "info", alConfirmar, alCancelar, env
       title={titulo}
       tone={tono}
       showCloseButton
+      closeDisabled={enviando}
       onClose={enviando ? () => {} : alCancelar}
       footer={(
         <>
@@ -63,13 +77,15 @@ function ModalConfirmacion({ titulo, tono = "info", alConfirmar, alCancelar, env
 // Panel administrativo de asignaciones. La API es la autoridad: si responde 403
 // no se muestra nada. Toda operación sensible pasa por un modal de confirmación;
 // cancelar no produce ninguna petición.
-export function PanelAsignaciones({ api, revisionCatalogos }) {
+export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
   const [datosPanel, setDatosPanel] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [errorCarga, setErrorCarga] = useState("");
   const [actualizandoAlta, setActualizandoAlta] = useState(false);
-  // null = aún no eligió (se muestra la primera noche); "" = ver todas.
+  // null = aún no eligió (se usa la edición más reciente); "" = ver todas.
+  const [edicionSeleccionada, setEdicionSeleccionada] = useState("");
+  // null = aún no eligió (se muestra la primera noche de la edición); "" = ver todas.
   const [nocheSeleccionada, setNocheSeleccionada] = useState(null);
   const [especialidadSeleccionada, setEspecialidadSeleccionada] = useState("");
   const [alta, setAlta] = useState({ juradoId: "", nocheId: "", especialidadId: "" });
@@ -80,7 +96,7 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
   const [recargar, setRecargar] = useState(0);
   // Se vuelve a consultar solo, para ver cambios hechos desde otro dispositivo; se pausa
   // mientras hay una confirmación abierta o un envío en curso.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmacion !== null || enviando });
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Las cuatro consultas son independientes, así que van en paralelo.
   useEffect(() => {
@@ -123,28 +139,62 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
     return null;
   }
 
-  // La noche en vista se deriva de la selección o de la primera disponible: no
+  const ediciones = datosPanel
+    ? [...new Map(datosPanel.noches.map((noche) => {
+        const edicion = noche.edicion ?? {};
+        const id = claveEdicion(edicion);
+        return [id, { id, nombre: edicion.nombre ?? "Sin evento", anio: edicion.anio ?? null }];
+      })).values()].sort((a, b) => (b.anio ?? 0) - (a.anio ?? 0))
+    : [];
+  const edicionEnVista = ediciones.some((edicion) => edicion.id === edicionSeleccionada)
+    ? edicionSeleccionada
+    : (ediciones[0]?.id ?? "");
+  const edicionEnVistaDatos = ediciones.find((edicion) => edicion.id === edicionEnVista);
+
+  function cambiarEdicion(id) {
+    setEdicionSeleccionada(id);
+    setNocheSeleccionada(null);
+    setEspecialidadSeleccionada("");
+    setAlta({ juradoId: "", nocheId: "", especialidadId: "" });
+  }
+
+  const nochesDeEdicion = datosPanel
+    ? datosPanel.noches.filter((noche) => claveEdicion(noche.edicion) === edicionEnVista)
+    : [];
+  const especialidadesDeEdicion = datosPanel
+    ? datosPanel.especialidades.filter(
+        (especialidad) => claveEdicion(especialidad.edicion, edicionEnVista) === edicionEnVista,
+      )
+    : [];
+  const idEdicionDeNoche = new Map((datosPanel?.noches ?? []).map((noche) => [noche.id, claveEdicion(noche.edicion)]));
+  const asignacionesDeEdicion = (datosPanel?.asignaciones ?? [])
+    .filter((asignacion) => idEdicionDeNoche.get(asignacion.noche.id) === edicionEnVista);
+
+  // La noche en vista se deriva de la selección o de la primera de la edición: no
   // se duplica en estado ni se sincroniza con un efecto.
-  const nocheEnVista =
-    nocheSeleccionada === null ? (datosPanel?.noches?.[0]?.id ?? "") : nocheSeleccionada;
+  const nocheEnVista = nocheSeleccionada === null
+    ? (nochesDeEdicion[0]?.id ?? "")
+    : nocheSeleccionada === "" || nochesDeEdicion.some((noche) => noche.id === nocheSeleccionada)
+      ? nocheSeleccionada
+      : (nochesDeEdicion[0]?.id ?? "");
   const asignacionesVisibles = datosPanel
-    ? datosPanel.asignaciones.filter(
+    ? asignacionesDeEdicion.filter(
         (asignacion) => (!nocheEnVista || asignacion.noche.id === nocheEnVista)
           && (!especialidadSeleccionada || asignacion.especialidad.id === especialidadSeleccionada),
       )
     : [];
   const opcionesJurado = (datosPanel?.jurados ?? []).map((jurado) => ({ value: jurado.id, texto: jurado.nombre }));
-  const ocupadosEnNoche = new Set((datosPanel?.asignaciones ?? [])
+  const ocupadosEnNoche = new Set(asignacionesDeEdicion
     .filter(({ noche, estado }) => noche.id === alta.nocheId && estado === "ACTIVA")
     .map(({ jurado }) => jurado.id));
   const opcionesAlta = opcionesJurado.filter(({ value }) => !ocupadosEnNoche.has(value));
   const juradoAlta = opcionesAlta.find(({ value }) => value === alta.juradoId);
   const puedeAsignar = !actualizandoAlta && !errorCarga && juradoAlta && alta.nocheId && alta.especialidadId;
-  const opcionesNoche = (datosPanel?.noches ?? []).map((noche) => ({
+  const opcionesNoche = nochesDeEdicion.map((noche) => ({
     value: noche.id,
-    texto: `${noche.nombre} · ${noche.edicion.nombre}`,
+    texto: `${noche.nombre} · ${etiquetaEdicion(noche.edicion)}`,
   }));
-  const opcionesEspecialidad = (datosPanel?.especialidades ?? [])
+  const opcionesEspecialidad = especialidadesDeEdicion
     .filter((especialidad) => especialidad.activa)
     .map((especialidad) => ({ value: especialidad.id, texto: `${especialidad.nombre} (${especialidad.codigo})` }));
 
@@ -226,6 +276,16 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
         <>
           <div className="admin-filtros">
             <label>
+              Evento
+              <select value={edicionEnVista} onChange={(evento) => cambiarEdicion(evento.target.value)}>
+                {ediciones.map((edicion) => (
+                  <option key={edicion.id} value={edicion.id}>
+                    {etiquetaEdicion(edicion)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Noche en vista
               <select value={nocheEnVista} onChange={(evento) => setNocheSeleccionada(evento.target.value)}>
                 <option value="">Todas</option>
@@ -240,7 +300,7 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
               etiqueta="Especialidad en vista"
               valor={especialidadSeleccionada}
               onChange={setEspecialidadSeleccionada}
-              opciones={datosPanel.especialidades.map(({ id, nombre, codigo }) => ({
+              opciones={especialidadesDeEdicion.map(({ id, nombre, codigo }) => ({
                 value: id, texto: `${nombre} (${codigo})`,
               }))}
               placeholder="Todas"
@@ -291,17 +351,20 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
           )}
 
           <h3>Cobertura</h3>
+          <p>
+            Jurados asignados a {etiquetaEdicion(edicionEnVistaDatos)}. Cambiá el evento arriba para revisar otra edición.
+          </p>
           {asignacionesVisibles.length === 0 ? (
             <p>No hay asignaciones con los filtros seleccionados.</p>
           ) : (
             <div className="admin-tabla" role="region" aria-label="Cobertura de jurados" tabIndex={0}><table>
               <thead>
                 <tr>
-                  <th>Jurado</th>
-                  <th>Noche</th>
-                  <th>Especialidad</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
+                  <th scope="col">Jurado</th>
+                  <th scope="col">Noche</th>
+                  <th scope="col">Especialidad</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -312,33 +375,48 @@ export function PanelAsignaciones({ api, revisionCatalogos }) {
                     <td>{asignacion.especialidad.nombre}</td>
                     <td>{asignacion.estado}</td>
                     <td>
-                      {asignacion.estado === "ACTIVA" && !asignacion.suplencia && (
+                      {asignacion.estado === "ACTIVA" && !asignacion.suplencia && asignacion.noche.estado === "DRAFT" && (
                         <>
-                          {asignacion.noche.estado === "DRAFT" && (
-                            <button type="button" onClick={() => abrirReemplazo(asignacion)}>Reemplazar</button>
-                          )}{" "}
                           <button
                             type="button"
+                            aria-label={`Reemplazar asignación de ${nombreDe(asignacion)}`}
+                            onClick={() => abrirReemplazo(asignacion)}
+                          >
+                            Reemplazar
+                          </button>{" "}
+                          <button
+                            type="button"
+                            aria-label={`Revocar asignación de ${nombreDe(asignacion)}`}
                             onClick={() => setConfirmacion({ tipo: "revocacion", asignacion })}
                           >
                             Revocar
-                          </button>
-                          {asignacion.noche.estado === "DRAFT" && (
-                            <button type="button" onClick={() => {
+                          </button>{" "}
+                          <button
+                            type="button"
+                            aria-label={`Registrar suplentes para ${nombreDe(asignacion)}`}
+                            onClick={() => {
                               setSuplentes(["", ""]);
                               setConfirmacion({ tipo: "registroSuplentes", asignacion });
-                            }}>Registrar suplentes</button>
-                          )}
+                            }}
+                          >
+                            Registrar suplentes
+                          </button>
                         </>
                       )}
                       {asignacion.estado === "ACTIVA" && asignacion.suplencia && (
                         asignacion.suplencia.abiertaParaEditar && !asignacion.suplencia.borradorGuardado
                           ? <span>Planilla abierta para editar. Relevo directo bloqueado.</span>
                           : asignacion.noche.estado !== "CLOSED" && (
-                            <button type="button" onClick={() => {
-                              setSuplentes(["", ""]);
-                              setConfirmacion({ tipo: "activarSuplente", asignacion });
-                            }}>Activar suplente</button>
+                            <button
+                              type="button"
+                              aria-label={`Activar suplente para ${nombreDe(asignacion)}`}
+                              onClick={() => {
+                                setSuplentes(["", ""]);
+                                setConfirmacion({ tipo: "activarSuplente", asignacion });
+                              }}
+                            >
+                              Activar suplente
+                            </button>
                           )
                       )}
                     </td>

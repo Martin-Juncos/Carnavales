@@ -1,8 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
+import { IdentidadPareja } from "./IdentidadPareja.jsx";
+import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
+import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
+import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./PasoPadron.module.css";
 import controles from "./ControlesEdicion.module.css";
 
@@ -33,8 +38,7 @@ function cupoDeRubro(rubro) {
   return rubro.tipoRubro === "ALEATORIO" && rubro.nominadosMaximosPorComparsa ? rubro.nominadosMaximosPorComparsa : null;
 }
 
-// Comparsas y, dentro de cada una, sus integrantes nominados en los rubros que evalúan a una persona
-// (Reina, Bastonera…), además de los sujetos con nombre propio (carros, batería, banda, tema).
+// Personas y parejas comparten la asignación explícita de rubros.
 export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const idComparsas = useId();
 
@@ -44,9 +48,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const [categorias, setCategorias] = useState([]);
   const [comparsaActivaId, setComparsaActivaId] = useState(null);
   const [formularioComparsa, setFormularioComparsa] = useState(false);
+  const [comparsaAEditar, setComparsaAEditar] = useState(null);
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
+  const [asignacionAAgregar, setAsignacionAAgregar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
+  const [sujetosPorComparsa, setSujetosPorComparsa] = useState({});
   const [guardando, setGuardando] = useState(false);
   // Cada aviso se muestra junto a lo que lo produjo: la lista de comparsas o la comparsa abierta.
   const [mensaje, setMensaje] = useState(null);
@@ -57,26 +64,31 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   // Comparsas, integrantes y sujetos se vuelven a pedir solos (cambios de otro administrador);
   // en pausa mientras se guarda o se confirma algo, para no pisar la operación en curso.
   const { pulso } = useActualizacionEnVivo({
-    pausado: guardando || comparsaAEliminar !== null || asignacionAQuitar !== null,
+    pausado:
+      guardando
+      || comparsaAEditar !== null
+      || comparsaAEliminar !== null
+      || asignacionAQuitar !== null
+      || asignacionAAgregar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
-  const rubrosPersona = todosLosRubros
-    .filter((r) => r.tipoSujeto === "PERSONA")
+  const rubrosFiguras = todosLosRubros
+    .filter((r) => ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
     .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  const rubrosPersonaIds = new Set(rubrosPersona.map((r) => r.id));
+  const rubrosFigurasIds = new Set(rubrosFiguras.map((r) => r.id));
 
-  // Rubros de persona agrupados por categoría del reglamento; los que no tienen categoría, al final.
+  // Rubros de persona o pareja agrupados por categoría; sin categoría, al final.
   const idsCategorias = new Set(categorias.map((c) => c.id));
   const gruposRubros = [
     ...categorias.map((categoria) => ({
       clave: categoria.id,
       nombre: categoria.nombre,
-      rubros: rubrosPersona.filter((r) => r.categoriaId === categoria.id),
+      rubros: rubrosFiguras.filter((r) => r.categoriaId === categoria.id),
     })),
     {
       clave: SIN_CATEGORIA,
       nombre: categorias.length > 0 ? "Sin categoría" : "Rubros",
-      rubros: rubrosPersona.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
+      rubros: rubrosFiguras.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
     },
   ].filter((grupo) => grupo.rubros.length > 0);
 
@@ -125,8 +137,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     api.listarSujetosComparsa(edicion.id, comparsaActivaId, controlador.signal).then((res) => {
       if (!controlador.signal.aborted && res.ok) {
         setRepresentaciones(Object.fromEntries(res.cuerpo.items.map((s) => [s.id, s.representacion ?? null])));
+        setSujetosPorComparsa((previos) => ({ ...previos, [comparsaActivaId]: res.cuerpo.items }));
+      } else if (!controlador.signal.aborted) {
+        avisar(comparsaActivaId, "No se pudieron cargar las parejas. Volvé a abrir la comparsa para reintentar.", "error");
       }
-    }).catch(() => {});
+    }).catch(() => {
+      if (!controlador.signal.aborted) avisar(comparsaActivaId, "No se pudieron cargar las parejas. Revisá la conexión.", "error");
+    });
     return () => controlador.abort();
   }, [api, edicion.id, comparsaActivaId, recargaPlanilla, pulso]);
 
@@ -134,14 +151,21 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setMensaje({ ambito, texto, tipo });
   }
 
-  // Integrantes de una comparsa: cada persona con las filas de planilla que tiene en cada rubro.
+  // Participaciones individuales o en pareja, con sus filas por rubro.
   function integrantesDe(comparsa) {
     const porSujeto = new Map();
+    // También se muestran las parejas anteriores sin rubro y las altas parcialmente nominadas.
+    for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
+      if (sujeto.tipoSujeto === "PAREJA") {
+        porSujeto.set(sujeto.id, { sujetoId: sujeto.id, nombre: sujeto.nombre, tipoSujeto: "PAREJA", rubros: new Map() });
+      }
+    }
     for (const fila of filasPlanilla) {
-      if (fila.excluida || !rubrosPersonaIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
+      if (fila.excluida || !rubrosFigurasIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
       const actual = porSujeto.get(fila.sujetoId) ?? {
         sujetoId: fila.sujetoId,
         nombre: fila.sujetoNombre ?? fila.sujetoId,
+        tipoSujeto: rubrosFiguras.find((r) => r.id === fila.rubroId)?.tipoSujeto,
         rubros: new Map(),
       };
       const filasRubro = actual.rubros.get(fila.rubroId) ?? [];
@@ -166,6 +190,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         categoria: datos.categoria,
         activa: true,
         ...(datos.logoDataUrl ? { logoDataUrl: datos.logoDataUrl } : {}),
+        ...(datos.colorPrimario ? { colorPrimario: datos.colorPrimario } : {}),
       });
       if (res.ok) {
         setComparsas((prev) => [...(prev ?? []), res.cuerpo]);
@@ -176,6 +201,28 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       return false;
     } catch {
       avisar("comparsas", "No se pudo crear la comparsa. Revisá la conexión.", "error");
+      return false;
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function guardarEdicionComparsa(comparsa, cambios) {
+    if (guardando || typeof api.actualizarComparsa !== "function") return false;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const res = await api.actualizarComparsa(edicion.id, comparsa.id, cambios);
+      if (!res.ok) {
+        avisar("comparsas", res.cuerpo?.mensaje ?? "No se pudo actualizar la comparsa.", "error");
+        return false;
+      }
+      setComparsas((prev) => prev.map((actual) => (actual.id === comparsa.id ? res.cuerpo : actual)));
+      avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» actualizada.`);
+      setComparsaAEditar(null);
+      return true;
+    } catch {
+      avisar("comparsas", "No se pudo actualizar la comparsa. Revisá la conexión.", "error");
       return false;
     } finally {
       setGuardando(false);
@@ -218,7 +265,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         };
       }
       for (const especialidadId of especialidadIds) {
-        const resNom = await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
+        const anterior = filasPlanilla.find((fila) => fila.sujetoId === sujetoId
+          && fila.rubroId === rubro.id && fila.especialidadId === especialidadId);
+        if (anterior && !anterior.excluida) continue;
+        const resNom = anterior
+          ? await api.actualizarFilaPlanilla(edicion.id, versionId, anterior.id, { excluida: false })
+          : await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
         if (!resNom.ok) {
           return { ok: false, filas: nuevasFilas, mensaje: resNom.cuerpo?.mensaje ?? `No se pudo asignar a «${rubro.nombre}».` };
         }
@@ -238,8 +290,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   function aplicarNominacion(comparsa, resultado, exito) {
     if (resultado.filas.length > 0) {
       setFilasPlanilla((prev) => {
-        const conocidas = new Set(prev.map((f) => f.id));
-        return [...prev, ...resultado.filas.filter((f) => !conocidas.has(f.id))];
+        const actualizadas = new Map(prev.map((f) => [f.id, f]));
+        for (const fila of resultado.filas) actualizadas.set(fila.id, fila);
+        return [...actualizadas.values()];
       });
     }
     if (resultado.ok) avisar(comparsa.id, exito);
@@ -264,9 +317,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
   // Alta de integrante: un nombre y los rubros en los que compite. Si ya hay un integrante con ese
   // nombre en la comparsa, se reutiliza su sujeto y solo se agregan los rubros nuevos.
-  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds }) {
+  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds, tipoSujeto = "PERSONA" }) {
     if (!versionId || guardando) return false;
-    const elegidos = rubrosPersona.filter((rubro) => rubroIds.includes(rubro.id));
+    const elegidos = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id) && rubro.tipoSujeto === tipoSujeto);
     if (elegidos.length === 0) {
       avisar(comparsa.id, "Elegí al menos un rubro para el integrante.", "error");
       return false;
@@ -276,11 +329,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setGuardando(true);
     setMensaje(null);
     try {
-      const existente = integrantesDe(comparsa).find((p) => normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
+      const existente = integrantesDe(comparsa).find((p) => p.tipoSujeto === tipoSujeto && normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
       let sujetoId = existente?.sujetoId;
       let nombre = existente?.nombre ?? nombreCompleto;
       const rubrosANominar = existente
-        ? elegidos.filter((rubro) => !(existente.rubros.get(rubro.id)?.length))
+        ? elegidos.filter((rubro) => (rubro.especialidadIds ?? []).some((especialidadId) => !filasPlanilla.some(
+          (fila) => fila.sujetoId === sujetoId && fila.rubroId === rubro.id && fila.especialidadId === especialidadId && !fila.excluida,
+        )))
         : elegidos;
 
       if (existente) {
@@ -288,6 +343,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
           avisar(comparsa.id, `«${nombre}» ya compite en esos rubros.`, "error");
           return false;
         }
+      } else if (tipoSujeto === "PAREJA") {
+        const resSujeto = await api.crearSujetoComparsa(edicion.id, comparsa.id, { tipoSujeto, nombre: nombreCompleto });
+        if (!resSujeto.ok) {
+          avisar(comparsa.id, resSujeto.cuerpo?.mensaje ?? "No se pudo registrar la pareja.", "error");
+          return false;
+        }
+        sujetoId = resSujeto.cuerpo.id;
+        setSujetosPorComparsa((previos) => ({
+          ...previos,
+          [comparsa.id]: [...(previos[comparsa.id] ?? []), resSujeto.cuerpo],
+        }));
       } else {
         const resPart = await api.crearParticipante(edicion.id, { nombreCompleto, esMenor, activo: true });
         if (!resPart.ok) {
@@ -328,19 +394,26 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setMensaje(null);
     try {
       for (const filaId of filaIds) {
-        const res = await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
+        const fila = filasPlanilla.find((f) => f.id === filaId);
+        const res = fila?.origen === "GENERADA"
+          ? await api.actualizarFilaPlanilla(edicion.id, versionId, filaId, { excluida: true })
+          : await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
         if (!res.ok) {
           avisar(comparsaId, res.cuerpo?.mensaje ?? "No se pudo quitar la asignación.", "error");
           return;
         }
       }
       const quitadas = new Set(filaIds);
-      setFilasPlanilla((prev) => prev.filter((f) => !quitadas.has(f.id)));
+      setFilasPlanilla((prev) => prev.flatMap((f) => {
+        if (!quitadas.has(f.id)) return [f];
+        return f.origen === "GENERADA" ? [{ ...f, excluida: true }] : [];
+      }));
       avisar(comparsaId, `Se quitó a «${nombre}» de ${rubroNombre}.`);
     } catch {
       avisar(comparsaId, "No se pudo quitar la asignación. Revisá la conexión.", "error");
     } finally {
       setAsignacionAQuitar(null);
+      setRecargaPlanilla((n) => n + 1);
       setGuardando(false);
     }
   }
@@ -349,9 +422,16 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     const filaIds = persona.rubros.get(rubro.id) ?? [];
     if (filaIds.length > 0) {
       setAsignacionAQuitar({ comparsaId: comparsa.id, nombre: persona.nombre, rubroNombre: rubro.nombre, filaIds });
-    } else {
-      nominarRubroAPersona(comparsa, persona, rubro);
+    } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
+      setAsignacionAAgregar({ comparsa, persona, rubro });
     }
+  }
+
+  async function confirmarAgregarAsignacion() {
+    if (!asignacionAAgregar || guardando) return;
+    const { comparsa, persona, rubro } = asignacionAAgregar;
+    await nominarRubroAPersona(comparsa, persona, rubro);
+    setAsignacionAAgregar(null);
   }
 
   const puedeCrearComparsa = !soloLectura && typeof api.crearComparsa === "function";
@@ -361,10 +441,6 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       <section aria-labelledby={idComparsas} className={styles.paso}>
         <div className={styles.encabezado}>
           <h3 id={idComparsas} className={styles.titulo}>Comparsas</h3>
-          <p className={styles.ayuda}>
-            Abrí una comparsa para cargar sus integrantes: cada persona se escribe una vez y se marcan los
-            rubros en los que compite (Reina, Bastonera…). Debajo se cargan sus carros, batería, banda y tema.
-          </p>
         </div>
 
         {mensaje?.ambito === "comparsas" && <Mensaje mensaje={mensaje} />}
@@ -378,24 +454,34 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
             {comparsas.map((comparsa) => {
               const abierta = comparsa.id === comparsaActivaId;
               const integrantes = integrantesDe(comparsa);
-              const faltantes = rubrosPersona.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
+              const faltantes = rubrosFiguras.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
               return (
                 <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
                   <div className={styles.comparsaFila}>
                     <div className={styles.comparsaIdentidad}>
-                      {comparsa.logoDataUrl?.startsWith("data:image/") ? (
+                      {esLogoDataUrlSeguro(comparsa.logoDataUrl) ? (
                         <img src={comparsa.logoDataUrl} alt={`Logo de ${comparsa.nombre}`} className={styles.logo} />
                       ) : (
                         <span className={styles.logoVacio} aria-hidden="true">{comparsa.nombre.charAt(0)}</span>
                       )}
                       <div className={styles.comparsaTexto}>
-                        <p className={styles.comparsaNombre}>{comparsa.nombre}</p>
+                        <p className={styles.comparsaNombre}>
+                          {comparsa.colorPrimario && (
+                            <span
+                              className={styles.comparsaColorMuestra}
+                              style={{ backgroundColor: comparsa.colorPrimario }}
+                              aria-hidden="true"
+                              title={`Color ${comparsa.colorPrimario}`}
+                            />
+                          )}
+                          <span>{comparsa.nombre}</span>
+                        </p>
                         <p className={styles.comparsaMeta}>
                           {CATEGORIAS_COMPARSA[comparsa.categoria] ?? comparsa.categoria}
                           {!comparsa.activa && " · Inactiva"}
-                          {rubrosPersona.length > 0 && (
+                          {rubrosFiguras.length > 0 && (
                             <>
-                              {" · "}{integrantes.length} {integrantes.length === 1 ? "integrante" : "integrantes"}
+                              {" · "}{integrantes.length} {integrantes.length === 1 ? "participación" : "participaciones"}
                               {faltantes > 0 && (
                                 <span className={styles.metaAlerta}>
                                   {" · "}{faltantes} {faltantes === 1 ? "rubro sin nadie" : "rubros sin nadie"}
@@ -407,6 +493,16 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       </div>
                     </div>
                     <div className={styles.comparsaAcciones}>
+                      {!soloLectura && typeof api.actualizarComparsa === "function" && (
+                        <button
+                          type="button"
+                          disabled={guardando}
+                          aria-label={`Editar comparsa ${comparsa.nombre}`}
+                          onClick={() => { setMensaje(null); setComparsaAEditar(comparsa); }}
+                        >
+                          Editar
+                        </button>
+                      )}
                       {!soloLectura && typeof api.eliminarComparsa === "function" && (
                         <button
                           type="button"
@@ -443,13 +539,21 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       guardando={guardando}
                       integrantes={integrantes}
                       gruposRubros={gruposRubros}
-                      hayRubrosPersona={rubrosPersona.length > 0}
+                      hayRubrosPersona={rubrosFiguras.length > 0}
                       representaciones={representaciones}
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
                       alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
                       alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
+                      alCambiarPareja={(sujetoId, nombre) => {
+                        setSujetosPorComparsa((previos) => ({
+                          ...previos,
+                          [comparsa.id]: (previos[comparsa.id] ?? []).flatMap((s) => s.id !== sujetoId ? [s] : nombre === null ? [] : [{ ...s, nombre }]),
+                        }));
+                        if (nombre !== null) setFilasPlanilla((previas) => previas.map((f) => f.sujetoId === sujetoId ? { ...f, sujetoNombre: nombre } : f));
+                        setRecargaPlanilla((n) => n + 1);
+                      }}
                     />
                   )}
                 </li>
@@ -480,24 +584,58 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         )}
       </section>
 
+      {comparsaAEditar && (
+        <EditarComparsaModal
+          comparsa={comparsaAEditar}
+          guardando={guardando}
+          alGuardar={(cambios) => guardarEdicionComparsa(comparsaAEditar, cambios)}
+          alCerrar={() => { if (!guardando) setComparsaAEditar(null); }}
+        />
+      )}
+
       {comparsaAEliminar && (
-        <Modal title="Eliminar comparsa" onClose={() => setComparsaAEliminar(null)}>
+        <Modal
+          title="Eliminar comparsa"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setComparsaAEliminar(null); }}
+        >
           <p>
             ¿Confirmás eliminar la comparsa <strong>{comparsaAEliminar.nombre}</strong>? Si ya tiene integrantes
             o historial, el sistema no la eliminará.
           </p>
-          <button type="button" onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoComparsa}>Confirmar eliminación</button>
         </Modal>
       )}
 
       {asignacionAQuitar && (
-        <Modal title="Quitar participante del rubro" onClose={() => setAsignacionAQuitar(null)}>
+        <Modal
+          title="Quitar participante del rubro"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAQuitar(null); }}
+        >
           <p>
             ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro <strong>{asignacionAQuitar.rubroNombre}</strong>?
           </p>
-          <button type="button" onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarQuitarAsignacion}>Confirmar</button>
+        </Modal>
+      )}
+
+      {asignacionAAgregar && (
+        <Modal
+          title="Asignar rubro al participante"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAAgregar(null); }}
+        >
+          <p>
+            ¿Confirmás nominar a <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+            <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+          </p>
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAAgregar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={confirmarAgregarAsignacion}>
+            {guardando ? "Asignando…" : "Confirmar asignación"}
+          </button>
         </Modal>
       )}
     </>
@@ -525,11 +663,13 @@ function Mensaje({ mensaje }) {
 
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
-  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion,
+  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
   const [formularioAbierto, setFormularioAbierto] = useState(false);
+  const hayParejas = gruposRubros.some((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PAREJA"))
+    || integrantes.some((p) => p.tipoSujeto === "PAREJA");
   const puedeAgregar = !soloLectura && typeof api.crearParticipante === "function" && typeof api.nominarEnRubro === "function";
 
   return (
@@ -540,29 +680,29 @@ function PanelComparsa({
 
       <section aria-labelledby={idIntegrantes} className={styles.bloque}>
         <div className={styles.bloqueCabecera}>
-          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>Integrantes por rubro</h5>
+          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>{hayParejas ? "Participantes por rubro" : "Integrantes por rubro"}</h5>
           {hayRubrosPersona && puedeAgregar && !formularioAbierto && (
             <button
               type="button"
               className={styles.botonAgregar}
               disabled={guardando}
-              aria-label={`Agregar integrante a ${comparsa.nombre}`}
+              aria-label={`Agregar ${hayParejas ? "participante" : "integrante"} a ${comparsa.nombre}`}
               onClick={() => setFormularioAbierto(true)}
             >
               <IconoMas />
-              Agregar integrante
+              {hayParejas ? "Agregar participante" : "Agregar integrante"}
             </button>
           )}
         </div>
 
-        {!hayRubrosPersona ? (
+        {!hayRubrosPersona && integrantes.length === 0 ? (
           <p className={styles.ayudaBloque}>
-            Ningún rubro evalúa a una persona todavía. En el paso 2, elegí «Persona (figura nominada)» en
-            «Evalúa» para rubros como Reina o Bastonera.
+            Primero configurá un rubro de tipo Persona o Pareja en «Categorías y rubros».
           </p>
         ) : (
           <>
             <Cobertura gruposRubros={gruposRubros} nominadosEnRubro={nominadosEnRubro} />
+            {hayParejas && <p className={styles.ayudaBloque}>Elegí el rubro y cargá una persona o los dos integrantes de una pareja. Cada pareja recibe una nota conjunta por especialidad.</p>}
 
             {formularioAbierto && (
               <FormularioIntegrante
@@ -582,9 +722,22 @@ function PanelComparsa({
               <ul className={styles.integrantes}>
                 {integrantes.map((persona) => (
                   <li key={persona.sujetoId} className={styles.integrante}>
-                    <p className={styles.integranteNombre}>{persona.nombre}</p>
+                    {persona.tipoSujeto === "PAREJA" ? (
+                      <IdentidadPareja
+                        pareja={persona}
+                        edicionId={edicion.id}
+                        api={api}
+                        soloLectura={soloLectura}
+                        alCambiar={alCambiarPareja}
+                      />
+                    ) : <p className={styles.integranteNombre}>{persona.nombre}</p>}
+                    {persona.tipoSujeto === "PAREJA" && (
+                      <p className={styles.ayudaBloque}>Pareja · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}</p>
+                    )}
                     <div className={styles.integranteRubros} role="group" aria-label={`Rubros de ${persona.nombre}`}>
-                      {gruposRubros.map((grupo) => (
+                      {gruposRubros.map((grupo) => ({
+                        ...grupo, rubros: grupo.rubros.filter((r) => r.tipoSujeto === persona.tipoSujeto),
+                      })).filter((grupo) => grupo.rubros.length > 0).map((grupo) => (
                         <div key={grupo.clave} className={styles.grupoChips}>
                           <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
                           <div className={controles.chips}>
@@ -652,17 +805,25 @@ function Cobertura({ gruposRubros, nominadosEnRubro }) {
   );
 }
 
-const INTEGRANTE_INICIAL = { nombreCompleto: "", esMenor: false, rubroIds: [] };
+const INTEGRANTE_INICIAL = { nombreCompleto: "", segundoNombre: "", esMenor: false, rubroIds: [] };
 
 function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEnRubro, guardando, alEnviar, alCerrar }) {
   const idTitulo = useId();
   const nombreRef = useRef(null);
   const [datos, setDatos] = useState(INTEGRANTE_INICIAL);
+  const [confirmacion, setConfirmacion] = useState(null);
+  const rubros = gruposRubros.flatMap((grupo) => grupo.rubros);
+  const hayParejas = rubros.some((r) => r.tipoSujeto === "PAREJA");
+  const tipoElegido = rubros.find((r) => datos.rubroIds.includes(r.id))?.tipoSujeto;
+  const esPareja = tipoElegido === "PAREJA";
+  const nombreConjunto = esPareja
+    ? `${datos.nombreCompleto.trim()} y ${datos.segundoNombre.trim()}`
+    : datos.nombreCompleto.trim();
 
   useEffect(() => { nombreRef.current?.focus(); }, []);
 
   const existente = datos.nombreCompleto.trim()
-    ? integrantes.find((p) => normalizarNombre(p.nombre) === normalizarNombre(datos.nombreCompleto))
+    ? integrantes.find((p) => p.tipoSujeto === (tipoElegido ?? "PERSONA") && normalizarNombre(p.nombre) === normalizarNombre(nombreConjunto))
     : null;
 
   function alternar(rubroId) {
@@ -676,9 +837,18 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
 
   async function enviar(evento) {
     evento.preventDefault();
-    const nombreCompleto = datos.nombreCompleto.trim();
-    if (!nombreCompleto) return;
-    const guardado = await alEnviar({ ...datos, nombreCompleto });
+    if (guardando || !datos.nombreCompleto.trim() || (esPareja && !datos.segundoNombre.trim())) return;
+    const entrada = { ...datos, nombreCompleto: nombreConjunto, tipoSujeto: tipoElegido ?? "PERSONA" };
+    if (esPareja) {
+      setConfirmacion(entrada);
+      return;
+    }
+    await guardar(entrada);
+  }
+
+  async function guardar(entrada) {
+    const guardado = await alEnviar(entrada);
+    setConfirmacion(null);
     // Queda abierto para cargar al siguiente integrante de la misma comparsa.
     if (guardado) {
       setDatos(INTEGRANTE_INICIAL);
@@ -687,45 +857,15 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
   }
 
   return (
+    <>
     <form
       className={styles.formulario}
       onSubmit={enviar}
       aria-busy={guardando}
       aria-labelledby={idTitulo}
-      onKeyDown={(e) => { if (e.key === "Escape") alCerrar(); }}
+      onKeyDown={(e) => { if (e.key === "Escape" && !guardando) alCerrar(); }}
     >
-      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo integrante en {comparsa.nombre}</p>
-
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
-          Nombre del integrante
-          <input
-            ref={nombreRef}
-            name="nombreCompleto"
-            required
-            autoComplete="off"
-            value={datos.nombreCompleto}
-            disabled={guardando}
-            onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
-          />
-        </label>
-        <label className={styles.casilla}>
-          <input
-            name="esMenor"
-            type="checkbox"
-            checked={datos.esMenor}
-            disabled={guardando || Boolean(existente)}
-            onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
-          />
-          Es menor de edad
-        </label>
-      </div>
-
-      {existente && (
-        <p className={styles.aviso} role="status">
-          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
-        </p>
-      )}
+      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo {hayParejas ? "participante" : "integrante"} en {comparsa.nombre}</p>
 
       <fieldset className={styles.rubrosFieldset} disabled={guardando}>
         <legend>Rubros en los que está nominado</legend>
@@ -742,7 +882,7 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
                     <input
                       type="checkbox"
                       checked={yaAsignado || datos.rubroIds.includes(rubro.id)}
-                      disabled={yaAsignado || completo}
+                      disabled={yaAsignado || completo || Boolean(tipoElegido && rubro.tipoSujeto !== tipoElegido)}
                       onChange={() => alternar(rubro.id)}
                     />
                     <span>
@@ -757,15 +897,260 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
         ))}
       </fieldset>
 
+      {hayParejas && (
+        <p className={styles.ayudaBloque} role="status">
+          {esPareja
+            ? "Este rubro evalúa una pareja. Cargá ambos nombres: compartirán una ficha y una puntuación."
+            : tipoElegido ? "Este rubro evalúa a una persona." : "Elegí primero un rubro para saber a quiénes registrar."}
+        </p>
+      )}
+      {(!hayParejas || tipoElegido) && (
+        <div className={styles.filaCampos}>
+          <label className={styles.campoNombre}>
+            {esPareja ? "Primer integrante" : "Nombre del integrante"}
+            <input
+              ref={nombreRef}
+              name="nombreCompleto"
+              required
+              autoComplete="off"
+              value={datos.nombreCompleto}
+              disabled={guardando}
+              onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
+            />
+          </label>
+          {esPareja ? (
+            <label className={styles.campoNombre}>
+              Segundo integrante
+              <input
+                name="segundoNombre"
+                required
+                autoComplete="off"
+                value={datos.segundoNombre}
+                disabled={guardando}
+                onChange={(e) => setDatos((previo) => ({ ...previo, segundoNombre: e.target.value }))}
+              />
+            </label>
+          ) : (
+            <label className={styles.casilla}>
+              <input
+                name="esMenor"
+                type="checkbox"
+                checked={datos.esMenor}
+                disabled={guardando || Boolean(existente)}
+                onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
+              />
+              Es menor de edad
+            </label>
+          )}
+        </div>
+      )}
+      {existente && (
+        <p className={styles.aviso} role="status">
+          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
+        </p>
+      )}
       <div className={styles.formularioAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
           Cerrar
         </button>
-        <button type="submit" disabled={guardando}>
-          {guardando ? "Guardando…" : existente ? "Sumar rubros" : "Guardar integrante"}
+        <button type="submit" disabled={guardando || (hayParejas && !tipoElegido)}>
+          {guardando ? "Guardando…" : existente ? "Sumar rubros" : esPareja ? "Guardar pareja" : "Guardar integrante"}
         </button>
       </div>
     </form>
+    {confirmacion && (
+      <Modal title="Registrar pareja" closeDisabled={guardando} onClose={() => { if (!guardando) setConfirmacion(null); }}>
+        <p>¿Confirmás registrar a <strong>{confirmacion.nombreCompleto}</strong> en {comparsa.nombre}?</p>
+        <p>Compiten juntos en: {rubros.filter((r) => confirmacion.rubroIds.includes(r.id)).map((r) => r.nombre).join(", ")}.</p>
+        <Button variant="secondary" disabled={guardando} onClick={() => setConfirmacion(null)}>Cancelar</Button>{" "}
+        <Button variant="primary" disabled={guardando} onClick={() => guardar(confirmacion)}>{guardando ? "Guardando…" : "Confirmar"}</Button>
+      </Modal>
+    )}
+    </>
+  );
+}
+
+function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
+  const idAyudaLogo = useId();
+  const nombreRef = useRef(null);
+  const archivoRef = useRef(null);
+  const [nombre, setNombre] = useState(comparsa.nombre);
+  const [categoria, setCategoria] = useState(comparsa.categoria);
+  const [activa, setActiva] = useState(comparsa.activa !== false);
+  const [logo, setLogo] = useState(comparsa.logoDataUrl ?? "");
+  const [color, setColor] = useState(comparsa.colorPrimario ?? "");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(Boolean(comparsa.colorPrimario));
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!logo) {
+      setColoresLogo([]);
+      return;
+    }
+    let vigente = true;
+    extraerColoresDeLogoDataUrl(logo).then((sugeridos) => {
+      if (vigente) setColoresLogo(sugeridos);
+    });
+    return () => { vigente = false; };
+  }, [logo]);
+
+  async function seleccionarLogo(evento) {
+    const archivo = evento.target.files?.[0];
+    if (!archivo) return;
+    if (!TIPOS_LOGO.has(archivo.type)) {
+      setError("El logo debe ser una imagen PNG, JPG o WebP.");
+      evento.target.value = "";
+      return;
+    }
+    if (archivo.size > MAX_LOGO_BYTES) {
+      setError("El logo no puede superar los 300 KB.");
+      evento.target.value = "";
+      return;
+    }
+    try {
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
+      setError("");
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && !color && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
+    } catch {
+      setError("No se pudo leer la imagen seleccionada.");
+      evento.target.value = "";
+    }
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const limpio = nombre.trim();
+    if (!limpio) return;
+    await alGuardar({
+      nombre: limpio,
+      categoria,
+      activa,
+      logoDataUrl: logo || null,
+      colorPrimario: color || null,
+    });
+  }
+
+  const inicial = (nombre.trim() || comparsa.nombre || "?").charAt(0).toUpperCase();
+
+  return (
+    <Modal
+      size="wide"
+      title="Editar comparsa"
+      icon="edit"
+      showCloseButton
+      closeDisabled={guardando}
+      initialFocusRef={nombreRef}
+      onClose={alCerrar}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>
+            Cancelar
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
+      )}
+    >
+      <form id={formId} className={styles.formularioEdicionComparsa} onSubmit={enviar} aria-busy={guardando}>
+        {error && <p className={styles.edicionError} role="alert">{error}</p>}
+
+        <div className={styles.edicionGridComparsa}>
+          <label className={styles.edicionCampo}>
+            Nombre de la comparsa
+            <input
+              ref={nombreRef}
+              value={nombre}
+              required
+              autoComplete="off"
+              disabled={guardando}
+              onChange={(evento) => setNombre(evento.target.value)}
+            />
+          </label>
+          <label className={styles.edicionCampo}>
+            Categoría de la comparsa
+            <select value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
+              <option value="PRIMERA">Primera</option>
+              <option value="AGRUPACION">Agrupación</option>
+            </select>
+          </label>
+        </div>
+
+        <label className={styles.edicionEstado}>
+          <input
+            type="checkbox"
+            checked={activa}
+            disabled={guardando}
+            onChange={(evento) => setActiva(evento.target.checked)}
+          />
+          <span className={styles.edicionEstadoTexto}>
+            <strong>Activa</strong>
+            <span className={styles.campoAyuda}>
+              Las comparsas inactivas no aparecen en el orden de salida ni en las planillas.
+            </span>
+          </span>
+        </label>
+
+        <div className={styles.edicionLogoBloque}>
+          <div className={styles.edicionLogoCaja}>
+            {logo ? (
+              <img src={logo} alt={`Logo de ${nombre || comparsa.nombre}`} className={styles.edicionLogoImg} />
+            ) : (
+              <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+            )}
+          </div>
+          <div className={styles.edicionLogoControles}>
+            <label className={styles.edicionCampo}>
+              Logo de la comparsa
+              <input
+                ref={archivoRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby={idAyudaLogo}
+                disabled={guardando}
+                onChange={seleccionarLogo}
+              />
+            </label>
+            <div className={styles.edicionLogoPie}>
+              <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+              {logo && (
+                <button
+                  type="button"
+                  className={styles.edicionQuitarLogo}
+                  disabled={guardando}
+                  onClick={() => {
+                    setLogo("");
+                    setColoresLogo([]);
+                    if (archivoRef.current) archivoRef.current.value = "";
+                  }}
+                >
+                  Quitar logo
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <SelectorColorComparsa
+          nombreComparsa={nombre}
+          logoDataUrl={logo}
+          color={color}
+          coloresSugeridos={coloresLogo}
+          disabled={guardando}
+          onChange={(nuevoColor) => {
+            setColorManual(true);
+            setColor(nuevoColor);
+          }}
+        />
+      </form>
+    </Modal>
   );
 }
 
@@ -777,18 +1162,23 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
   const [nombre, setNombre] = useState("");
   const [categoria, setCategoria] = useState("PRIMERA");
   const [logo, setLogo] = useState("");
+  const [color, setColor] = useState("");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(false);
 
   useEffect(() => { nombreRef.current?.focus(); }, []);
 
   function limpiarLogo() {
     setLogo("");
+    setColoresLogo([]);
+    if (!colorManual) setColor("");
     if (archivoRef.current) archivoRef.current.value = "";
   }
 
   async function seleccionarLogo(evento) {
     const archivo = evento.target.files?.[0];
     if (!archivo) {
-      setLogo("");
+      limpiarLogo();
       return;
     }
     if (!TIPOS_LOGO.has(archivo.type)) {
@@ -802,7 +1192,13 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
       return;
     }
     try {
-      setLogo(await leerLogoComoDataUrl(archivo));
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
     } catch {
       alError("No se pudo leer la imagen seleccionada.");
       limpiarLogo();
@@ -813,25 +1209,46 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
     evento.preventDefault();
     const limpio = nombre.trim();
     if (!limpio) return;
-    const creada = await alEnviar({ nombre: limpio, categoria, logoDataUrl: logo });
+    const creada = await alEnviar({
+      nombre: limpio,
+      categoria,
+      logoDataUrl: logo,
+      colorPrimario: color || null,
+    });
     if (creada) {
       setNombre("");
       setCategoria("PRIMERA");
+      setColor("");
+      setColoresLogo([]);
+      setColorManual(false);
       limpiarLogo();
       nombreRef.current?.focus();
     }
   }
 
+  const inicial = (nombre.trim() || "C").charAt(0).toUpperCase();
+
   return (
     <form className={styles.formularioComparsa} onSubmit={enviar} aria-busy={guardando} aria-labelledby={idTitulo}>
-      <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
+      <div className={styles.altaCabecera}>
+        <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
+      </div>
+
+      <div className={styles.edicionGridComparsa}>
+        <label className={styles.edicionCampo}>
           Nombre de la comparsa
-          <input ref={nombreRef} name="nombre" required autoComplete="off" value={nombre} disabled={guardando}
-            onChange={(e) => setNombre(e.target.value)} />
+          <input
+            ref={nombreRef}
+            name="nombre"
+            placeholder="Ej.: Aramí"
+            required
+            autoComplete="off"
+            value={nombre}
+            disabled={guardando}
+            onChange={(e) => setNombre(e.target.value)}
+          />
         </label>
-        <label className={styles.campoCorto}>
+        <label className={styles.edicionCampo}>
           Categoría de la comparsa
           <select name="categoria" value={categoria} disabled={guardando} onChange={(e) => setCategoria(e.target.value)}>
             <option value="PRIMERA">Primera</option>
@@ -839,25 +1256,52 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
           </select>
         </label>
       </div>
-      <div className={styles.filaLogo}>
-        <div className={styles.campoArchivo}>
-          <label>
-            Logo de la comparsa (opcional)
-            <input ref={archivoRef} type="file" name="logo" accept="image/png,image/jpeg,image/webp"
-              aria-describedby={idAyudaLogo} disabled={guardando} onChange={seleccionarLogo} />
-          </label>
-          <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+
+      <div className={styles.edicionLogoBloque}>
+        <div className={styles.edicionLogoCaja}>
+          {logo ? (
+            <img src={logo} alt="Vista previa del logo" className={styles.edicionLogoImg} />
+          ) : (
+            <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+          )}
         </div>
-        {logo && (
-          <div className={styles.logoPrevia}>
-            <img src={logo} alt="Vista previa del logo" className={styles.logo} />
-            <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={limpiarLogo}>
-              Quitar imagen
-            </button>
+        <div className={styles.edicionLogoControles}>
+          <label className={styles.edicionCampo}>
+            Logo de la comparsa (opcional)
+            <input
+              ref={archivoRef}
+              type="file"
+              name="logo"
+              accept="image/png,image/jpeg,image/webp"
+              aria-describedby={idAyudaLogo}
+              disabled={guardando}
+              onChange={seleccionarLogo}
+            />
+          </label>
+          <div className={styles.edicionLogoPie}>
+            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+            {logo && (
+              <button type="button" className={styles.edicionQuitarLogo} disabled={guardando} onClick={limpiarLogo}>
+                Quitar imagen
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
-      <div className={styles.formularioAcciones}>
+
+      <SelectorColorComparsa
+        nombreComparsa={nombre}
+        logoDataUrl={logo}
+        color={color}
+        coloresSugeridos={coloresLogo}
+        disabled={guardando}
+        onChange={(nuevoColor) => {
+          setColorManual(true);
+          setColor(nuevoColor);
+        }}
+      />
+
+      <div className={styles.altaAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
           Cerrar
         </button>

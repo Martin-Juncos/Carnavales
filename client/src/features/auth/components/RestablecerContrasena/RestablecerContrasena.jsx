@@ -185,7 +185,7 @@ export function RestablecerContrasena({ api, token, onListo, onSolicitarNueva, o
             limpiarError('repetir');
           }}
           error={errores.contrasena}
-          hint="Mínimo 8 caracteres."
+          hint="Mínimo 10 caracteres."
           autoComplete="new-password"
           name="contrasena"
           disabled={enviando}

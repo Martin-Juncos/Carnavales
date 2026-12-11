@@ -15,6 +15,7 @@ import {
   guardarPlanillaNoche,
   listarCandidatasPlanillaNoche,
 } from "./planillas-noche.js";
+import { crearVersionDesde } from "./versiones-edicion.js";
 
 // Traduce los códigos de la planilla a estados HTTP. Los no listados responden 400.
 const estadosDeError = {
@@ -36,6 +37,11 @@ const estadosDeError = {
   fila_existente: 409,
   rubro_no_aleatorio: 409,
   solo_manual_se_borra: 409,
+  fuente_invalida: 400,
+  borrador_existente: 409,
+  noche_abierta: 409,
+  edicion_cerrada: 409,
+  edicion_retirada: 409,
 };
 
 function responderError(response, error, next) {
@@ -62,7 +68,7 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
   router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json());
+  const json = express.json();
 
   const base = "/:edicionId/versiones/:versionId";
   const parametros = (request) => ({
@@ -80,13 +86,20 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
   router.get("/:edicionId/versiones", ruta(async (request, response) => {
     response.json(await listarVersiones(pool, { edicionId: request.params.edicionId }));
   }));
+  router.post("/:edicionId/versiones", json, ruta(async (request, response) => {
+    response.status(201).json(await crearVersionDesde(pool, {
+      edicionId: request.params.edicionId,
+      fuenteVersionId: request.body?.fuenteVersionId,
+      actorId: request.usuario.id,
+    }));
+  }));
   router.get(planillaNoche, ruta(async (request, response) => {
     response.json(await consultarPlanillaNoche(pool, contextoNoche(request)));
   }));
   router.get(`${planillaNoche}/candidatas`, ruta(async (request, response) => {
     response.json(await listarCandidatasPlanillaNoche(pool, contextoNoche(request)));
   }));
-  router.put(planillaNoche, ruta(async (request, response) => {
+  router.put(planillaNoche, json, ruta(async (request, response) => {
     response.json(await guardarPlanillaNoche(pool, {
       ...contextoNoche(request), filaIds: request.body?.filaIds,
     }));
@@ -98,11 +111,11 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     );
   }));
 
-  router.post(`${base}/planilla/generar`, ruta(async (request, response) => {
+  router.post(`${base}/planilla/generar`, json, ruta(async (request, response) => {
     response.status(200).json(await generarPlanilla(pool, parametros(request)));
   }));
 
-  router.post(`${base}/rubros/:rubroId/nominaciones`, ruta(async (request, response) => {
+  router.post(`${base}/rubros/:rubroId/nominaciones`, json, ruta(async (request, response) => {
     response.status(201).json(
       await nominarSujeto(pool, {
         ...parametros(request),
@@ -112,7 +125,7 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     );
   }));
 
-  router.patch(`${base}/planilla/:filaId`, ruta(async (request, response) => {
+  router.patch(`${base}/planilla/:filaId`, json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarFilaPlanilla(pool, {
         ...parametros(request),

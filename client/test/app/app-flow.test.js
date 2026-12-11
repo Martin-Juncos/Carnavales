@@ -125,6 +125,11 @@ async function renderApp({ url, user, roles = [], apiExtra = {} }) {
   await act(async () => {
     root.render(createElement(App, { api }));
   });
+  for (let intento = 0; intento < 100 && container.textContent.includes("Cargando panel…"); intento += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
 
   return {
     calls,

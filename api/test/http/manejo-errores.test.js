@@ -226,3 +226,66 @@ test("createApp usa el middleware global para los errores de sus rutas", async (
     assert.doesNotMatch(lineas.join("\n"), /SELECT|token|secreto/);
   });
 });
+
+test("createApp permite crear una comparsa con un logo base64 de hasta 300 KB en /api/admin/ediciones/:edicionId/comparsas", async () => {
+  const edicionId = "10000000-0000-0000-0000-000000000027";
+  const logoDataUrl = `data:image/png;base64,${"A".repeat(200_000)}`;
+  const client = {
+    query: async (sql, params = []) => {
+      const texto = String(sql);
+      if (texto === "BEGIN" || texto === "COMMIT" || texto === "ROLLBACK") return { rows: [] };
+      if (texto.includes("FROM edicion")) return { rows: [{ id: edicionId, estado: "CONFIGURING" }] };
+      if (texto.includes("INSERT INTO comparsa")) {
+        return {
+          rows: [{
+            id: "30000000-0000-0000-0000-000000000001",
+            edicion_id: params[0],
+            nombre: params[1],
+            categoria: params[2],
+            activa: params[3],
+            logo_data_url: params[4],
+            color_primario: params[5] ?? null,
+          }],
+        };
+      }
+      if (texto.includes("INSERT INTO auditoria")) return { rows: [] };
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+  const pool = {
+    query: async (sql) => {
+      if (String(sql).includes("FROM usuario_rol")) return { rows: [{ existe: 1 }] };
+      return { rows: [] };
+    },
+    connect: async () => client,
+  };
+  const auth = {
+    api: { getSession: async () => ({ user: { id: "u-admin" } }) },
+    handler: async () => {},
+  };
+
+  await conServidor(createApp({ pool, auth }), async (base) => {
+    const respuesta = await fetch(`${base}/api/admin/ediciones/${edicionId}/comparsas`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        nombre: "Comparsa Con Logo Grande",
+        categoria: "PRIMERA",
+        activa: true,
+        logoDataUrl,
+      }),
+    });
+    assert.equal(respuesta.status, 201);
+    const creada = await respuesta.json();
+    assert.equal(creada.nombre, "Comparsa Con Logo Grande");
+    assert.equal(creada.logoDataUrl, logoDataUrl);
+
+    const participanteDemasiadoGrande = await fetch(`${base}/api/admin/ediciones/${edicionId}/participantes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ nombreCompleto: "X".repeat(150_000) }),
+    });
+    assert.equal(participanteDemasiadoGrande.status, 413);
+  });
+});

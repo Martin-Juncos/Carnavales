@@ -1,6 +1,6 @@
 # Diseño inicial de autenticación y creación de cuentas
 
-**Estado:** Las migraciones `0001`–`0005`, API y cliente de autenticación están implementados. Incluye contraseña y OTP, recuperación de contraseña, invitaciones, bootstrap del primer administrador y administración de usuarios e invitaciones. El resto del sistema de votación (Administración, Jurado y Escribano hasta P6C) está implementado y documentado por separado en `docs/voting/`. El despliegue productivo y su validación operativa siguen pendientes.
+**Estado:** Las migraciones `0001`–`0005` y `0042` (backfill de `doble_factor` y endurecimiento 2FA), la API y el cliente de autenticación están implementados. Incluye contraseña y OTP, recuperación de contraseña, invitaciones, bootstrap del primer administrador, verificación de correo exigida y administración de usuarios e invitaciones. El resto del sistema de votación (Administración, Jurado y Escribano hasta P6D) está implementado y documentado por separado en `docs/voting/`. El despliegue productivo y su validación operativa siguen pendientes.
 **Alcance:** Definir la tecnología web inicial, el modelo de datos para el inicio de sesión y el alta de cuentas controlada por administradores.
 
 ## Decisiones confirmadas
@@ -14,7 +14,7 @@
 | Nombres de la base de datos | Usar nombres en español para las tablas y las columnas físicas. Configurar el mapeo de los nombres canónicos de Better Auth; su modelo `twoFactor` usará la tabla física `doble_factor`. |
 | Registro público | Deshabilitado. Un administrador inicia cada alta mediante una invitación. |
 | Contraseña inicial | La persona invitada elige su propia contraseña; el administrador no la gestiona. Better Auth administra el hash de la contraseña. |
-| Política de contraseñas | Usar el mínimo de Better Auth, 8 caracteres (máximo 128), sin exigir mayúsculas, números ni símbolos. No hay caducidad periódica; la contraseña solo cambia por recuperación o por decisión de la persona. |
+| Política de contraseñas | Mínimo de 10 caracteres (máximo 128), sin exigir mayúsculas, números ni símbolos. No hay caducidad periódica; la contraseña solo cambia por recuperación o por decisión de la persona. |
 | Enlace de invitación | De un solo uso; guardar únicamente el hash del token y establecer un vencimiento de 72 horas. |
 | Reenvío de invitaciones | Permitir una sola invitación pendiente por correo. Al reenviarla, invalidar el enlace anterior y emitir uno nuevo con 72 horas de vigencia. |
 | Estados de invitación | Usar `pendiente`, `aceptada`, `revocada` y `vencida`. La aceptación consume el enlace; el administrador solo puede revocar invitaciones pendientes. |
@@ -29,7 +29,7 @@
 | Cierre y vencimiento de sesión | Al cerrar sesión o al vencerla, se descarta el rol activo y se vuelve a la pantalla de acceso. Después de autenticarse de nuevo, la persona va siempre al inicio, no a la pantalla donde estaba. |
 | Catálogo inicial de roles | Incluir Administrador, Jurado, Escribano y Comisario. Evaluar más adelante si se podrán agregar o quitar roles. |
 | Primer administrador | Crear la primera cuenta mediante un comando de configuración de una sola vez, ejecutado fuera de una ruta pública. La asignación inicial de `ADMINISTRADOR` tiene `es_inicial = true` e identifica a esa cuenta; un índice único parcial sobre `es_inicial` impide una segunda asignación inicial, aunque se ejecuten dos bootstraps a la vez. Esa cuenta no se puede borrar ni perder el rol `ADMINISTRADOR`. No se agrega una tabla de inicialización. |
-| Administradores posteriores | Se pueden quitar sus roles o eliminar sus cuentas aunque no quede ningún otro administrador posterior; el primer administrador conserva siempre `ADMINISTRADOR`. |
+| Administradores posteriores | Pueden administrarse por otro administrador, pero la API impide que el propio administrador se retire su rol `ADMINISTRADOR` o elimine su propia cuenta (`409`); el primer administrador conserva siempre `ADMINISTRADOR` en la base. |
 | Aplicación de roles | Un cambio de rol rige de inmediato: la API autoriza contra `usuario_rol` en cada petición y la interfaz ajusta el rol activo o pide elegir otro. |
 | Bitácora administrativa | No hay una tabla de auditoría append-only implementada. Los cambios de roles y la eliminación de cuentas no conservan un historial completo. Esto es una brecha frente a las pautas generales del producto y requiere diseñar la auditoría antes de producción. |
 | Eliminación de usuarios | Se pueden eliminar todas las cuentas salvo la del primer administrador, incluso las cuentas de administradores posteriores. Se borran en cascada sus credenciales, sesiones, configuración de segundo factor y asignaciones; el correo queda libre para una nueva invitación. |

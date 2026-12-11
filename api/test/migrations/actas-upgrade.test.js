@@ -37,11 +37,12 @@ test("0034 a 0035 conserva los registros existentes y se aplica una sola vez", {
       const { rows: previous } = await pool.query("SELECT nombre_archivo FROM migracion ORDER BY nombre_archivo");
       assert.equal(previous.length, 34);
       assert.equal((await pool.query("SELECT to_regclass('acta_resultado') AS tabla")).rows[0].tabla, null);
-      assert.deepEqual(await migrate(pool), ["0035-actas-oficiales.sql"]);
+      await copyFile(join(directory, "0035-actas-oficiales.sql"), join(prefix, "0035-actas-oficiales.sql"));
+      assert.deepEqual(await migrate(pool, prefix), ["0035-actas-oficiales.sql"]);
       assert.deepEqual(await snapshot(), before);
       const { rows: counts } = await pool.query("SELECT (SELECT count(*)::int FROM acta_resultado) AS actas, (SELECT count(*)::int FROM acta_representacion) AS archivos");
       assert.deepEqual(counts[0], { actas: 0, archivos: 0 });
-      assert.deepEqual(await migrate(pool), []);
+      assert.deepEqual(await migrate(pool, prefix), []);
       assert.deepEqual(await snapshot(), before);
       assert.equal((await pool.query("SELECT count(*)::int AS total FROM migracion")).rows[0].total, 35);
     }, { migrationsDirectory: prefix });

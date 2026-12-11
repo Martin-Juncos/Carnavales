@@ -4,13 +4,18 @@ import { App } from "../../../../App.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEscribano } from "./PanelEscribano.jsx";
 
+async function abrirMenu() {
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+}
+
 test("the closure client posts an explicit JSON confirmation", async () => {
   const fetch = vi.fn(async () => Response.json({ estado: "CLOSED" }));
   await crearClienteApi(fetch).cerrarNoche("e", "n");
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/noches/n/cierre", {
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/noches/n/cierre", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano sees a blocker and closes a ready night only after confirmation", async () => {
@@ -26,6 +31,7 @@ test("the Escribano sees a blocker and closes a ready night only after confirmat
     cerrarNoche: vi.fn().mockResolvedValue(respuesta({ nocheId: "n", estado: "CLOSED", cerradaEn: "2026-11-20T10:00:00Z" })),
   };
   render(<App api={api} />);
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
   fireEvent.click(await screen.findByRole("button", { name: /Primera noche/ }));
   await screen.findByText("Hay planillas esperadas que el servidor todavía no recibió.");
@@ -50,6 +56,7 @@ test("cancel never posts and failed closure requires refreshing readiness", asyn
       .mockRejectedValueOnce(new TypeError("Connection dropped")),
   };
   render(<PanelEscribano api={api} />);
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
   fireEvent.click(await screen.findByRole("button", { name: /Ronda/ }));
   await screen.findByText("La noche puede cerrarse.");
@@ -94,10 +101,11 @@ test("a failed night list can be retried without offering closure", async () => 
 test("the total-closure client posts an explicit JSON confirmation", async () => {
   const fetch = vi.fn(async () => Response.json({ edicionId: "e", estado: "CLOSED", cerradaEn: "2026-11-24T12:00:00Z" }));
   await crearClienteApi(fetch).cerrarVotacionTotal("e");
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/cierre", {
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/escribano/ediciones/e/cierre", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano sees total-closure blockers and closes voting only after explicit confirmation", async () => {
@@ -121,6 +129,7 @@ test("the Escribano sees total-closure blockers and closes voting only after exp
   };
 
   render(<PanelEscribano api={api} />);
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Cierre total/ }));
   await screen.findByText("Todavía quedan noches competitivas puntuables sin cerrar.");
   const botonCerrar = screen.getByRole("button", { name: "Cerrar votación completa" });
@@ -156,6 +165,7 @@ test("failed total closure clears readiness and shows blocker message", async ()
   };
 
   render(<PanelEscribano api={api} />);
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Cierre total/ }));
   await screen.findByText("La votación completa puede cerrarse.");
   const botonCerrar = screen.getByRole("button", { name: "Cerrar votación completa" });
@@ -185,9 +195,11 @@ test("the Escribano shell opens on the event summary and moves between stages", 
   };
 
   render(<App api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Entrar con este rol" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Escribano" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ingresar al portal" }));
+  await abrirMenu();
   const nav = within(await screen.findByRole("navigation", { name: "Etapas del escribano" }));
-  expect(nav.getByRole("button", { name: /^Resumen/ })).toHaveAttribute("aria-pressed", "true");
+  expect(nav.getByRole("button", { name: /^Resumen/ })).toHaveAttribute("aria-current", "page");
   expect(nav.getByRole("button", { name: /^Cierre de noche/ })).toHaveTextContent("1 de 2 cerradas");
   expect(screen.getByRole("button", { name: "Cambiar rol" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
@@ -206,7 +218,8 @@ test("the Escribano shell opens on the event summary and moves between stages", 
   expect(await within(noches).findByText("Hay planillas esperadas que el servidor todavía no recibió.")).toBeVisible();
   expect(screen.queryByRole("region", { name: "Resumen del evento" })).toBeNull();
 
-  fireEvent.click(nav.getByRole("button", { name: /^Penalizaciones/ }));
+  await abrirMenu();
+  fireEvent.click(screen.getByRole("button", { name: /^Penalizaciones/ }));
   expect(await screen.findByRole("region", { name: "Penalizaciones" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Cierre de noche" })).toBeNull();
 });
@@ -232,6 +245,7 @@ test("the Escribano chooses the event once and every stage follows it", async ()
   const selector = await screen.findByRole("combobox", { name: "Evento" });
   expect(selector).toHaveDisplayValue("Carnaval 2027");
 
+  await abrirMenu();
   fireEvent.click(screen.getByRole("button", { name: /^Cierre de noche/ }));
   const noches = within(screen.getByRole("list", { name: "Noches del evento" }));
   expect(noches.getAllByRole("button").map((boton) => boton.textContent))
@@ -245,6 +259,7 @@ test("the Escribano chooses the event once and every stage follows it", async ()
   expect(screen.getByText("Ninguna noche está en votación. Elegí una noche para ver su estado.")).toBeVisible();
   expect(screen.getByText("Votación cerrada")).toBeVisible();
 
+  await abrirMenu();
   fireEvent.click(screen.getByRole("button", { name: /^Cierre total/ }));
   expect(await screen.findByText("Votación completa cerrada.")).toBeVisible();
   expect(api.consultarCierreTotal).not.toHaveBeenCalled();
@@ -263,7 +278,8 @@ test("the night closure status updates by itself as juror sheets arrive, without
       consultarCierreNoche,
     };
     render(<PanelEscribano api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
+    await abrirMenu();
+  fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Ronda/ }));
     await screen.findByText("Hay planillas esperadas que el servidor todavía no recibió.");
 
@@ -303,7 +319,8 @@ test("the night shows which expected sheets arrived, pending first, and updates 
       consultarCierreNoche,
     };
     render(<PanelEscribano api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
+    await abrirMenu();
+  fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
 
     const barra = await screen.findByRole("progressbar", { name: "Planillas recibidas" });
     expect(barra).toHaveAttribute("aria-valuenow", "1");
@@ -320,6 +337,99 @@ test("the night shows which expected sheets arrived, pending first, and updates 
     expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
     expect(screen.getByRole("progressbar", { name: "Planillas recibidas" })).toHaveAttribute("aria-valuenow", "2");
     expect(screen.queryByText("Pendiente")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the Escribano can open Supervisión de jornada and jump to night closure when ready", async () => {
+  const api = {
+    listarNochesEscribano: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+    }),
+    consultarCierreNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+    }),
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: {
+        edicion: { id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "OPEN" },
+        noche: { id: "n1", nombre: "Noche 1", orden: 1, estado: "OPEN", cerradaEn: null, puedeCerrar: true, motivoBloqueo: null },
+        instantaneaDisponible: true,
+        actualizadoEn: "2027-02-10T23:55:00.000Z",
+        resumen: { enCarga: 0, confirmadas: 1, reemplazadas: 0, totalVotante: 1, porcentajeConfirmacion: 100 },
+        planillas: [],
+      },
+    }),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} />);
+  await abrirMenu();
+  fireEvent.click(await screen.findByRole("button", { name: /^Supervisión de jornada/ }));
+
+  expect(await screen.findByRole("heading", { name: "Supervisión de la jornada" })).toBeVisible();
+  expect(api.consultarSupervisionNoche).toHaveBeenCalledWith("e1", "n1", expect.any(AbortSignal));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Ir a cerrar noche" }));
+  expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
+});
+
+test("the Escribano can switch stages directly from the collapsed icon rail", async () => {
+  const api = {
+    listarNochesEscribano: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+    }),
+    consultarCierreNoche: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+    }),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} nombre="Marta" />);
+  await screen.findByRole("region", { name: "Resumen del evento" });
+  const aside = screen.getByLabelText("Escribanía");
+  expect(screen.queryByRole("dialog", { name: "Escribanía" })).toBeNull();
+  expect(aside).toHaveAttribute("data-colapsado", "true");
+
+  fireEvent.click(screen.getByRole("button", { name: /^Cierre de noche/ }));
+  expect(await screen.findByRole("region", { name: "Cierre de noche" })).toBeVisible();
+
+  await abrirMenu();
+  expect(aside).toHaveAttribute("data-expandido", "true");
+  expect(document.body.style.overflow).toBe("");
+  expect(within(aside).getByText("Marta · Escribano")).toBeVisible();
+});
+
+test("transient polling failures keep the active Escribano workspace mounted", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const api = {
+      listarNochesEscribano: vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          cuerpo: { items: [{ id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } }] },
+        })
+        .mockRejectedValueOnce(new TypeError("Offline")),
+      consultarCierreNoche: vi.fn().mockResolvedValue({
+        ok: true,
+        cuerpo: { nocheId: "n1", puedeCerrar: true, motivo: null },
+      }),
+      cerrarNoche: vi.fn(),
+    };
+
+    render(<PanelEscribano api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Cierre de noche/ }));
+    expect(await screen.findByText("La noche puede cerrarse.")).toBeVisible();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+    expect(screen.getByText("La noche puede cerrarse.")).toBeVisible();
+    expect(screen.getByText(/Se conservan los últimos datos recibidos/)).toBeVisible();
   } finally {
     vi.useRealTimers();
   }

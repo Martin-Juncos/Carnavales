@@ -45,8 +45,6 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   validarIdentificadores(router, codigosDeIdentificador);
   // Antes de cada ruta: verifica sesión y rol ADMINISTRADOR.
   router.use(requerirAdministrador({ pool, obtenerSesion }));
-  // Lee el cuerpo de la petición como JSON.
-  router.use(express.json());
 
   // GET / — listado de ediciones con su estado y la versión de reglamento vigente.
   router.get("/", async (_request, response, next) => {
@@ -65,7 +63,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
     }
   });
 
-  router.post("/:edicionId/retiro", async (request, response, next) => {
+  router.post("/:edicionId/retiro", express.json(), async (request, response, next) => {
     if (!request.is("application/json") || request.body?.confirmar !== true) {
       return response.status(400).json({ error: "confirmacion_retiro_requerida" });
     }
@@ -77,7 +75,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   });
 
   // POST / — crea una edición vacía con nombre y año.
-  router.post("/", async (request, response, next) => {
+  router.post("/", express.json(), async (request, response, next) => {
     try {
       const edicion = await crearEdicion(pool, {
         nombre: request.body?.nombre,
@@ -90,7 +88,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
     }
   });
 
-  router.delete("/:edicionId", async (request, response, next) => {
+  router.delete("/:edicionId", express.json(), async (request, response, next) => {
     if (!request.is("application/json") || request.body?.confirmar !== true) {
       return response.status(400).json({ error: "confirmacion_eliminacion_requerida" });
     }
@@ -112,7 +110,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   });
 
   // POST /:edicionId/noches — crea una noche en DRAFT.
-  router.post("/:edicionId/noches", async (request, response, next) => {
+  router.post("/:edicionId/noches", express.json(), async (request, response, next) => {
     try {
       const noche = await crearNoche(pool, {
         edicionId: request.params.edicionId,
@@ -126,7 +124,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   });
 
   // PATCH /:edicionId/noches/:nocheId — modifica una noche en DRAFT.
-  router.patch("/:edicionId/noches/:nocheId", async (request, response, next) => {
+  router.patch("/:edicionId/noches/:nocheId", express.json(), async (request, response, next) => {
     try {
       const noche = await actualizarNoche(pool, {
         edicionId: request.params.edicionId,
@@ -164,7 +162,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   });
 
   // POST /:edicionId/especialidades — crea una especialidad con el padrón editable.
-  router.post("/:edicionId/especialidades", async (request, response, next) => {
+  router.post("/:edicionId/especialidades", express.json(), async (request, response, next) => {
     try {
       const especialidad = await crearEspecialidad(pool, {
         edicionId: request.params.edicionId,
@@ -178,7 +176,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   });
 
   // PATCH /:edicionId/especialidades/:especialidadId — modifica una especialidad.
-  router.patch("/:edicionId/especialidades/:especialidadId", async (request, response, next) => {
+  router.patch("/:edicionId/especialidades/:especialidadId", express.json(), async (request, response, next) => {
     try {
       const especialidad = await actualizarEspecialidad(pool, {
         edicionId: request.params.edicionId,

@@ -10,13 +10,13 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
   `api/migrations/`.
 - Cliente: React/Vite. Autenticación, OTP, invitaciones, recuperación y
   administración están implementados.
-- Votación implementada hasta P6D (migraciones `0001`–`0035`): recepción idempotente, suplencias, cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo versionado, resolución manual de empates y publicación de resultados (P6C), y actas oficiales PDF/CSV con SHA-256 sobre resultados publicados (P6D), además de logo opcional por comparsa, categorías de rubro (`0033`) e integrantes de grupo/representación de sujeto (`0034`). Consultar `docs/README.md` y los contratos vigentes.
+- Votación implementada hasta P6D y actas por jornada (migraciones `0001`–`0042`): recepción idempotente (`permite_no_presentado` validado en API y BD), suplencias (`0040` impide revocación directa tras apertura), cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo versionado, resolución manual de empates y publicación de resultados (P6C), actas oficiales PDF/CSV con SHA-256 sobre resultados publicados (P6D), actas individuales PDF por jornada con SHA-256 y lote para firma manuscrita (`0039`), además de protección de edición retirada sobre `avance_planilla_jurado` (`0041`), logo/color opcional por comparsa, categorías de rubro (`0033`), integrantes de grupo/representación de sujeto (`0034`) y orden de pasada por noche (`0038`). En autenticación (`0042`): contraseña mínima de 10 caracteres, verificación de correo exigida, sesión única aplicada tras verificar OTP, validación de token vía `POST`, protección CSRF en rutas Express y rate limiting compatible con NAT en PostgreSQL. El cliente incluye PWA con precache de compilación (`sw.js`), cache offline de lectura (`carnavales-cache-offline`), timeouts HTTP y CI con `permissions: read`, `concurrency` y `npm audit --audit-level=high`. Consultar `docs/README.md` y los contratos vigentes.
 - Administración incluye hub de ediciones (con retiro y eliminación completa protegidos por modal), asistente de preparación en 4 etapas, planillas por noche y consulta de resultados post-cierre. Las aperturas y la eliminación completa usan la conexión principal `DATABASE_URL` (sin cuentas dedicadas).
 
 ## Comandos y seguridad
 
-- API: `npm test` en `api/`; integración PostgreSQL solo con `TEST_DATABASE_URL`
-  apuntando a una base descartable.
+- API: `npm test` en `api/` (carga `api/.env`); integración PostgreSQL solo con
+  `TEST_DATABASE_URL` apuntando a una base descartable.
 - Cliente: `npm test` en `client/`. No ejecutar builds locales salvo que la tarea
   lo requiera explícitamente.
 - `api/.env` es local e ignorado. No copiar secretos a ejemplos, documentación,
@@ -39,7 +39,7 @@ un PR de `developer` hacia `main`.
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
 - **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
 - **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.
-- **Seguimiento:** estado por funcionalidad en `.scratch/README.md`; decisiones en `docs/voting/decision-questions.md`.
+- **Seguimiento:** tareas, specs e historial en `docs/tasks/README.md`; decisiones en `docs/voting/decision-questions.md`.
 - No convertir reglas inferidas o implementaciones actuales en decisiones reglamentarias aprobadas.
 
 ## Convenciones de estructura
@@ -48,4 +48,4 @@ Las convenciones vigentes estan en api/README.md y client/README.md. API modular
 
 ## Verificación de actualización (2026-12-02)
 
-La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build; simulador server-local: 6 pruebas. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en .scratch/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.
+La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en docs/tasks/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.

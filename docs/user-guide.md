@@ -46,10 +46,11 @@ proveedor.
 
 ## 3. Elegir un rol
 
-Si la cuenta tiene un solo rol, se usa directamente. Si tiene varios, selecciona
-uno en **Elegí con qué rol entrar** y pulsa **Entrar con este rol**. Puedes usar
-**Cambiar rol** para elegir otro. La selección se guarda solo en la sesión de la
-pestaña; no asigna permisos nuevos.
+Si la cuenta tiene un solo rol, se usa directamente. Si tiene varios, el portal
+muestra una tarjeta por cada rol asignado. Selecciona una tarjeta y pulsa
+**Ingresar al portal**. Puedes usar **Cambiar rol** para volver a esa pantalla.
+La selección se guarda solo en la sesión de la pestaña; no asigna permisos
+nuevos.
 
 **Administrador** gestiona la configuración, las asignaciones, el retiro o
 eliminación de ediciones y la consulta de resultados post-cierre. **Jurado**
@@ -82,7 +83,7 @@ Una invitación aceptada no puede reenviarse ni revocarse.
 ### Aceptar una invitación
 
 La persona invitada abre el enlace, ingresa su nombre y crea una contraseña de
-al menos 8 caracteres; luego pulsa **Crear cuenta**. La cuenta no inicia sesión
+al menos 10 caracteres; luego pulsa **Crear cuenta**. La cuenta no inicia sesión
 automáticamente: vuelve al acceso y debe autenticarse con contraseña y OTP.
 
 Si el enlace venció, se usó o fue revocado, pide al administrador una invitación
@@ -99,11 +100,7 @@ nueva.
 4. Para eliminar una cuenta, pulsa **Eliminar** y luego **Confirmar eliminación**.
    La acción es definitiva y elimina sus sesiones y asignaciones.
 
-**Precauciones:** no intentes eliminar al primer administrador: la base lo
-protege. La interfaz permite que administradores posteriores se quiten su propio
-rol o eliminen su propia cuenta; evita hacerlo accidentalmente. **Quitar** y
-**Revocar** se ejecutan al pulsarlos, sin una segunda confirmación. Los cambios
-de rol afectan la autorización de las siguientes peticiones.
+**Precauciones:** la base y la API protegen al primer administrador e impiden que cualquier administrador se retire su propio rol `ADMINISTRADOR` o elimine su propia cuenta. Las acciones **Asignar**, **Quitar** (rol), **Eliminar**, **Reenviar** y **Revocar** (invitación) exigen confirmación explícita en modal antes de ejecutarse. Los cambios de rol afectan la autorización de las siguientes peticiones e invalidan sesiones previas de la cuenta al retirar un rol.
 
 ## 5. Recuperar una contraseña
 
@@ -111,7 +108,7 @@ de rol afectan la autorización de las siguientes peticiones.
 2. Escribe tu correo y pulsa **Enviar enlace**. La confirmación no indica si la
    cuenta existe.
 3. Abre el enlace recibido (o el que aparece en la consola durante el desarrollo)
-   y establece una contraseña nueva de al menos 8 caracteres.
+   y establece una contraseña nueva de al menos 10 caracteres.
 4. Pulsa **Guardar contraseña** y luego **Ir al acceso**. El enlace dura una hora
    y no se puede volver a usar.
 5. Inicia sesión con la nueva contraseña y completa el OTP. Al cambiarla se
@@ -120,59 +117,101 @@ de rol afectan la autorización de las siguientes peticiones.
 ## 6. Operar una noche de votación
 
 El panel de Administración cuenta con un menú lateral organizado por etapas
-(**Control de votación** y **Usuarios e invitaciones**). En **Ediciones** podés
-buscar, filtrar por estado, crear, **Retirar** (con confirmación en modal,
-conservando datos para auditoría) o **Eliminar** una edición completa.
+(**Panel de control**, **Personas y accesos** y **Asignaciones**). En **Mis eventos** podés
+buscar, filtrar por estado, crear, **Retirar del listado** (con confirmación en modal,
+conservando datos para auditoría) o **Eliminar definitivamente** una edición completa.
 
 Al entrar en **Administrar evento** sobre una edición se abre un asistente no
 lineal en 4 etapas:
 
 1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
-   especialidades (código automático).
+   especialidades (código automático). Cada fila tiene **Editar**, que abre un
+   modal para corregir nombre, fecha, tipo y si cuenta para puntaje (noches) o
+   nombre, código y estado activo (especialidades), con confirmación.
 2. **Categorías y rubros:** rubros nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
-   rubros asignados) y asignación de especialidades por rubro. La versión del
+   rubros asignados) y asignación de especialidades por rubro y tipo de sujeto
+   (con confirmación en modal en cambios directos). La versión del
    reglamento se crea automáticamente; esta etapa es donde definís su contenido.
    El asistente marca esta etapa completa cuando hay al menos un rubro y todos
    tienen una especialidad asignada; no exige publicar todavía. La escala `1–5`
    se aplica automáticamente; no hay que elegirla.
-3. **Comparsas y orden:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
+3. **Comparsas y figuras:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
-   como Reina), sujetos `GRUPO` con sus integrantes (altas y bajas con
-   confirmación) y una representación textual opcional por sujeto, y orden de
-   salida por jornada en `DRAFT` (guardado protegido por modal).
-4. **Planilla y habilitación:** botón único **Preparar y sincronizar planillas**
-    (crea automáticamente los sujetos de comparsa, genera la planilla base y
+    como Reina, con confirmación en modal al asignar o quitar rubros), parejas en el
+    mismo panel de participantes y sujetos `GRUPO` con sus integrantes (altas y bajas con
+   confirmación en modal), renombrado con confirmación y una representación textual opcional por sujeto (guardado con confirmación).
+4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
+    (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para
-     **Ajustar excepciones por noche**, publicación de versión cuando el checklist
-     esté completo y apertura de edición y jornadas con confirmación en modal.
+     **Ajustar excepciones por noche**, configuración del **Orden de pasada**
+     directamente dentro de cada jornada en `DRAFT` (con guardado protegido por
+     modal y sincronización automática de la planilla de esa jornada) y apertura
+     de edición y jornadas con confirmación en modal. Abrir la edición no publica
+     ni congela nada: el reglamento se publica automáticamente **al abrir la
+     primera jornada**, si el checklist está completo. Las jornadas futuras no
+     requieren orden de pasada para abrir la edición ni las jornadas previas:
+     cada jornada exige su propio orden de pasada recién al momento de abrirla.
      Al abrir la primera jornada se muestra un aviso persistente de congelación
-     del reglamento y padrón. Las selecciones de planilla de otras jornadas que
-     sigan en borrador se pueden completar desde **Ajustar excepciones por noche**;
-     una jornada ya abierta queda en solo lectura.
+     del reglamento y padrón; las jornadas posteriores en borrador siguen
+     admitiendo su orden de pasada y la sincronización de sus planillas hasta
+     su apertura.
 
-Usa **Volver a ediciones** para cambiar de año. En **Ediciones**, **Eliminar**
-borra la edición completa tras confirmar en un modal. Se bloquea solo si una
+Usa **Volver a mis eventos** para cambiar de año. En **Mis eventos**, **Eliminar definitivamente**
+borra la edición completa tras confirmar en doble modal. Se bloquea solo si una
 noche competitiva está en votación. La eliminación es definitiva y no deja una
 constancia nueva.
 
-1. **Administrador:** elige la noche al crear una asignación. El selector oculta
+### Anotar cordoneras u otras parejas
+
+1. En **Categorías y rubros**, el rubro debe tener **Qué se puntúa: Pareja** y
+   las especialidades que lo evalúan.
+2. En **Comparsas y figuras**, abrí **Participantes** de la comparsa y pulsá
+   **Agregar participante**. Marcá el rubro, por ejemplo **Mejores Cordoneras del Carnaval**.
+3. Completá **Primer integrante** y **Segundo integrante**, pulsá **Guardar pareja**
+   y confirmá. Se muestra una ficha con ambos nombres y sus rubros; cada pareja
+   recibe una puntuación conjunta por especialidad.
+4. Usá las casillas de la ficha para agregar o quitar rubros, siempre con
+   confirmación. Una pareja no se asigna automáticamente a otros rubros de parejas.
+5. En **Planilla y apertura**, prepará y sincronizá las planillas para las jornadas.
+
+Las parejas cargadas anteriormente aparecen en este panel, incluso sin un rubro.
+**Editar integrantes** permite reemplazar su nombre anterior por ambos nombres
+sin perder la identidad ni las asignaciones. Las filas generadas con el flujo
+anterior se conservan: revisá sus rubros y desmarcá los incorrectos mientras el
+reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
+
+### Asignaciones y operación por rol
+
+1. **Administrador:** en **Asignaciones de jurado** elegí primero el **Evento**
+   (por defecto, el más reciente). Noches, especialidades, cobertura y el alta
+   quedan limitadas a esa edición, así que no se repiten nombres entre eventos
+   con el mismo nombre. Después elegí la noche al crear una asignación. El selector oculta
    a los jurados con una asignación activa en esa misma noche, pero no en otras;
    las asignaciones revocadas no los excluyen. Si se usará el flujo de suplencias,
    registra dos suplentes por asignación antes de abrir la noche. Guarda las
    filas definitivas por noche y especialidad. La apertura congela las filas y
    el registro de planillas esperadas.
-2. **Jurado:** abre su asignación con conexión. La interfaz guía la evaluación
+2. **Jurado:** abre su asignación con conexión (que almacena las lecturas más
+   recientes en `carnavales-cache-offline` junto con la shell PWA en `sw.js`). La interfaz guía la evaluación
    ítem por ítem (mostrando el logo de la comparsa cuando está cargado) con
-   confirmación por voto. Si la conexión se corta con la planilla abierta, puede
-   seguir puntuando y confirmar. **Pendiente de recepción** significa que está
+   confirmación por voto. Si la conexión se corta o el servidor falla (`5xx`), puede
+   consultar sus asignaciones y su planilla guardadas, seguir puntuando y confirmar localmente. **Pendiente de recepción** significa que está
    guardada en el dispositivo; **Recibida** significa que el servidor dio acuse
-   y el navegador lo guardó. Para volver a abrirla usa el mismo perfil del
-   navegador y necesita conexión.
+   y el navegador lo guardó. Si la sesión vence durante el envío (`401`), la planilla pendiente se conserva intacta para enviarla tras volver a iniciar sesión en el mismo perfil del navegador.
 3. **Escribano:** la **Mesa de Escribano** elige el evento una sola vez, arriba
    (por defecto, el que tiene la votación sin cerrar), y abre en **Resumen**: los
-   pasos del evento en orden, con el actual destacado. En **Cierre de noche** ve
+   pasos del evento en orden, con el actual destacado. En **Supervisión de jornada**
+   monitorea la noche competitiva en vivo en cuatro pestañas (**Resumen** con
+   conteos de planillas en carga, confirmadas y reemplazadas; **Jurados** con
+   progreso parcial reportado por cada jurado sin exponer puntajes; **Planillas**
+   con avance por comparsa; y **Custodia** con verificación bajo demanda de la
+   huella SHA-256 de cada planilla sellada, emisión/descarga/verificación de
+   **actas individuales en PDF** por planilla recibida e impresión en **lote** de
+   todas las actas de la jornada para firma manuscrita de jurado y escribano), con
+   atajo a **Cierre de noche**
+   apenas llegan todas las planillas esperadas. En **Cierre de noche** ve
    las noches de ese evento; la que está en votación queda elegida y su estado se
    actualiza solo cada pocos segundos. Si
    falta un acuse, puede pulsar **Actualizar estado**. Cuando se habilite

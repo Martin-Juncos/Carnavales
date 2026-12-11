@@ -20,13 +20,22 @@ export const tiposDeSujeto = new Set([
   "COMPARSA",
 ]);
 
-const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url";
+const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url, color_primario";
 const columnasParticipante = "id, edicion_id, nombre_completo, es_menor, activo";
 const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion";
 const largoMaximoRepresentacion = 1000;
 
 const PATRON_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO_DATA_URL = 400000;
+const PATRON_COLOR_PRIMARIO = /^#[0-9a-fA-F]{6}$/;
+const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uuidEnCuerpo(valor, codigo, mensaje) {
+  if (typeof valor !== "string" || !PATRON_UUID.test(valor.trim())) {
+    throw new ErrorConfiguracion(codigo, mensaje);
+  }
+  return valor.trim().toLowerCase();
+}
 
 function normalizarLogoDataUrl(valor) {
   if (valor === undefined || valor === null || valor === "") return null;
@@ -34,6 +43,19 @@ function normalizarLogoDataUrl(valor) {
     throw new ErrorConfiguracion("logo_invalido", "El logo debe ser una imagen PNG, JPG o WebP de hasta 300 KB.");
   }
   return valor;
+}
+
+function normalizarColorPrimario(valor) {
+  if (valor === undefined || valor === null || valor === "") return null;
+  if (typeof valor !== "string") {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  const limpio = valor.trim();
+  if (limpio === "") return null;
+  if (!PATRON_COLOR_PRIMARIO.test(limpio)) {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  return limpio.toLowerCase();
 }
 
 function filaAComparsa(fila) {
@@ -44,6 +66,7 @@ function filaAComparsa(fila) {
     categoria: fila.categoria,
     activa: fila.activa,
     logoDataUrl: fila.logo_data_url ?? null,
+    colorPrimario: fila.color_primario ?? null,
   };
 }
 
@@ -71,7 +94,7 @@ function filaASujeto(fila) {
 }
 
 // Traduce las violaciones de la base a errores de dominio; las demás se relanzan.
-function traducirErrorPadron(error) {
+function traducirErrorPadron(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514") {
     if (mensaje.includes("PADRON_CONGELADO")) {
@@ -104,17 +127,18 @@ function traducirErrorPadron(error) {
       return new ErrorConfiguracion("orden_existente", "Dos comparsas no pueden ocupar el mismo lugar de la noche.");
     }
   }
+  // En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 y PostgreSQL <= 17 devuelve 23503.
+  if (error.code === "23001" || (esBorrado && error.code === "23503")) {
+    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
+  }
   if (error.code === "23503") {
     return new ErrorConfiguracion("referencia_inexistente", "Alguna referencia no existe en la edición.");
-  }
-  if (error.code === "23001") {
-    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
   }
   return error;
 }
 
 // Ejecuta la operación en una transacción con auditoría y traduce errores de la base.
-async function transaccion(pool, operacion) {
+async function transaccion(pool, operacion, { esBorrado = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -123,7 +147,7 @@ async function transaccion(pool, operacion) {
     return resultado;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    throw traducirErrorPadron(error);
+    throw traducirErrorPadron(error, { esBorrado });
   } finally {
     client.release();
   }
@@ -184,17 +208,19 @@ export async function crearComparsa(pool, { edicionId, actorId, datos }) {
   const activa =
     datos?.activa === undefined ? true : normalizarBooleano(datos.activa, "activa_invalida");
   const logoDataUrl = normalizarLogoDataUrl(datos?.logoDataUrl);
+  const colorPrimario = normalizarColorPrimario(datos?.colorPrimario);
 
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [fila] } = await client.query(
-      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url, color_primario)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${columnasComparsa}`,
-      [edicionId, nombre, categoria, activa, logoDataUrl],
+      [edicionId, nombre, categoria, activa, logoDataUrl, colorPrimario],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "comparsa_creada",
       entidadTipo: "comparsa",
       entidadId: fila.id,
@@ -213,6 +239,9 @@ export async function actualizarComparsa(pool, { edicionId, comparsaId, actorId,
   if (camposPresentes(datos, ["logoDataUrl"]).length) {
     cambios.logo_data_url = normalizarLogoDataUrl(datos.logoDataUrl);
   }
+  if (camposPresentes(datos, ["colorPrimario"]).length) {
+    cambios.color_primario = normalizarColorPrimario(datos.colorPrimario);
+  }
 
   return transaccion(pool, async (client) => {
     const fila = await actualizarFila(client, {
@@ -227,6 +256,7 @@ export async function actualizarComparsa(pool, { edicionId, comparsaId, actorId,
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "comparsa_actualizada",
       entidadTipo: "comparsa",
       entidadId: comparsaId,
@@ -251,7 +281,7 @@ export async function eliminarComparsa(pool, { edicionId, comparsaId, actorId })
       entidadTipo: "comparsa",
       entidadId: comparsaId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -283,6 +313,7 @@ export async function crearParticipante(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "participante_creado",
       entidadTipo: "participante",
       entidadId: fila.id,
@@ -316,6 +347,7 @@ export async function actualizarParticipante(pool, { edicionId, participanteId, 
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "participante_actualizado",
       entidadTipo: "participante",
       entidadId: participanteId,
@@ -350,10 +382,15 @@ export async function listarSujetos(pool, { edicionId, comparsaId }) {
 function normalizarSujeto(datos) {
   const tipoSujeto = normalizarTipoSujeto(datos?.tipoSujeto);
   if (tipoSujeto === "PERSONA") {
-    if (typeof datos?.participanteId !== "string" || datos.participanteId.trim() === "") {
-      throw new ErrorConfiguracion("sujeto_datos_invalidos", "Una persona requiere un participante.");
-    }
-    return { tipoSujeto, participanteId: datos.participanteId.trim(), nombre: null };
+    return {
+      tipoSujeto,
+      participanteId: uuidEnCuerpo(
+        datos?.participanteId,
+        "sujeto_datos_invalidos",
+        "Una persona requiere un participante válido.",
+      ),
+      nombre: null,
+    };
   }
   if (datos?.participanteId !== undefined && datos.participanteId !== null) {
     throw new ErrorConfiguracion("sujeto_datos_invalidos", "Solo una persona referencia a un participante.");
@@ -387,6 +424,7 @@ export async function crearSujeto(pool, { edicionId, comparsaId, actorId, datos 
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "sujeto_creado",
       entidadTipo: "sujeto_evaluable",
       entidadId: fila.id,
@@ -440,34 +478,40 @@ export async function listarIntegrantesGrupo(pool, { edicionId, sujetoId }) {
 }
 
 export async function agregarIntegranteGrupo(pool, { edicionId, sujetoId, participanteId, actorId }) {
+  const participanteIdNorm = uuidEnCuerpo(
+    participanteId,
+    "campos_invalidos",
+    "El participante debe ser un identificador válido.",
+  );
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
     await exigirSujetoGrupo(client, edicionId, sujetoId);
     const { rows: [participante] } = await client.query(
       "SELECT id FROM participante WHERE id = $1 AND edicion_id = $2",
-      [participanteId, edicionId],
+      [participanteIdNorm, edicionId],
     );
     if (!participante) {
       throw new ErrorConfiguracion("participante_inexistente", "El participante no existe en la edición.");
     }
     const { rowCount } = await client.query(
       "SELECT 1 FROM integrante_grupo WHERE sujeto_id = $1 AND participante_id = $2",
-      [sujetoId, participanteId],
+      [sujetoId, participanteIdNorm],
     );
     if (rowCount > 0) {
       throw new ErrorConfiguracion("integrante_ya_en_grupo", "La persona ya es integrante de este grupo.");
     }
     await client.query(
       "INSERT INTO integrante_grupo (edicion_id, sujeto_id, participante_id) VALUES ($1, $2, $3)",
-      [edicionId, sujetoId, participanteId],
+      [edicionId, sujetoId, participanteIdNorm],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "integrante_grupo_agregado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
     });
-    return { participanteId, sujetoId };
+    return { participanteId: participanteIdNorm, sujetoId };
   });
 }
 
@@ -484,6 +528,7 @@ export async function quitarIntegranteGrupo(pool, { edicionId, sujetoId, partici
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "integrante_grupo_quitado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
@@ -520,6 +565,7 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
     });
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "sujeto_actualizado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
@@ -544,7 +590,7 @@ export async function eliminarSujeto(pool, { edicionId, sujetoId, actorId }) {
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -584,12 +630,9 @@ export async function guardarOrdenPresentacion(pool, { edicionId, nocheId, actor
     throw new ErrorConfiguracion("orden_invalido", "El orden debe enviarse como lista de comparsas.");
   }
   const normalizados = items.map((item) => ({
-    comparsaId: typeof item?.comparsaId === "string" ? item.comparsaId.trim() : "",
+    comparsaId: uuidEnCuerpo(item?.comparsaId, "orden_invalido", "Cada posición necesita una comparsa válida."),
     orden: normalizarOrden(item?.orden),
   }));
-  if (normalizados.some((item) => item.comparsaId === "")) {
-    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita una comparsa.");
-  }
   if (new Set(normalizados.map((item) => item.comparsaId)).size !== normalizados.length) {
     throw new ErrorConfiguracion("orden_existente", "Una comparsa aparece más de una vez en el orden.");
   }
@@ -626,6 +669,7 @@ export async function guardarOrdenPresentacion(pool, { edicionId, nocheId, actor
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "orden_presentacion_guardado",
       entidadTipo: "noche",
       entidadId: nocheId,

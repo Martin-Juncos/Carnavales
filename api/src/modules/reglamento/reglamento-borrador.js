@@ -9,7 +9,7 @@ import { tiposDeSujeto } from "../padron/padron-evento.js";
 const tiposDeRubro = new Set(["NOMINATIVO", "ALEATORIO"]);
 const modalidadesDePremio = new Set(["INDIVIDUAL", "GRUPAL"]);
 
-function traducirErrorReglamento(error) {
+function traducirErrorReglamento(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514" && mensaje.includes("VERSION_NO_BORRADOR")) {
     return new ErrorConfiguracion("version_no_borrador", "La versión ya no está en borrador y no admite cambios.");
@@ -31,20 +31,22 @@ function traducirErrorReglamento(error) {
       return new ErrorConfiguracion("orden_existente", "Ya existe una categoría con ese orden en la versión.");
     }
   }
+  // En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 y PostgreSQL <= 17 devuelve 23503.
+  const esRestriccionBorrado = error.code === "23001" || (esBorrado && error.code === "23503");
   // Borrar una categoría que tiene rubros: Postgres informa que la clave sigue referenciada.
-  if (error.code === "23001" && error.constraint === "rubro_version_categoria_fk") {
+  if (esRestriccionBorrado && error.constraint === "rubro_version_categoria_fk") {
     return new ErrorConfiguracion("categoria_con_rubros", "La categoría tiene rubros asignados. Quitalos antes de borrarla.");
+  }
+  if (esRestriccionBorrado) {
+    return new ErrorConfiguracion("con_dependencias", "El elemento tiene historial asociado y no puede borrarse.");
   }
   if (error.code === "23503") {
     return new ErrorConfiguracion("referencia_inexistente", "Alguna referencia no existe en la edición.");
   }
-  if (error.code === "23001") {
-    return new ErrorConfiguracion("con_dependencias", "El elemento tiene historial asociado y no puede borrarse.");
-  }
   return error;
 }
 
-async function transaccion(pool, operacion) {
+async function transaccion(pool, operacion, { esBorrado = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -53,7 +55,7 @@ async function transaccion(pool, operacion) {
     return resultado;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    throw traducirErrorReglamento(error);
+    throw traducirErrorReglamento(error, { esBorrado });
   } finally {
     client.release();
   }
@@ -256,6 +258,7 @@ export async function crearElemento(pool, { edicionId, versionId, entidad, actor
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: `${entidad.nombre}_creado`,
       entidadTipo: entidad.tabla,
       entidadId: fila.id,
@@ -283,6 +286,7 @@ export async function actualizarElemento(pool, { edicionId, versionId, elementoI
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: `${entidad.nombre}_actualizado`,
       entidadTipo: entidad.tabla,
       entidadId: elementoId,
@@ -308,7 +312,7 @@ export async function eliminarElemento(pool, { edicionId, versionId, elementoId,
       entidadTipo: entidad.tabla,
       entidadId: elementoId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // Reemplaza las especialidades que evalúan un rubro. Solo acepta especialidades de la misma edición.
@@ -325,7 +329,17 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
   }
 
   return transaccion(pool, async (client) => {
-    await exigirVersion(client, edicionId, versionId);
+    // Serializa reemplazos y publicación, incluso si la selección no cambia.
+    const { rows: [version] } = await client.query(
+      "SELECT estado FROM version_reglamento WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
+      [versionId, edicionId],
+    );
+    if (!version) {
+      throw new ErrorConfiguracion("version_inexistente", "La versión no existe en la edición.");
+    }
+    if (version.estado !== "BORRADOR") {
+      throw new ErrorConfiguracion("version_no_borrador", "La versión ya no está en borrador y no admite cambios.");
+    }
     const { rows: existentes } = await client.query(
       "SELECT id FROM rubro_version WHERE id = $1 AND version_id = $2 AND edicion_id = $3",
       [rubroId, versionId, edicionId],
@@ -333,16 +347,22 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
     if (existentes.length === 0) {
       throw new ErrorConfiguracion("rubro_inexistente", "El rubro no existe en la versión.");
     }
-    await client.query("DELETE FROM rubro_especialidad WHERE rubro_version_id = $1", [rubroId]);
+    // Conserva los vínculos que siguen seleccionados: pueden tener filas de planilla.
+    await client.query(
+      "DELETE FROM rubro_especialidad WHERE rubro_version_id = $1 AND NOT (especialidad_id = ANY($2::uuid[]))",
+      [rubroId, ids],
+    );
     for (const especialidadId of ids) {
       await client.query(
         `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
-         VALUES ($1, $2, $3)`,
+         VALUES ($1, $2, $3)
+         ON CONFLICT (rubro_version_id, especialidad_id) DO NOTHING`,
         [rubroId, especialidadId, edicionId],
       );
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "rubro_especialidades_guardadas",
       entidadTipo: "rubro_version",
       entidadId: rubroId,
@@ -386,6 +406,7 @@ export async function reordenarRubros(pool, { edicionId, versionId, actorId, ite
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "rubros_reordenados",
       entidadTipo: "rubro_version",
       entidadId: versionId,
@@ -418,6 +439,7 @@ export async function guardarEscala(pool, { edicionId, versionId, actorId, datos
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "escala_guardada",
       entidadTipo: "escala_puntaje_version",
       entidadId: versionId,

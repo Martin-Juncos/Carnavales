@@ -14,6 +14,7 @@ export function ErrorModal({
   message = 'Email y/o contraseña incorrecto',
   recoveryHref = '#recuperar-contrasena',
   recoveryLabel = 'Olvidé mi contraseña',
+  onRecovery,
   onClose,
 }) {
   const messageId = useId();
@@ -30,7 +31,11 @@ export function ErrorModal({
       footer={(
         <>
           {recoveryLabel && (
-            <a className={styles.link} href={recoveryHref}>
+            <a
+              className={styles.link}
+              href={recoveryHref}
+              onClick={onRecovery ? (evento) => { evento.preventDefault(); onRecovery(); } : undefined}
+            >
               {recoveryLabel}
             </a>
           )}

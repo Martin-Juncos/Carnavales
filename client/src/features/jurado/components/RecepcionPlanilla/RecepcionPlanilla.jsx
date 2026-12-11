@@ -3,7 +3,26 @@ import { guardarRespuestaRecepcion } from "../../utils/planilla-local.js";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
 const transitorios = new Set([429, 502, 503, 504]);
-const maxIntentos = 3;
+const maxIntentos = 5;
+const esperasBaseMs = [500, 2_000, 6_000, 15_000];
+
+function crearSenalConTimeout(padre, ms) {
+  const hijo = new AbortController();
+  const abortar = () => hijo.abort();
+  if (padre.aborted) {
+    hijo.abort();
+    return { signal: hijo.signal, limpiar: () => {} };
+  }
+  padre.addEventListener("abort", abortar, { once: true });
+  const id = setTimeout(abortar, ms);
+  return {
+    signal: hijo.signal,
+    limpiar: () => {
+      clearTimeout(id);
+      padre.removeEventListener("abort", abortar);
+    },
+  };
+}
 
 function acuseValido(cuerpo, envio) {
   return cuerpo?.estado === "RECIBIDA" && cuerpo.operationId === envio.operationId
@@ -29,7 +48,7 @@ function IconoConflicto() {
   );
 }
 
-export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, setCarga, dispositivoId, onVolver }) {
+export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, setCarga, dispositivoId, onVolver, onReautenticar }) {
   const [intentoManual, setIntentoManual] = useState(0);
   const [estado, setEstado] = useState("pendiente");
   const intentos = useRef(0);
@@ -57,13 +76,13 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
       setEstado("enviando");
       intentos.current += 1;
       let respuesta;
+      const peticion = crearSenalConTimeout(controlador.signal, 6000);
       try {
-        respuesta = await api.recibirPlanillaJurado(
-          envio,
-          AbortSignal.any([controlador.signal, AbortSignal.timeout(6000)]),
-        );
+        respuesta = await api.recibirPlanillaJurado(envio, peticion.signal);
       } catch {
         // Una desconexión o timeout puede ocurrir después de recibir la planilla.
+      } finally {
+        peticion.limpiar();
       }
       if (controlador.signal.aborted) return;
       ocupado = false;
@@ -81,97 +100,124 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         } catch {
           if (!controlador.signal.aborted) setEstado(conflicto ? "conflicto" : "almacenamiento");
         }
+      } else if (respuesta?.status === 401) {
+        detenido.current = true;
+        intentos.current = maxIntentos;
+        setEstado("sesion_expirada");
       } else {
         setEstado("error");
         if ((!respuesta || transitorios.has(respuesta.status)) && intentos.current < maxIntentos) {
-          temporizador = setTimeout(enviar, 200 * 2 ** (intentos.current - 1) * (1 + Math.random()));
+          const base = esperasBaseMs[intentos.current - 1] ?? 15_000;
+          const espera = base + Math.round(Math.random() * Math.min(base * 0.5, 5_000));
+          temporizador = setTimeout(enviar, espera);
         } else {
           intentos.current = maxIntentos;
         }
       }
     }
-    function alConectar() { void enviar(); }
+    function iniciarEnvio() { void enviar(); }
+    function alReconectar() {
+      if (detenido.current) return;
+      intentos.current = 0;
+      void enviar();
+    }
     // StrictMode cancela la primera suscripción sin consumir un intento.
-    queueMicrotask(alConectar);
-    window.addEventListener("online", alConectar);
+    queueMicrotask(iniciarEnvio);
+    window.addEventListener("online", alReconectar);
     return () => {
       controlador.abort();
       clearTimeout(temporizador);
-      window.removeEventListener("online", alConectar);
+      window.removeEventListener("online", alReconectar);
     };
   }, [api, asignacionId, dispositivoId, guardar, intentoManual, juradoId, local, setCarga, verificable]);
 
   const esConflicto = Boolean(local.conflicto || estado === "conflicto");
-  const claseTarjeta = esConflicto
-    ? `${styles.stateCard} ${styles.stateCardDanger}`
-    : `${styles.stateCard} ${styles.stateCardWarning}`;
+  const claseEmblema = esConflicto
+    ? `${styles.receiptEmblem} ${styles.receiptEmblemDanger}`
+    : `${styles.receiptEmblem} ${styles.receiptEmblemWarning}`;
 
   return (
-    <article className={claseTarjeta}>
-      <div className={styles.stateHeader}>
-        <div className={styles.stateHeadingGroup} style={{ color: esConflicto ? "var(--color-jurado-danger)" : "var(--color-jurado-warning)" }}>
+    <div className={styles.receiptWrap}>
+      <article className={styles.receiptCard}>
+        <div className={claseEmblema} aria-hidden="true">
           {esConflicto ? <IconoConflicto /> : <IconoSinConexion />}
-          <h3 className={styles.stateHeading}>{esConflicto ? "Conflicto de recepción" : "Envío de planilla"}</h3>
         </div>
-        <span className={`${styles.badge} ${esConflicto ? styles.badgeDanger : styles.badgeWarning}`}>
-          {esConflicto ? "Reintentos detenidos" : estado === "enviando" ? "Enviando…" : "Confirmada localmente"}
-        </span>
-      </div>
 
-      <p role="status" className={styles.stateCopy}>
-        <strong>Pendiente de recepción</strong>. La planilla está bloqueada en este dispositivo.
-      </p>
+        <h3 className={styles.receiptTitle}>
+          {esConflicto
+            ? "Conflicto al enviar"
+            : estado === "enviando"
+              ? "Enviando planilla…"
+              : "Planilla pendiente de envío"}
+        </h3>
 
-      {!verificable ? (
-        <p className={styles.stateCopy}>
-          No se puede enviar una planilla sin una versión verificable y una selección congelada.
+        <p className={styles.receiptContext}>
+          {planilla.noche.nombre} · {planilla.especialidad.nombre}
         </p>
-      ) : esConflicto ? (
-        <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>
-          El servidor rechazó el envío. La planilla sigue bloqueada; no se reintentará automáticamente.
-        </p>
-      ) : (
-        <>
-          {estado === "error" ? (
-            <p className={`${styles.banner} ${styles.bannerWarning}`}>
-              No se pudo obtener el acuse del servidor.
-            </p>
-          ) : null}
-          {estado === "almacenamiento" ? (
-            <p className={`${styles.banner} ${styles.bannerAlert}`}>
-              No se pudo guardar el acuse en este dispositivo.
-            </p>
-          ) : null}
-        </>
-      )}
 
-      {local.operationId ? (
-        <div className={styles.stateMetaBox}>
-          ID de operación: {local.operationId}
+        <p role="status" className={styles.receiptMessage}>
+          <strong>Pendiente de recepción</strong>. Tus votos quedaron guardados en este dispositivo.
+        </p>
+
+        {!verificable ? (
+          <p className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
+            No se puede enviar una planilla sin una versión verificable y una selección congelada.
+          </p>
+        ) : esConflicto ? (
+          <p role="alert" className={`${styles.banner} ${styles.bannerAlert} ${styles.receiptAlert}`}>
+            El servidor rechazó el envío. La planilla sigue bloqueada; no se reintentará automáticamente.
+          </p>
+        ) : (
+          <>
+            {estado === "error" ? (
+              <p className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
+                No se pudo obtener el acuse del servidor.
+              </p>
+            ) : null}
+            {estado === "sesion_expirada" ? (
+              <p role="alert" className={`${styles.banner} ${styles.bannerAlert} ${styles.receiptAlert}`}>
+                Tu sesión venció. Volvé a iniciar sesión en este dispositivo para enviar la planilla pendiente (tus votos siguen guardados localmente).
+              </p>
+            ) : null}
+            {estado === "almacenamiento" ? (
+              <p className={`${styles.banner} ${styles.bannerAlert} ${styles.receiptAlert}`}>
+                No se pudo guardar el acuse en este dispositivo.
+              </p>
+            ) : null}
+          </>
+        )}
+
+        <div className={styles.receiptActions}>
+          {estado === "sesion_expirada" && onReautenticar ? (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={() => void onReautenticar()}
+            >
+              Volver a iniciar sesión
+            </button>
+          ) : null}
+          {verificable && !esConflicto ? (
+            <button
+              type="button"
+              className={estado === "sesion_expirada" && onReautenticar ? styles.btnSecondary : styles.btnPrimary}
+              disabled={estado === "enviando"}
+              onClick={() => {
+                intentos.current = 0;
+                detenido.current = false;
+                setIntentoManual((anterior) => anterior + 1);
+              }}
+            >
+              Reintentar ahora
+            </button>
+          ) : null}
+          {onVolver ? (
+            <button type="button" className={styles.btnSecondary} onClick={onVolver}>
+              Volver a las asignaciones
+            </button>
+          ) : null}
         </div>
-      ) : null}
-
-      <div className={styles.stateActions}>
-        {verificable && !esConflicto ? (
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            disabled={estado === "enviando"}
-            onClick={() => {
-              intentos.current = 0;
-              detenido.current = false;
-              setIntentoManual((anterior) => anterior + 1);
-            }}
-          >
-            Reintentar ahora
-          </button>
-        ) : null}
-        {onVolver ? (
-          <button type="button" className={styles.btnSecondary} onClick={onVolver}>
-            Volver a las asignaciones
-          </button>
-        ) : null}
-      </div>
-    </article>
+      </article>
+    </div>
   );
 }

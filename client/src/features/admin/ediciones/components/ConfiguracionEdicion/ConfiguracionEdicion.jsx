@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Modal } from "../../../../../components/Modal/Modal.jsx";
+import { Button } from "../../../../../components/Button/Button.jsx";
 import { PasoReglamento } from "../../PasoReglamento.jsx";
 import { PasoPadron } from "../../PasoPadron.jsx";
-import { PasoOrdenSalida } from "../../PasoOrdenSalida.jsx";
 import { PasoPlanillaYHabilitacion } from "../../PasoPlanillaYHabilitacion.jsx";
 import { crearClientePlanillasNoche } from "../../api/planillas-noche-api.js";
 import {
@@ -9,6 +10,7 @@ import {
   PASOS_EDICION as PASOS,
   cargarResumenEdicion,
   estadosDePasos,
+  formatearFechaNoche,
   progresoDeEdicion,
 } from "../../resumen-edicion.js";
 import styles from "../../ConfiguracionEdicion.module.css";
@@ -21,6 +23,24 @@ const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
 const estadoEdicion = { CONFIGURING: "En preparación", OPEN: "Abierta", CLOSED: "Cerrada" };
 const tipoNoche = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
+function camposNoche(campos) {
+  const fecha = campos.get("fecha");
+  return {
+    tipo: campos.get("tipo"),
+    cuentaParaPuntaje: campos.has("cuentaParaPuntaje"),
+    ...(fecha && { fecha }),
+  };
+}
+
+function camposNocheEdicion(campos) {
+  const fecha = campos.get("fecha");
+  return {
+    tipo: campos.get("tipo"),
+    cuentaParaPuntaje: campos.has("cuentaParaPuntaje"),
+    fecha: fecha || null,
+  };
+}
+
 function codigoDeEspecialidad(nombre, especialidades) {
   const base = nombre.normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase()
     .replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "ESPECIALIDAD";
@@ -32,8 +52,6 @@ function codigoDeEspecialidad(nombre, especialidades) {
 
 export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planillas = planillasPorDefecto }) {
   const titulo = useId();
-  const tituloPadron = useId();
-  const tituloOrden = useId();
   const encabezado = useRef(null);
   const [pasoActivo, setPasoActivo] = useState("jornadas");
   const [noches, setNoches] = useState([]);
@@ -45,6 +63,9 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const [versionActiva, setVersionActiva] = useState(edicion.version ?? null);
   const [errorVersion, setErrorVersion] = useState("");
   const [recargaVersion, setRecargaVersion] = useState(0);
+  const [confirmarNuevaVersion, setConfirmarNuevaVersion] = useState(false);
+  const [creandoVersion, setCreandoVersion] = useState(false);
+  const [avisoVersion, setAvisoVersion] = useState("");
 
   // Los listados de noches y especialidades también alimentan el conteo del progreso.
   const registrarNoches = useCallback((items) => {
@@ -60,7 +81,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   // El progreso y el estado del reglamento se releen solos, para reflejar lo que cargan otros
   // administradores. Cada paso refresca además sus propias listas.
-  const { pulso, enLinea } = useActualizacionEnVivo();
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmarNuevaVersion || creandoVersion });
 
   // Relee los conteos al cambiar de etapa, para reflejar lo que se cargó en otra etapa (p. ej. comparsas).
   useEffect(() => {
@@ -100,8 +121,33 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
     return () => controlador.abort();
   }, [api, edicion.id, edicion.version, pulso, recargaVersion]);
 
+  async function crearVersionCorreccion() {
+    if (creandoVersion || !versionActiva?.id || typeof api.crearVersionDesdePublicada !== "function") return;
+    setCreandoVersion(true);
+    setAvisoVersion("");
+    setErrorVersion("");
+    try {
+      const res = await api.crearVersionDesdePublicada(edicion.id, versionActiva.id);
+      if (res.ok) {
+        setVersionActiva(res.cuerpo);
+        setAvisoVersion(`Versión ${res.cuerpo.numero} creada en borrador. Podés corregir y volver a sincronizar.`);
+        setRecargaVersion((n) => n + 1);
+      } else {
+        setErrorVersion(res.cuerpo?.mensaje ?? "No se pudo crear la versión nueva.");
+      }
+    } catch {
+      setErrorVersion("No se pudo crear la versión nueva. Revisá la conexión.");
+    } finally {
+      setCreandoVersion(false);
+      setConfirmarNuevaVersion(false);
+    }
+  }
+
   const soloLectura = estadoActual === "CLOSED";
   const congelado = noches.some((n) => n.estado !== "DRAFT");
+  const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
+    && versionActiva.estado !== "BORRADOR"
+    && typeof api.crearVersionDesdePublicada === "function";
   const pasos = estadosDePasos({ estado: estadoActual, ...resumen });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);
@@ -120,7 +166,11 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             <strong>{estadoEdicion[estadoActual] ?? estadoActual}.</strong>{" "}
             {soloLectura
               ? "La votación completa está cerrada; la configuración queda en solo lectura."
-              : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
+              : congelado
+                ? "El reglamento y las comparsas están congelados; gestioná las jornadas pendientes desde el paso 4."
+                : estadoActual === "OPEN"
+                  ? "La operación está habilitada. Completá el reglamento y las planillas antes de abrir la primera jornada."
+                  : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
           </p>
         </div>
         <IndicadorEnVivo enLinea={enLinea} />
@@ -135,9 +185,23 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
         </div>
       )}
 
+      {avisoVersion && <p className="admin-aviso" role="status">{avisoVersion}</p>}
+
+      {puedeCrearVersion && (
+        <div className={styles.freezeBanner} role="status">
+          <p>
+            El reglamento está publicado. Si falta completar la planilla base, creá una versión
+            nueva en borrador: la publicada se conserva y podés volver a sincronizar.
+          </p>
+          <button type="button" onClick={() => setConfirmarNuevaVersion(true)}>
+            Crear versión nueva para corregir
+          </button>
+        </div>
+      )}
+
       {congelado && !soloLectura && (
         <div className={styles.freezeBanner} role="status">
-          Desde que se abrió la primera noche, el reglamento y las comparsas quedan en solo lectura.
+          Desde que se abrió la primera noche, el reglamento y las comparsas quedan en solo lectura. Todavía podés definir el orden de pasada y abrir las jornadas pendientes.
         </div>
       )}
 
@@ -188,15 +252,30 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           <Coleccion
             edicionId={edicion.id} titulo="Noches" nombreColeccion="noches" accion="Agregar noche"
             listar={api.listarNochesEdicion} crear={api.crearNocheEdicion}
+            actualizar={api.actualizarNocheEdicion} tituloEdicion="Editar noche"
             alAgregar={alAgregar} alCargar={registrarNoches}
-            ordenAutomatico soloLectura={soloLectura}
+            ordenAutomatico soloLectura={soloLectura} placeholderNombre="Ej: Noche 1"
+            puedeEditarItem={(noche) => noche.estado === "DRAFT"}
             columnas={["Orden", "Nombre", "Fecha", "Tipo", "Estado"]}
-            celdas={(noche) => [noche.orden, noche.nombre, noche.fecha ?? "Sin fecha", tipoNoche[noche.tipo] ?? noche.tipo,
+            celdas={(noche) => [noche.orden, noche.nombre, formatearFechaNoche(noche.fecha), tipoNoche[noche.tipo] ?? noche.tipo,
               estadoNoche[noche.estado] ?? noche.estado]}
-            construir={(campos) => {
-              const fecha = campos.get("fecha");
-              return { tipo: campos.get("tipo"), cuentaParaPuntaje: campos.has("cuentaParaPuntaje"), ...(fecha && { fecha }) };
-            }}
+            construir={camposNoche}
+            construirEdicion={camposNocheEdicion}
+            camposEdicion={(noche) => (
+              <>
+                <label>Fecha (opcional)<input name="fecha" type="date" defaultValue={noche.fecha ?? ""} /></label>
+                <label>Tipo
+                  <select name="tipo" defaultValue={noche.tipo}>
+                    <option value="COMPETENCIA">Competitiva</option>
+                    <option value="PREMIACION">Premiación</option>
+                  </select>
+                </label>
+                <label className="admin-casilla">
+                  <input name="cuentaParaPuntaje" type="checkbox" defaultChecked={noche.cuentaParaPuntaje !== false} />
+                  Cuenta para puntaje
+                </label>
+              </>
+            )}
           >
             <label>Fecha (opcional)<input name="fecha" type="date" /></label>
             <label>Tipo<select name="tipo"><option value="COMPETENCIA">Competitiva</option><option value="PREMIACION">Premiación</option></select></label>
@@ -206,13 +285,26 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           <Coleccion
             edicionId={edicion.id} titulo="Especialidades" nombreColeccion="especialidades" accion="Agregar especialidad"
             listar={api.listarEspecialidadesEdicion} crear={api.crearEspecialidadEdicion}
+            actualizar={api.actualizarEspecialidadEdicion} tituloEdicion="Editar especialidad"
             alAgregar={alAgregar} alCargar={registrarEspecialidades}
             ordenAutomatico
-            soloLectura={soloLectura || congelado}
+            soloLectura={soloLectura || congelado} placeholderNombre="Ej: Baile, Batería, Vestuario"
             columnas={["Orden", "Nombre", "Código", "Estado"]}
             celdas={(especialidad) => [especialidad.orden, especialidad.nombre, especialidad.codigo, especialidad.activa ? "Activa" : "Inactiva"]}
             construir={(_campos, nombre, items) => ({ codigo: codigoDeEspecialidad(nombre, items) })}
-            ayuda="El orden se asigna automáticamente. El código se genera a partir del nombre y se muestra en el listado."
+            camposEdicion={(especialidad) => (
+              <>
+                <label>Código<input name="codigo" defaultValue={especialidad.codigo} placeholder="Ej: BATERIA" required /></label>
+                <label className="admin-casilla">
+                  <input name="activa" type="checkbox" defaultChecked={especialidad.activa} />
+                  Activa
+                </label>
+              </>
+            )}
+            construirEdicion={(campos) => ({
+              codigo: campos.get("codigo").trim(),
+              activa: campos.has("activa"),
+            })}
           />
         </>
       )}
@@ -229,21 +321,12 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       )}
 
       {pasoActivo === "comparsas" && (
-        <>
-          <section aria-labelledby={tituloPadron} className={styles.subseccion}>
-            <h4 id={tituloPadron} className={styles.subseccionTitulo}>Comparsas y figuras</h4>
-            <PasoPadron
-              edicion={edicion}
-              versionActiva={versionActiva}
-              api={api}
-              soloLectura={soloLectura || congelado}
-            />
-          </section>
-          <section aria-labelledby={tituloOrden} className={styles.subseccion}>
-            <h4 id={tituloOrden} className={styles.subseccionTitulo}>Orden de salida</h4>
-            <PasoOrdenSalida edicion={edicion} noches={noches} api={api} soloLectura={soloLectura} />
-          </section>
-        </>
+        <PasoPadron
+          edicion={edicion}
+          versionActiva={versionActiva}
+          api={api}
+          soloLectura={soloLectura || congelado}
+        />
       )}
 
       {pasoActivo === "habilitacion" && (
@@ -272,6 +355,26 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
         />
       )}
 
+      {confirmarNuevaVersion && (
+        <Modal
+          title="Crear versión nueva del reglamento"
+          closeDisabled={creandoVersion}
+          onClose={() => { if (!creandoVersion) setConfirmarNuevaVersion(false); }}
+        >
+          <p>
+            Vas a copiar la <strong>Versión {versionActiva?.numero}</strong> en una nueva versión en
+            borrador. La publicada queda intacta; las selecciones de planilla por noche no se
+            copian y habrá que sincronizarlas de nuevo.
+          </p>
+          <button type="button" disabled={creandoVersion} onClick={() => setConfirmarNuevaVersion(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={creandoVersion} onClick={crearVersionCorreccion}>
+            {creandoVersion ? "Creando…" : "Confirmar creación"}
+          </button>
+        </Modal>
+      )}
+
         <div className={styles.stepFooter}>
           <button
             type="button"
@@ -294,7 +397,11 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   );
 }
 
-function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, alAgregar, alCargar, columnas, celdas, construir, ordenAutomatico, soloLectura, ayuda, children }) {
+function Coleccion({
+  edicionId, titulo, nombreColeccion, accion, listar, crear, actualizar, tituloEdicion,
+  alAgregar, alCargar, columnas, celdas, construir, construirEdicion, camposEdicion,
+  puedeEditarItem, ordenAutomatico, soloLectura, placeholderNombre, children,
+}) {
   const id = useId();
   const [items, setItems] = useState(null);
   const [recarga, setRecarga] = useState(0);
@@ -302,7 +409,14 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
   const [errorGuardado, setErrorGuardado] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState("");
-  const { pulso } = useActualizacionEnVivo({ pausado: guardando });
+  const [editando, setEditando] = useState(null);
+  const [errorEdicion, setErrorEdicion] = useState("");
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+  const nombreEdicionRef = useRef(null);
+  const formularioEdicionId = `${id}-formulario-edicion`;
+  const { pulso } = useActualizacionEnVivo({ pausado: guardando || guardandoEdicion || editando !== null });
+  const hayEdicion = !soloLectura && typeof actualizar === "function";
+  const columnasVisibles = hayEdicion ? [...columnas, "Acciones"] : columnas;
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -360,6 +474,37 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
     }
   }
 
+  async function guardarEdicion(evento) {
+    evento.preventDefault();
+    if (!editando || guardandoEdicion) return;
+    const campos = new FormData(evento.currentTarget);
+    const cuerpo = {
+      nombre: campos.get("nombre").trim(),
+      ...(construirEdicion ? construirEdicion(campos, editando, items) : {}),
+    };
+    setGuardandoEdicion(true);
+    setErrorEdicion("");
+    try {
+      const resultado = await actualizar(edicionId, editando.id, cuerpo);
+      if (!resultado.ok) {
+        setErrorEdicion(resultado.cuerpo?.mensaje ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      const siguientes = items
+        .map((item) => (item.id === editando.id ? { ...item, ...resultado.cuerpo } : item))
+        .sort((a, b) => a.orden - b.orden);
+      setItems(siguientes);
+      alCargar?.(siguientes);
+      setEditando(null);
+      setAviso(`Se actualizó «${resultado.cuerpo?.nombre ?? editando.nombre}».`);
+      alAgregar?.();
+    } catch {
+      setErrorEdicion("No se pudo confirmar el guardado. Revisá la conexión.");
+    } finally {
+      setGuardandoEdicion(false);
+    }
+  }
+
   return (
     <section aria-labelledby={id} className="admin-configuracion-grupo">
       <h3 id={id}>{titulo}</h3>
@@ -370,22 +515,31 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
         </div>
       ) : items === null ? <p role="status">Cargando {nombreColeccion}…</p> : (
         <>
-          {ordenAutomatico && <p>{nombreColeccion === "noches"
-            ? "Las noches se agregan al final del calendario."
-            : "El orden se asigna automáticamente al agregar."}</p>}
-          {ayuda && <p>{ayuda}</p>}
           {items.length === 0 ? <p>Todavía no hay {nombreColeccion} en esta edición.</p> : (
-            <div className="admin-tabla" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>
+            <div className="admin-tabla admin-tabla-coleccion" role="region" aria-label={`Listado de ${nombreColeccion}`} tabIndex={0}>
               <table>
-                <thead><tr>{columnas.map((columna) => <th key={columna} scope="col">{columna}</th>)}</tr></thead>
+                <thead><tr>{columnasVisibles.map((columna) => <th key={columna} scope="col">{columna}</th>)}</tr></thead>
                 <tbody>{items.map((item) => (
-                  <tr key={item.id}>{celdas(item).map((valor, indice) => <td key={columnas[indice]}>{valor}</td>)}</tr>
+                  <tr key={item.id}>
+                    {celdas(item).map((valor, indice) => <td key={columnas[indice]}>{valor}</td>)}
+                    {hayEdicion && (
+                      <td>
+                        <button
+                          type="button"
+                          disabled={puedeEditarItem && !puedeEditarItem(item)}
+                          onClick={() => { setEditando(item); setErrorEdicion(""); }}
+                        >
+                          Editar
+                        </button>
+                      </td>
+                    )}
+                  </tr>
                 ))}</tbody>
               </table>
             </div>
           )}
           {!soloLectura && <form onSubmit={agregar} aria-busy={guardando}>
-            <label>Nombre<input name="nombre" required disabled={guardando} /></label>
+            <label>Nombre<input name="nombre" placeholder={placeholderNombre} required disabled={guardando} /></label>
             {!ordenAutomatico && <label>Orden<input name="orden" type="number" min="1" step="1" required disabled={guardando} /></label>}
             {children && <fieldset className="admin-configuracion-campos" disabled={guardando}>{children}</fieldset>}
             <button type="submit" disabled={guardando}>{guardando ? "Guardando…" : accion}</button>
@@ -393,6 +547,48 @@ function Coleccion({ edicionId, titulo, nombreColeccion, accion, listar, crear, 
           {errorGuardado && <p className="admin-aviso" role="alert">{errorGuardado}</p>}
           {aviso && <p role="status">{aviso}</p>}
         </>
+      )}
+
+      {editando && (
+        <Modal
+          title={tituloEdicion ?? `Editar ${nombreColeccion}`}
+          icon="edit"
+          showCloseButton
+          closeDisabled={guardandoEdicion}
+          initialFocusRef={nombreEdicionRef}
+          onClose={() => { if (!guardandoEdicion) setEditando(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardandoEdicion} onClick={() => setEditando(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" form={formularioEdicionId} variant="primary" disabled={guardandoEdicion}>
+                {guardandoEdicion ? "Guardando…" : "Guardar cambios"}
+              </Button>
+            </>
+          )}
+        >
+          <form
+            id={formularioEdicionId}
+            className={styles.formularioEdicion}
+            onSubmit={guardarEdicion}
+            aria-busy={guardandoEdicion}
+          >
+            <label>
+              Nombre
+              <input
+                ref={nombreEdicionRef}
+                name="nombre"
+                defaultValue={editando.nombre}
+                placeholder={placeholderNombre}
+                required
+                disabled={guardandoEdicion}
+              />
+            </label>
+            {camposEdicion?.(editando)}
+            {errorEdicion && <p className={styles.errorEdicion} role="alert">{errorEdicion}</p>}
+          </form>
+        </Modal>
       )}
     </section>
   );

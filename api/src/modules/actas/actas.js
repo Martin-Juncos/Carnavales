@@ -71,7 +71,12 @@ async function leerPenalizaciones(client, edicionId) {
     `SELECT p.tipo, c.nombre AS comparsa, p.minutos, p.motivo, p.referencia_acta AS "referenciaActa"
        FROM penalizacion p
        JOIN comparsa c ON c.id = p.comparsa_id
-      WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
+       JOIN noche n ON n.id = p.noche_id
+      WHERE p.edicion_id = $1
+        AND p.estado = 'ACTIVA'
+        AND n.tipo = 'COMPETENCIA'
+        AND n.cuenta_para_puntaje = true
+        AND n.estado = 'CLOSED'
       ORDER BY p.registrada_en, p.id`,
     [edicionId],
   );
@@ -93,6 +98,10 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('acta-op:' || $1::text, 0))",
+      [operationId],
+    );
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended('actas:' || $1::text, 0))",
       [edicionNorm],
@@ -144,6 +153,11 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       [actorId],
     );
 
+    const { rows: [{ siguiente }] } = await client.query(
+      "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM acta_resultado WHERE edicion_id = $1",
+      [edicionNorm],
+    );
+
     const contenido = construirContenidoActa({
       edicion: {
         id: edicion.id,
@@ -153,6 +167,7 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       },
       snapshot,
       penalizaciones,
+      numero: siguiente,
       generadaEn: new Date().toISOString(),
       generador: { id: actorId, nombre: actor?.nombre ?? actorId },
     });
@@ -162,11 +177,6 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       { formato: "CSV", contenido: csv, contentType: formatos.get("CSV").contentType },
       { formato: "PDF", contenido: pdf, contentType: formatos.get("PDF").contentType },
     ];
-
-    const { rows: [{ siguiente }] } = await client.query(
-      "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM acta_resultado WHERE edicion_id = $1",
-      [edicionNorm],
-    );
 
     const { rows: [cabecera] } = await client.query(
       `INSERT INTO acta_resultado (edicion_id, calculo_id, numero, generada_por, operation_id)
@@ -196,6 +206,9 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
     return { repetida: false, acta };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error?.code === "23505" && error?.constraint === "acta_resultado_operation_id_key") {
+      throw new ErrorActa("operacion_conflictiva", "La operación ya fue utilizada.", 409);
+    }
     throw error;
   } finally {
     client.release();

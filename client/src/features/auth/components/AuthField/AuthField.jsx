@@ -6,7 +6,7 @@
 import { useId, useState } from 'react';
 import styles from './AuthField.module.css';
 
-function IconoOjo({ visible }) {
+export function IconoOjo({ visible }) {
   return (
     <svg className={styles.icon} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path

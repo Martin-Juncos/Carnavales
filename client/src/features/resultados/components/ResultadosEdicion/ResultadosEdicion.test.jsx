@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEdiciones } from "../../../admin/ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
@@ -43,21 +43,24 @@ test("the resultados client posts explicit JSON confirmations", async () => {
   const fetch = vi.fn(async () => Response.json({ id: "calc1" }));
   const api = crearClienteApi(fetch);
   await api.calcularResultados("e1");
-  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calcular", {
+  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calcular", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
   await api.resolverEmpate("e1", "calc1", "emp1", { ganadorId: "c1", motivoResolucion: "Sorteo", referenciaActa: "Acta 9" });
-  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calc1/empates/emp1/resolver", {
+  expect(fetch).toHaveBeenCalledWith("/api/escribano/ediciones/e1/resultados/calc1/empates/emp1/resolver", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ganadorId: "c1", motivoResolucion: "Sorteo", referenciaActa: "Acta 9", confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
   await api.publicarResultados("e1", "calc1");
-  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/resultados/calc1/publicar", {
+  expect(fetch).toHaveBeenLastCalledWith("/api/escribano/ediciones/e1/resultados/calc1/publicar", expect.objectContaining({
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmar: true }),
-  });
+    signal: expect.any(AbortSignal),
+  }));
 });
 
 test("the Escribano calculates, resolves a pending tie, and publishes official results", async () => {
@@ -115,6 +118,7 @@ test("the Escribano calculates, resolves a pending tie, and publishes official r
   };
 
   render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Resultados y publicación/ }));
   const seccion = await screen.findByRole("region", { name: "Resultados y publicación" });
   await within(seccion).findByText("Todavía no se calcularon resultados para esta edición.");
@@ -307,8 +311,51 @@ test("el podio usa la resolución oficial de empate para adjudicar reina y compa
 
   const podio = await screen.findByRole("region", { name: "Podio oficial" });
   expect(within(podio).getByText(/María · Poramba/)).toBeVisible();
-  expect(within(podio).getAllByText("Resuelto por empate").length).toBe(1);
+  expect(within(podio).getAllByText("Resuelto por empate").length).toBe(2);
   expect(within(podio).getAllByText(/Poramba/).length).toBeGreaterThan(1);
+});
+
+test("muestra el título del rubro limpio sin el código con guiones bajos y destaca al ganador de cada rubro", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const snapshot = {
+    id: "calc1", numero: 1, estado: "PUBLICADO", hashEntradas: "b".repeat(64),
+    comparsas: [
+      { comparsa: { id: "c1", nombre: "Aymara" }, puntajeFijos: 12, puntajeNominativos: 5, puntajeCarros: 9, descuentoGeneral: 5, puntajeTotal: 21, descalificadaComparsa: false, posicion: 1, empatado: false },
+    ],
+    rubros: [
+      {
+        rubro: { id: "r1", codigo: "REINA_DE_CARNAVAL", nombre: "Reina de Carnaval" },
+        resultados: [
+          { sujeto: { id: "s1", nombre: "Ester" }, comparsa: { nombre: "Aymara" }, posicion: 1, puntajeArtistico: 15, descuentoRubro: 0, puntajeNeto: 15 },
+          { sujeto: { id: "s2", nombre: "María" }, comparsa: { nombre: "Poramba" }, posicion: 2, puntajeArtistico: 14, descuentoRubro: 0, puntajeNeto: 14 },
+        ],
+      },
+      {
+        rubro: { id: "r2", codigo: "BASTONERA_MAYOR", nombre: "Bastonera_Mayor" },
+        resultados: [
+          { sujeto: { id: "s3", nombre: "Lucía" }, comparsa: { nombre: "Poramba" }, posicion: 1, puntajeArtistico: 18, descuentoRubro: 0, puntajeNeto: 18 },
+          { sujeto: { id: "s4", nombre: "Clara" }, comparsa: { nombre: "Aymara" }, posicion: 2, puntajeArtistico: 16, descuentoRubro: 0, puntajeNeto: 16 },
+        ],
+      },
+    ],
+    empates: [],
+  };
+
+  render(<VistaResultadosEdicion api={{
+    obtenerResultadosEdicion: async () => ({ ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot } }),
+  }} edicion={edicion} />);
+
+  const podio = await screen.findByRole("region", { name: "Podio oficial" });
+  expect(screen.queryByText(/REINA_DE_CARNAVAL/)).toBeNull();
+  expect(screen.queryByText(/BASTONERA_MAYOR/)).toBeNull();
+  expect(screen.queryByText(/Bastonera_Mayor/)).toBeNull();
+  expect(screen.getAllByRole("heading", { name: "Reina de Carnaval" }).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByRole("heading", { name: "Bastonera Mayor" })).toBeVisible();
+  expect(within(podio).getByRole("heading", { name: "Ganadores por rubro" })).toBeVisible();
+  expect(within(podio).getByText(/Lucía · Poramba/)).toBeVisible();
+  expect(screen.getAllByText("1.º puesto").length).toBe(2);
+  expect(screen.getAllByText("Ganador").length).toBe(2);
+  expect(screen.getByText("Ganadora")).toBeVisible();
 });
 
 test("la planilla de resultados organiza el escrutinio en bloques con tablas desplazables", async () => {
@@ -440,4 +487,27 @@ test("una verificación que no coincide se muestra como error con ambos hashes",
   const aviso = await within(seccion).findByRole("alert");
   expect(aviso).toHaveTextContent(/Integridad no verificada: PDF y CSV no coinciden con su SHA-256/);
   expect(aviso).toHaveTextContent(new RegExp(`recalculado: ${"c".repeat(64)}`));
+});
+
+test("un fallo transitorio en el polling conserva los resultados cargados y muestra aviso", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const snapshotCalculado = { ...calculoPublicado, estado: "CALCULADO" };
+    const obtenerResultadosEdicion = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        cuerpo: { edicion: edicionActas, snapshots: [snapshotCalculado], activo: snapshotCalculado },
+      })
+      .mockRejectedValueOnce(new TypeError("Offline"));
+
+    render(<VistaResultadosEdicion api={apiConActas({ obtenerResultadosEdicion })} edicion={edicionActas} />);
+    expect(await screen.findByText("Snapshot #1")).toBeVisible();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+
+    expect(screen.getByText("Snapshot #1")).toBeVisible();
+    expect(screen.getByText(/Se conservan los últimos datos recibidos/)).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -64,6 +64,14 @@ datos de una planilla.
 
 ## Relación con la API
 
+En **Comparsas y figuras**, personas y parejas comparten el panel de participantes
+y la selección explícita de rubros. Para una pareja, el alta pide dos nombres y
+confirmación; guarda un único sujeto con nombre conjunto. `IdentidadPareja`
+permite corregir los nombres o solicitar su baja con confirmación. Las parejas
+anteriores se muestran incluso sin nominaciones y conservan sus filas; las
+generadas se excluyen/restauran en borrador. Ya no se cargan bajo carros/batería
+ni se cruzan automáticamente con todos los rubros de tipo pareja.
+
 La interfaz consulta el servidor mediante los clientes de API; el transporte
 compartido está en `src/shared/api/`. Allí se resuelven aspectos comunes de
 las solicitudes, en lugar de repetirlos en cada pantalla.
@@ -83,11 +91,15 @@ La aplicación distingue ese estado del acuse recibido desde la API. Los
 reintentos conservan el identificador original para no duplicar el envío. Un
 conflicto no habilita una edición silenciosa de la planilla.
 
-Este almacenamiento pertenece al perfil del navegador: cambiar de dispositivo
-o borrar los datos del sitio puede dejar inaccesible una copia pendiente.
-Después de cerrar o recargar la aplicación, se necesita conexión y acceso a la
-asignación para volver a abrirla. No se debe interpretar el guardado local como
-una garantía de funcionamiento completamente offline.
+Este almacenamiento vive en IndexedDB dentro del perfil del navegador (`carnavales-planillas`
+y `carnavales-cache-offline` para la última copia leída de contextos y planilla, además
+del Service Worker `public/sw.js` con precaching de compilación en `vite.config.js` y
+`manifest.webmanifest`). Las peticiones HTTP (`src/shared/api/http.js`) aplican un
+timeout de 15 segundos para activar el respaldo offline cuando la red se cuelga o responde `5xx`.
+El panel raíz cuenta con `ErrorBoundary`, carga diferida por rol mediante `React.lazy`,
+y un diálogo de confirmación si un jurado intenta cerrar sesión con planillas pendientes de recepción.
+Cambiar de dispositivo o borrar los datos del sitio deja inaccesible una copia pendiente,
+por lo que debe conservarse el mismo perfil hasta recibir confirmación oficial (`Recibida`).
 
 Para modificar este flujo, consultá primero el
 [contrato del Jurado](../docs/voting/jurado-api.md). Un cambio de carpetas no
@@ -101,9 +113,10 @@ PDF y CSV y conserva el hash de los bytes de cada archivo. Descargar o verificar
 un acta requiere los permisos del contrato. Un hash permite comprobar integridad;
 no equivale a una firma digital ni a una certificación legal.
 
-Consultá el [contrato de actas](../docs/voting/actas-api.md) antes de cambiar ese
-flujo. La pantalla no debe reemplazar los documentos emitidos por versiones
-regeneradas en el navegador.
+Consultá el [contrato de actas](../docs/voting/actas-api.md) y el
+[contrato de actas por jornada](../docs/voting/actas-jornada-api.md) antes de
+cambiar esos flujos. La pantalla no debe reemplazar los documentos emitidos por
+versiones regeneradas en el navegador.
 
 ## Ejecutar y verificar
 
@@ -114,9 +127,8 @@ npm ci
 npm run dev
 ```
 
-La API real de `api/` debe ejecutarse por separado. El directorio `server-local/`
-contiene un simulador de acceso para demostraciones aisladas: no ofrece roles ni
-votación reales y no es el destino predeterminado de Vite. Vite reenvía las solicitudes a
+La API de `api/` debe ejecutarse por separado, con una base PostgreSQL de
+desarrollo. Vite reenvía las solicitudes a
 `http://127.0.0.1:3000` por defecto; `API_ORIGIN` permite cambiar ese destino
 en desarrollo. Para acceder, usá una cuenta de desarrollo creada mediante
 bootstrap o invitación.

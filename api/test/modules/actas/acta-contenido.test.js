@@ -94,6 +94,7 @@ function datos() {
         referenciaActa: "PEN-1",
       },
     ],
+    numero: 7,
     generadaEn: new Date("2027-02-10T05:00:00.000Z"),
     generador: { id: "u-1", nombre: "Escribano Pérez" },
   };
@@ -113,8 +114,9 @@ test("construirContenidoActa expone solo los campos del acta y ninguna nota por 
 
   assert.deepEqual(Object.keys(contenido).sort(), [
     "calculo", "comparsas", "edicion", "empates", "generadaEn", "generador",
-    "penalizaciones", "premios", "rubros",
+    "numero", "penalizaciones", "premios", "rubros",
   ]);
+  assert.equal(contenido.numero, 7);
   assert.deepEqual(contenido.edicion, {
     id: "ed-1",
     nombre: "Carnaval de Goya 2027",

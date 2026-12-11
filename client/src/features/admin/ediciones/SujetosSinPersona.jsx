@@ -11,7 +11,6 @@ export const TIPOS_SIN_PERSONA = [
   { codigo: "BATERIA", etiqueta: "Batería" },
   { codigo: "BANDA_MUSICAL", etiqueta: "Banda musical" },
   { codigo: "TEMA_INEDITO", etiqueta: "Tema inédito" },
-  { codigo: "PAREJA", etiqueta: "Pareja de baile" },
   { codigo: "GRUPO", etiqueta: "Grupo" },
 ];
 
@@ -29,6 +28,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
   const [elegida, setElegida] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  const [confirmarAgregar, setConfirmarAgregar] = useState(null);
   const [aQuitar, setAQuitar] = useState(null);
 
   useEffect(() => {
@@ -54,16 +54,22 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
 
   const disponibles = personas.filter((p) => !(integrantes ?? []).some((i) => i.participanteId === p.id));
 
-  async function agregar(evento) {
+  function agregar(evento) {
     evento.preventDefault();
     if (!elegida || guardando) return;
+    const persona = personas.find((p) => p.id === elegida);
+    setConfirmarAgregar({ participanteId: elegida, nombreCompleto: persona?.nombreCompleto ?? "" });
+  }
+
+  async function confirmarAgregarIntegrante() {
+    if (!confirmarAgregar || guardando) return;
+    const { participanteId, nombreCompleto } = confirmarAgregar;
     setGuardando(true);
     setError("");
     try {
-      const res = await api.agregarIntegranteGrupo(edicion.id, sujeto.id, elegida);
+      const res = await api.agregarIntegranteGrupo(edicion.id, sujeto.id, participanteId);
       if (res.ok) {
-        const persona = personas.find((p) => p.id === elegida);
-        setIntegrantes((previos) => [...(previos ?? []), { participanteId: elegida, nombreCompleto: persona?.nombreCompleto ?? "" }]);
+        setIntegrantes((previos) => [...(previos ?? []), { participanteId, nombreCompleto }]);
         setElegida("");
       } else {
         setError(mensajeDeError(res, "No se pudo agregar el integrante."));
@@ -71,6 +77,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
     } catch {
       setError("No se pudo agregar el integrante. Revisá la conexión.");
     } finally {
+      setConfirmarAgregar(null);
       setGuardando(false);
     }
   }
@@ -138,15 +145,34 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
         </form>
       )}
 
+      {confirmarAgregar && (
+        <Modal
+          title="Agregar integrante"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setConfirmarAgregar(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardando} onClick={() => setConfirmarAgregar(null)}>Cancelar</Button>
+              <Button variant="primary" disabled={guardando} onClick={confirmarAgregarIntegrante}>Confirmar</Button>
+            </>
+          )}
+        >
+          <p>
+            ¿Confirmás agregar a <strong>{confirmarAgregar.nombreCompleto}</strong> al grupo {sujeto.nombre}?
+          </p>
+        </Modal>
+      )}
+
       {aQuitar && (
         <Modal
           title="Quitar integrante"
           tone="warning"
           icon="alert"
-          onClose={() => setAQuitar(null)}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAQuitar(null); }}
           footer={(
             <>
-              <Button variant="secondary" onClick={() => setAQuitar(null)}>Cancelar</Button>
+              <Button variant="secondary" disabled={guardando} onClick={() => setAQuitar(null)}>Cancelar</Button>
               <Button variant="primary" disabled={guardando} onClick={confirmarQuitar}>Confirmar</Button>
             </>
           )}
@@ -169,6 +195,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
   const [nombre, setNombre] = useState("");
   const [editandoId, setEditandoId] = useState(null);
   const [nuevoNombre, setNuevoNombre] = useState("");
+  const [cambioNombre, setCambioNombre] = useState(null);
   const [aQuitar, setAQuitar] = useState(null);
 
   useEffect(() => {
@@ -207,9 +234,15 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
     }
   }
 
-  async function guardarNombre(sujeto) {
+  function guardarNombre(sujeto) {
     const limpio = nuevoNombre.trim();
     if (guardando || limpio === "") return;
+    setCambioNombre({ sujeto, nombre: limpio });
+  }
+
+  async function confirmarGuardarNombre() {
+    if (!cambioNombre || guardando) return;
+    const { sujeto, nombre: limpio } = cambioNombre;
     setGuardando(true);
     setError("");
     try {
@@ -224,6 +257,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
     } catch {
       setError("No se pudo cambiar el nombre. Revisá la conexión.");
     } finally {
+      setCambioNombre(null);
       setGuardando(false);
     }
   }
@@ -348,15 +382,34 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
         </form>
       )}
 
+      {cambioNombre && (
+        <Modal
+          title="Cambiar nombre del sujeto"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setCambioNombre(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardando} onClick={() => setCambioNombre(null)}>Cancelar</Button>
+              <Button variant="primary" disabled={guardando} onClick={confirmarGuardarNombre}>Confirmar cambio</Button>
+            </>
+          )}
+        >
+          <p>
+            ¿Confirmás renombrar <strong>{cambioNombre.sujeto.nombre}</strong> a <strong>{cambioNombre.nombre}</strong>?
+          </p>
+        </Modal>
+      )}
+
       {aQuitar && (
         <Modal
           title="Quitar sujeto"
           tone="warning"
           icon="alert"
-          onClose={() => setAQuitar(null)}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAQuitar(null); }}
           footer={(
             <>
-              <Button variant="secondary" onClick={() => setAQuitar(null)}>Cancelar</Button>
+              <Button variant="secondary" disabled={guardando} onClick={() => setAQuitar(null)}>Cancelar</Button>
               <Button variant="primary" disabled={guardando} onClick={confirmarQuitar}>Confirmar</Button>
             </>
           )}

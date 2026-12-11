@@ -42,6 +42,58 @@ function renderPaso({ rubrosIniciales = [], categoriasIniciales = [], ...apiExtr
   return api;
 }
 
+test("explica cuándo elegir persona, pareja o grupo y dónde cargar sus nombres", async () => {
+  renderPaso();
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar rubro sin categoría" }));
+  const formulario = within(screen.getByRole("form", { name: "Nuevo rubro sin categoría" }));
+  const tipo = formulario.getByLabelText("Qué se puntúa");
+
+  fireEvent.change(tipo, { target: { value: "PERSONA" } });
+  expect(formulario.getByText(/Para una figura individual/)).toBeVisible();
+
+  fireEvent.change(tipo, { target: { value: "PAREJA" } });
+  expect(formulario.getByText(/Agregar participante.*cargá los dos nombres/)).toBeVisible();
+
+  fireEvent.change(tipo, { target: { value: "GRUPO" } });
+  expect(formulario.getByText(/tres o más personas.*cargá sus integrantes/)).toBeVisible();
+});
+
+test("permite editar la configuración de un rubro desde su categoría", async () => {
+  const actualizarRubro = vi.fn(async (_e, _v, _r, cambios) => ({ ok: true, cuerpo: cambios }));
+  renderPaso({
+    categoriasIniciales: [{ id: "c1", nombre: "Reina", orden: 1 }],
+    rubrosIniciales: [{
+      id: "r1", codigo: "REINA", nombre: "Reina de Comparsas", orden: 1, categoriaId: "c1",
+      tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", nominadosMaximosPorComparsa: null,
+      evaluable: true, sumaAComparsa: true, nominadosMaximos: null, permiteNoPresentado: true,
+      especialidadIds: ["esp-musica"],
+    }],
+    actualizarRubro,
+  });
+
+  const reina = within(await screen.findByRole("region", { name: "Reina" }));
+  fireEvent.click(reina.getByRole("button", { name: "Editar rubro Reina de Comparsas" }));
+  const dialogo = within(screen.getByRole("dialog", { name: "Editar rubro" }));
+  expect(dialogo.getByRole("button", { name: "Cerrar" })).toBeVisible();
+  const campoNombre = dialogo.getByLabelText("Nombre del rubro");
+  expect(campoNombre).toHaveFocus();
+  fireEvent.change(campoNombre, { target: { value: "Reina de Comparsa" } });
+  fireEvent.change(dialogo.getByLabelText("Qué se puntúa"), { target: { value: "PAREJA" } });
+  fireEvent.click(dialogo.getByRole("radio", { name: /Solo nominados/ }));
+  fireEvent.change(dialogo.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "2" } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+
+  await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith(
+    "e1", "v1", "r1", expect.objectContaining({
+      nombre: "Reina de Comparsa",
+      tipoSujeto: "PAREJA",
+      tipoRubro: "ALEATORIO",
+      nominadosMaximosPorComparsa: 2,
+    }),
+  ));
+  expect(await reina.findByText("1. Reina de Comparsa")).toBeVisible();
+});
+
 test("al crear una categoría se abre el alta de su primer rubro y el rubro queda dentro de ella", async () => {
   const api = renderPaso();
 
@@ -67,13 +119,35 @@ test("al crear una categoría se abre el alta de su primer rubro y el rubro qued
   expect(formulario.getByLabelText("Nombre del rubro")).toHaveValue("");
 });
 
+test("la numeración de rubros se reinicia en cada categoría", async () => {
+  renderPaso({
+    categoriasIniciales: [
+      { id: "c1", nombre: "Reina", orden: 1 },
+      { id: "c2", nombre: "Batería", orden: 2 },
+    ],
+    rubrosIniciales: [
+      { id: "r1", nombre: "Reina de Comparsas", codigo: "R1", orden: 1, tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", categoriaId: "c1", especialidadIds: [] },
+      { id: "r2", nombre: "Reina del Carnaval", codigo: "R2", orden: 2, tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", categoriaId: "c1", especialidadIds: [] },
+      { id: "r3", nombre: "Mejor Batería", codigo: "B1", orden: 3, tipoSujeto: "BATERIA", tipoRubro: "NOMINATIVO", categoriaId: "c2", especialidadIds: [] },
+    ],
+  });
+
+  const reina = within(await screen.findByRole("region", { name: "Reina" }));
+  expect(reina.getByText("1. Reina de Comparsas")).toBeVisible();
+  expect(reina.getByText("2. Reina del Carnaval")).toBeVisible();
+
+  const bateria = within(await screen.findByRole("region", { name: "Batería" }));
+  expect(bateria.getByText("1. Mejor Batería")).toBeVisible();
+  expect(bateria.queryByText("3. Mejor Batería")).toBeNull();
+});
+
 test("las especialidades elegidas en el alta se asignan al rubro recién creado", async () => {
   const api = renderPaso();
 
   fireEvent.click(await screen.findByRole("button", { name: "Agregar rubro sin categoría" }));
   const formulario = within(screen.getByRole("form", { name: "Nuevo rubro sin categoría" }));
   fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Bastonera" } });
-  fireEvent.change(formulario.getByLabelText("Tipo de sujeto"), { target: { value: "PERSONA" } });
+  fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
   fireEvent.click(formulario.getByRole("radio", { name: /Solo nominados/ }));
   fireEvent.change(formulario.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "2" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: "Vestuario" }));
@@ -88,7 +162,7 @@ test("las especialidades elegidas en el alta se asignan al rubro recién creado"
   expect(especialidadesFila.getByRole("checkbox", { name: "Vestuario" })).toBeChecked();
 });
 
-test("cambiar qué evalúa un rubro guarda el tipo elegido sin forzarlo a Comparsa o Persona", async () => {
+test("cambiar qué se puntúa en un rubro guarda el tipo elegido sin forzarlo a Comparsa o Persona", async () => {
   const actualizarRubro = vi.fn(async (_e, _v, _r, cambios) => ({ ok: true, cuerpo: cambios }));
   renderPaso({
     rubrosIniciales: [
@@ -97,12 +171,22 @@ test("cambiar qué evalúa un rubro guarda el tipo elegido sin forzarlo a Compar
     actualizarRubro,
   });
 
-  const selector = await screen.findByRole("combobox", { name: "Qué evalúa Traje de reina" });
+  const selector = await screen.findByRole("combobox", { name: "Puntúa Traje de reina" });
   expect(selector).toHaveValue("TRAJE");
   fireEvent.change(selector, { target: { value: "CARROZA_REINA" } });
+  expect(actualizarRubro).not.toHaveBeenCalled();
+
+  // Cancelar no modifica ni llama a la API
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar sujeto del rubro" })).getByRole("button", { name: "Cancelar" }));
+  expect(actualizarRubro).not.toHaveBeenCalled();
+  expect(selector).toHaveValue("TRAJE");
+
+  // Confirmar ejecuta la actualización
+  fireEvent.change(selector, { target: { value: "CARROZA_REINA" } });
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Cambiar sujeto del rubro" })).getByRole("button", { name: "Confirmar cambio" }));
 
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith("e1", "v1", "r1", { tipoSujeto: "CARROZA_REINA" }));
-  expect(await screen.findByText(/ahora evalúa: Carroza de reina/)).toBeVisible();
+  expect(await screen.findByText(/ahora puntúa: Carroza de reina/)).toBeVisible();
   expect(selector).toHaveValue("CARROZA_REINA");
 });
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { ConfiguracionEdicion } from "./components/ConfiguracionEdicion/ConfiguracionEdicion.jsx";
-import { sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
+import { sincronizarPlanillaEdicion, sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
 
 test("sincronizarPlanillaEdicion automates scale 1-5, missing non-person subjects, base sheet generation, and per-night selection", async () => {
   const guardarEscala = vi.fn(async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }));
@@ -110,18 +110,26 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
   expect(stepper.getAllByRole("button")).toHaveLength(4);
   expect(stepper.getByRole("button", { name: /Noches y especialidades/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Categorías y rubros/ })).toBeVisible();
-  expect(stepper.getByRole("button", { name: /Comparsas y orden de salida/ })).toBeVisible();
+  expect(stepper.getByRole("button", { name: /Comparsas y figuras/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));
-  expect(await screen.findByText(/El reglamento se publica en el paso 4/)).toBeVisible();
+  expect(await screen.findByText(/Agregá rubros, asigná a cada uno su especialidad/)).toBeVisible();
 
-  // Paso 4 unificado: preparar en 1 clic + publicar
+  // Paso 4 unificado: preparar tras confirmación explícita y abrir sin botón separado de publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));
   const secFinal = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
+  expect(secFinal.getByText("Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.")).toBeVisible();
   fireEvent.click(secFinal.getByRole("button", { name: "Preparar y sincronizar planillas" }));
-  await secFinal.findByText(/Planillas sincronizadas/);
-  expect(secFinal.getByRole("button", { name: "Publicar reglamento" })).toBeEnabled();
+  expect(generarPlanillaVersion).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Preparar y sincronizar planillas" })).getByRole("button", { name: "Cancelar" }));
+  expect(generarPlanillaVersion).not.toHaveBeenCalled();
+
+  fireEvent.click(secFinal.getByRole("button", { name: "Preparar y sincronizar planillas" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Preparar y sincronizar planillas" })).getByRole("button", { name: "Confirmar sincronización" }));
+  await secFinal.findByText("Planillas sincronizadas: 1 selección actualizada en 1 jornada.");
+  expect(secFinal.queryByRole("button", { name: "Publicar reglamento" })).toBeNull();
+  expect(secFinal.getByText("Lista para abrir")).toBeVisible();
   expect(generarPlanillaVersion).toHaveBeenCalledWith("e1", "v1");
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp1", ["f1"]);
 
@@ -129,4 +137,68 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
   expect(secFinal.queryByText("Planillas por noche")).toBeNull();
   fireEvent.click(secFinal.getByRole("button", { name: /Ajustar excepciones por noche/ }));
   expect(await secFinal.findByRole("heading", { name: "Planillas por noche" })).toBeVisible();
+});
+
+test("sincronizarPlanillaEdicion omits subject creation when a night is already open and still syncs DRAFT nights", async () => {
+  const crearSujetoComparsa = vi.fn();
+  const guardarSeleccion = vi.fn(async () => ({ ok: true, cuerpo: { configurada: true, filaIds: ["f2"] } }));
+
+  const resultado = await sincronizarPlanillaEdicion({
+    edicionId: "e1",
+    versionActiva: { id: "v1", numero: 1, estado: "CONGELADA" },
+    noches: [
+      { id: "n1", orden: 1, nombre: "Noche 1", tipo: "COMPETENCIA", estado: "OPEN" },
+      { id: "n2", orden: 2, nombre: "Noche 2", tipo: "COMPETENCIA", estado: "DRAFT" },
+    ],
+    especialidades: [{ id: "esp1", nombre: "Música", activa: true }],
+    api: {
+      crearSujetoComparsa,
+    },
+    planillas: {
+      obtenerSeleccion: async () => ({ ok: true, cuerpo: { configurada: false, filaIds: [] } }),
+      listarCandidatas: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "f2", rubroNombre: "Batería", comparsaNombre: "Aymará" }] },
+      }),
+      guardarSeleccion,
+    },
+  });
+
+  expect(resultado.ok).toBe(true);
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
+  expect(guardarSeleccion).toHaveBeenCalledTimes(1);
+  expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n2", "esp1", ["f2"]);
+});
+
+test("sincronizarPlanillaNoche updates existing non-empty selections when parade order changes and preserves confirmed empty ones", async () => {
+  const guardarSeleccion = vi.fn(async () => ({ ok: true, cuerpo: { configurada: true, filaIds: ["f2", "f1"] } }));
+
+  const res = await sincronizarPlanillaNoche({
+    edicionId: "e1",
+    versionId: "v1",
+    noche: { id: "n2", nombre: "Noche 2", tipo: "COMPETENCIA", estado: "DRAFT" },
+    especialidades: [
+      { id: "esp1", nombre: "Música", activa: true },
+      { id: "esp2", nombre: "Vestuario", activa: true },
+    ],
+    planillas: {
+      obtenerSeleccion: async (_e, _v, _n, espId) => ({
+        ok: true,
+        cuerpo: espId === "esp1"
+          ? { configurada: true, filaIds: ["f1", "f2"] }
+          : { configurada: true, filaIds: [] },
+      }),
+      listarCandidatas: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "f2" }, { id: "f1" }] },
+      }),
+      guardarSeleccion,
+    },
+    actualizarExistentes: true,
+  });
+
+  expect(res.ok).toBe(true);
+  expect(res.seleccionesGuardadas).toBe(1);
+  expect(guardarSeleccion).toHaveBeenCalledTimes(1);
+  expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n2", "esp1", ["f2", "f1"]);
 });

@@ -16,10 +16,17 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
 
   // Descarga binaria con cookies del mismo origen. Devuelve el blob y el nombre de archivo;
   // nunca incluye credenciales, tokens ni secretos en el valor devuelto.
-  const llamarBinario = async (ruta) => {
-    const respuesta = await fetchImpl(ruta, {
-      method: "GET", credentials: "same-origin", cache: "no-store",
-    });
+  const llamarBinario = async (ruta, { metodo = "GET", cuerpo } = {}) => {
+    const opciones = {
+      method: metodo,
+      credentials: "same-origin",
+      cache: "no-store",
+    };
+    if (cuerpo !== undefined) {
+      opciones.headers = { "Content-Type": "application/json" };
+      opciones.body = JSON.stringify(cuerpo);
+    }
+    const respuesta = await fetchImpl(ruta, opciones);
     if (!respuesta.ok) {
       return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
     }
@@ -45,9 +52,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Acepta una invitación (ruta pública): crea la cuenta con el token del enlace.
     aceptarInvitacion: (token, nombre, contrasena) =>
       llamar("/api/invitaciones/aceptar", { cuerpo: { token, nombre, contrasena } }),
-    // Consulta los datos públicos de una invitación pendiente (GET, sin consumir el token).
+    // Consulta los datos públicos de una invitación pendiente (POST, sin consumir ni exponer el token en URLs).
     consultarInvitacion: (token) =>
-      llamar(`/api/invitaciones?token=${encodeURIComponent(token)}`, { metodo: "GET", cache: "no-store" }),
+      llamar("/api/invitaciones/consultar", { cuerpo: { token }, cache: "no-store" }),
     // Listado administrativo de ediciones (GET), de la más reciente a la más antigua.
     listarEdiciones: () => llamar("/api/admin/ediciones", { metodo: "GET" }),
     // Crea una edición vacía con nombre y año. La API responde conflicto si el año ya existe.
@@ -66,6 +73,8 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     listarVersionesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { metodo: "GET", cache: "no-store", signal }),
+    crearVersionDesdePublicada: (id, fuenteVersionId) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { cuerpo: { fuenteVersionId } }),
     listarNochesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches`, { metodo: "GET", cache: "no-store", signal }),
     crearNocheEdicion: (id, cuerpo) =>
@@ -278,6 +287,38 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     consultarCierreNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { metodo: "GET", cache: "no-store" }),
+    consultarSupervisionNoche: (edicionId, nocheId, signal) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/supervision`,
+        { metodo: "GET", cache: "no-store", signal }),
+    verificarCustodiaPlanilla: (edicionId, nocheId, planillaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
+    listarActasJornada: (edicionId, nocheId, signal) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas`,
+        { metodo: "GET", cache: "no-store", signal },
+      ),
+    emitirActaPlanillaJornada: (edicionId, nocheId, planillaId, operationId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/actas`,
+        { cache: "no-store", cuerpo: { operationId, confirmar: true } },
+      ),
+    descargarActaJornada: (edicionId, nocheId, actaId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/descargar`,
+      ),
+    verificarActaJornada: (edicionId, nocheId, actaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
+    descargarLoteActasJornada: (edicionId, nocheId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/lote`,
+        { metodo: "POST", cuerpo: { confirmar: true } },
+      ),
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { cache: "no-store", cuerpo: { confirmar: true } }),
@@ -350,12 +391,16 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     recibirPlanillaJurado: (cuerpo, signal) =>
       llamar("/api/jurado/planillas", { cuerpo, cache: "no-store", signal }),
+    reportarAvancePlanillaJurado: (id, cuerpo) =>
+      llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/avance`, {
+        metodo: "PUT", cuerpo, cache: "no-store",
+      }),
     // Pide el enlace de recuperación. La respuesta es la misma exista o no el correo.
     pedirRecuperacion: (email, redirectTo) =>
       llamar("/api/auth/request-password-reset", { cuerpo: { email, redirectTo } }),
     // Verifica que el token del enlace siga vigente antes de mostrar el formulario.
     validarRecuperacion: (token) =>
-      llamar(`/api/recuperacion/validar?token=${encodeURIComponent(token)}`, { metodo: "GET", cache: "no-store" }),
+      llamar("/api/recuperacion/validar", { cuerpo: { token }, cache: "no-store" }),
     // Cambia la contraseña con el token del enlace. Cierra las sesiones abiertas.
     restablecerContrasena: (token, newPassword) =>
       llamar("/api/auth/reset-password", { cuerpo: { token, newPassword } }),

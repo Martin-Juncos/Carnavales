@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
@@ -1190,6 +1191,30 @@ for (const freezeFirst of [true, false]) {
   });
 }
 
+test("handoff rejects a forbidden nonappearance score without storing a frozen draft", { skip }, async () => {
+  await conSuplencia(async ({ pool, post, reclamar }) => {
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+    assert.equal((await reclamar(asignacionActiva, juradoUno)).status, 200);
+
+    const response = await post(`/api/jurado/planillas/${asignacionActiva}/borrador-traspaso`, juradoUno, {
+      operationId: randomUUID(),
+      versionId: version,
+      dispositivoId: dispositivoDePrueba,
+      puntajes: [{ filaId: ultimaFila, valor: 0, noPresentado: true }],
+    });
+    const { error, confirmacionId } = await response.json();
+    const { rows: [state] } = await pool.query(
+      `SELECT EXISTS (SELECT 1 FROM borrador_traspaso_jurado WHERE asignacion_id = $1) AS draft,
+              EXISTS (SELECT 1 FROM auditoria WHERE operacion = 'borrador_traspaso_congelado') AS audit`,
+      [asignacionActiva],
+    );
+    assert.deepEqual({ status: response.status, error, receipt: Boolean(confirmacionId), ...state }, {
+      status: 422, error: "puntajes_invalidos", receipt: false, draft: false, audit: false,
+    });
+  });
+});
+
 test("an officially received ballot cannot be frozen for handoff", { skip }, async () => {
   await conSuplencia(async ({ pool, base, post, reclamar }) => {
     await abrirParaRecepcion(pool);
@@ -1386,7 +1411,21 @@ test("la planilla esperada incluye filas grises, excluye las descartadas y no ex
       assert.deepEqual(Object.keys(cuerpo.filas[0].rubro).sort(), [
         "codigo", "id", "nombre", "padreId", "tipo",
       ]);
+      assert.equal("colorPrimario" in cuerpo.filas[0].sujeto.comparsa, false);
       assert.doesNotMatch(JSON.stringify(cuerpo), /puntaje|nota|valor|calificacion|score/i);
+    });
+  });
+});
+
+test("la planilla incluye comparsa.colorPrimario cuando está configurado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE comparsa SET color_primario = '#e91e63' WHERE id = $1", [comparsa]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas[0].sujeto.comparsa.colorPrimario, "#e91e63");
     });
   });
 });
@@ -1463,6 +1502,79 @@ test("no se puede consultar una planilla ajena, revocada ni con un id inválido"
         assert.equal(respuesta.status, estado, ruta);
         assert.equal((await respuesta.json()).error, codigo, ruta);
       }
+
+      const abrirInvalido = await fetch(`${base}/planillas/no-es-un-uuid/abrir-edicion`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": juradoUno, "content-type": "application/json" },
+        body: JSON.stringify({ dispositivoId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
+      });
+      assert.equal(abrirInvalido.status, 400);
+      assert.equal((await abrirInvalido.json()).error, "campos_invalidos");
     });
+  });
+});
+
+test("la planilla entrega logoDataUrl normalizado en comparsas sin duplicarlo en filas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const logo = `data:image/png;base64,${"A".repeat(32)}`;
+    await pool.query("UPDATE comparsa SET logo_data_url = $2, color_primario = '#e91e63' WHERE id = $1", [comparsa, logo]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas.length, 2);
+      assert.deepEqual(cuerpo.comparsas, [
+        { id: comparsa, nombre: "Comparsa Uno", logoDataUrl: logo, colorPrimario: "#e91e63" },
+      ]);
+      for (const f of cuerpo.filas) {
+        assert.equal("logoDataUrl" in f.sujeto.comparsa, false);
+      }
+    });
+  });
+});
+
+test("recepción rechaza No se presentó cuando el rubro tiene permite_no_presentado = false (API y trigger)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+
+    await conServidor(pool, async (base) => {
+      const rechazo = await enviar(base, juradoUno, {
+        operationId: randomUUID(),
+        asignacionId: asignacionActiva,
+        versionId: version,
+        puntajes: [
+          { filaId: primeraFila, valor: 5, noPresentado: false },
+          { filaId: ultimaFila, valor: 0, noPresentado: true },
+        ],
+      });
+      assert.equal(rechazo.status, 422);
+      assert.equal((await rechazo.json()).error, "puntajes_invalidos");
+    });
+
+    // Verificación directa en PostgreSQL del trigger sellar_planilla_recibida.
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const planillaId = randomUUID();
+      await client.query(
+        `INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id)
+         VALUES ($1, $2, 5, false, $4), ($1, $3, 0, true, $4)`,
+        [planillaId, primeraFila, ultimaFila, juradoUno],
+      );
+      await assert.rejects(
+        client.query(
+          `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [planillaId, randomUUID(), asignacionActiva, version, "a".repeat(64)],
+        ),
+        { code: "23514", message: "NO_PRESENTADO_NO_PERMITIDO" },
+      );
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
   });
 });

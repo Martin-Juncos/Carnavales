@@ -45,3 +45,55 @@ test("las penalizaciones no producen totales negativos ni borran puntajes artist
   assert.equal(salida.resultadosComparsa.find(c=>c.comparsaId==="a").puntajeTotal,0);
   assert.equal(salida.resultadosRubroSujeto.find(r=>r.sujetoId==="sa").puntajeArtistico,7);
 });
+
+test("un padre con evaluable=false suma hijos y propaga EXCESO_SHOW_BATERIA de un subítem", () => {
+  const datos = {
+    comparsas: [{ id: "a", categoria: "PRIMERA" }, { id: "b", categoria: "PRIMERA" }],
+    sujetos: [{ id: "sa", comparsaId: "a" }, { id: "sb", comparsaId: "b" }],
+    rubros: [
+      { id: "padre", evaluable: false, sumaAComparsa: true, tipoSujeto: "COMPARSA", tipoRubro: null },
+      { id: "h1", padreId: "padre", evaluable: true, sumaAComparsa: true, tipoSujeto: "COMPARSA", tipoRubro: null },
+      { id: "h2", padreId: "padre", evaluable: true, sumaAComparsa: true, tipoSujeto: "COMPARSA", tipoRubro: null },
+    ],
+    puntajes: [
+      { rubroVersionId: "h1", sujetoId: "sa", valor: 5 },
+      { rubroVersionId: "h2", sujetoId: "sa", valor: 4 },
+      { rubroVersionId: "h1", sujetoId: "sb", valor: 4 },
+      { rubroVersionId: "h2", sujetoId: "sb", valor: 3 },
+    ],
+    penalizaciones: [
+      { comparsaId: "a", tipo: "EXCESO_SHOW_BATERIA", rubroVersionId: "h2", puntosDescuento: 2 },
+    ],
+    parametros: { maxCarrosComparsa: 2, categoriasGenerales: ["PRIMERA"] },
+  };
+  const salida = calcularResultadosV1(datos);
+  const compA = salida.resultadosComparsa.find((c) => c.comparsaId === "a");
+  const compB = salida.resultadosComparsa.find((c) => c.comparsaId === "b");
+  assert.equal(compA.puntajeFijos, 7);
+  assert.equal(compA.descuentoRubros, 2);
+  assert.equal(compA.puntajeTotal, 7);
+  assert.equal(compB.puntajeTotal, 7);
+  assert.equal(salida.empates.find((e) => e.ambito === "COMPARSA")?.candidatosIds.length, 2);
+  assert.equal(salida.empates.find((e) => e.ambito === "RUBRO" && e.rubroVersionId === "padre")?.candidatosIds.length, 2);
+});
+
+test("EXCESO_SHOW_BATERIA en rubro CARRO con dos carros se descuenta una sola vez", () => {
+  const datos = {
+    comparsas: [{ id: "a", categoria: "PRIMERA" }],
+    sujetos: [{ id: "c1", comparsaId: "a" }, { id: "c2", comparsaId: "a" }],
+    rubros: [{ id: "rc", evaluable: true, sumaAComparsa: true, tipoSujeto: "CARRO", tipoRubro: null }],
+    puntajes: [
+      { rubroVersionId: "rc", sujetoId: "c1", valor: 5 },
+      { rubroVersionId: "rc", sujetoId: "c2", valor: 4 },
+    ],
+    penalizaciones: [
+      { comparsaId: "a", tipo: "EXCESO_SHOW_BATERIA", rubroVersionId: "rc", puntosDescuento: 1.5 },
+    ],
+    parametros: { maxCarrosComparsa: 2, categoriasGenerales: ["PRIMERA"] },
+  };
+  const salida = calcularResultadosV1(datos);
+  const compA = salida.resultadosComparsa[0];
+  assert.equal(compA.descuentoRubros, 1.5);
+  assert.equal(compA.puntajeCarros, 7.5);
+  assert.equal(compA.puntajeTotal, 7.5);
+});

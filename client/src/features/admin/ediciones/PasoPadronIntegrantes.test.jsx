@@ -62,13 +62,160 @@ function montar(extra = {}, filasIniciales = []) {
 }
 
 async function abrirIntegrantes() {
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y orden/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
   const sec = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
   fireEvent.click(await sec.findByRole("button", { name: "Agregar integrante a Poramba" }));
   return sec;
 }
+
+const rubrosPareja = [
+  { id: "r-cord", nombre: "Mejores Cordoneras del Carnaval", tipoSujeto: "PAREJA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] },
+  { id: "r-baile", nombre: "Mejor pareja de baile", tipoSujeto: "PAREJA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] },
+];
+
+test("las parejas se cargan con dos nombres y rubros explícitos desde participantes", async () => {
+  let filas = [];
+  let sujetos = [];
+  const nominarEnRubro = vi.fn(async (_e, _v, rubroId, { sujetoId, especialidadId }) => {
+    const fila = { id: "f-cord", rubroId, sujetoId, especialidadId, sujetoNombre: sujetos[0].nombre, comparsaId: "c1", origen: "MANUAL" };
+    filas = [fila];
+    return { ok: true, cuerpo: fila };
+  });
+  const crearSujetoComparsa = vi.fn(async (_e, _c, datos) => {
+    const sujeto = { id: "s-pareja", ...datos };
+    sujetos = [sujeto];
+    return { ok: true, cuerpo: sujeto };
+  });
+  const { crearParticipante } = montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: [...rubros, ...rubrosPareja] } }),
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: sujetos } }),
+    listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filas } }),
+    crearSujetoComparsa,
+    nominarEnRubro,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar participante a Poramba" }));
+  const formulario = within(screen.getByRole("form", { name: "Nuevo participante en Poramba" }));
+  fireEvent.click(formulario.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" }));
+  expect(formulario.getByRole("checkbox", { name: "Reina de Comparsas" })).toBeDisabled();
+  fireEvent.change(formulario.getByLabelText("Primer integrante"), { target: { value: "Ana Gómez" } });
+  fireEvent.change(formulario.getByLabelText("Segundo integrante"), { target: { value: "Lucía Pérez" } });
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar pareja" }));
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Registrar pareja" })).getByRole("button", { name: "Confirmar" }));
+  const ficha = within(await screen.findByRole("group", { name: "Rubros de Ana Gómez y Lucía Pérez" }));
+  expect(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" })).toBeChecked();
+  expect(ficha.getByRole("checkbox", { name: "Mejor pareja de baile" })).not.toBeChecked();
+  expect(ficha.queryByRole("checkbox", { name: "Reina de Comparsas" })).toBeNull();
+  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "PAREJA", nombre: "Ana Gómez y Lucía Pérez" });
+  expect(crearParticipante).not.toHaveBeenCalled();
+  expect(nominarEnRubro).toHaveBeenCalledTimes(1);
+});
+
+test("una pareja anterior sin nominación aparece en participantes y puede recibir un rubro", async () => {
+  const { nominarEnRubro } = montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosPareja } }),
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [{ id: "s-anterior", tipoSujeto: "PAREJA", nombre: "Ita vera", comparsaId: "c1" }] } }),
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  const ficha = within(await screen.findByRole("group", { name: "Rubros de Ita vera" }));
+  fireEvent.click(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-cord", { sujetoId: "s-anterior", especialidadId: "esp1" }));
+  expect(screen.queryByRole("option", { name: "Pareja de baile" })).toBeNull();
+});
+
+test("quitar y reponer un rubro generado conserva su fila anterior", async () => {
+  let fila = {
+    id: "f-vieja", sujetoId: "s-pareja", sujetoNombre: "Ana y Lucía", comparsaId: "c1",
+    rubroId: "r-cord", especialidadId: "esp1", origen: "GENERADA", excluida: false,
+  };
+  const actualizarFilaPlanilla = vi.fn(async (_e, _v, _f, cambios) => {
+    fila = { ...fila, ...cambios };
+    return { ok: true, cuerpo: fila };
+  });
+  const eliminarFilaPlanilla = vi.fn();
+  const { nominarEnRubro } = montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosPareja } }),
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [{ id: "s-pareja", tipoSujeto: "PAREJA", nombre: "Ana y Lucía" }] } }),
+    listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: [fila] } }),
+    actualizarFilaPlanilla,
+    eliminarFilaPlanilla,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  const ficha = within(await screen.findByRole("group", { name: "Rubros de Ana y Lucía" }));
+  fireEvent.click(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" }));
+  expect(actualizarFilaPlanilla).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Quitar participante del rubro" })).getByRole("button", { name: "Confirmar" }));
+  await waitFor(() => expect(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" })).not.toBeChecked());
+  fireEvent.click(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
+  await waitFor(() => expect(ficha.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" })).toBeChecked());
+  expect(actualizarFilaPlanilla).toHaveBeenNthCalledWith(1, "e1", "v1", "f-vieja", { excluida: true });
+  expect(actualizarFilaPlanilla).toHaveBeenNthCalledWith(2, "e1", "v1", "f-vieja", { excluida: false });
+  expect(eliminarFilaPlanilla).not.toHaveBeenCalled();
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+});
+
+test("corregir una pareja anterior pide ambos nombres y conserva su identidad", async () => {
+  let sujeto = { id: "s-pareja", tipoSujeto: "PAREJA", nombre: "Ita vera" };
+  const actualizarSujeto = vi.fn(async (_e, _s, datos) => {
+    sujeto = { ...sujeto, ...datos };
+    return { ok: true, cuerpo: sujeto };
+  });
+  montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosPareja } }),
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [sujeto] } }),
+    actualizarSujeto,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Editar integrantes de Ita vera" }));
+  const modal = within(screen.getByRole("dialog", { name: "Editar integrantes de la pareja" }));
+  fireEvent.change(modal.getByLabelText("Primer integrante"), { target: { value: "Ana Gómez" } });
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  expect(actualizarSujeto).not.toHaveBeenCalled();
+  fireEvent.change(modal.getByLabelText("Segundo integrante"), { target: { value: "Lucía Pérez" } });
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar" }));
+  await screen.findByRole("group", { name: "Rubros de Ana Gómez y Lucía Pérez" });
+  expect(actualizarSujeto).toHaveBeenCalledWith("e1", "s-pareja", { nombre: "Ana Gómez y Lucía Pérez" });
+});
+
+test("un fallo de nominación permite reintentar sin crear otra pareja", async () => {
+  let sujetos = [];
+  const crearSujetoComparsa = vi.fn(async (_e, _c, cuerpo) => {
+    sujetos = [{ ...cuerpo, id: "s-pareja" }];
+    return { ok: true, cuerpo: sujetos[0] };
+  });
+  const nominarEnRubro = vi.fn()
+    .mockResolvedValueOnce({ ok: false, cuerpo: { mensaje: "No se pudo asignar el rubro." } })
+    .mockResolvedValueOnce({ ok: true, cuerpo: { id: "f-nueva", sujetoId: "s-pareja", rubroId: "r-cord", especialidadId: "esp1" } });
+  montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosPareja } }),
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: sujetos } }),
+    crearSujetoComparsa, nominarEnRubro,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar participante a Poramba" }));
+  const form = within(screen.getByRole("form", { name: "Nuevo participante en Poramba" }));
+  fireEvent.click(form.getByRole("checkbox", { name: "Mejores Cordoneras del Carnaval" }));
+  fireEvent.change(form.getByLabelText("Primer integrante"), { target: { value: "Ana" } });
+  fireEvent.change(form.getByLabelText("Segundo integrante"), { target: { value: "Lucía" } });
+  fireEvent.click(form.getByRole("button", { name: "Guardar pareja" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Registrar pareja" })).getByRole("button", { name: "Confirmar" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo asignar el rubro.");
+  expect(form.getByLabelText("Segundo integrante")).toHaveValue("Lucía");
+  fireEvent.click(form.getByRole("button", { name: "Sumar rubros" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Registrar pareja" })).getByRole("button", { name: "Confirmar" }));
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledTimes(2));
+  expect(crearSujetoComparsa).toHaveBeenCalledTimes(1);
+});
 
 test("el alta muestra los rubros de persona agrupados por categoría y nomina en los marcados", async () => {
   const { crearParticipante, crearSujetoComparsa, nominarEnRubro } = montar();
@@ -191,7 +338,30 @@ test("cada integrante muestra su representación y la puede editar", async () =>
   fireEvent.click(sec.getByRole("button", { name: "Editar representación de Ana Gómez" }));
   fireEvent.change(sec.getByLabelText("Representa"), { target: { value: "Reina de Comparsa: Aldana" } });
   fireEvent.click(sec.getByRole("button", { name: "Guardar representación" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Guardar representación" })).getByRole("button", { name: "Confirmar" }));
 
   await waitFor(() => expect(actualizarSujeto).toHaveBeenCalledWith("e1", "s-ana", { representacion: "Reina de Comparsa: Aldana" }));
   expect(await sec.findByText("Representa: Reina de Comparsa: Aldana")).toBeVisible();
+});
+
+test("marcar un rubro en la tarjeta de integrante pide confirmación en modal antes de nominar", async () => {
+  const filaAna = {
+    id: "f-r-reina", rubroId: "r-reina", sujetoId: "s-ana", sujetoNombre: "Ana Gómez", comparsaId: "c1",
+    comparsaNombre: "Poramba", especialidadId: "esp1", origen: "MANUAL", excluida: false,
+  };
+  const { nominarEnRubro } = montar({}, [filaAna]);
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
+  const sec = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
+  const rubrosAna = within(await sec.findByRole("group", { name: "Rubros de Ana Gómez" }));
+
+  fireEvent.click(rubrosAna.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Cancelar" }));
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+
+  fireEvent.click(rubrosAna.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" }));
 });

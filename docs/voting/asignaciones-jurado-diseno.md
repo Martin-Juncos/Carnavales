@@ -1,6 +1,6 @@
 # Diseño físico aprobado: asignaciones de jurado (migración 0007)
 
-**Estado:** diseño mínimo aprobado por el usuario para implementar `.scratch/asignaciones-jurado/spec.md`; la aprobación quedó registrada en `.scratch/asignaciones-jurado/issues/01-modelo-y-migracion.md`, bajo `## Comentarios`. Autoriza la migración `api/migrations/0007-asignaciones-jurado.sql`; **no** autoriza las reglas pendientes de `api/migrations/pendientes/` ni sustituye un reglamento general aprobado.
+**Estado:** diseño mínimo aprobado por el usuario para implementar `docs/tasks/asignaciones-jurado/spec.md`; la aprobación quedó registrada en `docs/tasks/asignaciones-jurado/issues/01-modelo-y-migracion.md`, bajo `## Comentarios`. Autoriza la migración `api/migrations/0007-asignaciones-jurado.sql`; **no** autoriza las reglas pendientes de `api/migrations/pendientes/` ni sustituye un reglamento general aprobado.
 
 ## Alcance
 

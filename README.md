@@ -22,8 +22,8 @@ El sistema tiene tres partes con responsabilidades diferentes:
 
 El cliente vive en [client/](client/README.md) y la API en
 [api/](api/README.md). Son proyectos npm separados: cada uno tiene sus dependencias,
-comandos y pruebas. `server-local/` es un simulador de acceso para demostraciones,
-no un reemplazo de la API ni de PostgreSQL. Los contratos y las decisiones del sistema están en
+comandos y pruebas. El desarrollo local usa la API y una base PostgreSQL de
+desarrollo. Los contratos y las decisiones del sistema están en
 [docs/](docs/README.md).
 
 Por ejemplo, cuando un jurado envía una planilla, la pantalla prepara la solicitud;
@@ -91,9 +91,9 @@ para aquello que realmente usan varias partes del sistema.
 Hacé cambios pequeños y verificá el comportamiento, no solamente que el código
 compile. Las pruebas de la API se ejecutan con `npm test` desde `api/`;
 las del cliente, con el mismo comando desde `client/`. Para las pruebas de
-integración, `TEST_DATABASE_URL` debe estar definida en el entorno de la terminal
-y apuntar a una base descartable. Una suite con pruebas omitidas no equivale a
-una validación completa.
+integración, `TEST_DATABASE_URL` debe estar definida en `api/.env` (que `npm test`
+carga) o en el entorno de la terminal, y apuntar a una base descartable. Una suite
+con pruebas omitidas no equivale a una validación completa.
 
 Para actualizar una instalación existente, primero revisá su historial de
 migraciones y prepará una copia de seguridad. Las pruebas sobre una base
@@ -110,6 +110,7 @@ incluyas archivos `.env`, dependencias instaladas ni artefactos de compilación.
 ## Dónde seguir leyendo
 
 - [Índice de documentación](docs/README.md): recorrido por guías, contratos y antecedentes.
+- [Tareas y especificaciones](docs/tasks/README.md): pendientes, estado por funcionalidad y evidencia histórica.
 - [Guía de uso](docs/user-guide.md): operación del sistema por rol.
 - [API](api/README.md) y [cliente](client/README.md): organización y ejecución de cada proyecto.
 - [Actas oficiales](docs/voting/actas-api.md): emisión versionada, descarga y verificación.

@@ -1,25 +1,50 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
+import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
+import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
-  bloquearBorradorParaTraspaso, borradorVacio, confirmar, esTraspaso, guardarAcuseTraspaso,
+  bloquearBorradorParaTraspaso, borradorVacio, cacheOfflinePorDefecto, claveCachePlanilla, confirmar, esTraspaso, guardarAcuseTraspaso,
   notas, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
 } from "../../utils/planilla-local.js";
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
-import { textoParticipante, formatearFechaAcuse } from "../../utils/formateadores.js";
+import { textoParticipante } from "../../utils/formateadores.js";
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
+import { esLogoDataUrlSeguro } from "../../../../shared/utils/logo-comparsa.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
 
-function LogoComparsa({ src, size = "md" }) {
-  if (typeof src !== "string" || !src.startsWith("data:image/")) return null;
-  return <img src={src} alt="" className={size === "sm" ? styles.comparsaLogoSm : styles.comparsaLogoMd} />;
+function formatearFechaSimple(iso) {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
+  try {
+    return new Date(iso).toLocaleString("es-AR", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
 }
 
-export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioEstado }) {
+function LogoComparsa({ src, size = "md", ringColor = null }) {
+  if (!esLogoDataUrlSeguro(src)) return null;
+  const esChico = size === "sm";
+  return (
+    <img
+      src={src}
+      alt=""
+      className={`${esChico ? styles.comparsaLogoSm : styles.comparsaLogoMd} ${esChico && ringColor ? styles.comparsaLogoRing : ""}`}
+      style={esChico && ringColor ? { borderColor: ringColor } : undefined}
+    />
+  );
+}
+
+export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
   const { asignacionId } = contexto;
+  const { esOscuro } = useTema();
   const [carga, setCarga] = useState(null);
   const [error, setError] = useState("");
+  const [modoOffline, setModoOffline] = useState(false);
   const [escriturasActivas, setEscriturasActivas] = useState(0);
   const [revisar, setRevisar] = useState(false);
   const [verResumen, setVerResumen] = useState(false);
@@ -29,12 +54,9 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const [comparsaActiva, setComparsaActiva] = useState(null);
   const [filaActivaId, setFilaActivaId] = useState(null);
   const canal = useRef(null);
-  const timerToastRef = useRef(null);
+  const ultimoAvanceEnviadoRef = useRef("");
+  const avancePendienteRef = useRef(null);
   const escribiendo = escriturasActivas > 0;
-
-  useEffect(() => () => {
-    clearTimeout(timerToastRef.current);
-  }, []);
 
   useEffect(() => {
     let vigente = true;
@@ -48,13 +70,25 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     async function actualizarLocal() {
       try {
         const local = await guardar(clave, (actual) => actual);
-        if (vigente && (local?.estado === "pendiente" || local?.estado === "recibida" || esTraspaso(local))) {
+        if (!vigente || !local) return;
+        const sincronizable = local.estado === "pendiente"
+          || local.estado === "recibida"
+          || local.estado === "borrador"
+          || esTraspaso(local);
+        if (sincronizable) {
           setCarga((previa) => {
             if (!previa || previa.local.estado === "recibida") return previa;
             const actual = previa.local;
             // IndexedDB devuelve otra instancia incluso si no cambió nada.
-            if (actual.estado === local.estado && actual.operationId === local.operationId
-              && actual.conflicto === local.conflicto) return previa;
+            if (
+              actual.estado === local.estado
+              && actual.operationId === local.operationId
+              && actual.conflicto === local.conflicto
+              && actual.versionId === local.versionId
+              && JSON.stringify(actual.puntajes ?? {}) === JSON.stringify(local.puntajes ?? {})
+            ) {
+              return previa;
+            }
             return { ...previa, local };
           });
         }
@@ -72,12 +106,42 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     }
     document.addEventListener("visibilitychange", alVolver);
 
+    async function cargarDesdeCache() {
+      try {
+        const cache = typeof cacheOffline?.leer === "function"
+          ? await cacheOffline.leer(claveCachePlanilla(juradoId, asignacionId))
+          : null;
+        const local = await guardar(clave, (actual) => actual);
+        const dispositivoGuardado = await guardar([...clave, "dispositivo"], (actual) => actual);
+        if (!vigente) return false;
+        if (cache?.planilla?.asignacionId === asignacionId && Array.isArray(cache.planilla.filas)) {
+          setModoOffline(true);
+          setCarga({
+            planilla: cache.planilla,
+            local: local ?? borradorVacio,
+            dispositivoId: dispositivoGuardado ?? cache.dispositivoId,
+          });
+          autorizado = true;
+          return true;
+        }
+      } catch {
+        // Sin copia local utilizable, se reporta el fallo de apertura.
+      }
+      return false;
+    }
+
     async function cargar() {
       try {
-        const { ok, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
+        const { ok, status, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
         if (!vigente) return;
+        if (!ok && status >= 500) {
+          if (await cargarDesdeCache()) return;
+          if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+          return;
+        }
         if (!ok || cuerpo?.asignacionId !== asignacionId || !Array.isArray(cuerpo.filas)) {
-          throw new Error();
+          setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+          return;
         }
         const local = await guardar(clave, (actual) => actual);
         if (!vigente) return;
@@ -93,17 +157,35 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
             setError("Esta planilla ya se abrió para editar en otro dispositivo.");
             return;
           }
+          if (reclamo && !reclamo.ok && reclamo.status >= 500) {
+            if (await cargarDesdeCache()) return;
+            if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+            return;
+          }
           if (reclamo) {
             if (!reclamo.ok || reclamo.cuerpo?.asignacionId !== asignacionId
-              || !reclamo.cuerpo.recepcionHabilitada || !Array.isArray(reclamo.cuerpo.filas)) throw new Error();
+              || !reclamo.cuerpo.recepcionHabilitada || !Array.isArray(reclamo.cuerpo.filas)) {
+              setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
+              return;
+            }
             planilla = reclamo.cuerpo;
           }
         }
+        if (typeof cacheOffline?.escribir === "function") {
+          try {
+            await cacheOffline.escribir(claveCachePlanilla(juradoId, asignacionId), { planilla, dispositivoId });
+          } catch {
+            // El caché offline no debe impedir mostrar la planilla obtenida en línea.
+          }
+        }
         if (vigente) {
+          setModoOffline(false);
           setCarga({ planilla, local: local ?? borradorVacio, dispositivoId });
           autorizado = true;
         }
       } catch {
+        if (!vigente) return;
+        if (await cargarDesdeCache()) return;
         if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
       }
     }
@@ -114,7 +196,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
       canal.current = null;
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [api, asignacionId, guardar, juradoId]);
+  }, [api, asignacionId, cacheOffline, guardar, juradoId]);
 
   const estadoBarra = !carga ? "Cargando…"
     : carga.local.estado === "recibida" ? "Recibida oficialmente"
@@ -127,6 +209,79 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     onCambioEstado(estadoBarra);
   }, [estadoBarra, onCambioEstado]);
 
+  const puedeReportarAvance = Boolean(
+    carga
+    && carga.local.estado === "borrador"
+    && carga.planilla.noche.estado === "OPEN"
+    && carga.planilla.recepcionHabilitada
+    && carga.planilla.versionId
+    && (!carga.local.versionId || carga.local.versionId === carga.planilla.versionId)
+    && (!carga.planilla.requiereDispositivo || carga.dispositivoId)
+    && typeof api?.reportarAvancePlanillaJurado === "function",
+  );
+
+  let claveAvance = "";
+  let filaIdsResueltas = [];
+  if (puedeReportarAvance) {
+    const rubrosPadreAvance = new Set(carga.planilla.filas.map(({ rubro }) => rubro.padreId).filter(Boolean));
+    const heredadasAvance = new Set(carga.planilla.filasHeredadas ?? []);
+    filaIdsResueltas = carga.planilla.filas
+      .filter(({ id, evaluable, rubro }) => evaluable && !heredadasAvance.has(id) && !rubrosPadreAvance.has(rubro.id))
+      .map(({ id }) => id)
+      .filter((id) => {
+        const valor = carga.local.puntajes?.[id];
+        return valor === 0 || notas.includes(valor);
+      })
+      .sort();
+    claveAvance = `${asignacionId}:${carga.planilla.versionId}:${carga.dispositivoId ?? ""}:${filaIdsResueltas.join(",")}`;
+  }
+
+  useEffect(() => {
+    if (!puedeReportarAvance || !claveAvance) {
+      avancePendienteRef.current = null;
+      return undefined;
+    }
+    if (ultimoAvanceEnviadoRef.current === claveAvance) return undefined;
+
+    const cuerpo = {
+      versionId: carga.planilla.versionId,
+      filaIdsResueltas,
+      ...(carga.dispositivoId ? { dispositivoId: carga.dispositivoId } : {}),
+    };
+    avancePendienteRef.current = { clave: claveAvance, cuerpo };
+
+    let vigente = true;
+    const enviar = async () => {
+      if (!vigente || ultimoAvanceEnviadoRef.current === claveAvance) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      try {
+        const { ok } = await api.reportarAvancePlanillaJurado(asignacionId, cuerpo);
+        if (vigente && ok) {
+          ultimoAvanceEnviadoRef.current = claveAvance;
+          if (avancePendienteRef.current?.clave === claveAvance) {
+            avancePendienteRef.current = null;
+          }
+        }
+      } catch {
+        // Telemetría no bloqueante: ante corte de red el borrador local sigue intacto.
+      }
+    };
+
+    const temporizador = setTimeout(() => { void enviar(); }, 1_500);
+    const alConectar = () => {
+      if (avancePendienteRef.current?.clave === claveAvance) {
+        void enviar();
+      }
+    };
+    window.addEventListener("online", alConectar);
+
+    return () => {
+      vigente = false;
+      clearTimeout(temporizador);
+      window.removeEventListener("online", alConectar);
+    };
+  }, [api, asignacionId, carga, claveAvance, puedeReportarAvance]);
+
   async function guardarCambio(cambiar, esConfirmacion = false) {
     setEscriturasActivas((n) => n + 1);
     setError("");
@@ -134,8 +289,8 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
       const clave = [juradoId, asignacionId];
       const local = await guardar(clave, cambiar);
       setCarga((previa) => (previa.local.estado === "borrador" ? { ...previa, local } : previa));
-      if (local.estado === "pendiente" || esTraspaso(local)) canal.current?.postMessage(clave);
-      else if (esConfirmacion) {
+      if (local) canal.current?.postMessage(clave);
+      if (esConfirmacion && local?.estado !== "pendiente") {
         setRevisar(false);
         setError("La planilla cambió en otra pestaña. Revisá los puntajes antes de confirmar.");
       }
@@ -208,35 +363,36 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
   const { planilla, local, dispositivoId } = carga;
 
-  // Estado 1: Recibida oficialmente por el servidor (mantiene el mismo diseño nuevo!)
+  // Estado 1: Recibida oficialmente por el servidor
   if (local.estado === "recibida") {
-    const fechaAcuse = formatearFechaAcuse(local.recibidaEn);
+    const fechaRegistro = formatearFechaSimple(local.recibidaEn);
     return (
-      <article className={`${styles.stateCard} ${styles.stateCardSuccess}`}>
-        <div className={styles.stateHeader}>
-          <div className={styles.stateHeadingGroup} style={{ color: "var(--color-jurado-success)" }}>
-            <IconoCheck size={26} />
-            <h2 id="titulo-planilla" className={styles.stateHeading}>
-              {planilla.noche.nombre} · {planilla.especialidad.nombre}
-            </h2>
+      <div className={styles.receiptWrap}>
+        <article className={styles.receiptCard}>
+          <div className={`${styles.receiptEmblem} ${styles.receiptEmblemSuccess}`} aria-hidden="true">
+            <IconoCheck size={30} />
           </div>
-          <span className={`${styles.badge} ${styles.badgeSuccess}`}>Acuse oficial</span>
-        </div>
-        <p role="status" className={styles.stateCopy}>
-          <strong>Recibida</strong> por el servidor. Tus puntuaciones quedaron registradas e inmutables para el cierre de noche.
-        </p>
-        {(fechaAcuse || local.operationId) ? (
-          <div className={styles.stateMetaBox}>
-            {fechaAcuse ? `Recibida el ${fechaAcuse}` : "Recepción verificada"}
-            {local.operationId ? ` · ID: ${local.operationId}` : ""}
+          <h2 id="titulo-planilla" className={styles.receiptTitle}>
+            Planilla recibida
+          </h2>
+          <p className={styles.receiptContext}>
+            {planilla.noche.nombre} · {planilla.especialidad.nombre}
+          </p>
+          <p role="status" className={styles.receiptMessage}>
+            Tus puntuaciones quedaron registradas y no se pueden modificar.
+          </p>
+          {fechaRegistro ? (
+            <p className={styles.receiptTimestamp}>
+              Registrada el {fechaRegistro}
+            </p>
+          ) : null}
+          <div className={styles.receiptActions}>
+            <button type="button" className={styles.btnPrimary} onClick={onVolver}>
+              Volver a las asignaciones
+            </button>
           </div>
-        ) : null}
-        <div className={styles.stateActions}>
-          <button type="button" className={styles.btnSecondary} onClick={onVolver}>
-            Volver a las asignaciones
-          </button>
-        </div>
-      </article>
+        </article>
+      </div>
     );
   }
 
@@ -261,7 +417,13 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
             ? "Borrador guardado en el servidor. La planilla quedó bloqueada."
             : "Borrador pendiente de guardar para el traspaso."}
         </p>
-        {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
+        {modoOffline ? (
+        <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+          Sin conexión: trabajando con la copia guardada en este dispositivo. Podés puntuar y confirmar localmente; se enviará al recuperar conexión.
+        </p>
+      ) : null}
+
+      {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
         <div className={styles.stateActions}>
           {!guardado ? (
             <button
@@ -297,6 +459,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           setCarga={setCarga}
           dispositivoId={dispositivoId}
           onVolver={onVolver}
+          onReautenticar={onReautenticar}
         />
       </>
     );
@@ -365,14 +528,17 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
   const camposDeshabilitados = revisar || anteriorSinVersion || prepararTraspaso || Boolean(votoPendiente);
 
   // Agrupación por comparsa conservando el orden de la planilla
+  const comparsaCatalogo = new Map((planilla.comparsas ?? []).map((c) => [c.id, c]));
   const comparsasOrdenadas = [];
   const comparsaMapa = new Map();
   for (const filaActual of planilla.filas) {
     const nombreComparsa = filaActual.sujeto.comparsa.nombre;
+    const comparsaCatalogada = comparsaCatalogo.get(filaActual.sujeto.comparsa.id);
     if (!comparsaMapa.has(nombreComparsa)) {
       const grupo = {
         nombre: nombreComparsa,
-        logoDataUrl: filaActual.sujeto.comparsa.logoDataUrl ?? null,
+        logoDataUrl: comparsaCatalogada?.logoDataUrl ?? filaActual.sujeto.comparsa.logoDataUrl ?? null,
+        colorPrimario: comparsaCatalogada?.colorPrimario ?? filaActual.sujeto.comparsa.colorPrimario ?? null,
         filas: [],
         requeridas: 0,
         completadas: 0,
@@ -398,9 +564,10 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     return v === 0 || notas.includes(v);
   }).length;
   const faltantes = totalRequeridas - totalCompletadas;
-  const porcentaje = totalRequeridas > 0 ? Math.round((totalCompletadas / totalRequeridas) * 100) : 100;
 
   const comparsaSeleccionada = comparsasOrdenadas.find((g) => g.nombre === comparsaActiva) ?? comparsasOrdenadas[0] ?? null;
+  const estiloComparsaActiva = variablesEstiloComparsa(comparsaSeleccionada?.colorPrimario, { oscuro: esOscuro });
+  const tieneColorComparsa = Boolean(estiloComparsaActiva["--comparsa-header-bg"]);
   const filasDeComparsa = comparsaSeleccionada?.filas ?? [];
   const indiceFilaActual = Math.max(0, filasDeComparsa.findIndex((f) => f.id === filaActivaId));
   const filaActual = filasDeComparsa[indiceFilaActual] ?? null;
@@ -425,6 +592,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
   function seleccionarComparsa(nombreComparsa) {
     setVerResumen(false);
+    setUltimoVoto(null);
     setComparsaActiva(nombreComparsa);
     const grupo = comparsasOrdenadas.find((g) => g.nombre === nombreComparsa);
     if (!grupo) return;
@@ -438,17 +606,20 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
   function irAFila(id, comparsaNombre) {
     setVerResumen(false);
+    setUltimoVoto(null);
     if (comparsaNombre) setComparsaActiva(comparsaNombre);
     setFilaActivaId(id);
   }
 
   function irAlAnterior() {
     if (indiceFilaActual > 0) {
+      setUltimoVoto(null);
       setFilaActivaId(filasDeComparsa[indiceFilaActual - 1].id);
     }
   }
 
   function irAlSiguiente() {
+    setUltimoVoto(null);
     if (indiceFilaActual < filasDeComparsa.length - 1) {
       setFilaActivaId(filasDeComparsa[indiceFilaActual + 1].id);
       return;
@@ -465,10 +636,12 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
     const resultado = await guardarCambio((actual) => puntuar(actual, planilla.versionId, requeridas, seleccionado.id, seleccionado.valor));
     setVotoPendiente(null);
     if (!resultado || resultado.estado !== "borrador") return;
+    if (resultado.puntajes?.[seleccionado.id] !== seleccionado.valor) {
+      setError("Este ítem ya tenía una votación registrada en otra pestaña. Se conservó la decisión previa.");
+      return;
+    }
 
-    clearTimeout(timerToastRef.current);
     setUltimoVoto({ comparsa: seleccionado.comparsa, rubro: seleccionado.rubro, valor: seleccionado.valor });
-    timerToastRef.current = setTimeout(() => setUltimoVoto(null), 4000);
   }
 
   return (
@@ -484,7 +657,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           <p className={styles.pageSubtitle}>
             {verResumen
               ? "El cierre incluye todas las comparsas de esta planilla. No se cierra una sola comparsa."
-              : "Podés completar esta planilla sin conexión mientras siga abierta. Para volver a abrirla, necesitás conexión."}
+              : "Podés puntuar y confirmar esta planilla sin conexión; las puntuaciones se guardan en este dispositivo y se envían al recuperar conexión."}
           </p>
         </div>
 
@@ -511,47 +684,10 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
         </div>
       </div>
 
-      {/* Progreso general (sin sumas numéricas de puntaje) */}
-      <div className={styles.progressPanel}>
-        <div className={styles.progressInfo}>
-          <p className={styles.progressTitle}>Avance de la planilla</p>
-          <p className={styles.progressHint}>
-            {!planilla.filas.length
-              ? "La planilla no tiene filas para confirmar."
-              : !totalRequeridas
-                ? (heredadas.size
-                  ? "No quedan puntajes pendientes. Podés confirmar la planilla."
-                  : "Esta planilla solo tiene filas informativas. Podés confirmarla sin puntajes.")
-                : completa
-                  ? "Planilla completa."
-                  : `Faltan ${faltantes} ${faltantes === 1 ? "puntuación" : "puntuaciones"} para confirmar.`}
-          </p>
-        </div>
-        {totalRequeridas > 0 ? (
-          <div className={styles.progressMeterWrap}>
-            <div className={styles.progressMeterHeader}>
-              <span>Ítems evaluados</span>
-              <strong>{totalCompletadas} de {totalRequeridas}</strong>
-            </div>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <div className={styles.progressFill} style={{ width: `${porcentaje}%` }} />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {ultimoVoto ? (
-        <div role="status" aria-live="polite" className={styles.voteToast}>
-          <div className={styles.voteToastContent}>
-            <IconoCheck size={18} />
-            <span>
-              Voto registrado: <strong>{ultimoVoto.comparsa} · {ultimoVoto.rubro}</strong>
-            </span>
-          </div>
-          <span className={`${styles.badge} ${ultimoVoto.valor === 0 ? styles.badgeWarning : styles.badgeSuccess}`}>
-            {ultimoVoto.valor === 0 ? "No se presentó" : `${ultimoVoto.valor} pts`}
-          </span>
-        </div>
+      {modoOffline ? (
+        <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+          Sin conexión: trabajando con la copia guardada en este dispositivo. Podés puntuar y confirmar localmente; se enviará al recuperar conexión.
+        </p>
       ) : null}
 
       {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
@@ -583,11 +719,23 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
         <div className={styles.reviewTableCard}>
           {comparsasOrdenadas.map((grupo) => {
             const grupoCompleto = grupo.completadas === grupo.requeridas;
+            const estiloGrupo = variablesEstiloComparsa(grupo.colorPrimario, { oscuro: esOscuro });
+            const tieneColorGrupo = Boolean(estiloGrupo["--comparsa-accent"]);
             return (
               <div key={grupo.nombre}>
-                <div className={styles.reviewGroupHeader}>
+                <div
+                  className={`${styles.reviewGroupHeader} ${tieneColorGrupo ? styles.reviewGroupHeaderThemed : ""}`}
+                  style={estiloGrupo}
+                >
                   <span className={styles.comparsaInline}>
-                    <LogoComparsa src={grupo.logoDataUrl} size="sm" />
+                    <LogoComparsa src={grupo.logoDataUrl} size="sm" ringColor={grupo.colorPrimario} />
+                    {!grupo.logoDataUrl && grupo.colorPrimario ? (
+                      <span
+                        className={styles.comparsaColorDot}
+                        style={{ backgroundColor: grupo.colorPrimario }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span>{grupo.nombre}</span>
                   </span>
                   <span className={`${styles.badge} ${grupoCompleto ? styles.badgeSuccess : styles.badgeNeutral}`}>
@@ -604,7 +752,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
                         <div className={styles.reviewRowTitle}>{f.rubro.nombre}</div>
-                        {participante ? <div className={styles.reviewRowSub}>{participante}</div> : null}
+                        {participante ? <div className={styles.reviewRowParticipant}>{participante}</div> : null}
                       </div>
                       {esHeredada ? (
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado</span>
@@ -625,7 +773,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
           })}
         </div>
       ) : (
-        <div className={styles.workspace}>
+        <div className={styles.workspace} style={estiloComparsaActiva}>
           {/* Barra lateral de comparsas y resumen */}
           <aside className={styles.sidebar} aria-label="Navegación de comparsas">
             <div className={styles.sidebarCard}>
@@ -642,7 +790,14 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                       onClick={() => seleccionarComparsa(grupo.nombre)}
                     >
                       <span className={styles.comparsaInline}>
-                        <LogoComparsa src={grupo.logoDataUrl} size="sm" />
+                        <LogoComparsa src={grupo.logoDataUrl} size="sm" ringColor={grupo.colorPrimario} />
+                        {!grupo.logoDataUrl && grupo.colorPrimario ? (
+                          <span
+                            className={styles.comparsaColorDot}
+                            style={{ backgroundColor: grupo.colorPrimario }}
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         <span>{idx + 1}. {grupo.nombre}</span>
                       </span>
                       <span className={`${styles.comparsaCount} ${done ? styles.comparsaCountDone : ""}`}>
@@ -677,9 +832,7 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                           <span className={styles.summaryItemLabel}>
                             {f.rubro.nombre}{!esReq && !esHeredada ? " (Info)" : ""}
                           </span>
-                          {puntuada ? (
-                            <span className={styles.summaryStatusTag}>Votado</span>
-                          ) : null}
+                          {puntuada ? <span className={styles.summaryStatusTag}>Votado</span> : null}
                         </button>
                       </li>
                     );
@@ -714,13 +867,32 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
               {filaActual ? (() => {
                 const { id, rubro, sujeto } = filaActual;
                 const comparsa = sujeto.comparsa.nombre;
-                const logoComparsa = sujeto.comparsa.logoDataUrl ?? null;
+                const logoComparsa = comparsaCatalogo.get(sujeto.comparsa.id)?.logoDataUrl ?? sujeto.comparsa.logoDataUrl ?? null;
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
                 const hayAnterior = indiceFilaActual > 0;
                 const idxComparsa = comparsasOrdenadas.findIndex((g) => g.nombre === comparsaSeleccionada?.nombre);
                 const haySiguienteEnComparsa = indiceFilaActual < filasDeComparsa.length - 1;
                 const haySiguienteComparsa = idxComparsa >= 0 && idxComparsa < comparsasOrdenadas.length - 1;
                 const haySiguiente = haySiguienteEnComparsa || haySiguienteComparsa;
+                const cabeceraComparsa = (
+                  <div className={`${styles.scoreCardHeader} ${tieneColorComparsa ? styles.scoreCardHeaderThemed : ""}`}>
+                    <div className={styles.scoreCardTitles}>
+                      <p className={styles.comparsaLabel}>
+                        <LogoComparsa src={logoComparsa} size="md" />
+                        <span>{comparsa}</span>
+                      </p>
+                      <div className={styles.rubroLine}>
+                        <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
+                        {participante ? (
+                          <>
+                            <span className={styles.rubroSeparador} aria-hidden="true">·</span>
+                            <span className={styles.participantName}>{participante}</span>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
 
                 const barraNavegacion = (
                   <div className={styles.stepperNav}>
@@ -749,18 +921,11 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 if (heredadas.has(id)) {
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
-                      <div className={styles.scoreCardHeader}>
-                        <div className={styles.scoreCardTitles}>
-                          <p className={styles.comparsaLabel}>
-                            <LogoComparsa src={logoComparsa} size="md" />
-                            <span>{comparsa}</span>
-                          </p>
-                          <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                          {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                        </div>
+                      {cabeceraComparsa}
+                      <div className={styles.scoreCardBody}>
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado (no editable)</span>
+                        {barraNavegacion}
                       </div>
-                      {barraNavegacion}
                     </article>
                   );
                 }
@@ -768,18 +933,11 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 if (!requeridas.has(id)) {
                   return (
                     <article key={id} id={`fila-jurado-${id}`} className={`${styles.scoreCard} ${styles.scoreCardMuted}`}>
-                      <div className={styles.scoreCardHeader}>
-                        <div className={styles.scoreCardTitles}>
-                          <p className={styles.comparsaLabel}>
-                            <LogoComparsa src={logoComparsa} size="md" />
-                            <span>{comparsa}</span>
-                          </p>
-                          <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                          {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                        </div>
+                      {cabeceraComparsa}
+                      <div className={styles.scoreCardBody}>
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Fila informativa</span>
+                        {barraNavegacion}
                       </div>
-                      {barraNavegacion}
                     </article>
                   );
                 }
@@ -798,74 +956,57 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                     aria-label={`${comparsa} · ${rubro.nombre}`}
                     className={`${styles.scoreCard} ${evaluada ? styles.scoreCardScored : styles.scoreCardActive}`}
                   >
-                    <div className={styles.scoreCardHeader}>
-                      <div className={styles.scoreCardTitles}>
-                        <p className={styles.comparsaLabel}>
-                          <LogoComparsa src={logoComparsa} size="md" />
-                          <span>{comparsa}</span>
-                        </p>
-                        <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
-                        {participante ? <p className={styles.participantSubtitle}>{participante}</p> : null}
-                      </div>
+                    {cabeceraComparsa}
+                    <div className={styles.scoreCardBody}>
                       {evaluada ? (
-                        <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
-                          <IconoCheck size={14} />
-                          {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
-                        </span>
-                      ) : (
-                        <span className={`${styles.badge} ${styles.badgeAccent}`}>Por votar</span>
-                      )}
-                    </div>
-
-                    {evaluada ? (
-                      <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
-                        <span className={styles.decisionIcon}>
-                          <IconoCheck size={24} />
-                        </span>
-                        <span className={`${styles.decisionScoreBadge} ${ausente ? styles.decisionScoreBadgeWarning : ""}`}>
-                          {valor}
-                        </span>
-                        <div className={styles.decisionTextGroup}>
-                          <strong className={styles.decisionHeadline}>
-                            {ausente ? "No se presentó" : (valor === 1 ? "punto" : "puntos")}
-                          </strong>
-                          <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <p className={styles.scalePrompt}>Seleccioná la puntuación</p>
-                        <div className={styles.scaleGrid}>
-                          {notas.map((nota) => (
+                          <>
+                            <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
+                              <span className={styles.decisionIcon}>
+                                <IconoCheck size={24} />
+                              </span>
+                              <div className={styles.decisionTextGroup}>
+                                <strong className={styles.decisionHeadline}>
+                                  {ausente ? "No se presentó" : `${valor} ${valor === 1 ? "punto" : "puntos"}`}
+                                </strong>
+                                <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
+                              </div>
+                            </div>
+                            <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
+                              {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <p className={styles.scalePrompt}>Seleccioná una puntuación del 1 al 5</p>
+                            <div className={styles.scaleGrid}>
+                              {notas.map((nota) => (
+                                <button
+                                  key={nota}
+                                  type="button"
+                                  aria-pressed={false}
+                                  disabled={filaBloqueada}
+                                  className={styles.scoreTile}
+                                  onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
+                                >
+                                  {nota}
+                                </button>
+                              ))}
+                            </div>
                             <button
-                              key={nota}
                               type="button"
                               aria-pressed={false}
                               disabled={filaBloqueada}
-                              className={styles.scoreTile}
-                              onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
+                              className={styles.btnWarning}
+                              onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: 0 })}
                             >
-                              {nota}
+                              <IconoAlerta size={15} />
+                              No se presentó
                             </button>
-                          ))}
-                        </div>
+                          </>
+                        )}
 
-                        <div className={styles.cardActionsRow}>
-                          <button
-                            type="button"
-                            aria-pressed={false}
-                            disabled={filaBloqueada}
-                            className={styles.btnWarning}
-                            onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: 0 })}
-                          >
-                            <IconoAlerta size={15} />
-                            No se presentó
-                          </button>
-                        </div>
-                      </>
-                    )}
-
-                    {barraNavegacion}
+                      {barraNavegacion}
+                    </div>
                   </div>
                 );
               })() : null}
@@ -914,24 +1055,41 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
 
       {/* Modal de confirmación de voto individual */}
       {votoPendiente ? (
-        <Modal title="Confirmar votación" tone="vote" icon="star" onClose={() => setVotoPendiente(null)} showCloseButton>
+        <Modal
+          title="¿Confirmar voto?"
+          dialogLabel="Confirmar votación"
+          tone="vote"
+          icon="star"
+          onClose={() => setVotoPendiente(null)}
+        >
           <div className={styles.modalBody}>
             <div className={styles.voteSummaryBox}>
-              <div>
-                <p className={styles.comparsaLabel}>{votoPendiente.comparsa}</p>
-                <p className={styles.voteSummaryRubro}>{votoPendiente.rubro}</p>
+              <div className={styles.voteSummaryDetails}>
                 {votoPendiente.participante ? (
-                  <p className={styles.modalComparsaCount}>{votoPendiente.participante}</p>
-                ) : null}
+                  <>
+                    <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
+                    <p className={styles.voteSummaryRubroSub}>{votoPendiente.rubro}</p>
+                    <p className={styles.voteSummaryHero}>{votoPendiente.participante}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className={styles.voteSummaryName}>{votoPendiente.comparsa}</p>
+                    <p className={styles.voteSummaryHero}>{votoPendiente.rubro}</p>
+                  </>
+                )}
               </div>
-              <div className={`${styles.voteSummaryScore} ${votoPendiente.valor === 0 ? styles.voteSummaryScoreWarning : ""}`}>
-                {votoPendiente.valor === 0 ? "No se presentó" : `${votoPendiente.valor} ${votoPendiente.valor === 1 ? "pt" : "pts"}`}
-              </div>
+              <span
+                className={`${styles.voteSummaryScore} ${votoPendiente.valor === 0 ? styles.voteSummaryScoreWarning : ""}`}
+              >
+                {votoPendiente.valor === 0
+                  ? "No se presentó"
+                  : `${votoPendiente.valor} ${votoPendiente.valor === 1 ? "punto" : "puntos"}`}
+              </span>
             </div>
-            <p className={styles.modalWarningText}>
+            <p className={styles.voteConfirmationPrompt}>
               Una vez confirmada, esta votación <strong>no puede ser modificada</strong>.
             </p>
-            <div className={styles.modalFooter}>
+            <div className={styles.voteDialogActions}>
               <button
                 type="button"
                 className={styles.btnSecondary}
@@ -946,7 +1104,26 @@ export function Planilla({ api, juradoId, contexto, guardar, onVolver, onCambioE
                 disabled={escribiendo}
                 onClick={() => void confirmarVotoIndividual()}
               >
-                Confirmar voto
+                {escribiendo ? "Guardando…" : "Confirmar voto"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {/* Acuse visual del voto recién registrado en este dispositivo */}
+      {ultimoVoto ? (
+        <Modal title="¡Voto registrado!" tone="success" icon="check" onClose={() => setUltimoVoto(null)}>
+          <div className={styles.modalBody}>
+            <p className={styles.voteRegisteredText}>
+              {ultimoVoto.comparsa} · {ultimoVoto.rubro}
+            </p>
+            <span className={`${styles.badge} ${ultimoVoto.valor === 0 ? styles.badgeWarning : styles.badgeSuccess}`}>
+              {ultimoVoto.valor === 0 ? "No se presentó" : `${ultimoVoto.valor} ${ultimoVoto.valor === 1 ? "punto" : "puntos"}`}
+            </span>
+            <div className={styles.voteDialogActions}>
+              <button type="button" className={styles.btnPrimary} onClick={() => setUltimoVoto(null)}>
+                Aceptar
               </button>
             </div>
           </div>

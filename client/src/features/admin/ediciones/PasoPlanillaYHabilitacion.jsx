@@ -28,17 +28,22 @@ export function PasoPlanillaYHabilitacion({
   const [checklist, setChecklist] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState(null);
   const [sincronizando, setSincronizando] = useState(false);
+  const [confirmarSincronizacion, setConfirmarSincronizacion] = useState(false);
   const [mostrarExcepciones, setMostrarExcepciones] = useState(false);
-  const [confirmarPublicar, setConfirmarPublicar] = useState(false);
-  const [publicando, setPublicando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
+  const [avisosSincronizacion, setAvisosSincronizacion] = useState([]);
   const [recarga, setRecarga] = useState(0);
 
   const versionId = versionActiva?.id ?? null;
   const esBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
-  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza o se publica.
-  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando || publicando || confirmarPublicar });
+  const hayNocheDraft = noches.some((noche) => noche.tipo === "COMPETENCIA" && noche.estado === "DRAFT");
+  // Con el reglamento publicado o congelado no se generan filas nuevas, pero sí se
+  // sincronizan selecciones para las jornadas competitivas que sigan en borrador.
+  const puedeSincronizar = !soloLectura && versionActiva
+    && (esBorrador || hayNocheDraft);
+  // La revisión de la planilla se refresca sola; en pausa mientras se sincroniza o se confirma.
+  const { pulso } = useActualizacionEnVivo({ pausado: sincronizando || confirmarSincronizacion });
 
   useEffect(() => {
     if (!versionId || typeof api.obtenerChecklistPublicacion !== "function") return;
@@ -60,48 +65,36 @@ export function PasoPlanillaYHabilitacion({
   }, [api, edicion.id, versionId, recarga, pulso]);
 
   async function prepararYSincronizar() {
-    if (sincronizando || !esBorrador) return;
+    if (sincronizando || !puedeSincronizar) return;
     setSincronizando(true);
     setError("");
     setAviso("");
-    const res = await sincronizarPlanillaEdicion({
-      edicionId: edicion.id,
-      versionActiva,
-      noches,
-      especialidades,
-      api,
-      planillas,
-    });
-    setSincronizando(false);
-    if (!res.ok) {
-      setError(res.mensaje);
-      return;
-    }
-    setAviso(
-      `Planillas sincronizadas (${res.seleccionesGuardadas} selección(es) actualizada(s) en ${res.jornadasSincronizadas} jornada(s)).`,
-    );
-    setRecarga((n) => n + 1);
-  }
-
-  async function confirmarPublicacion() {
-    if (publicando || !versionId || typeof api.publicarVersion !== "function") return;
-    setPublicando(true);
-    setError("");
-    setAviso("");
+    setAvisosSincronizacion([]);
     try {
-      const res = await api.publicarVersion(edicion.id, versionId);
-      if (res.ok) {
-        setAviso("Versión publicada correctamente. Ya podés abrir la edición y las jornadas.");
-        alPublicar?.(res.cuerpo);
-        setRecarga((n) => n + 1);
-      } else {
-        setError(res.cuerpo?.mensaje ?? "No se pudo publicar la versión.");
+      const res = await sincronizarPlanillaEdicion({
+        edicionId: edicion.id,
+        versionActiva,
+        noches,
+        especialidades,
+        api,
+        planillas,
+      });
+      if (!res.ok) {
+        setError(res.mensaje);
+        return;
       }
-    } catch {
-      setError("No se pudo publicar la versión. Revisá la conexión.");
+      setAviso(
+        `Planillas sincronizadas: ${res.seleccionesGuardadas} ${
+          res.seleccionesGuardadas === 1 ? "selección actualizada" : "selecciones actualizadas"
+        } en ${res.jornadasSincronizadas} ${
+          res.jornadasSincronizadas === 1 ? "jornada" : "jornadas"
+        }.`,
+      );
+      setAvisosSincronizacion(res.avisos ?? []);
+      setRecarga((n) => n + 1);
     } finally {
-      setPublicando(false);
-      setConfirmarPublicar(false);
+      setSincronizando(false);
+      setConfirmarSincronizacion(false);
     }
   }
 
@@ -115,36 +108,36 @@ export function PasoPlanillaYHabilitacion({
         <div>
           <h3 id={idTitulo}>Planilla y habilitación</h3>
           <p className={styles.itemMeta}>
-            Sincronizá las planillas y revisá la vista previa. En este paso publicás la versión del reglamento que se creó para la edición y, después, habilitás la votación.
+            {soloLectura
+              ? "La votación completa está cerrada. Podés consultar el historial de jornadas en solo lectura."
+              : !esBorrador && noches.some((n) => n.estado !== "DRAFT")
+                ? "El reglamento está congelado. Sincronizá y abrí las jornadas pendientes cuando tengan su orden de pasada."
+                : "Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo."}
           </p>
         </div>
         {checklist && esBorrador && (
           <span className={checklist.publicable ? styles.badgeOk : styles.badgeDanger}>
-            {checklist.publicable ? "Lista para publicar" : `${bloqueantes.length} pendiente(s)`}
+            {checklist.publicable ? "Lista para abrir" : `${bloqueantes.length} pendiente(s)`}
           </span>
         )}
       </div>
 
       {error && <p className="admin-aviso" role="alert" style={{ marginTop: "0.75rem" }}>{error}</p>}
       {aviso && <p role="status">{aviso}</p>}
+      {avisosSincronizacion.map((texto, indice) => (
+        <p key={indice} className="admin-aviso" role="status">{texto}</p>
+      ))}
 
       {!soloLectura && versionActiva && (
         <div className={styles.inlineActions} style={{ marginTop: "1rem", marginBottom: "1rem" }}>
-          {esBorrador && (
-            <>
-              <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
-                {sincronizando ? "Sincronizando planillas…" : "Preparar y sincronizar planillas"}
-              </button>
-              {typeof api.publicarVersion === "function" && (
-                <button
-                  type="button"
-                  disabled={!checklist?.publicable || publicando || sincronizando}
-                  onClick={() => setConfirmarPublicar(true)}
-                >
-                  Publicar reglamento
-                </button>
-              )}
-            </>
+          {puedeSincronizar && (
+            <button type="button" disabled={sincronizando} onClick={() => setConfirmarSincronizacion(true)}>
+              {sincronizando
+                ? "Sincronizando planillas…"
+                : esBorrador
+                  ? "Preparar y sincronizar planillas"
+                  : "Sincronizar jornadas pendientes"}
+            </button>
           )}
           <button
             type="button"
@@ -160,7 +153,7 @@ export function PasoPlanillaYHabilitacion({
         <div className={styles.cardList}>
           {bloqueantes.length > 0 && (
             <article className={styles.itemCard}>
-              <h4 className={styles.itemTitle}>Falta completar antes de publicar</h4>
+              <h4 className={styles.itemTitle}>Falta completar antes de abrir</h4>
               <ul>
                 {bloqueantes.map((item, idx) => (
                   <li key={idx}>{textoItem(item)}</li>
@@ -212,21 +205,33 @@ export function PasoPlanillaYHabilitacion({
       <PasoOperacionEnVivo
         edicion={edicion}
         estadoEdicionActual={estadoEdicionActual}
+        versionActiva={versionActiva}
         noches={noches}
+        especialidades={especialidades}
         api={api}
+        planillas={planillas}
+        alActualizarChecklist={() => setRecarga((n) => n + 1)}
+        alPublicar={alPublicar}
         alAbrirEdicion={alAbrirEdicion}
         alAbrirNoche={alAbrirNoche}
       />
 
-      {confirmarPublicar && (
-        <Modal title="Publicar versión del reglamento" onClose={() => setConfirmarPublicar(false)}>
+      {confirmarSincronizacion && (
+        <Modal
+          title={esBorrador ? "Preparar y sincronizar planillas" : "Sincronizar jornadas pendientes"}
+          closeDisabled={sincronizando}
+          onClose={() => { if (!sincronizando) setConfirmarSincronizacion(false); }}
+        >
           <p>
-            Vas a publicar la <strong>Versión {versionActiva?.numero}</strong> de <strong>{edicion.nombre} {edicion.anio}</strong>.
-            Una versión publicada ya no se edita; luego podrás abrir la edición y las jornadas.
+            {esBorrador
+              ? "Se generará la planilla base del reglamento en borrador y se sincronizarán las selecciones de las jornadas competitivas pendientes."
+              : "Se sincronizarán las selecciones de las jornadas competitivas que todavía están en borrador."}
           </p>
-          <button type="button" disabled={publicando} onClick={() => setConfirmarPublicar(false)}>Cancelar</button>{" "}
-          <button type="button" disabled={publicando} onClick={confirmarPublicacion}>
-            {publicando ? "Publicando…" : "Confirmar publicación"}
+          <button type="button" disabled={sincronizando} onClick={() => setConfirmarSincronizacion(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={sincronizando} onClick={prepararYSincronizar}>
+            {sincronizando ? "Sincronizando…" : "Confirmar sincronización"}
           </button>
         </Modal>
       )}

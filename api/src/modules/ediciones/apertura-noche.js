@@ -106,6 +106,15 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
       faltantes.push({ codigo: "comparsas_sin_orden", comparsas: comparsasSinOrden });
     }
     if (noche.tipo === "COMPETENCIA") {
+      const { rowCount: tieneOrden } = await client.query(
+        `SELECT 1 FROM orden_presentacion
+          WHERE edicion_id = $1 AND noche_id = $2 AND estado = 'SCHEDULED'
+          LIMIT 1`,
+        [edicionId, nocheId],
+      );
+      if (!tieneOrden && comparsasSinOrden.length === 0) {
+        faltantes.push("noche_sin_orden");
+      }
       const { rows: especialidades } = await client.query(
         `SELECT e.id, e.codigo, e.nombre FROM especialidad e
           WHERE e.edicion_id = $1
@@ -173,7 +182,7 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
         WHERE id = $1 RETURNING id, estado, abierta_en`,
       [nocheId],
     );
-    await client.query(
+    const { rowCount: planillasEsperadas } = await client.query(
       `WITH cabecera AS (
          INSERT INTO instantanea_planillas_esperadas (edicion_id, noche_id, version_id, congelada_en, filas_configuradas)
          VALUES ($1, $2, $3, CURRENT_TIMESTAMP, $4) RETURNING id
@@ -184,12 +193,20 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
         WHERE a.edicion_id = $1 AND a.noche_id = $2 AND a.estado = 'ACTIVA'`,
       [edicionId, nocheId, version.id, noche.tipo === "COMPETENCIA"],
     );
+    if (noche.tipo === "COMPETENCIA" && planillasEsperadas === 0) {
+      throw new ErrorConfiguracion("apertura_con_bloqueantes", "La noche tiene requisitos pendientes.", {
+        bloqueantes: [{
+          codigo: "sin_planillas_esperadas",
+          mensaje: "Configura al menos una planilla con una asignación de jurado activa antes de abrir la jornada.",
+        }],
+      });
+    }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_abierta",
       entidadTipo: "noche",
       entidadId: nocheId,
-      detalles: { versionId: version.id, claveOperacion },
     });
     await client.query("COMMIT");
     return { nocheId: abierta.id, estado: abierta.estado, abiertaEn: abierta.abierta_en.toISOString(), claveOperacion, repetida: false };

@@ -74,6 +74,7 @@ export async function abrirEdicion(pool, { edicionId, claveOperacion, actorId })
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId: edicion.id,
       operacion: "edicion_abierta",
       entidadTipo: "edicion",
       entidadId: edicion.id,

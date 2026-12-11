@@ -3,6 +3,7 @@ import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { crearRutasAdminPlanilla } from "../../../src/modules/reglamento/admin-planilla.routes.js";
+import { obtenerChecklistPublicacion } from "../../../src/modules/reglamento/publicacion-reglamento.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
 // Verifica las filas de planilla: generación, nominaciones con topes, exclusiones y congelación.
@@ -152,6 +153,68 @@ async function pedir(base, ruta, { metodo = "GET", usuario = admin, cuerpo } = {
 }
 
 const base0 = `/${edicion}/versiones/${version}`;
+
+test("las parejas se nominan por rubro sin cruces automáticos ni pérdida de filas anteriores", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Alfa', 'PRIMERA') RETURNING id", [edicion],
+    );
+    const { rows: parejas } = await pool.query(
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $2, 'PAREJA', 'Ana y Lucía'), ($1, $2, 'PAREJA', 'María y Juan') RETURNING id`,
+      [edicion, comparsa.id],
+    );
+    const { rows: rubrosPareja } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden)
+       VALUES ($1, $2, 'CORD', 'Cordoneras', 'PAREJA', 'NOMINATIVO', 1),
+              ($1, $2, 'BAILE', 'Pareja de baile', 'PAREJA', 'NOMINATIVO', 2) RETURNING id`,
+      [version, edicion],
+    );
+    for (const rubro of rubrosPareja) {
+      await pool.query(
+        "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1, $2, $3)",
+        [rubro.id, j1, edicion],
+      );
+    }
+    // Una fila antigua generada se conserva, incluso excluida por el administrador.
+    await pool.query(
+      `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden, excluida)
+       VALUES ($1, $2, $3, $4, 'GENERADA', 1, true)`,
+      [edicion, rubrosPareja[1].id, parejas[1].id, j1],
+    );
+    await conServidor(appPlanilla(pool), async (base) => {
+      const generada = await pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      assert.equal(generada.status, 200);
+      assert.equal(generada.cuerpo.insertadas, 0);
+      const ruta = `${base0}/rubros/${rubrosPareja[0].id}/nominaciones`;
+      for (const [usuario, status] of [[null, 401], [jurado, 403]]) {
+        assert.equal((await pedir(base, ruta, {
+          metodo: "POST", usuario, cuerpo: { sujetoId: parejas[0].id, especialidadId: j1 },
+        })).status, status);
+      }
+      const nominacion = await pedir(base, ruta, {
+        metodo: "POST", cuerpo: { sujetoId: parejas[0].id, especialidadId: j1 },
+      });
+      assert.equal(nominacion.status, 201);
+      assert.equal(nominacion.cuerpo.sujetoNombre, "Ana y Lucía");
+      assert.equal(nominacion.cuerpo.origen, "MANUAL");
+      assert.equal((await pedir(base, `${base0}/planilla/generar`, { metodo: "POST" })).cuerpo.insertadas, 0);
+      const listado = await pedir(base, `${base0}/planilla`);
+      assert.equal(listado.cuerpo.items.length, 2);
+      assert.equal(listado.cuerpo.items.filter((fila) => fila.excluida).length, 1);
+      const checklist = await obtenerChecklistPublicacion(pool, { edicionId: edicion, versionId: version });
+      assert.equal(checklist.bloqueantes.some((b) => b.codigo === "fila_nominativa_faltante"), false);
+      assert.equal((await pedir(base, `${base0}/planilla/${nominacion.cuerpo.id}`, { metodo: "DELETE" })).status, 204);
+      await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE edicion_id = $1", [edicion]);
+      const congelada = await pedir(base, ruta, {
+        metodo: "POST", cuerpo: { sujetoId: parejas[0].id, especialidadId: j1 },
+      });
+      assert.equal(congelada.status, 409);
+      assert.equal(congelada.cuerpo.error, "padron_congelado");
+    });
+  });
+});
 
 test("generar filas crea cada combinación de nominativo, sin duplicar ni tocar las excluidas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {

@@ -167,6 +167,7 @@ export async function crearNoche(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_creada",
       entidadTipo: "noche",
       entidadId: noche.id,
@@ -224,6 +225,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_actualizada",
       entidadTipo: "noche",
       entidadId: nocheId,
@@ -321,6 +323,7 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_creada",
       entidadTipo: "especialidad",
       entidadId: especialidad.id,
@@ -379,6 +382,7 @@ export async function actualizarEspecialidad(pool, { edicionId, especialidadId, 
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_actualizada",
       entidadTipo: "especialidad",
       entidadId: especialidadId,
@@ -440,7 +444,7 @@ export async function eliminarEspecialidad(pool, { edicionId, especialidadId, ac
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    if (error.code === "23503") {
+    if (error.code === "23001" || error.code === "23503") {
       throw new ErrorConfiguracion(
         "especialidad_con_dependencias",
         "La especialidad tiene dependencias y no puede borrarse.",

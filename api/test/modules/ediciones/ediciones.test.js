@@ -264,8 +264,10 @@ test("el borrado completo elimina datos propios, conserva otra edición y desvin
       assert.deepEqual(versionPreservada, {
         edicion_id: otra.id, estado: "PUBLICADA", copiada_de_id: null,
       });
-      assert.deepEqual((await pool.query("SELECT operacion, edicion_id FROM auditoria ORDER BY operacion")).rows,
-        [{ operacion: "legacy_ambiguo", edicion_id: null }]);
+      assert.deepEqual((await pool.query("SELECT operacion, edicion_id FROM auditoria ORDER BY operacion")).rows, [
+        { operacion: "edicion_creada", edicion_id: otra.id },
+        { operacion: "legacy_ambiguo", edicion_id: null },
+      ]);
       assert.equal(await contar(pool, "usuario"), 2);
       assert.equal(await contar(pool, "usuario_rol"), 2);
       assert.equal(night.status, 201);
@@ -501,6 +503,7 @@ test("el borrado elimina auditoría atribuible, conserva la ambigua y no debilit
       )).rows, [
         { operacion: "auditoria_ambigua", edicion_id: null },
         { operacion: "auditoria_otra_edicion", edicion_id: otra.id },
+        { operacion: "edicion_creada", edicion_id: otra.id },
       ]);
       await assert.rejects(
         pool.query("DELETE FROM auditoria WHERE operacion = 'auditoria_ambigua'"),

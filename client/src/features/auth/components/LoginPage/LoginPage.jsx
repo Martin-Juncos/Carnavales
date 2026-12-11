@@ -50,7 +50,12 @@ export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
         </BrandPanel>
       </div>
 
-      {errorOpen && <ErrorModal onClose={() => setErrorOpen(false)} />}
+      {errorOpen && (
+        <ErrorModal
+          onClose={() => setErrorOpen(false)}
+          onRecovery={onRecuperar ? () => { setErrorOpen(false); onRecuperar(); } : undefined}
+        />
+      )}
 
       {codeOpen && authenticatedEmail && (
         <AccessCodeModal

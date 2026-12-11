@@ -26,6 +26,8 @@ const estadosDeError = {
   planilla_no_receptiva: 409,
   version_no_coincide: 409,
   puntajes_invalidos: 422,
+  filas_avance_invalidas: 422,
+  planilla_inexistente: 404,
   // Ediciones
   nombre_invalido: 400,
   anio_invalido: 400,
@@ -60,6 +62,9 @@ const estadosDeError = {
   formato_invalido: 400,
   acta_inexistente: 404,
   resultado_no_publicado: 409,
+  // Actas por jornada
+  noche_no_habilitada: 409,
+  sin_planillas_recibidas: 409,
   // Invitaciones (administración y aceptación pública)
   cuenta_existente: 409,
   pendiente_existente: 409,
@@ -76,6 +81,8 @@ const estadosDeError = {
   no_asignado: 404,
   rol_ya_asignado: 409,
   rol_protegido: 409,
+  auto_retiro_no_permitido: 409,
+  auto_eliminacion_no_permitida: 409,
   usuario_protegido: 409,
   usuario_con_historial: 409,
 };
@@ -127,10 +134,18 @@ export function manejarErrores(error, request, response, next) {
     if (error.message === "EDICION_EN_VOTACION") {
       return response.status(409).json({ error: "edicion_en_votacion", mensaje: "Hay una jornada competitiva en votación." });
     }
+    if (error.message === "NO_PRESENTADO_NO_PERMITIDO") {
+      return response.status(422).json({
+        error: "puntajes_invalidos",
+        mensaje: "Uno o más rubros no admiten «No se presentó».",
+      });
+    }
     if (error.message === "RETIRO_REQUIERE_ADMINISTRADOR"
+      || error.message === "ELIMINACION_REQUIERE_ADMINISTRADOR"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"
-      || error.message === "ACTA_REQUIERE_ESCRIBANO") {
+      || error.message === "ACTA_REQUIERE_ESCRIBANO"
+      || error.message === "ACTA_JORNADA_REQUIERE_ESCRIBANO") {
       return response.status(403).json({ error: "sin_permiso" });
     }
   }

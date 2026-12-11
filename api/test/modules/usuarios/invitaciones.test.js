@@ -280,3 +280,26 @@ test("si la entrega falla, la invitación queda pendiente y se informa", { skip 
     assert.equal(fila.estado, "pendiente");
   });
 });
+
+test("dos altas simultáneas de invitación para el mismo correo devuelven un pendiente_existente controlado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const params = {
+      correo: "concurrente@example.test",
+      rolCodigo: "JURADO",
+      creadaPor: admin,
+      ahora,
+      appUrl: "http://127.0.0.1:5173",
+      enviar: enviadorDePrueba(),
+    };
+    const resultados = await Promise.allSettled([
+      crearInvitacion(pool, params),
+      crearInvitacion(pool, params),
+    ]);
+    const exitos = resultados.filter((r) => r.status === "fulfilled");
+    const rechazos = resultados.filter((r) => r.status === "rejected");
+    assert.equal(exitos.length, 1);
+    assert.equal(rechazos.length, 1);
+    assert.equal(rechazos[0].reason?.codigo, "pendiente_existente");
+  });
+});

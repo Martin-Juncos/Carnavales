@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { etiquetaDeRol, rolesDisponibles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import styles from "../../PersonasYAccesos.module.css";
 
 // Tamaño de página del listado. Debe respetar el máximo de la API (100).
@@ -15,7 +16,7 @@ function mensajeDeError(resultado) {
 
 // Listado administrativo de usuarios: búsqueda, paginación, estado de sesión y gestión de roles y cuentas.
 // La API decide quién es administrador: si responde 403, el panel no se muestra.
-export function PanelUsuarios({ api, alCambiarJurados }) {
+export function PanelUsuarios({ api, alCambiarJurados, activo = true }) {
   const [pagina, setPagina] = useState(1);
   const [buscar, setBuscar] = useState("");
   const [consulta, setConsulta] = useState("");
@@ -24,30 +25,35 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [sinPermiso, setSinPermiso] = useState(false);
-  // Usuario con la eliminación pendiente de confirmar (paso 2 de 2).
-  const [eliminarId, setEliminarId] = useState(null);
+  // Operación pendiente de confirmar en modal ({ tipo: "asignar" | "quitar" | "eliminar", usuario, codigo? }).
+  const [confirmacion, setConfirmacion] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const cancelarRef = useRef(null);
   // Rol elegido para asignar, por usuario.
   const [rolElegido, setRolElegido] = useState({});
-  // El listado se vuelve a pedir solo, para ver altas, roles y sesiones de otros dispositivos.
-  // Se pausa mientras se confirma una eliminación.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: eliminarId !== null });
+  // El listado se vuelve a pedir solo cuando el panel está visible y sin confirmaciones ni envíos activos.
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Cada cambio de página, búsqueda, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
     let cancelado = false;
-    api.listarUsuarios({ pagina, limite, buscar: consulta }).then((resultado) => {
-      if (cancelado) return;
-      if (resultado.status === 403) {
-        setSinPermiso(true);
-        return;
-      }
-      if (!resultado.ok) {
-        setError("No se pudo cargar el listado. Intentá de nuevo.");
-        return;
-      }
-      setError("");
-      setDatos(resultado.cuerpo);
-    });
+    api.listarUsuarios({ pagina, limite, buscar: consulta })
+      .then((resultado) => {
+        if (cancelado) return;
+        if (resultado.status === 403) {
+          setSinPermiso(true);
+          return;
+        }
+        if (!resultado.ok) {
+          setError("No se pudo cargar el listado. Intentá de nuevo.");
+          return;
+        }
+        setError("");
+        setDatos(resultado.cuerpo);
+      })
+      .catch(() => {
+        if (!cancelado) setError("No se pudo cargar el listado. Intentá de nuevo.");
+      });
     return () => {
       cancelado = true;
     };
@@ -65,29 +71,48 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
     setConsulta(buscar);
   }
 
-  // Asigna el rol elegido para ese usuario y recarga el listado.
-  async function asignar(usuario) {
+  function abrirConfirmacionAsignar(usuario) {
     const codigo = rolElegido[usuario.id] ?? rolesDisponibles(usuario.roles)[0]?.codigo;
-    if (!codigo) return;
-    const resultado = await api.asignarRol(usuario.id, codigo);
-    setMensaje(resultado.ok ? `Rol ${etiquetaDeRol(codigo)} asignado a ${usuario.nombre}.` : mensajeDeError(resultado));
-    if (resultado.ok && codigo === "JURADO") alCambiarJurados?.();
-    setRecargar((n) => n + 1);
+    if (!codigo || enviando) return;
+    setConfirmacion({ tipo: "asignar", usuario, codigo });
   }
 
-  async function quitar(usuario, codigo) {
-    const resultado = await api.retirarRol(usuario.id, codigo);
-    setMensaje(resultado.ok ? `Rol ${etiquetaDeRol(codigo)} quitado a ${usuario.nombre}.` : mensajeDeError(resultado));
-    if (resultado.ok && codigo === "JURADO") alCambiarJurados?.();
-    setRecargar((n) => n + 1);
+  function abrirConfirmacionQuitar(usuario, codigo) {
+    if (enviando) return;
+    setConfirmacion({ tipo: "quitar", usuario, codigo });
   }
 
-  async function eliminar(usuario) {
-    const resultado = await api.eliminarUsuario(usuario.id);
-    setEliminarId(null);
-    setMensaje(resultado.ok ? `Cuenta de ${usuario.nombre} eliminada.` : mensajeDeError(resultado));
-    if (resultado.ok && usuario.roles.includes("JURADO")) alCambiarJurados?.();
-    setRecargar((n) => n + 1);
+  function abrirConfirmacionEliminar(usuario) {
+    if (enviando) return;
+    setConfirmacion({ tipo: "eliminar", usuario });
+  }
+
+  async function confirmarOperacion() {
+    if (!confirmacion || enviando) return;
+    const { tipo, usuario, codigo } = confirmacion;
+    setEnviando(true);
+    setError("");
+    try {
+      if (tipo === "asignar") {
+        const resultado = await api.asignarRol(usuario.id, codigo);
+        setMensaje(resultado.ok ? `Rol ${etiquetaDeRol(codigo)} asignado a ${usuario.nombre}.` : mensajeDeError(resultado));
+        if (resultado.ok && codigo === "JURADO") alCambiarJurados?.();
+      } else if (tipo === "quitar") {
+        const resultado = await api.retirarRol(usuario.id, codigo);
+        setMensaje(resultado.ok ? `Rol ${etiquetaDeRol(codigo)} quitado a ${usuario.nombre}.` : mensajeDeError(resultado));
+        if (resultado.ok && codigo === "JURADO") alCambiarJurados?.();
+      } else if (tipo === "eliminar") {
+        const resultado = await api.eliminarUsuario(usuario.id);
+        setMensaje(resultado.ok ? `Cuenta de ${usuario.nombre} eliminada.` : mensajeDeError(resultado));
+        if (resultado.ok && usuario.roles.includes("JURADO")) alCambiarJurados?.();
+      }
+      setRecargar((n) => n + 1);
+    } catch {
+      setError("No se pudo completar la operación. Revisá la conexión.");
+    } finally {
+      setEnviando(false);
+      setConfirmacion(null);
+    }
   }
 
   const totalPaginas = datos ? paginasTotales(datos.total, limite) : 1;
@@ -133,11 +158,11 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
               <table>
                 <thead>
                   <tr>
-                    <th>Nombre</th>
-                    <th>Correo</th>
-                    <th>Roles</th>
-                    <th>Sesión activa</th>
-                    <th>Acciones</th>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Correo</th>
+                    <th scope="col">Roles</th>
+                    <th scope="col">Sesión activa</th>
+                    <th scope="col">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -162,7 +187,9 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
                                 <button
                                   type="button"
                                   className={styles.btnQuitarRol}
-                                  onClick={() => quitar(usuario, codigo)}
+                                  aria-label={`Quitar rol ${etiquetaDeRol(codigo)} a ${usuario.nombre}`}
+                                  disabled={enviando}
+                                  onClick={() => abrirConfirmacionQuitar(usuario, codigo)}
                                 >
                                   Quitar
                                 </button>
@@ -199,7 +226,9 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
                                 <button
                                   type="button"
                                   className={styles.btnAccion}
-                                  onClick={() => asignar(usuario)}
+                                  aria-label={`Asignar rol a ${usuario.nombre}`}
+                                  disabled={enviando}
+                                  onClick={() => abrirConfirmacionAsignar(usuario)}
                                 >
                                   Asignar
                                 </button>
@@ -208,32 +237,15 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
                               <span />
                             )}
 
-                            {eliminarId === usuario.id ? (
-                              <div className={styles.confirmacionEnFila}>
-                                <button
-                                  type="button"
-                                  className={styles.btnPeligroFuerte}
-                                  onClick={() => eliminar(usuario)}
-                                >
-                                  Confirmar eliminación
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.btnAccion}
-                                  onClick={() => setEliminarId(null)}
-                                >
-                                  Cancelar
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                className={styles.btnPeligroSuave}
-                                onClick={() => setEliminarId(usuario.id)}
-                              >
-                                Eliminar
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className={styles.btnPeligroSuave}
+                              aria-label={`Eliminar cuenta de ${usuario.nombre}`}
+                              disabled={enviando}
+                              onClick={() => abrirConfirmacionEliminar(usuario)}
+                            >
+                              Eliminar
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -256,6 +268,65 @@ export function PanelUsuarios({ api, alCambiarJurados }) {
             </button>
           </nav>
         </>
+      )}
+      {confirmacion && (
+        <Modal
+          title={
+            confirmacion.tipo === "asignar"
+              ? "Confirmar asignación de rol"
+              : confirmacion.tipo === "quitar"
+                ? "Confirmar retiro de rol"
+                : "Eliminar cuenta"
+          }
+          tone={confirmacion.tipo === "eliminar" ? "danger" : "warning"}
+          closeDisabled={enviando}
+          initialFocusRef={cancelarRef}
+          onClose={() => { if (!enviando) setConfirmacion(null); }}
+          footer={(
+            <>
+              <button
+                ref={cancelarRef}
+                type="button"
+                className={styles.btnAccion}
+                disabled={enviando}
+                onClick={() => setConfirmacion(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={confirmacion.tipo === "eliminar" ? styles.btnPeligroFuerte : styles.btnAccion}
+                disabled={enviando}
+                onClick={confirmarOperacion}
+              >
+                {confirmacion.tipo === "asignar"
+                  ? "Confirmar asignación"
+                  : confirmacion.tipo === "quitar"
+                    ? "Confirmar retiro"
+                    : "Confirmar eliminación"}
+              </button>
+            </>
+          )}
+        >
+          {confirmacion.tipo === "asignar" && (
+            <p>
+              ¿Querés asignar el rol <strong>{etiquetaDeRol(confirmacion.codigo)}</strong> a{" "}
+              <strong>{confirmacion.usuario.nombre}</strong> ({confirmacion.usuario.correo})?
+            </p>
+          )}
+          {confirmacion.tipo === "quitar" && (
+            <p>
+              ¿Querés quitar el rol <strong>{etiquetaDeRol(confirmacion.codigo)}</strong> a{" "}
+              <strong>{confirmacion.usuario.nombre}</strong> ({confirmacion.usuario.correo})?
+            </p>
+          )}
+          {confirmacion.tipo === "eliminar" && (
+            <p>
+              ¿Querés eliminar definitivamente la cuenta de{" "}
+              <strong>{confirmacion.usuario.nombre}</strong> ({confirmacion.usuario.correo})? Esta acción no se puede deshacer.
+            </p>
+          )}
+        </Modal>
       )}
     </section>
   );

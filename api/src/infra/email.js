@@ -4,6 +4,9 @@ import nodemailer from "nodemailer";
 // Devuelve la configuración normalizada; con otro proveedor (o ninguno) no exige nada.
 export function loadEmailConfig(env = process.env) {
   const provider = env.EMAIL_PROVIDER?.trim() || undefined;
+  if (env.NODE_ENV === "production" && provider !== "gmail") {
+    throw new Error("EMAIL_PROVIDER must be 'gmail' in production.");
+  }
   if (provider !== "gmail") {
     return { provider };
   }

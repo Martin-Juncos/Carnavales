@@ -2,6 +2,7 @@ import express from "express";
 import { requerirJurado } from "../../http/autorizacion.js";
 import { manejarErrores } from "../../http/manejo-errores.js";
 import { listarContextosJurado, obtenerPlanillaJurado } from "./planillas-jurado.js";
+import { registrarAvancePlanillaJurado } from "./avance-jurado.js";
 import { confirmarAcuseTraspaso, congelarBorradorTraspaso, recibirPlanilla } from "./recepcion-planillas.js";
 
 // Rutas del Jurado. La identidad y el rol se derivan de la sesión en
@@ -69,6 +70,18 @@ export function crearRutasJurado({ pool, obtenerSesion }) {
     try {
       const { repetida, acuse } = await recibirPlanilla(pool, request.usuario.id, request.body);
       response.set("Cache-Control", "no-store").status(repetida ? 200 : 201).json(acuse);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // PUT /planillas/:asignacionId/avance — telemetría no bloqueante de filas resueltas, sin puntajes (D15).
+  router.put("/planillas/:asignacionId/avance", express.json({ limit: "64kb" }), async (request, response, next) => {
+    try {
+      const avance = await registrarAvancePlanillaJurado(
+        pool, request.usuario.id, request.params.asignacionId, request.body,
+      );
+      response.set("Cache-Control", "no-store").status(200).json(avance);
     } catch (error) {
       next(error);
     }

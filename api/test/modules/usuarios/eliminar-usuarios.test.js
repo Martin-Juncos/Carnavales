@@ -159,10 +159,14 @@ test("no se elimina al primer administrador ni a un usuario inexistente", { skip
   });
 });
 
-test("un administrador posterior se puede eliminar", { skip }, async () => {
+test("un administrador posterior se puede eliminar pero no puede auto-eliminarse", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
-    await eliminarUsuario(pool, { usuarioId: otroAdmin });
+    await assert.rejects(
+      eliminarUsuario(pool, { usuarioId: otroAdmin, actorId: otroAdmin }),
+      { codigo: "auto_eliminacion_no_permitida" },
+    );
+    await eliminarUsuario(pool, { usuarioId: otroAdmin, actorId: admin });
     assert.equal(await contar(pool, "SELECT count(*)::int AS total FROM usuario WHERE id = $1", [otroAdmin]), 0);
   });
 });

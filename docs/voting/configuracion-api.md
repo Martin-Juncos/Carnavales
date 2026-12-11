@@ -56,8 +56,7 @@ desvincula el origen y se preservan su contenido y estado. La inmutabilidad de
 votos y la auditoría append-only siguen vigentes fuera de esta operación.
 
 La ruta usa la conexión principal de la API (`DATABASE_URL`) invocando la rutina
-`SECURITY DEFINER` `eliminar_edicion_completa` (instalada por `0025` y
-habilitada sin cuenta dedicada en `0029-eliminar-edicion-sin-cuenta-dedicada.sql`),
+`SECURITY DEFINER` `eliminar_edicion_completa` (instalada por `0025`, habilitada sin cuenta dedicada en `0029-eliminar-edicion-sin-cuenta-dedicada.sql` y endurecida con menor privilegio y limpieza de `avance_planilla_jurado` en `0041`),
 protegida por sesión de `ADMINISTRADOR` y confirmación explícita en el modal.
 
 ## Reglamento en borrador
@@ -85,6 +84,10 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 - En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.
 - Las especialidades de un rubro deben pertenecer a la misma edición.
+- Al guardar especialidades se conservan los vínculos que siguen seleccionados:
+  agregar otra especialidad en borrador no borra ni recrea las filas existentes.
+  Quitar una especialidad referenciada por filas de planilla devuelve `409 con_dependencias`
+  y revierte toda la operación. Una selección sin cambios también exige `BORRADOR`.
 - El orden de los rubros es único dentro de la versión (migración `0011`). Un orden repetido responde
   `409 orden_existente`; para cambiarlo de varios rubros a la vez, usar `PUT rubros/orden`.
 - Códigos nuevos: `version_inexistente` (404), `rubro_inexistente`, `requisito_inexistente`,
@@ -109,6 +112,26 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   siguiente orden automáticamente y asigna rubros a una categoría existente, sin editor de
   renombrado en esta primera versión.
 
+## Versión nueva desde una publicada
+
+`POST /api/admin/ediciones/:edicionId/versiones` con cuerpo
+`{ "fuenteVersionId": "<UUID>" }` crea una **versión nueva en `BORRADOR`** copiando
+escala, categorías, rubros, especialidades por rubro, premios, requisitos y filas
+base de la versión indicada. Exige `ADMINISTRADOR` y devuelve `201` con
+`{ id, numero, estado, copiadaDe, resumen }` en la misma transacción que la
+auditoría. Es la salida para corregir una planilla base incompleta después de
+haber publicado: la versión anterior queda intacta.
+
+**No copia** las selecciones de planilla por noche (`configuracion_planilla_noche`):
+sus filas pertenecen a la versión anterior, así que hay que volver a sincronizar
+con `Preparar y sincronizar planillas`.
+
+Bloquea con: `404 version_inexistente` si la fuente no es de la edición, `400
+fuente_invalida` si el ID no es un UUID o la versión no está `PUBLICADA`/`SUPERSEDIDA`,
+`409 borrador_existente` si ya hay un borrador, `409 noche_abierta` si alguna
+jornada no está en `DRAFT`, `409 edicion_cerrada` / `edicion_retirada` según el
+estado de la edición.
+
 ## Planilla
 
 Implementación: `api/src/modules/reglamento/planilla.js` y `api/src/modules/reglamento/admin-planilla.routes.js`, con la migración `0012`.
@@ -131,7 +154,14 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - Un nominado es un sujeto distinto: el mismo sujeto en J1 y en J3 cuenta una vez para el tope.
 - Los topes (`nominadosMaximos` por edición y `nominadosMaximosPorComparsa`) se aplican solo a
   las nominaciones manuales. La generación automática no se limita por topes.
-- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` de tipo `PERSONA` (evitando cruces entre personas y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente solo rubros `NOMINATIVO` cuyo tipo de sujeto no es `PERSONA`.
+- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` de tipo `PERSONA` o `PAREJA` (evitando cruces entre figuras y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente solo rubros `NOMINATIVO` cuyo tipo de sujeto no es `PERSONA` ni `PAREJA`. El checklist tampoco exige esos cruces automáticos.
+- Las parejas se registran en el mismo panel de participantes: se eligen rubros de
+  tipo `PAREJA` y se ingresan dos nombres. Se conserva un único sujeto evaluable
+  con nombre conjunto y una fila por rubro/especialidad seleccionada; no se
+  crean dos puntuaciones individuales ni dos registros de participante.
+  Las parejas anteriores mantienen sus IDs, nombres y filas. Las filas
+  `GENERADA` anteriores se pueden excluir/restaurar en borrador, nunca borrar;
+  no se reclasifican automáticamente como nominaciones manuales.
 - Códigos nuevos: `fila_inexistente` (404), `padron_congelado`, `sujeto_no_corresponde`,
   `nominados_excedidos`, `nominados_comparsa_excedidos`, `fila_existente`, `rubro_no_aleatorio`,
   `solo_manual_se_borra` (409).
@@ -180,18 +210,23 @@ La ruta usa la conexión principal `DATABASE_URL`, requiere rol `ADMINISTRADOR` 
 | --- | --- | --- |
 | `POST` | `/:edicionId/noches/:nocheId/apertura` | Abre la noche y fija su versión y sus asignaciones activas en una instantánea, en la misma transacción que la auditoría. Un reenvío equivalente no la duplica. |
 
-Bloquea si no hay versión publicada, si faltan condiciones del checklist de publicación,
+Bloquea si no hay versión publicada, si faltan condiciones bloqueantes del checklist de publicación
+(el orden de presentación faltante en otras noches futuras es solo advertencia en el checklist),
 si alguna especialidad usada por un rubro no tiene jurado activo asignado a esa noche
 (salvo en una noche competitiva si su lista está confirmada como vacía),
-o si alguna comparsa activa carece de fila `SCHEDULED` en el orden. Al abrir la primera
-noche, la versión pasa a `CONGELADA`; la propia noche abierta congela el padrón por las
-restricciones existentes. Errores de checklist: `409 apertura_con_bloqueantes` (incluye
+si la propia noche competitiva no tiene orden de presentación (`noche_sin_orden`),
+o si alguna comparsa activa carece de fila `SCHEDULED` en el orden de esa noche. Al abrir la primera
+noche, la versión pasa a `CONGELADA`; las comparsas, participantes y sujetos quedan congelados
+al abrir la primera noche, mientras que `orden_presentacion` se congela por cada jornada al salir de `DRAFT` (migración `0038`). Errores de checklist: `409 apertura_con_bloqueantes` (incluye
 `bloqueantes`). Una noche competitiva también necesita una selección guardada
 para cada especialidad requerida por el reglamento o por una asignación activa
 (`especialidades_sin_planilla`). Una lista vacía bloquea si tiene un jurado
 asignado activamente o si quedó vacía sin confirmación explícita
 (`especialidades_con_planilla_vacia`). Las listas vacías en borrador anteriores
-a la migración `0016` deben confirmarse de nuevo. Si alguna fila guardada ya no corresponde al
+a la migración `0016` deben confirmarse de nuevo. Aunque se eximan especialidades
+individuales, la jornada competitiva debe tener al menos una planilla esperada
+en la instantánea (`sin_planillas_esperadas`). Si la instantánea queda vacía,
+se revierte toda la apertura. Si alguna fila guardada ya no corresponde al
 desfile, la apertura se bloquea con `filas_planilla_fuera_de_contexto`. No se
 usa la propuesta automática como respaldo. Repetir la misma clave y noche devuelve el resultado idempotente; reutilizarla
 en otra operación responde `409 clave_reutilizada`. Abrir la noche no la habilita
@@ -275,7 +310,7 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `GET` / `POST` | `/:edicionId/comparsas` | Lista o crea una comparsa (`nombre`, `categoria` `PRIMERA`/`AGRUPACION`, `activa`, `logoDataUrl` opcional PNG/JPG/WebP hasta 300 KB). |
+| `GET` / `POST` | `/:edicionId/comparsas` | Lista o crea una comparsa (`nombre`, `categoria` `PRIMERA`/`AGRUPACION`, `activa`, `logoDataUrl` opcional PNG/JPG/WebP hasta 300 KB, `colorPrimario` opcional `#RRGGBB`). |
 | `PATCH` / `DELETE` | `/:edicionId/comparsas/:comparsaId` | Modifica o borra. El borrado se bloquea si hay historial. |
 | `GET` / `POST` | `/:edicionId/participantes` | Lista o crea un participante (`nombreCompleto`, `esMenor`, `activo`). |
 | `PATCH` | `/:edicionId/participantes/:participanteId` | Modifica un participante. |
@@ -291,9 +326,10 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
   Un error de carga se corrige borrando el sujeto, lo que solo se permite sin historial (`409 con_dependencias`).
   Las sanciones se registran como penalizaciones, no cambiando el sujeto.
 - `PUT .../orden` recibe `{ "items": [{ "comparsaId", "orden" }] }`, reemplaza el orden completo
-  y solo funciona con la noche en `DRAFT`. El intercambio de lugares se resuelve en una sola transacción.
-- Con una noche fuera de `DRAFT`, el padrón completo (comparsas, participantes, sujetos y orden)
-  queda congelado: las escrituras responden `409 padron_congelado` o `409 noche_no_editable`.
+  y solo funciona con esa noche en `DRAFT` (incluso si otras noches ya están abiertas). El intercambio de lugares se resuelve en una sola transacción.
+- Con una noche fuera de `DRAFT`, el padrón general (comparsas, participantes y sujetos)
+  queda congelado (`409 padron_congelado`); el orden de presentación responde `409 noche_no_editable`
+  únicamente cuando la noche modificada ya salió de `DRAFT` (migración `0038`).
 - Una comparsa inactiva no admite sujetos ni orden (`409 comparsa_inactiva`), y una con padrón
   cargado no se desactiva (`409 comparsa_con_padron`).
 - Las pasadas (apariciones repetidas de un sujeto) todavía no tienen API; quedan para una issue propia.
@@ -305,8 +341,7 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
   Agregar un participante que ya es integrante responde `409 integrante_ya_en_grupo`; quitar uno
   ausente responde `404 integrante_inexistente`. Igual que el resto del padrón, las escrituras se
   bloquean con `409 padron_congelado` si alguna noche de la edición ya no está en `DRAFT`. La
-  interfaz web (`SujetosSinPersona`) permite listar integrantes y exige confirmación explícita
-  para agregarlos o quitarlos.
+  interfaz web (`SujetosSinPersona` y `RepresentacionSujeto`) permite listar integrantes, renombrar sujetos y editar su representación exigiendo confirmación explícita en modal para cada cambio. Con la migración `0041`, además, el historial operativo asociado (`avance_planilla_jurado`) queda protegido frente a escrituras tras retirar la edición y la recepción rechaza `No se presentó` (`0`) cuando el rubro tiene `permite_no_presentado = false`.
 
 Códigos nuevos: `categoria_invalida` (del campo `categoria` de la comparsa, distinto de las
 categorías de rubro del reglamento), `tipo_sujeto_invalido`, `sujeto_datos_invalidos`,

@@ -22,7 +22,7 @@ referencia de las partes que faltan.
 Esta tabla es una **instantánea histórica** de lo aplicado hasta `0014`; no es
 el listado vigente de pendientes del proyecto. El estado actual del backlog
 vive en [`docs/README.md`](../../../docs/README.md) y el
-[seguimiento de tareas](../../../.scratch/README.md).
+[seguimiento de tareas](../../../docs/tasks/README.md).
 
 ## Qué quedaba pendiente en esa instantánea (parcialmente resuelto después)
 

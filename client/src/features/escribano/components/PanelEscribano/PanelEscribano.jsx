@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../../components/Button/Button.jsx";
+import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
-import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
+import { SupervisionJornada } from "../SupervisionJornada/SupervisionJornada.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import styles from "../../PanelEscribano.module.css";
 
@@ -73,6 +74,14 @@ function IconoVistaGeneral() {
   );
 }
 
+function IconoSupervision() {
+  return (
+    <svg className={styles.icon} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 12h4l2.5-6 4 12 2.5-6H21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function IconoCandado() {
   return (
     <svg className={styles.icon} width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -124,26 +133,38 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [eventoId, setEventoId] = useState(null);
   const [nocheId, setNocheId] = useState(null);
   const [error, setError] = useState("");
+  const [avisoRefresco, setAvisoRefresco] = useState("");
   const [intento, setIntento] = useState(0);
   const [revisionNoches, setRevisionNoches] = useState(0);
   const [revisionEdiciones, setRevisionEdiciones] = useState(0);
+  const [modalCierreAbierto, setModalCierreAbierto] = useState(false);
+  const nochesRef = useRef(null);
+  const edicionesRef = useRef(null);
 
+  const tieneSupervision = typeof api.consultarSupervisionNoche === "function";
   const tieneCierreTotal = typeof api.listarEdicionesEscribano === "function";
   const tienePenalizaciones = tieneCierreTotal && typeof api.listarPenalizaciones === "function";
   const tieneResultados = tieneCierreTotal && typeof api.obtenerResultadosEdicion === "function";
   // Noches y eventos se vuelven a consultar solos: así se ve cuándo otra persona abre o cierra una.
-  const { pulso, enLinea } = useActualizacionEnVivo();
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: modalCierreAbierto });
 
   useEffect(() => {
     let vigente = true;
     api.listarNochesEscribano().then(({ ok, cuerpo }) => {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
       if (vigente) {
+        nochesRef.current = cuerpo.items;
         setError("");
+        setAvisoRefresco("");
         setNoches(cuerpo.items);
       }
     }).catch(() => {
-      if (vigente) setError("No se pudieron consultar las noches.");
+      if (!vigente) return;
+      if (nochesRef.current !== null || edicionesRef.current !== null) {
+        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setError("No se pudieron consultar las noches.");
+      }
     });
     return () => { vigente = false; };
   }, [api, intento, pulso]);
@@ -153,9 +174,19 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     let vigente = true;
     api.listarEdicionesEscribano().then(({ ok, cuerpo }) => {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
-      if (vigente) setEdiciones(cuerpo.items);
+      if (vigente) {
+        edicionesRef.current = cuerpo.items;
+        setError("");
+        setAvisoRefresco("");
+        setEdiciones(cuerpo.items);
+      }
     }).catch(() => {
-      if (vigente) setError("No se pudieron consultar los eventos.");
+      if (!vigente) return;
+      if (edicionesRef.current !== null || nochesRef.current !== null) {
+        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      } else {
+        setError("No se pudieron consultar los eventos.");
+      }
     });
     return () => { vigente = false; };
   }, [api, tieneCierreTotal, intento, pulso, revisionNoches, revisionEdiciones]);
@@ -177,8 +208,13 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     setVista(destino);
   }
 
+  const enVotacion = nochesEvento.find(({ estado }) => estado === "OPEN");
   const navegacion = [
     { id: "resumen", texto: "Resumen", Icono: IconoVistaGeneral },
+    tieneSupervision && {
+      id: "supervision", texto: "Supervisión de jornada", Icono: IconoSupervision,
+      pista: enVotacion ? enVotacion.nombre : null,
+    },
     {
       id: "noches", texto: "Cierre de noche", Icono: IconoCandado,
       pista: nochesEvento.length ? `${cerradas} de ${nochesEvento.length} cerradas` : null,
@@ -193,46 +229,41 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
 
   return (
     <div className={`escribano-contenido ${styles.shell}`}>
-      <aside className={styles.sidebar} aria-label="Menú del escribano">
-        <div className={styles.sidebarBrand}>
-          <p className={styles.sidebarTitle}>Escribanía</p>
-          <p className={styles.sidebarUser}>{nombre ? `${nombre} · Escribano` : "Rol Escribano"}</p>
-        </div>
-
-        <nav aria-label="Etapas del escribano" className={styles.navGroup}>
-          {navegacion.map(({ id, texto, Icono, pista }) => (
-            <button
-              key={id}
-              type="button"
-              className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
-              aria-pressed={vista === id}
-              onClick={() => irA(id)}
-            >
-              <Icono />
-              <span className={styles.navTexto}>
-                <span>{texto}</span>
-                {pista && <span className={styles.navPista}>{pista}</span>}
-              </span>
-            </button>
-          ))}
-        </nav>
-
-        {(onCambiarRol || onCerrarSesion) && (
-          <div className={styles.sidebarFooter}>
-            <ThemeToggle />
-            {onCambiarRol && (
-              <button type="button" className={styles.btnSecondary} onClick={onCambiarRol}>
-                Cambiar rol
-              </button>
-            )}
-            {onCerrarSesion && (
-              <button type="button" className={styles.btnSecondary} onClick={onCerrarSesion}>
-                Cerrar sesión
-              </button>
-            )}
-          </div>
+      <MenuLateral
+        modo="riel"
+        titulo="Escribanía"
+        descripcion={nombre ? `${nombre} · Escribano` : "Rol Escribano"}
+        footer={({ expandido }) => (
+          <AccionesCuentaMenu
+            expandido={expandido}
+            onCambiarRol={onCambiarRol}
+            onCerrarSesion={onCerrarSesion}
+          />
         )}
-      </aside>
+      >
+        {({ cerrar, expandido }) => (
+          <nav aria-label="Etapas del escribano" className={styles.navGroup}>
+            {navegacion.map(({ id, texto, Icono, pista }) => (
+              <button
+                key={id}
+                type="button"
+                className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+                aria-current={vista === id ? "page" : undefined}
+                data-tooltip={!expandido ? (pista ? `${texto} · ${pista}` : texto) : undefined}
+                onClick={() => { irA(id); cerrar(); }}
+              >
+                <span className={styles.navIcon} aria-hidden="true">
+                  <Icono />
+                </span>
+                <span className={expandido ? styles.navTexto : styles.visualmenteOculto}>
+                  <span>{texto}</span>
+                  {pista && <span className={styles.navPista}>{pista}</span>}
+                </span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </MenuLateral>
 
       <div className={styles.workspace}>
         <header className={styles.contexto}>
@@ -279,6 +310,11 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
           </section>
         ) : (
           <>
+            {avisoRefresco && (
+              <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
+                {avisoRefresco}
+              </p>
+            )}
             {vista === "resumen" && (
               <ResumenEvento
                 evento={evento}
@@ -287,6 +323,20 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                 tienePenalizaciones={tienePenalizaciones}
                 tieneResultados={tieneResultados}
                 irA={irA}
+              />
+            )}
+
+            {vista === "supervision" && tieneSupervision && (
+              <SupervisionJornada
+                api={api}
+                evento={evento}
+                noches={nochesEvento}
+                nocheSeleccionadaId={noche?.id ?? null}
+                onSeleccionarNoche={setNocheId}
+                onIrACierre={(id) => {
+                  setNocheId(id);
+                  irA("noches");
+                }}
               />
             )}
 
@@ -327,6 +377,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                         key={noche.id}
                         api={api}
                         noche={noche}
+                        alPausar={setModalCierreAbierto}
                         alCerrar={() => {
                           setNoches((actual) => actual.map((item) =>
                             item.id === noche.id ? { ...item, estado: "CLOSED" } : item));
@@ -361,6 +412,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                     api={api}
                     edicion={evento}
                     revisionNoches={revisionNoches}
+                    alPausar={setModalCierreAbierto}
                     alCerrar={(cerradaEn) => {
                       setEdiciones((actual) => actual.map((item) =>
                         item.id === evento.id ? { ...item, estado: "CLOSED", cerradaEn } : item));
@@ -484,7 +536,7 @@ function ResumenEvento({ evento, noches, tieneCierreTotal, tienePenalizaciones, 
   );
 }
 
-function CierreNoche({ api, noche, alCerrar }) {
+function CierreNoche({ api, noche, alCerrar, alPausar }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
@@ -495,6 +547,11 @@ function CierreNoche({ api, noche, alCerrar }) {
   // Mientras la noche está abierta, el estado se vuelve a consultar cada pocos segundos para ver
   // llegar las planillas de los jurados. Se pausa mientras se confirma o se envía el cierre.
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
+
+  useEffect(() => {
+    alPausar?.(confirmar || enviando);
+    return () => alPausar?.(false);
+  }, [alPausar, confirmar, enviando]);
 
   useEffect(() => {
     if (cerrada) return;
@@ -649,7 +706,7 @@ function AvancePlanillas({ avance }) {
   );
 }
 
-function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
+function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
@@ -658,6 +715,11 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar }) {
   const { id } = edicion;
   const cerrada = edicion.estado === "CLOSED";
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
+
+  useEffect(() => {
+    alPausar?.(confirmar || enviando);
+    return () => alPausar?.(false);
+  }, [alPausar, confirmar, enviando]);
 
   useEffect(() => {
     if (cerrada) return;

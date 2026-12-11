@@ -27,7 +27,7 @@ export function crearRutasAdminUsuarios({ pool, obtenerSesion }) {
   // DELETE /:id — elimina la cuenta del usuario.
   router.delete("/:id", async (request, response, next) => {
     try {
-      response.status(200).json(await eliminarUsuario(pool, { usuarioId: request.params.id }));
+      response.status(200).json(await eliminarUsuario(pool, { usuarioId: request.params.id, actorId: request.usuario.id }));
     } catch (error) {
       next(error);
     }
@@ -39,6 +39,7 @@ export function crearRutasAdminUsuarios({ pool, obtenerSesion }) {
       const resultado = await retirarRol(pool, {
         usuarioId: request.params.id,
         rolCodigo: request.params.codigo,
+        actorId: request.usuario.id,
       });
       response.status(200).json(resultado);
     } catch (error) {

@@ -86,7 +86,7 @@ test("aceptar invitación envía token, nombre y contraseña al endpoint públic
   assert.deepEqual(resultado, { ok: true, status: 201, cuerpo: { estado: "cuenta_creada" } });
 });
 
-test("consultar una invitación usa GET y codifica el token", async () => {
+test("consultar una invitación usa POST con el token en el cuerpo", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {
     llamadas.push({ ruta, opciones });
@@ -95,8 +95,9 @@ test("consultar una invitación usa GET y codifica el token", async () => {
 
   const resultado = await api.consultarInvitacion("tok/1 +");
 
-  assert.equal(llamadas[0].ruta, "/api/invitaciones?token=tok%2F1%20%2B");
-  assert.equal(llamadas[0].opciones.method, "GET");
+  assert.equal(llamadas[0].ruta, "/api/invitaciones/consultar");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { token: "tok/1 +" });
   assert.equal(llamadas[0].opciones.cache, "no-store");
   assert.equal(resultado.ok, true);
 });
@@ -181,7 +182,7 @@ test("obtener mis roles usa la ruta propia por GET", async () => {
   assert.deepEqual(resultado.cuerpo, { roles: ["JURADO"] });
 });
 
-test("validar el enlace de recuperación usa GET y codifica el token", async () => {
+test("validar el enlace de recuperación usa POST con el token en el cuerpo", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {
     llamadas.push({ ruta, opciones });
@@ -190,8 +191,9 @@ test("validar el enlace de recuperación usa GET y codifica el token", async () 
 
   const resultado = await api.validarRecuperacion("tok/9 +");
 
-  assert.equal(llamadas[0].ruta, "/api/recuperacion/validar?token=tok%2F9%20%2B");
-  assert.equal(llamadas[0].opciones.method, "GET");
+  assert.equal(llamadas[0].ruta, "/api/recuperacion/validar");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { token: "tok/9 +" });
   assert.equal(llamadas[0].opciones.cache, "no-store");
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { valido: true } });
 });
@@ -273,4 +275,84 @@ test("la descarga de acta devuelve el blob y el nombre del archivo sin encabezad
   assert.equal(cuerpo.blob.size, 3);
   assert.equal(cuerpo.nombreArchivo, "acta-e1-v1.pdf");
   assert.deepEqual(Object.keys(cuerpo).sort(), ["blob", "nombreArchivo"]);
+});
+
+test("supervisión de jornada, verificación SHA-256 y avance del jurado usan sus rutas sin cache", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    return respuesta(200, { ok: true });
+  });
+
+  await api.reportarAvancePlanillaJurado("asig-1", { versionId: "v-1", filaIdsResueltas: ["f-1"] });
+  await api.consultarSupervisionNoche("ed-1", "n-1");
+  await api.verificarCustodiaPlanilla("ed-1", "n-1", "p-1");
+
+  assert.equal(llamadas[0].ruta, "/api/jurado/planillas/asig-1/avance");
+  assert.equal(llamadas[0].opciones.method, "PUT");
+  assert.equal(llamadas[0].opciones.cache, "no-store");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), { versionId: "v-1", filaIdsResueltas: ["f-1"] });
+
+  assert.equal(llamadas[1].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/supervision");
+  assert.equal(llamadas[1].opciones.method, "GET");
+  assert.equal(llamadas[1].opciones.cache, "no-store");
+
+  assert.equal(llamadas[2].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/planillas/p-1/verificar");
+  assert.equal(llamadas[2].opciones.method, "GET");
+  assert.equal(llamadas[2].opciones.cache, "no-store");
+});
+
+test("actas individuales por jornada y descarga en lote usan rutas de escribano sin cache", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    if (ruta.endsWith("/descargar") || ruta.endsWith("/lote")) {
+      return new Response(new Blob([new Uint8Array([1, 2])]), {
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          "content-disposition": 'attachment; filename="acta-jornada-0001.pdf"',
+        },
+      });
+    }
+    return respuesta(200, { items: [] });
+  });
+
+  await api.listarActasJornada("ed-1", "n-1");
+  await api.emitirActaPlanillaJornada("ed-1", "n-1", "p-1", "op-j-1");
+  await api.descargarActaJornada("ed-1", "n-1", "a-1");
+  await api.verificarActaJornada("ed-1", "n-1", "a-1");
+  await api.descargarLoteActasJornada("ed-1", "n-1");
+
+  assert.equal(llamadas[0].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas");
+  assert.equal(llamadas[0].opciones.method, "GET");
+
+  assert.equal(llamadas[1].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/planillas/p-1/actas");
+  assert.equal(llamadas[1].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[1].opciones.body), { operationId: "op-j-1", confirmar: true });
+
+  assert.equal(llamadas[2].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/a-1/descargar");
+  assert.equal(llamadas[2].opciones.method, "GET");
+
+  assert.equal(llamadas[3].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/a-1/verificar");
+  assert.equal(llamadas[3].opciones.method, "GET");
+
+  assert.equal(llamadas[4].ruta, "/api/escribano/ediciones/ed-1/noches/n-1/actas/lote");
+  assert.equal(llamadas[4].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[4].opciones.body), { confirmar: true });
+});
+
+test("crearLlamador aborta peticiones colgadas al vencer timeoutMs", async () => {
+  const { crearLlamador } = await import("../../src/shared/api/http.js");
+  const llamar = crearLlamador(
+    (_ruta, opciones) =>
+      new Promise((_resolve, reject) => {
+        opciones.signal.addEventListener("abort", () => {
+          reject(new DOMException("Timeout", "AbortError"));
+        });
+      }),
+    { metodoPorDefecto: "GET", timeoutMs: 25 },
+  );
+
+  await assert.rejects(() => llamar("/api/jurado/contextos"), { name: "AbortError" });
 });
