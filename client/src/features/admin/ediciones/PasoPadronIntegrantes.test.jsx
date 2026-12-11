@@ -276,6 +276,31 @@ test("escribir el nombre de un integrante existente le suma rubros sin crear otr
   expect(crearSujetoComparsa).not.toHaveBeenCalled();
 });
 
+test("editar participante permite corregir el nombre y sumar un rubro omitido", async () => {
+  const sujeto = {
+    id: "s-ana", tipoSujeto: "PERSONA", participanteId: "p-ana",
+    participanteNombre: "Ana Gómez", comparsaId: "c1",
+  };
+  const actualizarParticipante = vi.fn(async (_e, _p, datos) => ({ ok: true, cuerpo: { id: "p-ana", ...datos } }));
+  const { nominarEnRubro } = montar({
+    listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [sujeto] } }),
+    actualizarParticipante,
+  }, [{
+    id: "f-r-reina", rubroId: "r-reina", sujetoId: "s-ana", sujetoNombre: "Ana Gómez",
+    comparsaId: "c1", comparsaNombre: "Poramba", especialidadId: "esp1", origen: "MANUAL",
+  }]);
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  const ficha = within(await screen.findByRole("group", { name: "Rubros de Ana Gómez" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Editar participante" }));
+  const formulario = within(screen.getByRole("form", { name: "Editar participante Ana Gómez" }));
+  fireEvent.change(formulario.getByLabelText("Nombre del participante"), { target: { value: "Ana Benítez" } });
+  fireEvent.click(formulario.getByRole("checkbox", { name: "Mejor Porta Estandarte" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Editar participante" })).getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(actualizarParticipante).toHaveBeenCalledWith("e1", "p-ana", { nombreCompleto: "Ana Benítez" }));
+  expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" });
+});
+
 test("un rubro de nominados con el cupo completo no se puede marcar en el alta", async () => {
   const rubrosConCupo = [
     ...rubros,
@@ -322,17 +347,16 @@ test("cada integrante muestra su representación y la puede editar", async () =>
   montar({
     listarSujetosComparsa: async () => ({
       ok: true,
-      cuerpo: { items: [{ id: "s-ana", tipoSujeto: "PERSONA", participanteId: "p-ana", nombre: null, representacion: null, activo: true }] },
+      cuerpo: { items: [{ id: "s-ana", tipoSujeto: "PERSONA", participanteId: "p-ana", participanteNombre: "Ana Gómez", nombre: null, representacion: null, activo: true }] },
     }),
     actualizarSujeto,
   });
   const sec = await abrirIntegrantes();
 
-  // Se nomina a Ana para que aparezca su tarjeta.
-  fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  fireEvent.click(within(sec.getByRole("group", { name: "Rubros en los que está nominado" })).getByRole("checkbox", { name: "Reina de Comparsas" }));
-  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
-  await screen.findByRole("group", { name: "Rubros de Ana Gómez" });
+  // La persona ya existe en el padrón, aunque todavía no tenga rubro.
+  const ficha = within(await screen.findByRole("group", { name: "Rubros de Ana Gómez" }));
+  fireEvent.click(ficha.getByRole("checkbox", { name: "Reina de Comparsas" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
 
   expect(await sec.findByText("Sin representación cargada.")).toBeVisible();
   fireEvent.click(sec.getByRole("button", { name: "Editar representación de Ana Gómez" }));
