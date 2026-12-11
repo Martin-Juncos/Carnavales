@@ -1191,6 +1191,30 @@ for (const freezeFirst of [true, false]) {
   });
 }
 
+test("handoff rejects a forbidden nonappearance score without storing a frozen draft", { skip }, async () => {
+  await conSuplencia(async ({ pool, post, reclamar }) => {
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+    assert.equal((await reclamar(asignacionActiva, juradoUno)).status, 200);
+
+    const response = await post(`/api/jurado/planillas/${asignacionActiva}/borrador-traspaso`, juradoUno, {
+      operationId: randomUUID(),
+      versionId: version,
+      dispositivoId: dispositivoDePrueba,
+      puntajes: [{ filaId: ultimaFila, valor: 0, noPresentado: true }],
+    });
+    const { error, confirmacionId } = await response.json();
+    const { rows: [state] } = await pool.query(
+      `SELECT EXISTS (SELECT 1 FROM borrador_traspaso_jurado WHERE asignacion_id = $1) AS draft,
+              EXISTS (SELECT 1 FROM auditoria WHERE operacion = 'borrador_traspaso_congelado') AS audit`,
+      [asignacionActiva],
+    );
+    assert.deepEqual({ status: response.status, error, receipt: Boolean(confirmacionId), ...state }, {
+      status: 422, error: "puntajes_invalidos", receipt: false, draft: false, audit: false,
+    });
+  });
+});
+
 test("an officially received ballot cannot be frozen for handoff", { skip }, async () => {
   await conSuplencia(async ({ pool, base, post, reclamar }) => {
     await abrirParaRecepcion(pool);

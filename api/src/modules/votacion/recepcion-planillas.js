@@ -28,6 +28,22 @@ function normalizarPuntajes(puntajes) {
   return [...notas.keys()].sort().map((id) => notas.get(id));
 }
 
+async function validarNoPresentado(client, puntajes) {
+  const filasAusentes = puntajes.filter((p) => p.noPresentado).map((p) => p.filaId);
+  if (!filasAusentes.length) return;
+  const { rowCount } = await client.query(
+    `SELECT 1
+       FROM fila_planilla f
+       JOIN rubro_version r ON r.id = f.rubro_version_id
+      WHERE f.id = ANY($1::uuid[]) AND NOT r.permite_no_presentado
+      LIMIT 1`,
+    [filasAusentes],
+  );
+  if (rowCount > 0) {
+    throw new ErrorAsignacion("puntajes_invalidos", "Uno o más rubros no admiten «No se presentó».");
+  }
+}
+
 function acuse(fila) {
   return {
     estado: "RECIBIDA",
@@ -123,17 +139,7 @@ async function recibir(client, juradoId, datos) {
     if (!filas.length || puntajes.length !== requeridas.size || !puntajes.every((p) => requeridas.has(p.filaId))) {
       rechazar("puntajes_invalidos", "El envío debe incluir todas y solo las filas que requieren puntaje.");
     }
-    const { rows: sinNoPresentado } = await client.query(
-      `SELECT f.id
-         FROM fila_planilla f
-         JOIN rubro_version r ON r.id = f.rubro_version_id
-        WHERE f.id = ANY($1::uuid[]) AND NOT r.permite_no_presentado`,
-      [[...requeridas]],
-    );
-    const prohibenNoPresentado = new Set(sinNoPresentado.map((r) => r.id));
-    if (puntajes.some((p) => p.noPresentado && prohibenNoPresentado.has(p.filaId))) {
-      rechazar("puntajes_invalidos", "Uno o más rubros no admiten «No se presentó».");
-    }
+    await validarNoPresentado(client, puntajes);
     const id = randomUUID();
     const completos = [
       ...heredados,
@@ -234,6 +240,7 @@ export async function congelarBorradorTraspaso(pool, juradoId, asignacionId, cue
     if (!filas.length || !puntajes.every(({ filaId }) => requeridas.has(filaId))) {
       throw new ErrorAsignacion("puntajes_invalidos", "El borrador contiene filas que no requieren puntaje.");
     }
+    await validarNoPresentado(client, puntajes);
     const { rows: [guardado] } = await client.query(
       `INSERT INTO borrador_traspaso_jurado (asignacion_id, operation_id, version_id, autor_id, puntajes)
        VALUES ($1, $2, $3, $4, $5) RETURNING confirmacion_id`,

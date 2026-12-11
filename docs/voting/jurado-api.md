@@ -110,6 +110,9 @@ enviar el jurado activo desde el dispositivo que abrió la planilla. La autoría
 se toma de la sesión, no del cuerpo. Responde `201` con
 `{ estado: "BORRADOR_CONGELADO", asignacionId, operationId, confirmacionId }`; el reenvío
 equivalente responde `200` con el mismo acuse. No devuelve puntajes.
+Si algún rubro del reglamento congelado no admite «No se presentó», un
+borrador que use ese valor se rechaza con `422 puntajes_invalidos`, sin
+congelar el borrador ni emitir un acuse.
 El borrador congelado bloquea la reapertura para editar y el envío oficial
 de la asignación saliente; una planilla ya recibida no se puede congelar.
 Este endpoint no activa al suplente ni confirma la planilla.
