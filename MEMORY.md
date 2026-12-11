@@ -34,6 +34,10 @@ un PR de `developer` hacia `main`.
 
 ## Pendientes de producto
 
+- Importación asistida: `0043` incorpora recibos inmutables. Lectura local de
+  PDF/XLSX/CSV, revisión y confirmación en Comparsas y figuras; contrato en
+  `docs/voting/importacion-nomina-api.md`. No se aplicó a bases existentes.
+
 - **Actas oficiales (P6D):** implementadas en API (`0035`) y cliente: emisión, descarga y verificación en `ResultadosEdicion` del Escribano.
 - **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario/cantidad exacta de noches (`D1`, `D3`, `D13`); hoy rige el motor v1 basado en el reglamento aportado (titulado 2026) y las decisiones confirmadas del 2026-11-24.
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).

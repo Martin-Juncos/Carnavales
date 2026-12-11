@@ -149,6 +149,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         metodo: "PUT", cuerpo: { minimo, maximo },
       }),
     // Padrón y orden de salida
+    previsualizarImportacionNomina: (edicionId, comparsaId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}/importacion/vista-previa`, { cuerpo }),
+    confirmarImportacionNomina: (edicionId, comparsaId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}/importacion/confirmar`, { cuerpo }),
     listarComparsas: (edicionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas`, { metodo: "GET", cache: "no-store", signal }),
     crearComparsa: (edicionId, cuerpo) =>

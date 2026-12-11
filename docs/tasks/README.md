@@ -16,6 +16,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 
 | Funcionalidad | Estado actual |
 | --- | --- |
+| [Importar nómina](importar-nomina/spec.md) | PDF/XLSX/CSV local con revisión y confirmación; pruebas técnicas aprobadas, ensayo con PDF original pendiente. |
 | [Crear edición](crear-edicion/spec.md) | Creación de una edición vacía implementada. El [ticket original](crear-edicion/issues/01-crear-consultar-edicion.md) conserva su pendiente de verificación de extremo a extremo. |
 | [Configurar edición](configurar-edicion/spec.md) | Configuración, publicación y apertura implementadas dentro del [contrato vigente](../voting/configuracion-api.md). |
 | [Asignar jurados](asignaciones-jurado/spec.md) | Asignaciones y suplencias implementadas, incluido el traspaso de borradores. Consultar la [API vigente](../voting/asignaciones-api.md). |

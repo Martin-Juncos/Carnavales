@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
 import express from "express";
 import { crearRutasAdminPadron } from "../../../src/modules/padron/admin-padron.routes.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
@@ -12,6 +13,81 @@ const admin = "u-admin";
 const jurado = "u-jurado";
 const edicion = "10000000-0000-0000-0000-000000000027";
 const noche = "20000000-0000-0000-0000-000000000001";
+
+test("importación: permisos, revisión, atomicidad, cupos y reenvío concurrente", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const versionId = randomUUID();
+    const especialidadId = randomUUID();
+    const rubroId = randomUUID();
+    await pool.query(`INSERT INTO version_reglamento(id,edicion_id,numero,estado,fuente,creada_por)
+      VALUES ($1,$2,1,'BORRADOR','Prueba',$3)`, [versionId, edicion, admin]);
+    await pool.query(`INSERT INTO especialidad(id,edicion_id,nombre,codigo,orden) VALUES($1,$2,'Danza','DANZA',1)`, [especialidadId, edicion]);
+    await pool.query(`INSERT INTO rubro_version(id,edicion_id,version_id,codigo,nombre,tipo_sujeto,tipo_rubro,nominados_maximos_por_comparsa,orden)
+      VALUES($1,$2,$3,'BAILE','Mejor baile','PERSONA','ALEATORIO',1,1)`, [rubroId, edicion, versionId]);
+    await pool.query("INSERT INTO rubro_especialidad(rubro_version_id,especialidad_id,edicion_id) VALUES($1,$2,$3)", [rubroId, especialidadId, edicion]);
+    await conServidor(appPadron(pool), async (base) => {
+      const comparsa = await crearComparsa(base, "Importación");
+      const ruta = `/${edicion}/comparsas/${comparsa.id}/importacion`;
+      const cuerpo = { operationId: randomUUID(), versionId, huellaArchivo: "a".repeat(64),
+        items: [{ nombre: "Persona prueba", tipoSujeto: "PERSONA", revisado: true, integrantes: [], rubroIds: [rubroId], origen: "Página 1" }] };
+      assert.equal((await pedir(base, `${ruta}/vista-previa`, { metodo: "POST", usuario: null, cuerpo })).status, 401);
+      assert.equal((await pedir(base, `${ruta}/vista-previa`, { metodo: "POST", usuario: jurado, cuerpo })).status, 403);
+      const previa = await pedir(base, `${ruta}/vista-previa`, { metodo: "POST", cuerpo });
+      assert.equal(previa.status, 200, JSON.stringify(previa.cuerpo));
+      assert.equal(previa.cuerpo.distribucion[0].asignaciones[0].especialidades[0].id, especialidadId);
+      await pool.query("UPDATE especialidad SET nombre='Danza revisada' WHERE id=$1", [especialidadId]);
+      const desactualizada = await pedir(base, `${ruta}/confirmar`, { metodo: "POST",
+        cuerpo: { ...cuerpo, confirmar: true, revision: previa.cuerpo.revision } });
+      assert.equal(desactualizada.status, 409);
+      assert.equal((await pool.query("SELECT * FROM participante")).rowCount, 0);
+      await pool.query("UPDATE especialidad SET nombre='Danza' WHERE id=$1", [especialidadId]);
+      const confirmado = { ...cuerpo, confirmar: true, revision: previa.cuerpo.revision };
+      const respuestas = await Promise.all([1, 2].map(() => pedir(base, `${ruta}/confirmar`, { metodo: "POST", cuerpo: confirmado })));
+      assert.deepEqual(respuestas.map((r) => r.status), [200, 200]);
+      assert.equal(respuestas.filter((r) => r.cuerpo.repetida).length, 1);
+      assert.equal((await pool.query("SELECT * FROM participante")).rowCount, 1);
+      assert.equal((await pool.query("SELECT * FROM fila_planilla")).rowCount, 1);
+      const alterado = { ...confirmado, items: [{ ...cuerpo.items[0], nombre: "Otro" }] };
+      assert.equal((await pedir(base, `${ruta}/confirmar`, { metodo: "POST", cuerpo: alterado })).status, 409);
+      const segundo = { ...cuerpo, operationId: randomUUID(), huellaArchivo: "b".repeat(64),
+        items: [{ ...cuerpo.items[0], nombre: "Supera cupo" }] };
+      const segundaPrevia = await pedir(base, `${ruta}/vista-previa`, { metodo: "POST", cuerpo: segundo });
+      const fallo = await pedir(base, `${ruta}/confirmar`, { metodo: "POST", cuerpo: { ...segundo, confirmar: true, revision: segundaPrevia.cuerpo.revision } });
+      assert.equal(fallo.status, 409);
+      assert.equal((await pool.query("SELECT * FROM participante")).rowCount, 1, "revierte altas antes del fallo de cupo");
+      assert.equal((await pool.query("SELECT * FROM importacion_nomina")).rowCount, 1);
+      assert.equal((await pool.query("SELECT * FROM auditoria WHERE operacion='nomina_importada'")).rowCount, 1);
+      await assert.rejects(pool.query("DELETE FROM importacion_nomina"), /IMPORTACION_NO_MODIFICABLE/);
+      await pool.query("SELECT eliminar_edicion_completa($1,$2)", [edicion, admin]);
+      assert.equal((await pool.query("SELECT * FROM importacion_nomina")).rowCount, 0, "borrado completo elimina recibos");
+    });
+  });
+});
+
+test("importación: abrir una noche después de la revisión bloquea el guardado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const versionId = randomUUID();
+    await pool.query(`INSERT INTO version_reglamento(id,edicion_id,numero,estado,fuente,creada_por)
+      VALUES ($1,$2,1,'BORRADOR','Prueba',$3)`, [versionId, edicion, admin]);
+    await conServidor(appPadron(pool), async (base) => {
+      const comparsa = await crearComparsa(base, "Congelación importación");
+      const ruta = `/${edicion}/comparsas/${comparsa.id}/importacion`;
+      const cuerpo = { operationId: randomUUID(), versionId, huellaArchivo: "c".repeat(64),
+        items: [{ nombre: "Pendiente", tipoSujeto: "PERSONA", revisado: true, integrantes: [], rubroIds: [] }] };
+      const previa = await pedir(base, `${ruta}/vista-previa`, { metodo: "POST", cuerpo });
+      assert.equal(previa.status, 200);
+      await pool.query("UPDATE noche SET estado='OPEN', abierta_en=CURRENT_TIMESTAMP WHERE id=$1", [noche]);
+      const respuesta = await pedir(base, `${ruta}/confirmar`, { metodo: "POST",
+        cuerpo: { ...cuerpo, confirmar: true, revision: previa.cuerpo.revision } });
+      assert.equal(respuesta.status, 409);
+      assert.equal(respuesta.cuerpo.error, "padron_congelado");
+      assert.equal((await pool.query("SELECT * FROM participante")).rowCount, 0);
+      assert.equal((await pool.query("SELECT * FROM importacion_nomina")).rowCount, 0);
+    });
+  });
+});
 
 async function preparar(pool) {
   await pool.query(

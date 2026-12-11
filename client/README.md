@@ -64,6 +64,14 @@ datos de una planilla.
 
 ## Relación con la API
 
+En **Comparsas y figuras → Participantes → Importar nómina** se leen PDF,
+XLSX y CSV localmente. Cada registro requiere revisión; luego se previsualiza la
+distribución del servidor y se confirma en modal. La importación requiere la
+migración `0043`. Ver [contrato y límites](../docs/voting/importacion-nomina-api.md).
+Los lectores se cargan bajo demanda; PDF.js, Tesseract y su idioma español se
+sirven desde el sitio. La fixture `/test/fixtures/importacion.html` del servidor
+de desarrollo permite probar lectura y pantalla con datos sintéticos y API simulada.
+
 En **Comparsas y figuras**, personas y parejas comparten el panel de participantes
 y la selección explícita de rubros. Para una pareja, el alta pide dos nombres y
 confirmación; guarda un único sujeto con nombre conjunto. `IdentidadPareja`

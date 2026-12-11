@@ -39,6 +39,12 @@ de una funcionalidad específica.
 
 ## Consistencia y pruebas
 
+La migración `0043-importacion-nomina.sql` agrega recibos inmutables de
+importación, deduplicación por archivo/contexto y limpieza dentro de la
+eliminación completa de una edición. El servicio del padrón guarda sujetos,
+integrantes, filas y auditoría en una transacción. Ver el
+[contrato de importación](../docs/voting/importacion-nomina-api.md).
+
 Una transacción agrupa cambios que deben confirmarse juntos. Si una operación
 no puede completarse, no debería dejar una parte de sus registros como si hubiera
 terminado. En operaciones críticas también importan la concurrencia y los

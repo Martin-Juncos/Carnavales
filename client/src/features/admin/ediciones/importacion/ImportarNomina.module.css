@@ -1,0 +1,38 @@
+.panel {
+  margin-block: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+.panel h4 { margin: 0; font-size: 1.25rem; }
+.panel h5 { margin: 0 0 0.75rem; font-size: 1rem; }
+.panel p { line-height: 1.5; max-width: 75ch; }
+.cabecera, .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.cabecera { justify-content: space-between; }
+.acciones { margin-block: 1rem; }
+.columnas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.5rem; margin-block: 1.5rem; }
+.fuente { min-width: 0; }
+.fuente pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflow: auto; font: inherit; line-height: 1.5; padding: 0.75rem; background: var(--color-surface-subtle); }
+.campo { display: grid; gap: 0.4rem; margin-block: 1rem; font-weight: 600; }
+.campo input, .campo select, .campo textarea {
+  width: 100%; min-width: 0; min-height: 2.75rem; box-sizing: border-box;
+  border: 1px solid var(--color-border); border-radius: 0.25rem; padding: 0.6rem;
+  background: var(--color-surface); color: var(--color-ink); font: inherit; font-weight: 400;
+}
+.campo textarea { min-height: 6rem; resize: vertical; }
+.editor { min-width: 0; padding: 1rem; border: 1px solid var(--color-border); }
+.editor legend { font-weight: 700; padding-inline: 0.25rem; }
+.rubros { border: 0; padding: 0; margin-block: 1.25rem; }
+.rubros label { display: block; padding-block: 0.5rem; }
+.aviso { padding: 0.75rem; background: var(--color-warning-soft); border: 1px solid var(--color-warning-border); }
+.distribucion { padding-left: 1.25rem; }
+.distribucion > li { margin-block: 1rem; }
+.panel a { color: inherit; text-underline-offset: 0.2em; }
+.panel :focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .columnas { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 0.75rem; }
+  .acciones > * { flex: 1 1 auto; }
+}

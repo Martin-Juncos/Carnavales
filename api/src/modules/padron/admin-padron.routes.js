@@ -1,4 +1,5 @@
 import express from "express";
+import { importarNomina } from "./importar-nomina.js";
 import { requerirAdministrador } from "../../http/autorizacion.js";
 import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
@@ -41,6 +42,9 @@ const estadosDeError = {
   integrante_ya_en_grupo: 409,
   integrante_inexistente: 404,
   representacion_invalida: 400,
+  importacion_conflicto: 409,
+  importacion_sin_permiso: 403,
+  version_inexistente: 404,
 };
 
 // Responde un error de dominio; los que no lo son pasan al manejador general.
@@ -73,6 +77,15 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
   const jsonConLogo = express.json({ limit: "512kb" });
 
   const actor = (request) => request.usuario.id;
+
+  for (const [sufijo, previa] of [["vista-previa", true], ["confirmar", false]]) {
+    router.post(`/:edicionId/comparsas/:comparsaId/importacion/${sufijo}`, express.json({ limit: "2mb" }), ruta(async (request, response) => {
+      response.status(200).json(await importarNomina(pool, {
+        edicionId: request.params.edicionId, comparsaId: request.params.comparsaId,
+        actorId: actor(request), datos: request.body, previa,
+      }));
+    }));
+  }
 
   // Comparsas
   router.get("/:edicionId/comparsas", ruta(async (request, response) => {

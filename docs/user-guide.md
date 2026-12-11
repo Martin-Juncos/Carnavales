@@ -1,5 +1,23 @@
 # Guía de uso
 
+## Importar una nómina
+
+Antes de abrir la primera noche, entrá en **Comparsas y figuras**, abrí los
+**Participantes** de la comparsa y elegí **Importar nómina**.
+Subí PDF, XLSX o CSV, revisá cada registro y seleccioná sus rubros.
+Podés consultar el texto y descargar el original, omitir registros, agregar
+faltantes y unir duplicados conservando los datos del registro de destino.
+La revisión no se conserva si recargás o abandonás la comparsa.
+
+Luego elegí **Previsualizar distribución** y verificá las especialidades.
+Confirmá en el modal para guardar. Un timeout permite reintentar la misma
+confirmación sin duplicar registros. Después prepará/sincronizá las planillas
+de las noches con el flujo habitual.
+
+El archivo se procesa localmente. La plantilla CSV descargable se abre con
+Excel; los PDFs complejos requieren más correcciones. Ver los
+[formatos y límites](voting/importacion-nomina-api.md).
+
 Esta guía cubre el acceso, la administración de cuentas y el ciclo operativo
 completo de una edición hasta P6D: configuración y apertura, votación del Jurado
 sin conexión, suplencias, cierre de noche, penalizaciones digitales, cierre

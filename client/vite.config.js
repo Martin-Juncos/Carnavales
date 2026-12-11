@@ -83,6 +83,14 @@ function precacheServiceWorker() {
 
 export default defineConfig({
   plugins: [react(), precacheServiceWorker()],
+  build: {
+    rolldownOptions: {
+      output: {
+        assetFileNames: (asset) => asset.names?.some((name) => name.endsWith(".traineddata.gz"))
+          ? "assets/ocr/[hash]/[name][extname]" : "assets/[name]-[hash][extname]",
+      },
+    },
+  },
   server: {
     proxy: {
       "/api": { target: apiOrigin, changeOrigin: false },

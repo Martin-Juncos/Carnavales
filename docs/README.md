@@ -58,6 +58,9 @@ resueltas por aparecer una implementación.
 
 ## Mantenimiento de esta documentación
 
+La [importación asistida de nóminas](voting/importacion-nomina-api.md) documenta
+lectura local de PDF/XLSX/CSV, revisión y guardado transaccional.
+
 Cuando un cambio toque comportamiento documentado, actualiza en el mismo
 cambio (no como tarea separada posterior):
 

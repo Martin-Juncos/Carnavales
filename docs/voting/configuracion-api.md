@@ -134,6 +134,10 @@ estado de la edición.
 
 ## Planilla
 
+La [importación asistida de nóminas](importacion-nomina-api.md) permite revisar
+PDF/XLSX/CSV y guardar sujetos y filas en una única operación idempotente.
+Reutiliza las relaciones rubro–especialidad y la congelación del padrón.
+
 Implementación: `api/src/modules/reglamento/planilla.js` y `api/src/modules/reglamento/admin-planilla.routes.js`, con la migración `0012`.
 Cada fila es sujeto × rubro × especialidad. Las nominaciones `MANUAL` se pueden editar aunque
 la versión esté publicada, hasta abrir la primera noche (H11); las filas generadas solo se

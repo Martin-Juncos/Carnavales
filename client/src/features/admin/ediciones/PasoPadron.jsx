@@ -6,6 +6,7 @@ import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 import { IdentidadPareja } from "./IdentidadPareja.jsx";
 import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
+import { ImportarNomina } from "./importacion/ImportarNomina.jsx";
 import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
 import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./PasoPadron.module.css";
@@ -579,6 +580,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                   </div>
 
                   {abierta && (
+                    <>
+                    {!soloLectura && versionId && typeof api.previsualizarImportacionNomina === "function" && (
+                      <ImportarNomina key={`${comparsa.id}-${versionId}`} edicion={edicion} comparsa={comparsa}
+                        versionId={versionId} rubros={todosLosRubros} sujetos={sujetosPorComparsa[comparsa.id] ?? []}
+                        api={api} alImportar={() => setRecargaPlanilla((n) => n + 1)} />
+                    )}
                     <PanelComparsa
                       edicion={edicion}
                       comparsa={comparsa}
@@ -605,6 +612,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                         setRecargaPlanilla((n) => n + 1);
                       }}
                     />
+                    </>
                   )}
                 </li>
               );

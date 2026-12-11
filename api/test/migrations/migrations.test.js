@@ -115,6 +115,7 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0040-proteger-revocacion-noche-abierta.sql",
       "0041-auditoria-y-proteccion-edicion-retirada.sql",
       "0042-endurecimiento-autenticacion.sql",
+      "0043-importacion-nomina.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
