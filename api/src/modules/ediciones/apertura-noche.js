@@ -182,7 +182,7 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
         WHERE id = $1 RETURNING id, estado, abierta_en`,
       [nocheId],
     );
-    await client.query(
+    const { rowCount: planillasEsperadas } = await client.query(
       `WITH cabecera AS (
          INSERT INTO instantanea_planillas_esperadas (edicion_id, noche_id, version_id, congelada_en, filas_configuradas)
          VALUES ($1, $2, $3, CURRENT_TIMESTAMP, $4) RETURNING id
@@ -193,6 +193,14 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
         WHERE a.edicion_id = $1 AND a.noche_id = $2 AND a.estado = 'ACTIVA'`,
       [edicionId, nocheId, version.id, noche.tipo === "COMPETENCIA"],
     );
+    if (noche.tipo === "COMPETENCIA" && planillasEsperadas === 0) {
+      throw new ErrorConfiguracion("apertura_con_bloqueantes", "La noche tiene requisitos pendientes.", {
+        bloqueantes: [{
+          codigo: "sin_planillas_esperadas",
+          mensaje: "Configura al menos una planilla con una asignación de jurado activa antes de abrir la jornada.",
+        }],
+      });
+    }
     await registrarAuditoria(client, {
       actorId,
       edicionId,

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import express from "express";
 import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
+import { crearRutasAdminApertura } from "../../../src/modules/ediciones/admin-apertura.routes.js";
 import { crearRutasAdminPlanilla } from "../../../src/modules/reglamento/admin-planilla.routes.js";
 import { abrirEdicion } from "../../../src/modules/ediciones/apertura-edicion.js";
 import { reemplazarAsignacion, revocarAsignacion } from "../../../src/modules/votacion/asignaciones.js";
@@ -213,12 +214,56 @@ test("borrar la última fila no confirma una planilla vacía sin jurado", { skip
     const abrir = () => abrirNoche(pool, { edicionId: edicion, nocheId: noche, claveOperacion: clave, actorId: admin });
     await assert.rejects(abrir(), (error) => error.codigo === "apertura_con_bloqueantes"
       && error.detalles.bloqueantes.some((item) => item.codigo === "especialidades_con_planilla_vacia"));
-    await guardarSeleccion(pool);
-    assert.equal((await abrir()).estado, "OPEN");
-    const { rows: [detalle] } = await pool.query(
-      `SELECT count(*)::int AS esperadas FROM instantanea_planilla_esperada_detalle WHERE noche_id = $1`, [noche],
+  });
+});
+
+test("competitive opening without expected ballots is rejected without persisting an opening", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query(
+      `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, 1)`, [edicion, noche, comparsa],
     );
-    assert.equal(detalle.esperadas, 0);
+    await pool.query(
+      `INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial)
+       SELECT $1, id, $1, false FROM rol WHERE codigo = 'ADMINISTRADOR'`, [admin],
+    );
+    await guardarSeleccion(pool);
+
+    const app = express();
+    app.use("/api/admin/ediciones", crearRutasAdminApertura({
+      pool,
+      obtenerSesion: async () => ({ user: { id: admin } }),
+    }));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const response = await fetch(`${base}/api/admin/ediciones/${edicion}/noches/${noche}/apertura`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claveOperacion: clave }),
+      });
+      const { error, bloqueantes } = await response.json();
+      const { rows: [state] } = await pool.query(
+        `SELECT n.estado AS night, v.estado AS regulation,
+                EXISTS (SELECT 1 FROM instantanea_planillas_esperadas WHERE noche_id = n.id) AS snapshot,
+                EXISTS (SELECT 1 FROM operacion_apertura WHERE noche_id = n.id) AS operation,
+                EXISTS (SELECT 1 FROM auditoria WHERE operacion = 'noche_abierta') AS audit
+           FROM noche n CROSS JOIN version_reglamento v WHERE n.id = $1 AND v.id = $2`,
+        [noche, version],
+      );
+      assert.deepEqual({ status: response.status, error, ...state }, {
+        status: 409, error: "apertura_con_bloqueantes", night: "DRAFT", regulation: "PUBLICADA",
+        snapshot: false, operation: false, audit: false,
+      });
+      assert.deepEqual(bloqueantes, [{
+        codigo: "sin_planillas_esperadas",
+        mensaje: "Configura al menos una planilla con una asignación de jurado activa antes de abrir la jornada.",
+      }]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

@@ -223,7 +223,10 @@ para cada especialidad requerida por el reglamento o por una asignación activa
 (`especialidades_sin_planilla`). Una lista vacía bloquea si tiene un jurado
 asignado activamente o si quedó vacía sin confirmación explícita
 (`especialidades_con_planilla_vacia`). Las listas vacías en borrador anteriores
-a la migración `0016` deben confirmarse de nuevo. Si alguna fila guardada ya no corresponde al
+a la migración `0016` deben confirmarse de nuevo. Aunque se eximan especialidades
+individuales, la jornada competitiva debe tener al menos una planilla esperada
+en la instantánea (`sin_planillas_esperadas`). Si la instantánea queda vacía,
+se revierte toda la apertura. Si alguna fila guardada ya no corresponde al
 desfile, la apertura se bloquea con `filas_planilla_fuera_de_contexto`. No se
 usa la propuesta automática como respaldo. Repetir la misma clave y noche devuelve el resultado idempotente; reutilizarla
 en otra operación responde `409 clave_reutilizada`. Abrir la noche no la habilita
