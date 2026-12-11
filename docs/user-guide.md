@@ -140,8 +140,10 @@ lineal en 4 etapas:
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
     como Reina, con confirmación en modal al asignar o quitar rubros), parejas en el
-    mismo panel de participantes y sujetos `GRUPO` con sus integrantes (altas y bajas con
-   confirmación en modal), renombrado con confirmación y una representación textual opcional por sujeto (guardado con confirmación).
+     mismo panel de participantes y sujetos `GRUPO` con sus integrantes (altas y bajas con
+    confirmación en modal), edición de participantes para corregir el nombre y
+    sumar rubros omitidos, renombrado con confirmación y una representación
+    textual opcional por sujeto (guardado con confirmación).
 4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
     (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para

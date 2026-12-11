@@ -309,6 +309,13 @@
   overflow-wrap: anywhere;
 }
 
+.botonEditarParticipante {
+  justify-self: start;
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: var(--font-size-xs);
+}
+
 .accionesPareja {
   display: flex;
   flex-wrap: wrap;
@@ -415,6 +422,18 @@
   font: inherit;
   font-size: var(--font-size-sm);
   font-weight: 500;
+}
+
+.edicionGrupoRubros {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-jurado-border);
+}
+
+.edicionGrupoRubros:first-of-type {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .edicionCampo input[type="file"],

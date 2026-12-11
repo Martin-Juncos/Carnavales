@@ -26,7 +26,7 @@ function leerLogoComoDataUrl(archivo) {
 }
 
 function normalizarNombre(nombre) {
-  return nombre.trim().toLocaleLowerCase("es");
+  return (nombre ?? "").trim().toLocaleLowerCase("es");
 }
 
 function filaDeComparsa(fila, comparsa) {
@@ -52,6 +52,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
   const [asignacionAAgregar, setAsignacionAAgregar] = useState(null);
+  const [participanteAEditar, setParticipanteAEditar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
   const [sujetosPorComparsa, setSujetosPorComparsa] = useState({});
   const [guardando, setGuardando] = useState(false);
@@ -69,7 +70,8 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       || comparsaAEditar !== null
       || comparsaAEliminar !== null
       || asignacionAQuitar !== null
-      || asignacionAAgregar !== null,
+      || asignacionAAgregar !== null
+      || participanteAEditar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
   const rubrosFiguras = todosLosRubros
@@ -158,6 +160,14 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
       if (sujeto.tipoSujeto === "PAREJA") {
         porSujeto.set(sujeto.id, { sujetoId: sujeto.id, nombre: sujeto.nombre, tipoSujeto: "PAREJA", rubros: new Map() });
+      } else if (sujeto.tipoSujeto === "PERSONA") {
+        porSujeto.set(sujeto.id, {
+          sujetoId: sujeto.id,
+          participanteId: sujeto.participanteId,
+          nombre: sujeto.participanteNombre ?? sujeto.nombre,
+          tipoSujeto: "PERSONA",
+          rubros: new Map(),
+        });
       }
     }
     for (const fila of filasPlanilla) {
@@ -434,6 +444,45 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setAsignacionAAgregar(null);
   }
 
+  async function guardarEdicionParticipante(participante, nombreCompleto, rubroIds) {
+    if (guardando || !versionId || !participante.participanteId) return;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const rubros = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id)
+        && rubro.tipoSujeto === "PERSONA"
+        && !(participante.rubros.get(rubro.id) ?? []).length);
+      if (nombreCompleto.trim() !== participante.nombre) {
+        if (typeof api.actualizarParticipante !== "function") {
+          avisar(comparsaActivaId, "No se puede editar el nombre del participante desde esta pantalla.", "error");
+          return;
+        }
+        const res = await api.actualizarParticipante(edicion.id, participante.participanteId, {
+          nombreCompleto: nombreCompleto.trim(),
+        });
+        if (!res.ok) {
+          avisar(comparsaActivaId, res.cuerpo?.mensaje ?? "No se pudo actualizar el nombre.", "error");
+          return;
+        }
+      }
+      const resultado = await nominarEnRubros(comparsaActiva, {
+        sujetoId: participante.sujetoId,
+        nombre: nombreCompleto.trim(),
+        rubros,
+      });
+      aplicarNominacion(
+        comparsaActiva,
+        resultado,
+        `«${nombreCompleto.trim()}» actualizado${rubros.length ? ` y agregado a ${rubros.map((r) => r.nombre).join(", ")}` : ""}.`,
+      );
+      if (resultado.ok) setParticipanteAEditar(null);
+    } catch {
+      avisar(comparsaActivaId, "No se pudo actualizar el participante. Revisá la conexión.", "error");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   const puedeCrearComparsa = !soloLectura && typeof api.crearComparsa === "function";
 
   return (
@@ -544,6 +593,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
                       alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
+                      alEditarParticipante={(persona) => setParticipanteAEditar(persona)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
                       alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
                       alCambiarPareja={(sujetoId, nombre) => {
@@ -638,6 +688,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
           </button>
         </Modal>
       )}
+
+      {participanteAEditar && (
+        <EditarParticipanteModal
+          participante={participanteAEditar}
+          gruposRubros={gruposRubros}
+          integrantes={comparsaActiva ? integrantesDe(comparsaActiva) : []}
+          guardando={guardando}
+          alGuardar={(nombre, rubros) => guardarEdicionParticipante(participanteAEditar, nombre, rubros)}
+          alCerrar={() => { if (!guardando) setParticipanteAEditar(null); }}
+        />
+      )}
     </>
   );
 }
@@ -661,9 +722,94 @@ function Mensaje({ mensaje }) {
   );
 }
 
+function EditarParticipanteModal({ participante, gruposRubros, integrantes, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
+  const [nombre, setNombre] = useState(participante.nombre);
+  const [rubrosIds, setRubrosIds] = useState([]);
+  const nombreRef = useRef(null);
+
+  useEffect(() => { nombreRef.current?.focus(); }, []);
+
+  function alternar(rubroId) {
+    setRubrosIds((previos) => previos.includes(rubroId)
+      ? previos.filter((id) => id !== rubroId)
+      : [...previos, rubroId]);
+  }
+
+  return (
+    <Modal
+      title="Editar participante"
+      icon="edit"
+      showCloseButton
+      closeDisabled={guardando}
+      initialFocusRef={nombreRef}
+      onClose={() => { if (!guardando) alCerrar(); }}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>Cancelar</Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando || !nombre.trim()}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
+      )}
+    >
+      <form
+        id={formId}
+        className={styles.formularioEdicionComparsa}
+        aria-label={`Editar participante ${participante.nombre}`}
+        aria-busy={guardando}
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          if (nombre.trim()) alGuardar(nombre, rubrosIds);
+        }}
+      >
+        <label className={styles.edicionCampo}>
+          Nombre del participante
+          <input
+            ref={nombreRef}
+            required
+            autoComplete="off"
+            value={nombre}
+            disabled={guardando}
+            onChange={(evento) => setNombre(evento.target.value)}
+          />
+        </label>
+        <fieldset className={styles.rubrosFieldset} disabled={guardando}>
+          <legend>Agregar rubros que faltaron</legend>
+          {gruposRubros.filter((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PERSONA")).map((grupo) => (
+            <div key={grupo.clave} className={styles.edicionGrupoRubros}>
+              <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
+              <div className={controles.chips}>
+                {grupo.rubros.filter((rubro) => rubro.tipoSujeto === "PERSONA").map((rubro) => {
+                  const yaAsignado = (participante.rubros.get(rubro.id) ?? []).length > 0;
+                  const cupo = cupoDeRubro(rubro);
+                  const cantidad = integrantes.filter((integrante) => (integrante.rubros.get(rubro.id) ?? []).length > 0).length;
+                  const completo = !yaAsignado && cupo !== null && cantidad >= cupo;
+                  return (
+                    <label key={rubro.id} className={controles.chip}>
+                      <input
+                        type="checkbox"
+                        checked={yaAsignado || rubrosIds.includes(rubro.id)}
+                        disabled={yaAsignado || completo}
+                        onChange={() => alternar(rubro.id)}
+                      />
+                      <span>{rubro.nombre}{completo ? " (cupo completo)" : ""}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </fieldset>
+      </form>
+    </Modal>
+  );
+}
+
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
   representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
+  alEditarParticipante,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
@@ -731,6 +877,16 @@ function PanelComparsa({
                         alCambiar={alCambiarPareja}
                       />
                     ) : <p className={styles.integranteNombre}>{persona.nombre}</p>}
+                    {persona.tipoSujeto === "PERSONA" && !soloLectura && (
+                      <button
+                        type="button"
+                        className={styles.botonEditarParticipante}
+                        disabled={guardando}
+                        onClick={() => alEditarParticipante(persona)}
+                      >
+                        Editar participante
+                      </button>
+                    )}
                     {persona.tipoSujeto === "PAREJA" && (
                       <p className={styles.ayudaBloque}>Pareja · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}</p>
                     )}

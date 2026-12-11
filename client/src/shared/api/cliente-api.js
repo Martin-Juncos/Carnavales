@@ -165,6 +165,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { metodo: "GET", cache: "no-store", signal }),
     crearParticipante: (edicionId, cuerpo) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { cuerpo }),
+    actualizarParticipante: (edicionId, participanteId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes/${encodeURIComponent(participanteId)}`, {
+        metodo: "PATCH", cuerpo,
+      }),
     listarSujetosComparsa: (edicionId, comparsaId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}/sujetos`, {
         metodo: "GET", cache: "no-store", signal,

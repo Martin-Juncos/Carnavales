@@ -87,6 +87,7 @@ function filaASujeto(fila) {
     comparsaId: fila.comparsa_id,
     tipoSujeto: fila.tipo_sujeto,
     participanteId: fila.participante_id,
+    participanteNombre: fila.participante_nombre ?? null,
     nombre: fila.nombre,
     activo: fila.activo,
     representacion: fila.representacion ?? null,
@@ -370,9 +371,12 @@ export async function listarSujetos(pool, { edicionId, comparsaId }) {
     throw new ErrorConfiguracion("comparsa_inexistente", "La comparsa no existe en la edición.");
   }
   const { rows } = await pool.query(
-    `SELECT ${columnasSujeto} FROM sujeto_evaluable
-      WHERE edicion_id = $1 AND comparsa_id = $2
-      ORDER BY tipo_sujeto, nombre`,
+    `SELECT s.${columnasSujeto.split(", ").join(", s.")},
+            p.nombre_completo AS participante_nombre
+       FROM sujeto_evaluable s
+       LEFT JOIN participante p ON p.id = s.participante_id AND p.edicion_id = s.edicion_id
+       WHERE s.edicion_id = $1 AND s.comparsa_id = $2
+       ORDER BY s.tipo_sujeto, COALESCE(p.nombre_completo, s.nombre)`,
     [edicionId, comparsaId],
   );
   return { items: rows.map(filaASujeto) };
