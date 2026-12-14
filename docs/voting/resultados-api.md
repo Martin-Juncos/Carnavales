@@ -16,8 +16,10 @@ Todas exigen sesión activa con rol `ESCRIBANO` (`401`/`403`) y cuerpo JSON con
 Parámetros opcionales: `{ maxCarrosComparsa?: 1..20 (default 2), categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
 
 - Ejecuta el motor `GOYA_2026_V1` sobre noches `COMPETENCIA` con
-  `cuenta_para_puntaje = true` y `estado = 'CLOSED'`, sus planillas oficiales
-  de la versión congelada y las penalizaciones `ACTIVA` de esas noches.
+  `cuenta_para_puntaje = true` y `estado = 'CLOSED'` (excluyendo jornadas
+  `SUSPENDED`), sus planillas oficiales de la versión congelada y las
+  penalizaciones `ACTIVA` de esas noches. Admite `EXCESO_SHOW_BATERIA` tanto
+  sobre rubros evaluables como sobre rubros padre con sub-rubros evaluables.
 - Crea un nuevo snapshot inmutable (`numero` incremental) con `hashEntradas`
   SHA-256, tablas `resultado_comparsa`, `resultado_rubro_sujeto` y los empates
   en primer puesto (`posicion = 1`) del ranking general y de cada rubro raíz.

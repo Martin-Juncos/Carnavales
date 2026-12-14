@@ -480,7 +480,9 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           <span className={`${styles.badge} ${styles.badgeNeutral}`}>Solo lectura</span>
         </div>
         <p className={styles.stateCopy}>
-          La noche no está abierta para puntuar.
+          {planilla.noche.estado === "SUSPENDED"
+            ? "Jornada suspendida (no computable). No admite nuevas puntuaciones."
+            : "La noche no está abierta para puntuar."}
         </p>
         <div className={styles.stateActions}>
           <button type="button" className={styles.btnSecondary} onClick={onVolver}>

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import estilos from "./PlanillasNoche.module.css";
 
-const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoVersion = { BORRADOR: "Borrador", PUBLICADA: "Publicada", SUPERSEDIDA: "Reemplazada" };
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.

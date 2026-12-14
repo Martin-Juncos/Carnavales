@@ -15,12 +15,14 @@ exponen conteos de filas resueltas, estados operativos y metadatos de custodia.
 - Valida formato UUID de `:edicionId` y `:nocheId` (`404 edicion_inexistente` /
   `404 noche_inexistente`).
 - Verifica que la noche competitiva exista en la edición y siga visible
-  (`retirada_en IS NULL OR noche.estado = 'CLOSED'`); de lo contrario responde
+  (`retirada_en IS NULL OR noche.estado IN ('CLOSED', 'SUSPENDED')`); de lo contrario responde
   `404 noche_inexistente`.
 - Si la noche todavía no fue abierta y carece de instantánea congelada, responde
   `200` con `instantaneaDisponible: false`, `resumen` en cero y `planillas: []`.
 - Cuando existe instantánea, devuelve:
-  - `edicion` y `noche` (incluidos `puedeCerrar` y `motivoBloqueo`).
+  - `edicion` y `noche` (incluidos `puedeCerrar`, `motivoBloqueo`, `puedeSuspender`,
+    `suspendidaEn`, `motivoSuspension` y `referenciaActaSuspension`). La suspensión
+    se ejecuta vía `POST /api/escribano/ediciones/:edicionId/noches/:nocheId/suspender`.
   - `actualizadoEn` (timestamp ISO del servidor).
   - `resumen`: `{ enCarga, confirmadas, reemplazadas, totalVotante, porcentajeConfirmacion }`.
     Las planillas recibidas son inmutables (`D12`), por lo que no existe estado

@@ -312,7 +312,7 @@ export async function listarActasJornada(pool, { edicionId, nocheId }) {
        FROM noche n
        JOIN edicion e ON e.id = n.edicion_id
       WHERE n.id = $1 AND n.edicion_id = $2 AND n.tipo = 'COMPETENCIA'
-        AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')`,
+        AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))`,
     [nocheNorm, edicionNorm],
   );
   if (!noche) {
@@ -339,7 +339,7 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion e ON e.id = a.edicion_id
       WHERE a.id = $1 AND a.edicion_id = $2 AND a.noche_id = $3
-        AND n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')`,
+        AND n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))`,
     [actaNorm, edicionNorm, nocheNorm],
   );
   if (!fila) {

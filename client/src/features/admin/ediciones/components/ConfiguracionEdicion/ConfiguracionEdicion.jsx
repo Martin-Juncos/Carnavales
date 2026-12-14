@@ -19,7 +19,7 @@ import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualiz
 
 const planillasPorDefecto = crearClientePlanillasNoche();
 
-const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoEdicion = { CONFIGURING: "En preparación", OPEN: "Abierta", CLOSED: "Cerrada" };
 const tipoNoche = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 

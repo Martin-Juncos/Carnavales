@@ -46,12 +46,13 @@ function construirProgresoComparsas(estructura, recibida, resueltasSet) {
 export async function consultarSupervisionNoche(pool, { edicionId, nocheId }) {
   const { rows: [noche] } = await pool.query(
     `SELECT n.id, n.nombre, n.orden, n.estado, n.cerrada_en,
+            n.suspendida_en, n.motivo_suspension, n.referencia_acta_suspension,
             e.id AS edicion_id, e.nombre AS edicion_nombre, e.anio AS edicion_anio, e.estado AS edicion_estado,
             motivo_bloqueo_cierre_noche(n.id, n.estado) AS motivo
        FROM noche n
        JOIN edicion e ON e.id = n.edicion_id
       WHERE n.id = $1 AND n.edicion_id = $2 AND n.tipo = 'COMPETENCIA'
-        AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')`,
+        AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))`,
     [nocheId, edicionId],
   );
   if (!noche) return null;
@@ -69,7 +70,11 @@ export async function consultarSupervisionNoche(pool, { edicionId, nocheId }) {
       orden: noche.orden,
       estado: noche.estado,
       cerradaEn: noche.cerrada_en ? noche.cerrada_en.toISOString() : null,
+      suspendidaEn: noche.suspendida_en ? noche.suspendida_en.toISOString() : null,
+      motivoSuspension: noche.motivo_suspension ?? null,
+      referenciaActaSuspension: noche.referencia_acta_suspension ?? null,
       puedeCerrar: noche.motivo === null,
+      puedeSuspender: noche.estado === "OPEN" && noche.edicion_estado === "OPEN",
       motivoBloqueo: noche.motivo,
     },
     actualizadoEn: new Date().toISOString(),
@@ -253,7 +258,7 @@ export async function verificarCustodiaPlanilla(pool, { edicionId, nocheId, plan
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion e ON e.id = n.edicion_id
       WHERE p.id = $1 AND a.noche_id = $2 AND a.edicion_id = $3
-        AND n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')`,
+        AND n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))`,
     [planillaId, nocheId, edicionId],
   );
   if (!planilla) return null;

@@ -11,6 +11,7 @@ import styles from "../../PanelEscribano.module.css";
 
 const bloqueos = {
   noche_cerrada: "Noche cerrada.",
+  noche_suspendida: "Jornada suspendida (no computable). No admite cierre.",
   noche_no_abierta: "La noche no está abierta.",
   instantanea_no_disponible: "No hay un registro verificable de las planillas esperadas.",
   sin_planillas_esperadas: "No se puede cerrar una noche sin planillas esperadas.",
@@ -30,6 +31,7 @@ const ESTADO_NOCHE = {
   DRAFT: { texto: "Sin abrir", clase: "badgeNeutral" },
   OPEN: { texto: "En votación", clase: "badgeOpen" },
   CLOSED: { texto: "Cerrada", clase: "badgeClosed" },
+  SUSPENDED: { texto: "Suspendida (no computable)", clase: "badgeClosed" },
 };
 
 const ESTADO_EDICION = {
@@ -337,6 +339,11 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                   setNocheId(id);
                   irA("noches");
                 }}
+                onNocheSuspendida={(id) => {
+                  setNoches((actual) => actual.map((item) =>
+                    item.id === id ? { ...item, estado: "SUSPENDED" } : item));
+                  setRevisionNoches((n) => n + 1);
+                }}
               />
             )}
 
@@ -544,9 +551,10 @@ function CierreNoche({ api, noche, alCerrar, alPausar }) {
   const [enviando, setEnviando] = useState(false);
   const { id, edicion } = noche;
   const cerrada = noche.estado === "CLOSED";
+  const suspendida = noche.estado === "SUSPENDED";
   // Mientras la noche está abierta, el estado se vuelve a consultar cada pocos segundos para ver
   // llegar las planillas de los jurados. Se pausa mientras se confirma o se envía el cierre.
-  const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || confirmar || enviando });
+  const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || suspendida || confirmar || enviando });
 
   useEffect(() => {
     alPausar?.(confirmar || enviando);
@@ -554,7 +562,7 @@ function CierreNoche({ api, noche, alCerrar, alPausar }) {
   }, [alPausar, confirmar, enviando]);
 
   useEffect(() => {
-    if (cerrada) return;
+    if (cerrada || suspendida) return;
     let vigente = true;
     api.consultarCierreNoche(edicion.id, id).then(({ ok, cuerpo }) => {
       if (!ok || cuerpo?.nocheId !== id || typeof cuerpo.puedeCerrar !== "boolean") throw new Error();
@@ -566,7 +574,7 @@ function CierreNoche({ api, noche, alCerrar, alPausar }) {
       if (vigente) setError("No se pudo consultar el estado del cierre.");
     });
     return () => { vigente = false; };
-  }, [api, cerrada, edicion.id, id, intento, pulso]);
+  }, [api, cerrada, suspendida, edicion.id, id, intento, pulso]);
 
   async function cerrar() {
     if (enviando || !confirmar || !estado?.puedeCerrar) return;
@@ -593,6 +601,10 @@ function CierreNoche({ api, noche, alCerrar, alPausar }) {
       <h3 id={`titulo-noche-${id}`} className={styles.detailTitle}>{noche.nombre}</h3>
       {cerrada ? (
         <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Noche cerrada.</p>
+      ) : suspendida ? (
+        <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
+          Jornada suspendida (no computable). No admite cierre.
+        </p>
       ) : (
         <>
           {error ? (

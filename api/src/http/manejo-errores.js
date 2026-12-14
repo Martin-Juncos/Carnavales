@@ -143,6 +143,7 @@ export function manejarErrores(error, request, response, next) {
     if (error.message === "RETIRO_REQUIERE_ADMINISTRADOR"
       || error.message === "ELIMINACION_REQUIERE_ADMINISTRADOR"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
+      || error.message === "SUSPENSION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"
       || error.message === "ACTA_REQUIERE_ESCRIBANO"
       || error.message === "ACTA_JORNADA_REQUIERE_ESCRIBANO") {

@@ -5,7 +5,7 @@ import { formatearFechaNoche } from "./resumen-edicion.js";
 import { sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
-const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const TIPO_NOCHE = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
 const MENSAJE_BLOQUEANTE = {
