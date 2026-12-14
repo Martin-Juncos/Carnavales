@@ -871,6 +871,8 @@ test("actas excluyen penalizaciones de noches no puntuables, serializan operatio
       assert.equal(csvTexto.includes("No puntuable oculta"), false);
       assert.equal(csvTexto.includes('"\'\t=1+1"'), true);
       assert.equal(csvTexto.includes('"\' =cmd|test"'), true);
+      assert.equal(csvTexto.includes("Premios"), true);
+      assert.equal(csvTexto.includes("Aymara"), true);
     });
   });
 });

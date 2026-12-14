@@ -130,6 +130,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0041` | Protección de ediciones retiradas sobre `avance_planilla_jurado` (y su limpieza en `eliminar_edicion_completa`), auditoría por edición en cierres/traspasos, validación BD de `permite_no_presentado = false` y menor privilegio en `eliminar_edicion_completa`. |
 | `0042` | Backfill de filas en `doble_factor` para cuentas con OTP activo y default `true` en `usuario.doble_factor_habilitado`. |
 | `0043` | Suspensión auditada de noches competitivas abiertas (`SUSPENDED`) exclusiva de `ESCRIBANO`, conservando custodia en solo lectura y excluyéndolas de cómputo y bloqueo de cierre total. |
+| `0044` | Puestos premiados configurables por rubro raíz (`rubro_version.puestos_premiados` entre `1` y `10`) para podios multi-puesto y empates por puesto. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

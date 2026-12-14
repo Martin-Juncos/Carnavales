@@ -511,3 +511,67 @@ test("un fallo transitorio en el polling conserva los resultados cargados y mues
     vi.useRealTimers();
   }
 });
+
+test("resuelve empate en segundo puesto (Primera Princesa) y actualiza el podio multi-puesto", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const snapshotInicial = {
+    id: "calc1", numero: 1, estado: "CALCULADO", hashEntradas: "b".repeat(64),
+    comparsas: [],
+    rubros: [{
+      rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval", puestosPremiados: 3 },
+      resultados: [
+        { sujeto: { id: "s1", nombre: "Ester" }, comparsa: { nombre: "Aymara" }, posicion: 1, puntajeArtistico: 15, descuentoRubro: 0, puntajeNeto: 15, empatado: false },
+        { sujeto: { id: "s2", nombre: "María" }, comparsa: { nombre: "Poramba" }, posicion: 2, puntajeArtistico: 14, descuentoRubro: 0, puntajeNeto: 14, empatado: true },
+        { sujeto: { id: "s3", nombre: "Lucía" }, comparsa: { nombre: "Ita Vera" }, posicion: 2, puntajeArtistico: 14, descuentoRubro: 0, puntajeNeto: 14, empatado: true },
+      ],
+    }],
+    empates: [{
+      id: "emp-p2",
+      ambito: "RUBRO",
+      rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval" },
+      posicionEmpatada: 2,
+      puntajeEmpatado: 14,
+      estado: "PENDIENTE",
+      candidatos: [{ id: "s2", nombre: "María" }, { id: "s3", nombre: "Lucía" }],
+      resolucion: null,
+    }],
+  };
+  const snapshotResuelto = {
+    ...snapshotInicial,
+    empates: [{
+      ...snapshotInicial.empates[0],
+      estado: "RESUELTO",
+      resolucion: { ganadorId: "s3", motivo: "Desempate Primera Princesa", referenciaActa: "Acta 12" },
+    }],
+  };
+  let actual = snapshotInicial;
+  const resolverEmpate = vi.fn(async () => {
+    actual = snapshotResuelto;
+    return { ok: true, cuerpo: snapshotResuelto.empates[0] };
+  });
+
+  render(<VistaResultadosEdicion api={{
+    obtenerResultadosEdicion: vi.fn(async () => ({ ok: true, cuerpo: { edicion, snapshots: [actual], activo: actual } })),
+    resolverEmpate,
+  }} edicion={edicion} puedeOperar />);
+
+  const empatesRegion = await screen.findByRole("region", { name: "Empates" });
+  expect(within(empatesRegion).getByText(/2\.º puesto/)).toBeVisible();
+  fireEvent.click(within(empatesRegion).getByRole("button", { name: "Resolver empate" }));
+
+  const modal = screen.getByRole("dialog", { name: "Resolver empate" });
+  fireEvent.change(within(modal).getByRole("combobox", { name: "Ganador oficial" }), { target: { value: "s3" } });
+  fireEvent.change(within(modal).getByLabelText(/Motivo de resolución/), { target: { value: "Desempate Primera Princesa" } });
+  fireEvent.change(within(modal).getByLabelText(/Referencia de acta/), { target: { value: "Acta 12" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar resolución" }));
+
+  await vi.waitFor(() => {
+    expect(resolverEmpate).toHaveBeenCalledWith("e1", "calc1", "emp-p2", {
+      ganadorId: "s3",
+      motivoResolucion: "Desempate Primera Princesa",
+      referenciaActa: "Acta 12",
+    });
+  });
+  const podio = await screen.findByRole("region", { name: "Podio oficial" });
+  expect(within(podio).getByText(/Lucía · Ita Vera/)).toBeVisible();
+});

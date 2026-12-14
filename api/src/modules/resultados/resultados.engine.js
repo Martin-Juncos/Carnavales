@@ -142,15 +142,25 @@ export function calcularResultadosV1({ comparsas, sujetos, rubros, puntajes, pen
         empatado: item.empatado,
       });
     }
-    const lideres = rankeados.filter((x) => x.posicion === 1);
-    if (!rubro.padreId && lideres.length >= 2) {
-      empates.push({
-        ambito: "RUBRO",
-        rubroVersionId: rubro.id,
-        posicionEmpatada: 1,
-        puntajeEmpatado: lideres[0].puntajeNeto,
-        candidatosIds: lideres.map((x) => x.sujetoId),
-      });
+    if (!rubro.padreId) {
+      const puestosPremiados = Math.max(1, Number(rubro.puestosPremiados ?? 1));
+      const porPosicion = new Map();
+      for (const item of rankeados) {
+        if (item.posicion > puestosPremiados) continue;
+        if (!porPosicion.has(item.posicion)) porPosicion.set(item.posicion, []);
+        porPosicion.get(item.posicion).push(item);
+      }
+      for (const [pos, grupo] of [...porPosicion.entries()].sort((a, b) => a[0] - b[0])) {
+        if (grupo.length >= 2) {
+          empates.push({
+            ambito: "RUBRO",
+            rubroVersionId: rubro.id,
+            posicionEmpatada: pos,
+            puntajeEmpatado: grupo[0].puntajeNeto,
+            candidatosIds: grupo.map((x) => x.sujetoId),
+          });
+        }
+      }
     }
   }
 

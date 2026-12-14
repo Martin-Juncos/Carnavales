@@ -275,6 +275,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       evaluable: true,
       categoriaId: grupo === SIN_CATEGORIA ? null : grupo,
       ...(datos.padreId ? { padreId: datos.padreId } : {}),
+      ...(!datos.padreId && datos.puestosPremiados
+        ? { puestosPremiados: Number(datos.puestosPremiados) }
+        : {}),
       ...(datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa
         ? { nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa }
         : {}),
@@ -841,6 +844,7 @@ function EditarRubroModal({
     nominadosMaximosPorComparsa: rubro.nominadosMaximosPorComparsa ?? "",
     categoriaId: rubro.categoriaId ?? "",
     padreId: rubro.padreId ?? "",
+    puestosPremiados: String(rubro.puestosPremiados ?? 1),
     especialidadIds: rubro.especialidadIds ?? [],
   });
 
@@ -874,6 +878,7 @@ function EditarRubroModal({
       orden: rubro.orden,
       categoriaId: datos.categoriaId || null,
       padreId: datos.padreId || null,
+      puestosPremiados: datos.padreId ? 1 : Number(datos.puestosPremiados) || 1,
       especialidadIds: tieneHijos ? [] : datos.especialidadIds,
     };
     await alGuardar(cambios);
@@ -1019,6 +1024,24 @@ function EditarRubroModal({
           </label>
         )}
 
+        {!datos.padreId && (
+          <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
+            Puestos premiados
+            <input
+              type="number"
+              min="1"
+              max="10"
+              step="1"
+              inputMode="numeric"
+              required
+              value={datos.puestosPremiados}
+              disabled={guardando}
+              onChange={(evento) => actualizar("puestosPremiados", evento.target.value)}
+            />
+            <span className={styles.campoAyuda}>Usá 3 para podios como Reina y Princesas.</span>
+          </label>
+        )}
+
         <fieldset className={styles.edicionEspecialidades} disabled={guardando || tieneHijos}>
           <legend>Especialidades que lo puntúan</legend>
           {tieneHijos ? (
@@ -1061,6 +1084,7 @@ const FORMULARIO_INICIAL = {
   tipoSujeto: "COMPARSA",
   tipoRubro: "NOMINATIVO",
   padreId: "",
+  puestosPremiados: "1",
   nominadosMaximosPorComparsa: "",
   especialidadIds: [],
 };
@@ -1230,6 +1254,25 @@ function FormularioRubro({ destino, todosLosRubros = [], especialidades, guardan
             disabled={guardando}
             onChange={(e) => actualizar("nominadosMaximosPorComparsa", e.target.value)}
           />
+        </label>
+      )}
+
+      {!datos.padreId && (
+        <label className={styles.campoCorto}>
+          Puestos premiados
+          <input
+            name="puestosPremiados"
+            type="number"
+            min="1"
+            max="10"
+            step="1"
+            inputMode="numeric"
+            required
+            value={datos.puestosPremiados}
+            disabled={guardando}
+            onChange={(e) => actualizar("puestosPremiados", e.target.value)}
+          />
+          <span className={styles.campoAyuda}>Usá 3 para podios como Reina y Princesas.</span>
         </label>
       )}
 

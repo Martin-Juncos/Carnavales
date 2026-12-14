@@ -43,7 +43,11 @@ UUID).
   la edición).
 - Genera en una única transacción la cabecera del acta y sus dos
   representaciones (PDF y CSV); si falla cualquiera de las dos, no se
-  conserva ningún registro parcial.
+  conserva ningún registro parcial. La sección `Premios` en ambas
+  representaciones se puebla desde el snapshot publicado (`derivarPremiosDeSnapshot`,
+  incluidos podios multi-puesto según `puestosPremiados` y resoluciones de
+  empate), y la representación PDF agrega al pie el bloque visual de
+  `Firmas de conformidad` sin romper la paridad de secciones de datos con CSV.
 - Responde `201` con los metadatos de la nueva versión (ver forma de
   respuesta abajo).
 

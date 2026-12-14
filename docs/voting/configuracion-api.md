@@ -81,7 +81,7 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 
 - Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo/general);
   un rubro `ALEATORIO` exige `nominadosMaximosPorComparsa` o `nominadosMaximos` (R7: configurable). La interfaz web configura `nominadosMaximosPorComparsa` (migración `0030`).
-- Jerarquía padre-hijo (migración `0014`): un rubro puede referenciar opcionalmente a otro de la misma versión vía `padreId` (`null` en rubros raíz). Un rubro con filas ya generadas en planilla no puede recibir sub-rubros (`409 rubro_con_filas`), se rechazan auto-referencias (`400 rubro_padre_invalido`) y ciclos (`409 rubro_jerarquia_ciclica`). Los rubros padre con sub-rubros no admiten especialidades directas (`409 rubro_con_subitems`) y suman sus hijos en el cálculo.
+- Jerarquía padre-hijo y puestos premiados (migraciones `0014` y `0044`): un rubro puede referenciar opcionalmente a otro de la misma versión vía `padreId` (`null` en rubros raíz). Un rubro con filas ya generadas en planilla no puede recibir sub-rubros (`409 rubro_con_filas`), se rechazan auto-referencias (`400 rubro_padre_invalido`) y ciclos (`409 rubro_jerarquia_ciclica`). Los rubros padre con sub-rubros no admiten especialidades directas (`409 rubro_con_subitems`) y suman sus hijos en el cálculo. Los rubros raíz definen `puestosPremiados` entero entre `1` y `10` (por defecto `1`; p. ej. `3` para Reina y Princesas), validado con `400 puestos_premiados_invalidos`.
 - En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.
 - Las especialidades de un rubro deben pertenecer a la misma edición.
@@ -95,7 +95,7 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   `premio_inexistente` (404), `version_no_borrador` (409), `codigo_existente` (409),
   `nombre_existente` (409), `con_dependencias` (409), `rubro_con_filas` (409), `rubro_jerarquia_ciclica` (409),
   `rubro_con_subitems` (409), y validaciones 400 como `tipo_sujeto_invalido`, `rubro_padre_invalido`,
-  `tipo_rubro_invalido`, `nominados_requeridos`, `escala_invalida`, `modalidad_invalida`.
+  `puestos_premiados_invalidos`, `tipo_rubro_invalido`, `nominados_requeridos`, `escala_invalida`, `modalidad_invalida`.
 - Los premios son independientes: no existe relación premio ↔ rubro (decisión del responsable del proyecto).
 - Esa independencia es una decisión de esquema de datos (sin tabla ni columna
   de vínculo); no implica que el reglamento carezca de reglas propias de

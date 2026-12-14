@@ -128,7 +128,7 @@ const rubro = {
   noEncontrado: "rubro_inexistente",
   seleccion: `t.id, t.codigo, t.nombre, t.tipo_sujeto, t.evaluable, t.suma_a_comparsa, t.tipo_rubro,
     t.nominados_maximos, t.nominados_maximos_por_comparsa, t.permite_no_presentado, t.orden, t.categoria_id,
-    t.padre_id,
+    t.padre_id, t.puestos_premiados,
     ARRAY(SELECT re.especialidad_id FROM rubro_especialidad re
            WHERE re.rubro_version_id = t.id ORDER BY re.especialidad_id) AS especialidad_ids`,
   aDominio: (fila) => ({
@@ -145,6 +145,7 @@ const rubro = {
     orden: fila.orden,
     categoriaId: fila.categoria_id ?? null,
     padreId: fila.padre_id ?? null,
+    puestosPremiados: fila.puestos_premiados ?? 1,
     especialidadIds: fila.especialidad_ids ?? [],
   }),
   normalizar: (datos) => {
@@ -170,6 +171,19 @@ const rubro = {
         "Un rubro aleatorio necesita un máximo de nominados por comparsa o por edición.",
       );
     }
+    const puestosPremiados = datos.puestosPremiados === undefined || datos.puestosPremiados === null
+      ? 1
+      : entero(
+          datos.puestosPremiados,
+          "puestos_premiados_invalidos",
+          "Los puestos premiados deben ser un entero entre 1 y 10.",
+        );
+    if (puestosPremiados > 10) {
+      throw new ErrorConfiguracion(
+        "puestos_premiados_invalidos",
+        "Los puestos premiados deben ser un entero entre 1 y 10.",
+      );
+    }
     return {
       codigo: textoObligatorio(datos.codigo, "codigo_invalido", "El código es obligatorio."),
       nombre: normalizarNombre(datos.nombre),
@@ -183,6 +197,7 @@ const rubro = {
       orden: entero(datos.orden, "orden_invalido", "El orden debe ser un entero positivo."),
       categoria_id: categoriaId,
       padre_id: padreId,
+      puestos_premiados: puestosPremiados,
     };
   },
 };

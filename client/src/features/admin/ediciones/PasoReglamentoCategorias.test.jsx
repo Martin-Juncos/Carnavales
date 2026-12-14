@@ -220,11 +220,11 @@ test("solo se ofrece eliminar una categoría vacía", async () => {
   expect(screen.getByRole("button", { name: "Eliminar categoría Batería" })).toBeVisible();
 });
 
-test("soporta jerarquía padre-hijo, tipoRubro Fijo (null) y oculta especialidades en rubros padre", async () => {
+test("soporta jerarquía padre-hijo, tipoRubro Fijo (null), puestosPremiados y oculta especialidades en rubros padre", async () => {
   const api = renderPaso({
     rubrosIniciales: [
-      { id: "r-padre", nombre: "Escuadras", codigo: "ESC", orden: 1, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: null, especialidadIds: [] },
-      { id: "r-hijo", nombre: "Coreografía", codigo: "COR", orden: 2, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: "r-padre", especialidadIds: ["esp-vestuario"] },
+      { id: "r-padre", nombre: "Escuadras", codigo: "ESC", orden: 1, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: null, puestosPremiados: 1, especialidadIds: [] },
+      { id: "r-hijo", nombre: "Coreografía", codigo: "COR", orden: 2, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: "r-padre", puestosPremiados: 1, especialidadIds: ["esp-vestuario"] },
     ],
   });
 
@@ -242,11 +242,13 @@ test("soporta jerarquía padre-hijo, tipoRubro Fijo (null) y oculta especialidad
   fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Reina del Carnaval" } });
   fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
   fireEvent.click(formulario.getByRole("radio", { name: /Rubro fijo/ }));
+  fireEvent.change(formulario.getByLabelText(/^Puestos premiados/), { target: { value: "3" } });
   fireEvent.click(formulario.getByRole("button", { name: "Guardar rubro" }));
 
   await screen.findByText(/Rubro «Reina del Carnaval» creado/);
   expect(api.crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
     nombre: "Reina del Carnaval",
     tipoRubro: null,
+    puestosPremiados: 3,
   }));
 });

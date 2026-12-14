@@ -3,6 +3,7 @@ import test from "node:test";
 import { PDFDocument } from "pdf-lib";
 import {
   construirContenidoActa,
+  derivarPremiosDeSnapshot,
   generarCsv,
   generarPdf,
   sha256,
@@ -208,4 +209,51 @@ test("sha256 produce 64 hexadecimales y distingue buffers distintos", () => {
   assert.match(hash, /^[0-9a-f]{64}$/);
   assert.equal(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   assert.notEqual(hash, sha256(Buffer.from("abd")));
+});
+
+test("derivarPremiosDeSnapshot puebla premios multi-puesto (Reina y Princesas) y resuelve empate en puesto 2", () => {
+  const premios = derivarPremiosDeSnapshot({
+    comparsas: [
+      { comparsa: { id: "c1", nombre: "Aymara", categoria: "PRIMERA" }, posicion: 1, descalificadaComparsa: false },
+    ],
+    rubros: [
+      {
+        rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval", tipoSujeto: "PERSONA", puestosPremiados: 3 },
+        resultados: [
+          { sujeto: { id: "s1", nombre: "Ana Gómez" }, comparsa: { id: "c1", nombre: "Aymara" }, posicion: 1, empatado: false },
+          { sujeto: { id: "s2", nombre: "Lucía Pérez" }, comparsa: { id: "c2", nombre: "Ita Vera" }, posicion: 2, empatado: true },
+          { sujeto: { id: "s3", nombre: "Marta Díaz" }, comparsa: { id: "c3", nombre: "Porambá" }, posicion: 2, empatado: true },
+        ],
+      },
+    ],
+    empates: [
+      {
+        ambito: "RUBRO",
+        rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval" },
+        posicionEmpatada: 2,
+        estado: "RESUELTO",
+        candidatos: [
+          { id: "s2", nombre: "Lucía Pérez" },
+          { id: "s3", nombre: "Marta Díaz" },
+        ],
+        resolucion: {
+          ganadorId: "s3",
+          motivo: "Voto de desempate",
+          referenciaActa: "ACT-2",
+        },
+      },
+    ],
+  });
+
+  const premiosReina = premios.filter((p) => p.ambito === "RUBRO");
+  assert.equal(premiosReina.length, 3);
+  assert.equal(premiosReina[0].posicion, 1);
+  assert.equal(premiosReina[0].ganador, "Ana Gómez");
+  assert.equal(premiosReina[1].posicion, 2);
+  assert.equal(premiosReina[1].ganador, "Marta Díaz");
+  assert.match(premiosReina[1].nombre, /Primera Princesa/i);
+  assert.ok(premiosReina[1].resolucion);
+  assert.equal(premiosReina[2].posicion, 3);
+  assert.equal(premiosReina[2].ganador, "Lucía Pérez");
+  assert.match(premiosReina[2].nombre, /Segunda Princesa/i);
 });

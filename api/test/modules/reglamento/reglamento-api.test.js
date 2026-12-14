@@ -555,7 +555,7 @@ test("una versión ajena responde 404 y sin administrador no se opera", { skip }
   });
 });
 
-test("los rubros soportan jerarquía padre-hijo y rechazan ciclos, especialidades en padres o filas previas", { skip }, async () => {
+test("los rubros soportan jerarquía padre-hijo, puestosPremiados y rechazan ciclos, especialidades en padres o filas previas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appReglamento(pool), async (base) => {
@@ -565,10 +565,12 @@ test("los rubros soportan jerarquía padre-hijo y rechazan ciclos, especialidade
         tipoSujeto: "COMPARSA",
         tipoRubro: null,
         evaluable: false,
+        puestosPremiados: 3,
         orden: 1,
       });
       assert.equal(padre.tipoRubro, null);
       assert.equal(padre.padreId, null);
+      assert.equal(padre.puestosPremiados, 3);
 
       const hijo = await crearRubro(base, {
         codigo: "HIJ",
@@ -579,6 +581,28 @@ test("los rubros soportan jerarquía padre-hijo y rechazan ciclos, especialidade
         orden: 2,
       });
       assert.equal(hijo.padreId, padre.id);
+      assert.equal(hijo.puestosPremiados, 1);
+
+      const invalidoPuestos = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "BADP",
+          nombre: "Inválido",
+          tipoSujeto: "PERSONA",
+          tipoRubro: "NOMINATIVO",
+          puestosPremiados: 11,
+          orden: 3,
+        },
+      });
+      assert.equal(invalidoPuestos.status, 400);
+      assert.equal(invalidoPuestos.cuerpo.error, "puestos_premiados_invalidos");
+
+      const actualizado = await pedir(base, `${rutaRubros}/${hijo.id}`, {
+        metodo: "PATCH",
+        cuerpo: { puestosPremiados: 2 },
+      });
+      assert.equal(actualizado.status, 200);
+      assert.equal(actualizado.cuerpo.puestosPremiados, 2);
 
       // No puede apuntarse a sí mismo como padre.
       const autoPadre = await pedir(base, `${rutaRubros}/${padre.id}`, {

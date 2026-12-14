@@ -90,6 +90,7 @@ export async function hidratarSnapshot(client, calculoId) {
   const { rows: rubrosFilas } = await client.query(
     `SELECT rrs.*, rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre,
             rv.tipo_rubro, rv.tipo_sujeto, rv.suma_a_comparsa, rv.padre_id, rv.orden AS rubro_orden,
+            rv.puestos_premiados,
             s.nombre AS sujeto_nombre, p.nombre_completo AS participante_nombre,
             c.nombre AS comparsa_nombre
        FROM resultado_rubro_sujeto rrs
@@ -114,6 +115,7 @@ export async function hidratarSnapshot(client, calculoId) {
           tipoSujeto: f.tipo_sujeto,
           sumaAComparsa: f.suma_a_comparsa,
           padreId: f.padre_id,
+          puestosPremiados: f.puestos_premiados ?? 1,
         },
         resultados: [],
       });
@@ -243,7 +245,8 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     );
     const { rows: rubros } = await client.query(
       `SELECT id, codigo, nombre, tipo_sujeto AS "tipoSujeto", tipo_rubro AS "tipoRubro",
-              suma_a_comparsa AS "sumaAComparsa", padre_id AS "padreId", evaluable, orden
+              suma_a_comparsa AS "sumaAComparsa", padre_id AS "padreId", evaluable, orden,
+              puestos_premiados AS "puestosPremiados"
          FROM rubro_version
         WHERE edicion_id = $1 AND version_id = $2
         ORDER BY orden, id`,

@@ -69,6 +69,119 @@ function textoResolucion(valor, resolverId = (id) => id) {
   return partes.length > 0 ? partes.join("; ") : null;
 }
 
+const CUERPO_REINA = /reina\s+de(?:l)?\s+carnaval/i;
+const PUESTOS_REINA = ["Reina del Carnaval", "Primera Princesa", "Segunda Princesa"];
+
+function nombrePremioRubro(rubro, puesto, puestos) {
+  const base = texto(rubro?.nombre) ?? texto(rubro?.codigo) ?? "Premio";
+  if (puestos > 1 && CUERPO_REINA.test(base)) {
+    return PUESTOS_REINA[puesto - 1] ?? `${base} (${puesto}.° puesto)`;
+  }
+  return puesto === 1 ? base : `${base} (${puesto}.° puesto)`;
+}
+
+export function derivarPremiosDeSnapshot(snapshot) {
+  const datos = snapshot ?? {};
+  const empates = datos.empates ?? [];
+  const premios = [];
+
+  const habilitadas = (datos.comparsas ?? []).filter((c) => !c.descalificadaComparsa && !c.descalificada);
+  const lideresComparsa = habilitadas.filter((c) => c.posicion === 1);
+  if (lideresComparsa.length > 0) {
+    const empateComparsa = empates.find((e) => e.ambito === "COMPARSA" && e.estado === "RESUELTO");
+    let ganadora = lideresComparsa.length === 1 && !lideresComparsa[0].empatado ? lideresComparsa[0] : null;
+    let resolucion = null;
+    if (empateComparsa?.resolucion) {
+      const idGanador = empateComparsa.resolucion.ganadorId ?? empateComparsa.resolucion.ganador_id;
+      const resuelta = habilitadas.find((c) => (c.comparsa?.id ?? c.comparsaId) === idGanador);
+      if (resuelta) {
+        ganadora = resuelta;
+        resolucion = empateComparsa.resolucion;
+      }
+    }
+    if (ganadora) {
+      const nombreComparsa = texto(ganadora.comparsa?.nombre) ?? texto(ganadora.comparsaNombre) ?? texto(ganadora.nombre);
+      premios.push({
+        nombre: "Mejor Comparsa",
+        modalidad: "GRUPAL",
+        ambito: "COMPARSA",
+        rubro: null,
+        posicion: 1,
+        ganador: nombreComparsa,
+        comparsa: nombreComparsa,
+        resolucion,
+      });
+    }
+  }
+
+  for (const bloque of datos.rubros ?? []) {
+    const rubro = bloque?.rubro ?? {};
+    if (rubro.padreId || !Array.isArray(bloque?.resultados) || bloque.resultados.length === 0) continue;
+    const puestos = Math.max(1, Number(rubro.puestosPremiados ?? 1));
+    const ordenados = [...bloque.resultados].sort(
+      (a, b) => (a.posicion - b.posicion) || ((b.puntajeNeto ?? 0) - (a.puntajeNeto ?? 0)),
+    );
+    const usados = new Set();
+
+    for (let puesto = 1; puesto <= puestos; puesto += 1) {
+      const empate = empates.find(
+        (e) => e.ambito === "RUBRO"
+          && e.estado === "RESUELTO"
+          && (e.posicionEmpatada ?? e.posicion) === puesto
+          && ((rubro.id && e.rubro?.id === rubro.id) || (rubro.codigo && e.rubro?.codigo === rubro.codigo)),
+      );
+      let elegido = null;
+      let resolucion = null;
+
+      if (empate?.resolucion) {
+        const idGanador = empate.resolucion.ganadorId ?? empate.resolucion.ganador_id;
+        elegido = ordenados.find((r) => (r.sujeto?.id ?? r.sujetoId) === idGanador) ?? null;
+        if (elegido) resolucion = empate.resolucion;
+      }
+
+      if (!elegido) {
+        const directos = ordenados.filter(
+          (r) => r.posicion === puesto && !usados.has(r.sujeto?.id ?? r.sujeto?.nombre),
+        );
+        if (directos.length === 1 && !directos[0].empatado) {
+          elegido = directos[0];
+        } else {
+          // Si un empate previo ya fue resuelto, el candidato restante de esa posición ocupa el puesto siguiente.
+          const remanentesPrevios = ordenados.filter((r) => {
+            const clave = r.sujeto?.id ?? r.sujeto?.nombre;
+            if (r.posicion >= puesto || usados.has(clave)) return false;
+            return empates.some(
+              (e) => e.ambito === "RUBRO"
+                && e.estado === "RESUELTO"
+                && (e.posicionEmpatada ?? e.posicion) === r.posicion
+                && ((rubro.id && e.rubro?.id === rubro.id) || (rubro.codigo && e.rubro?.codigo === rubro.codigo)),
+            );
+          });
+          if (remanentesPrevios.length === 1) {
+            elegido = remanentesPrevios[0];
+          }
+        }
+      }
+
+      if (!elegido) continue;
+      usados.add(elegido.sujeto?.id ?? elegido.sujeto?.nombre);
+      const modalidad = ["PERSONA", "TRAJE"].includes(rubro.tipoSujeto) ? "INDIVIDUAL" : "GRUPAL";
+      premios.push({
+        nombre: nombrePremioRubro(rubro, puesto, puestos),
+        modalidad,
+        ambito: "RUBRO",
+        rubro: { codigo: rubro.codigo ?? null, nombre: rubro.nombre ?? null },
+        posicion: puesto,
+        ganador: texto(elegido.sujeto?.nombre) ?? texto(elegido.sujeto) ?? null,
+        comparsa: texto(elegido.comparsa?.nombre) ?? texto(elegido.comparsa) ?? null,
+        resolucion,
+      });
+    }
+  }
+
+  return premios;
+}
+
 export function construirContenidoActa({
   edicion,
   snapshot,
@@ -560,6 +673,32 @@ export async function generarPdf(contenido) {
     const [encabezados = [], ...filas] = seccion.filas;
     dibujarTabla(encabezados, filas);
   }
+
+  // Bloque visual de firmas manuscritas para el cierre de escrutinio (no forma parte del CSV).
+  asegurarEspacio(96);
+  y -= 10;
+  dibujarTituloSeccion("Firmas de conformidad");
+  const cargosFirmas = ["Escribano/a Público/a", "Comisario de Corsos", "Representantes de Comparsas"];
+  const anchoFirma = (ANCHO_UTIL - 32) / 3;
+  asegurarEspacio(48);
+  const yLinea = y - 22;
+  cargosFirmas.forEach((cargo, idx) => {
+    const xInicio = MARGEN_LATERAL + idx * (anchoFirma + 16);
+    pagina.drawLine({
+      start: { x: xInicio, y: yLinea },
+      end: { x: xInicio + anchoFirma, y: yLinea },
+      thickness: 0.7,
+      color: COLOR_MUTED,
+    });
+    pagina.drawText(paraPdf(cargo), {
+      x: xInicio,
+      y: yLinea - 12,
+      size: 7.5,
+      font: fuente,
+      color: COLOR_MUTED,
+    });
+  });
+  y = yLinea - 24;
 
   const totalPaginas = paginas.length;
   const altoLogoPie = 18;

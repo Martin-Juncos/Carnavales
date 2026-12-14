@@ -27,9 +27,12 @@ function podioReina(bloque) {
   return PUESTOS_REINA.map((cargo, indice) => ({ cargo, puesto: indice + 1 }));
 }
 
-function ganadorEmpate(activo, ambito, rubroId = null) {
+function ganadorEmpate(activo, ambito, rubroId = null, posicion = 1) {
   const empate = activo.empates?.find(
-    (e) => e.estado === "RESUELTO" && e.ambito === ambito && (!rubroId || e.rubro?.id === rubroId),
+    (e) => e.estado === "RESUELTO"
+      && e.ambito === ambito
+      && (!rubroId || e.rubro?.id === rubroId)
+      && (e.posicionEmpatada ?? 1) === posicion,
   );
   if (!empate?.resolucion) return null;
   if (ambito === "COMPARSA") {
@@ -45,7 +48,7 @@ function estadoComparsaPrimero(activo) {
   if (lideres.length === 1 && !lideres[0].empatado) {
     return { ganadora: lideres[0], empatadas: [], resuelta: false };
   }
-  const resuelta = ganadorEmpate(activo, "COMPARSA");
+  const resuelta = ganadorEmpate(activo, "COMPARSA", null, 1);
   if (resuelta && !resuelta.descalificadaComparsa) {
     return { ganadora: resuelta, empatadas: [], resuelta: true };
   }
@@ -57,18 +60,29 @@ function comparsaGanadora(activo) {
 }
 
 function estadoRubroPuesto(bloque, activo, puesto = 1) {
+  const resuelta = ganadorEmpate(activo, "RUBRO", bloque.rubro.id, puesto);
+  if (resuelta) {
+    return { ganadora: resuelta, empatados: [], resuelta: true };
+  }
   const empatados = bloque.resultados.filter((r) => r.posicion === puesto);
   if (empatados.length === 1 && !empatados[0].empatado) {
     return { ganadora: empatados[0], empatados: [], resuelta: false };
   }
-  if (puesto === 1) {
-    const resuelta = ganadorEmpate(activo, "RUBRO", bloque.rubro.id);
-    if (resuelta && empatados.some((r) => r.sujeto.id === resuelta.sujeto.id)) {
-      return { ganadora: resuelta, empatados: [], resuelta: true };
+  if (empatados.length === 0) {
+    // Si un puesto previo empató y ya fue resuelto, el candidato restante ocupa este puesto.
+    const usados = new Set(
+      (activo.empates ?? [])
+        .filter((e) => e.estado === "RESUELTO" && e.ambito === "RUBRO" && e.rubro?.id === bloque.rubro.id && (e.posicionEmpatada ?? 1) < puesto)
+        .map((e) => e.resolucion?.ganadorId)
+        .filter(Boolean),
+    );
+    const remanentes = bloque.resultados.filter((r) => {
+      if (r.posicion >= puesto || usados.has(r.sujeto.id)) return false;
+      return Boolean(ganadorEmpate(activo, "RUBRO", bloque.rubro.id, r.posicion));
+    });
+    if (remanentes.length === 1) {
+      return { ganadora: remanentes[0], empatados: [], resuelta: false };
     }
-  }
-  if (empatados.length === 1) {
-    return { ganadora: empatados[0], empatados: [], resuelta: false };
   }
   return { ganadora: null, empatados, resuelta: false };
 }
@@ -135,7 +149,7 @@ function BloqueEmpates({ activo, puedeOperar, onResolver }) {
   return (
     <section aria-label="Empates" className={styles.bloque}>
       <h4 className={styles.bloqueTitulo}>
-        Empates en primer puesto
+        Empates en puestos premiados
         {activo.empates.some((e) => e.estado === "PENDIENTE") && (
           <span className={`${styles.badge} ${styles.badgeAlerta}`}>Pendientes de resolución</span>
         )}
@@ -148,6 +162,7 @@ function BloqueEmpates({ activo, puedeOperar, onResolver }) {
                 <strong>
                   {emp.ambito === "COMPARSA" ? "Ranking general de comparsas" : tituloRubro(emp.rubro)}
                 </strong>
+                {emp.posicionEmpatada > 1 ? ` (${emp.posicionEmpatada}.º puesto)` : ""}
                 {" — "}Puntaje empatado: {fmt(emp.puntajeEmpatado)} · Candidatos:{" "}
                 {emp.candidatos.map((c) => c.nombre).join(", ")} · Estado:{" "}
                 {emp.estado === "RESUELTO" ? "Resuelto" : "Pendiente"}

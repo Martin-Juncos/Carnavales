@@ -22,7 +22,9 @@ Parámetros opcionales: `{ maxCarrosComparsa?: 1..20 (default 2), categoriasGene
   sobre rubros evaluables como sobre rubros padre con sub-rubros evaluables.
 - Crea un nuevo snapshot inmutable (`numero` incremental) con `hashEntradas`
   SHA-256, tablas `resultado_comparsa`, `resultado_rubro_sujeto` y los empates
-  en primer puesto (`posicion = 1`) del ranking general y de cada rubro raíz.
+  en el primer puesto (`posicion = 1`) del ranking general y en cada puesto
+  premiado (`posicion <= puestosPremiados`, configurable de `1` a `10` en
+  `rubro_version`, migración `0044`) de cada rubro raíz.
 - Responde `201` con el snapshot completo; `409 edicion_no_cerrada`,
   `409 resultado_ya_publicado`, `409 edicion_retirada` o `409 sin_datos_calculo`.
 

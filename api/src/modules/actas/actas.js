@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
 import { exigirEdicionCerrada, hidratarSnapshot } from "../resultados/resultados.js";
-import { construirContenidoActa, generarCsv, generarPdf } from "./acta-contenido.js";
+import { construirContenidoActa, derivarPremiosDeSnapshot, generarCsv, generarPdf } from "./acta-contenido.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formatos = new Map([
@@ -166,6 +166,7 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
         cerradaEn: edicion.cerrada_en?.toISOString() ?? null,
       },
       snapshot,
+      premios: derivarPremiosDeSnapshot(snapshot),
       penalizaciones,
       numero: siguiente,
       generadaEn: new Date().toISOString(),
