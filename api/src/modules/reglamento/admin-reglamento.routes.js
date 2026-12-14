@@ -36,6 +36,10 @@ const estadosDeError = {
   con_dependencias: 409,
   categoria_con_rubros: 409,
   categoria_invalida: 400,
+  rubro_padre_invalido: 400,
+  rubro_con_filas: 409,
+  rubro_jerarquia_ciclica: 409,
+  rubro_con_subitems: 409,
 };
 
 function responderError(response, error, next) {

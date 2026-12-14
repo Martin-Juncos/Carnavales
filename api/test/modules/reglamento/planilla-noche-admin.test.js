@@ -148,8 +148,8 @@ test("las candidatas listan las filas del desfile en orden aunque la selección 
       assert.equal(sinSeleccion.status, 200);
       assert.deepEqual(await sinSeleccion.json(), {
         items: [
-          { id: filas.alfa, rubroNombre: "Traje", comparsaNombre: "Alfa" },
-          { id: filas.beta, rubroNombre: "Traje", comparsaNombre: "Beta" },
+          { id: filas.alfa, rubroNombre: "Traje", rubroPadreNombre: null, comparsaNombre: "Alfa" },
+          { id: filas.beta, rubroNombre: "Traje", rubroPadreNombre: null, comparsaNombre: "Beta" },
         ],
       });
 

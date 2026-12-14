@@ -869,3 +869,21 @@ test("sin red carga contextos y planilla desde copia local, pero 409 dispositivo
   expect(await screen.findByRole("alert")).toHaveTextContent(/otro dispositivo/);
   expect(screen.queryByRole("group", { name: /Comparsa · Traje/ })).toBeNull();
 });
+
+test("muestra contexto Padre › Sub-rubro en la planilla del jurado", async () => {
+  const planillaSubrubro = {
+    ...planilla,
+    filas: [
+      {
+        id: "f-sub",
+        evaluable: true,
+        rubro: { id: "r-sub", nombre: "Diseño de Escuadras", padreId: "r-pad", padreNombre: "Escuadras" },
+        sujeto: { nombre: "Alfa", comparsa: { nombre: "Alfa" } },
+      },
+    ],
+  };
+  const { montar } = entorno(planillaSubrubro);
+  montar();
+  await abrir();
+  expect(await buscarGrupo(/Alfa · Escuadras › Diseño de Escuadras/)).toBeVisible();
+});

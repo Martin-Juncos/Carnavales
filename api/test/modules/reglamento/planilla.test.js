@@ -569,3 +569,44 @@ test("un rubro aleatorio con tope solo por comparsa permite el máximo en cada c
     });
   });
 });
+
+test("generarPlanilla genera filas para sub-rubros hoja con tipoRubro null (Fijo), omite padres y expone rubroPadreNombre", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [c1] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Alfa', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    await pool.query(
+      "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'COMPARSA', 'Alfa')",
+      [edicion, c1.id],
+    );
+    const { rows: [padre] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, 'PAD_COMP', 'Comparsa General', 'COMPARSA', NULL, false, 1) RETURNING id`,
+      [version, edicion],
+    );
+    const { rows: [hijo] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, padre_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, $3, 'SUB_EST', 'Estandarte', 'COMPARSA', NULL, true, 2) RETURNING id`,
+      [version, edicion, padre.id],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1, $2, $3)",
+      [hijo.id, j1, edicion],
+    );
+
+    await conServidor(appPlanilla(pool), async (base) => {
+      const gen = await pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      assert.equal(gen.status, 200);
+      assert.equal(gen.cuerpo.insertadas, 1);
+
+      const filas = await pedir(base, `${base0}/planilla`);
+      assert.equal(filas.status, 200);
+      assert.equal(filas.cuerpo.items.length, 1);
+      assert.equal(filas.cuerpo.items[0].rubroId, hijo.id);
+      assert.equal(filas.cuerpo.items[0].rubroPadreId, padre.id);
+      assert.equal(filas.cuerpo.items[0].rubroPadreNombre, "Comparsa General");
+    });
+  });
+});

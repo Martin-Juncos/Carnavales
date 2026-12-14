@@ -70,7 +70,7 @@ que no se traten como puntuaciones requeridas (D7).
       "orden": 1,
       "origen": "GENERADA",
       "evaluable": true,
-      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null },
+      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null, "padreCodigo": null, "padreNombre": null },
       "sujeto": {
         "id": "uuid",
         "tipo": "PERSONA",

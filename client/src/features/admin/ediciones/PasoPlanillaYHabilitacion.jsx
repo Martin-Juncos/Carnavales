@@ -186,6 +186,7 @@ export function PasoPlanillaYHabilitacion({
                   <ul>
                     {(comp.filas ?? []).map((fila, k) => (
                       <li key={fila.id ?? k}>
+                        {fila.rubroPadre ? `${fila.rubroPadre} › ` : ""}
                         {fila.rubroNombre ?? fila.rubro?.nombre}
                         {fila.sujetoNombre ? ` · ${fila.sujetoNombre}` : ""}
                       </li>

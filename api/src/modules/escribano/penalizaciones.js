@@ -177,7 +177,8 @@ export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
     `SELECT rv.id, rv.codigo, rv.nombre, rv.tipo_sujeto
        FROM rubro_version rv
        JOIN version_reglamento v ON v.id = rv.version_id
-      WHERE rv.edicion_id = $1 AND v.estado IN ('PUBLICADA', 'CONGELADA') AND rv.evaluable
+      WHERE rv.edicion_id = $1 AND v.estado IN ('PUBLICADA', 'CONGELADA')
+        AND (rv.evaluable OR EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id = rv.id AND h.evaluable))
       ORDER BY rv.orden, rv.id`,
     [edicionId],
   );
@@ -296,7 +297,8 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     if (norm.rubroVersionId) {
       const { rowCount: rubroValido } = await client.query(
         `SELECT 1 FROM rubro_version rv JOIN version_reglamento v ON v.id = rv.version_id
-          WHERE rv.id = $1 AND rv.edicion_id = $2 AND v.estado IN ('PUBLICADA', 'CONGELADA') AND rv.evaluable`,
+          WHERE rv.id = $1 AND rv.edicion_id = $2 AND v.estado IN ('PUBLICADA', 'CONGELADA')
+            AND (rv.evaluable OR EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id = rv.id AND h.evaluable))`,
         [norm.rubroVersionId, edicionId],
       );
       if (!rubroValido) {

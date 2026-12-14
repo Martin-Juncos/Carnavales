@@ -107,12 +107,14 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           `SELECT f.id, ${configurada ? "seleccion.orden" : "f.orden"}, f.origen,
                   r.id AS rubro_id, r.codigo AS rubro_codigo, r.nombre AS rubro_nombre,
                   r.tipo_rubro, r.padre_id, r.evaluable,
+                  rp.codigo AS rubro_padre_codigo, rp.nombre AS rubro_padre_nombre,
                   s.id AS sujeto_id, s.tipo_sujeto, s.nombre AS sujeto_nombre,
                   p.nombre_completo AS participante_nombre,
                   c.id AS comparsa_id, c.nombre AS comparsa_nombre,
                   c.color_primario AS comparsa_color_primario
              FROM fila_planilla f
              JOIN rubro_version r ON r.id = f.rubro_version_id
+             LEFT JOIN rubro_version rp ON rp.id = r.padre_id
              JOIN sujeto_evaluable s ON s.id = f.sujeto_id
              LEFT JOIN participante p ON p.id = s.participante_id
              JOIN comparsa c ON c.id = s.comparsa_id
@@ -189,6 +191,8 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           nombre: fila.rubro_nombre,
           tipo: fila.tipo_rubro,
           padreId: fila.padre_id,
+          padreCodigo: fila.rubro_padre_codigo ?? null,
+          padreNombre: fila.rubro_padre_nombre ?? null,
         },
         sujeto: {
           id: fila.sujeto_id,

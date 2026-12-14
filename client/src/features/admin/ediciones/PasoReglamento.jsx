@@ -35,12 +35,60 @@ function etiquetaTipoSujeto(codigo) {
 }
 
 function describirParticipacion(rubro) {
-  if (rubro.tipoRubro !== "ALEATORIO") return "Compiten todas las comparsas";
-  if (rubro.nominadosMaximosPorComparsa) {
-    return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
+  if (rubro.tipoRubro === "ALEATORIO") {
+    if (rubro.nominadosMaximosPorComparsa) {
+      return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
+    }
+    if (rubro.nominadosMaximos) return `Solo nominados (hasta ${rubro.nominadosMaximos} en total)`;
+    return "Solo nominados";
   }
-  if (rubro.nominadosMaximos) return `Solo nominados (hasta ${rubro.nominadosMaximos} en total)`;
-  return "Solo nominados";
+  if (rubro.tipoRubro === null) return "Rubro fijo (compiten todas las comparsas)";
+  return "Compiten todas las comparsas";
+}
+
+function descendientesDe(rubroId, listaRubros) {
+  const hijosPorPadre = new Map();
+  for (const r of listaRubros) {
+    if (!r.padreId) continue;
+    if (!hijosPorPadre.has(r.padreId)) hijosPorPadre.set(r.padreId, []);
+    hijosPorPadre.get(r.padreId).push(r.id);
+  }
+  const visitados = new Set();
+  const pila = [rubroId];
+  while (pila.length > 0) {
+    const actual = pila.pop();
+    if (visitados.has(actual)) continue;
+    visitados.add(actual);
+    for (const hijo of hijosPorPadre.get(actual) ?? []) pila.push(hijo);
+  }
+  return visitados;
+}
+
+function ordenarJerarquicamente(listaGrupo) {
+  const idsEnGrupo = new Set(listaGrupo.map((r) => r.id));
+  const hijosPorPadre = new Map();
+  const raices = [];
+  for (const r of listaGrupo) {
+    if (r.padreId && idsEnGrupo.has(r.padreId)) {
+      if (!hijosPorPadre.has(r.padreId)) hijosPorPadre.set(r.padreId, []);
+      hijosPorPadre.get(r.padreId).push(r);
+    } else {
+      raices.push(r);
+    }
+  }
+  const resultado = [];
+  const agregados = new Set();
+  function visitar(item, nivel) {
+    if (agregados.has(item.id)) return;
+    agregados.add(item.id);
+    resultado.push({ rubro: item, nivel });
+    for (const hijo of hijosPorPadre.get(item.id) ?? []) {
+      visitar(hijo, nivel + 1);
+    }
+  }
+  for (const r of raices) visitar(r, 0);
+  for (const r of listaGrupo) visitar(r, 0);
+  return resultado;
 }
 
 function IconoMas() {
@@ -159,7 +207,11 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       ? [{ clave: SIN_CATEGORIA, nombre: "Sin categoría", categoria: null, rubros: sinCategoria }]
       : []),
   ];
-  const sinEspecialidad = ordenados.filter((r) => (r.especialidadIds ?? []).length === 0).length;
+  const padresConHijos = new Set(ordenados.map((r) => r.padreId).filter(Boolean));
+  const nombresPorId = new Map(ordenados.map((r) => [r.id, r.nombre]));
+  const sinEspecialidad = ordenados.filter(
+    (r) => !padresConHijos.has(r.id) && (r.especialidadIds ?? []).length === 0,
+  ).length;
 
   async function crearCategoria(evento) {
     evento.preventDefault();
@@ -219,9 +271,10 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       codigo: codigoDesdeNombre(datos.nombre, rubros ?? []),
       orden,
       tipoSujeto: datos.tipoSujeto,
-      tipoRubro: datos.tipoRubro,
+      tipoRubro: datos.tipoRubro || null,
       evaluable: true,
       categoriaId: grupo === SIN_CATEGORIA ? null : grupo,
+      ...(datos.padreId ? { padreId: datos.padreId } : {}),
       ...(datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa
         ? { nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa }
         : {}),
@@ -462,6 +515,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
               <GrupoRubros
                 key={grupo.clave}
                 grupo={grupo}
+                todosLosRubros={ordenados}
+                padresConHijos={padresConHijos}
+                nombresPorId={nombresPorId}
                 especialidades={especialidades}
                 editable={editable}
                 guardando={guardando}
@@ -562,6 +618,8 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       {rubroAEditar && (
         <EditarRubroModal
           rubro={rubroAEditar}
+          todosLosRubros={ordenados}
+          tieneHijos={padresConHijos.has(rubroAEditar.id)}
           categorias={listaCategorias}
           especialidades={especialidades}
           guardando={guardando}
@@ -585,13 +643,15 @@ function Mensaje({ mensaje }) {
 }
 
 function GrupoRubros({
-  grupo, especialidades, editable, guardando, puedeCrear, puedeEliminarRubro, puedeEliminarCategoria,
-  puedeCambiarTipo, puedeEditarRubro, formularioAbierto, mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro,
-  alAlternarEspecialidad, alCambiarTipo, alEliminarRubro, alEditarRubro, alEliminarCategoria,
+  grupo, todosLosRubros, padresConHijos, nombresPorId, especialidades, editable, guardando, puedeCrear,
+  puedeEliminarRubro, puedeEliminarCategoria, puedeCambiarTipo, puedeEditarRubro, formularioAbierto,
+  mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro, alAlternarEspecialidad, alCambiarTipo,
+  alEliminarRubro, alEditarRubro, alEliminarCategoria,
 }) {
   const idTitulo = useId();
   const cantidad = grupo.rubros.length;
   const destino = grupo.categoria ? `en ${grupo.nombre}` : "sin categoría";
+  const filasJerarquicas = ordenarJerarquicamente(grupo.rubros);
 
   return (
     <section aria-labelledby={idTitulo} className={styles.grupo}>
@@ -641,11 +701,14 @@ function GrupoRubros({
 
       {cantidad > 0 && (
         <ol className={styles.filas}>
-          {grupo.rubros.map((rubro, indice) => (
+          {filasJerarquicas.map(({ rubro, nivel }, indice) => (
             <FilaRubro
               key={rubro.id}
               numero={indice + 1}
               rubro={rubro}
+              nivel={nivel}
+              nombrePadre={rubro.padreId ? (nombresPorId.get(rubro.padreId) ?? null) : null}
+              tieneHijos={padresConHijos.has(rubro.id)}
               especialidades={especialidades}
               editable={editable}
               guardando={guardando}
@@ -664,6 +727,7 @@ function GrupoRubros({
       {formularioAbierto && (
         <FormularioRubro
           destino={destino}
+          todosLosRubros={todosLosRubros}
           especialidades={especialidades}
           guardando={guardando}
           alEnviar={alCrearRubro}
@@ -675,15 +739,21 @@ function GrupoRubros({
 }
 
 function FilaRubro({
-  numero, rubro, especialidades, editable, guardando, puedeEliminar, puedeCambiarTipo, puedeEditar,
-  alAlternarEspecialidad, alCambiarTipo, alEliminar, alEditar,
+  numero, rubro, nivel = 0, nombrePadre = null, tieneHijos = false, especialidades, editable, guardando,
+  puedeEliminar, puedeCambiarTipo, puedeEditar, alAlternarEspecialidad, alCambiarTipo, alEliminar, alEditar,
 }) {
   const marcadas = rubro.especialidadIds ?? [];
   return (
-    <li className={styles.fila}>
+    <li className={`${styles.fila} ${nivel > 0 ? styles.filaSubrubro : ""}`}>
       <div className={styles.filaCabecera}>
         <p className={styles.filaTitulo}>
           {numero}. {rubro.nombre}
+          {nombrePadre && (
+            <span className={styles.subrubroEtiqueta}>Sub-rubro de {nombrePadre}</span>
+          )}
+          {tieneHijos && (
+            <span className={styles.padreBadge}>Agrupa sub-rubros (suma hijos)</span>
+          )}
         </p>
         <div className={styles.filaAcciones}>
           {puedeEditar && (
@@ -728,7 +798,9 @@ function FilaRubro({
 
       <div className={`${styles.especialidades} ${controles.chips}`} role="group" aria-label={`Especialidades que puntúan ${rubro.nombre}`}>
         <span className={styles.especialidadesEtiqueta}>Lo puntúa</span>
-        {especialidades.length === 0 ? (
+        {tieneHijos && marcadas.length === 0 ? (
+          <span className={styles.meta}>Se calcula sumando sus sub-rubros.</span>
+        ) : especialidades.length === 0 ? (
           <span className={styles.meta}>Primero agregá especialidades en el paso 1.</span>
         ) : (
           especialidades.map((esp) => (
@@ -736,31 +808,39 @@ function FilaRubro({
               <input
                 type="checkbox"
                 checked={marcadas.includes(esp.id)}
-                disabled={!editable || guardando}
+                disabled={!editable || guardando || (tieneHijos && !marcadas.includes(esp.id))}
                 onChange={() => alAlternarEspecialidad(rubro, esp.id)}
               />
               <span>{esp.nombre}</span>
             </label>
           ))
         )}
-        {especialidades.length > 0 && marcadas.length === 0 && (
+        {!tieneHijos && especialidades.length > 0 && marcadas.length === 0 && (
           <span className={controles.alerta}>Ningún jurado lo puntúa</span>
+        )}
+        {tieneHijos && marcadas.length > 0 && (
+          <span className={controles.alerta}>Un rubro padre no debe tener especialidades directas; desmarcalas.</span>
         )}
       </div>
     </li>
   );
 }
 
-function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuardar, alCerrar }) {
+function EditarRubroModal({
+  rubro, todosLosRubros = [], tieneHijos = false, categorias, especialidades, guardando, alGuardar, alCerrar,
+}) {
   const formId = useId();
   const idAyudaTipo = useId();
   const nombreRef = useRef(null);
+  const excluidosComoPadre = descendientesDe(rubro.id, todosLosRubros);
+  const posiblesPadres = todosLosRubros.filter((r) => !excluidosComoPadre.has(r.id));
   const [datos, setDatos] = useState({
     nombre: rubro.nombre,
     tipoSujeto: rubro.tipoSujeto,
-    tipoRubro: rubro.tipoRubro ?? "NOMINATIVO",
+    tipoRubro: rubro.tipoRubro ?? "",
     nominadosMaximosPorComparsa: rubro.nominadosMaximosPorComparsa ?? "",
     categoriaId: rubro.categoriaId ?? "",
+    padreId: rubro.padreId ?? "",
     especialidadIds: rubro.especialidadIds ?? [],
   });
 
@@ -785,7 +865,7 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
       tipoSujeto: datos.tipoSujeto,
       evaluable: rubro.evaluable !== false,
       sumaAComparsa: rubro.sumaAComparsa !== false,
-      tipoRubro: datos.tipoRubro,
+      tipoRubro: datos.tipoRubro || null,
       nominadosMaximos: datos.tipoRubro === "ALEATORIO" ? rubro.nominadosMaximos ?? null : null,
       nominadosMaximosPorComparsa: datos.tipoRubro === "ALEATORIO"
         ? Number(datos.nominadosMaximosPorComparsa)
@@ -793,7 +873,8 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
       permiteNoPresentado: rubro.permiteNoPresentado !== false,
       orden: rubro.orden,
       categoriaId: datos.categoriaId || null,
-      especialidadIds: datos.especialidadIds,
+      padreId: datos.padreId || null,
+      especialidadIds: tieneHijos ? [] : datos.especialidadIds,
     };
     await alGuardar(cambios);
   }
@@ -861,6 +942,19 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
               ))}
             </select>
           </label>
+          <label className={`${styles.edicionCampo} ${styles.edicionAyudaAncho}`}>
+            Rubro padre (opcional)
+            <select
+              value={datos.padreId}
+              disabled={guardando}
+              onChange={(evento) => actualizar("padreId", evento.target.value)}
+            >
+              <option value="">Sin rubro padre (rubro principal)</option>
+              {posiblesPadres.map((p) => (
+                <option key={p.id} value={p.id}>{p.nombre}</option>
+              ))}
+            </select>
+          </label>
           <p id={idAyudaTipo} className={`${styles.campoAyuda} ${styles.edicionAyudaAncho}`}>
             Cambiar el sujeto puede modificar quién aparece en la planilla al volver a sincronizarla.
           </p>
@@ -879,6 +973,19 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
             <span>
               <strong>Todas las comparsas</strong>
               <span className={styles.campoAyuda}>Cada comparsa entra automáticamente.</span>
+            </span>
+          </label>
+          <label className={styles.edicionOpcion}>
+            <input
+              type="radio"
+              name="tipoRubroEdicion"
+              value=""
+              checked={datos.tipoRubro === ""}
+              onChange={() => actualizar("tipoRubro", "")}
+            />
+            <span>
+              <strong>Rubro fijo (general)</strong>
+              <span className={styles.campoAyuda}>Acumula todas las filas del rubro para la comparsa.</span>
             </span>
           </label>
           <label className={styles.edicionOpcion}>
@@ -912,28 +1019,36 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
           </label>
         )}
 
-        <fieldset className={styles.edicionEspecialidades} disabled={guardando}>
+        <fieldset className={styles.edicionEspecialidades} disabled={guardando || tieneHijos}>
           <legend>Especialidades que lo puntúan</legend>
-          <p className={cantidadEspecialidades === 0 ? styles.edicionConteoAlerta : styles.edicionConteo}>
-            {cantidadEspecialidades === 0
-              ? "Sin especialidades asignadas"
-              : `${cantidadEspecialidades} ${cantidadEspecialidades === 1 ? "especialidad seleccionada" : "especialidades seleccionadas"}`}
-          </p>
-          {especialidades.length === 0 ? (
-            <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+          {tieneHijos ? (
+            <p className={styles.campoAyuda}>
+              Este rubro agrupa sub-rubros y suma sus puntajes; no recibe especialidades directas.
+            </p>
           ) : (
-            <div className={controles.chips}>
-              {especialidades.map((especialidad) => (
-                <label key={especialidad.id} className={controles.chip}>
-                  <input
-                    type="checkbox"
-                    checked={datos.especialidadIds.includes(especialidad.id)}
-                    onChange={() => alternarEspecialidad(especialidad.id)}
-                  />
-                  <span>{especialidad.nombre}</span>
-                </label>
-              ))}
-            </div>
+            <>
+              <p className={cantidadEspecialidades === 0 ? styles.edicionConteoAlerta : styles.edicionConteo}>
+                {cantidadEspecialidades === 0
+                  ? "Sin especialidades asignadas"
+                  : `${cantidadEspecialidades} ${cantidadEspecialidades === 1 ? "especialidad seleccionada" : "especialidades seleccionadas"}`}
+              </p>
+              {especialidades.length === 0 ? (
+                <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+              ) : (
+                <div className={controles.chips}>
+                  {especialidades.map((especialidad) => (
+                    <label key={especialidad.id} className={controles.chip}>
+                      <input
+                        type="checkbox"
+                        checked={datos.especialidadIds.includes(especialidad.id)}
+                        onChange={() => alternarEspecialidad(especialidad.id)}
+                      />
+                      <span>{especialidad.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </fieldset>
       </form>
@@ -945,11 +1060,12 @@ const FORMULARIO_INICIAL = {
   nombre: "",
   tipoSujeto: "COMPARSA",
   tipoRubro: "NOMINATIVO",
+  padreId: "",
   nominadosMaximosPorComparsa: "",
   especialidadIds: [],
 };
 
-function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerrar }) {
+function FormularioRubro({ destino, todosLosRubros = [], especialidades, guardando, alEnviar, alCerrar }) {
   const idTitulo = useId();
   const idAyudaTipo = useId();
   const nombreRef = useRef(null);
@@ -1042,6 +1158,21 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
         </span>
       </label>
 
+      <label>
+        Rubro padre (opcional)
+        <select
+          name="padreId"
+          value={datos.padreId}
+          disabled={guardando}
+          onChange={(e) => actualizar("padreId", e.target.value)}
+        >
+          <option value="">Sin rubro padre (rubro principal)</option>
+          {todosLosRubros.map((r) => (
+            <option key={r.id} value={r.id}>{r.nombre}</option>
+          ))}
+        </select>
+      </label>
+
       <fieldset className={styles.opciones} disabled={guardando}>
         <legend>Cómo entran en la planilla</legend>
         <label className={styles.opcion}>
@@ -1055,6 +1186,19 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           <span>
             <strong>Todas las comparsas</strong>
             <span className={styles.campoAyuda}>Cada una entra con la figura elegida arriba.</span>
+          </span>
+        </label>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubro"
+            value=""
+            checked={datos.tipoRubro === ""}
+            onChange={() => actualizar("tipoRubro", "")}
+          />
+          <span>
+            <strong>Rubro fijo (general)</strong>
+            <span className={styles.campoAyuda}>Acumula todas las filas del rubro para la comparsa.</span>
           </span>
         </label>
         <label className={styles.opcion}>

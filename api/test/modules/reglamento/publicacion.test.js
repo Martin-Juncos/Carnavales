@@ -262,3 +262,72 @@ test("no administrador no puede consultar ni publicar la versión", { skip }, as
     });
   });
 });
+
+test("el checklist exime al padre de especialidades, bloquea si tiene especialidades, exige filas fijas y la vista previa incluye rubroPadre", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query(
+      "INSERT INTO escala_puntaje_version (version_id, edicion_id, minimo, maximo) VALUES ($1, $2, 1, 5)",
+      [version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, $3, 'PAD', 'Escuadras', 'COMPARSA', NULL, false, 1)`,
+      [rubro, version, edicion],
+    );
+    const hijoId = "60000000-0000-0000-0000-000000000099";
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, padre_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, $3, $4, 'HIJ', 'Coreografía de Escuadras', 'COMPARSA', NULL, true, 2)`,
+      [hijoId, version, edicion, rubro],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $3, $4), ($2, $3, $4)`,
+      [rubro, hijoId, especialidad, edicion],
+    );
+
+    await conServidor(appPublicacion(pool), async (base) => {
+      const conErrorPadre = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.equal(conErrorPadre.status, 200);
+      assert.equal(
+        conErrorPadre.cuerpo.bloqueantes.some((item) => item.codigo === "rubro_padre_con_especialidades"),
+        true,
+      );
+      assert.equal(
+        conErrorPadre.cuerpo.bloqueantes.some((item) => item.codigo === "rubro_sin_especialidad"),
+        false,
+      );
+
+      // Quitamos especialidad del padre y creamos sujeto; ahora falta la fila fija del sub-rubro hijo.
+      await pool.query("DELETE FROM rubro_especialidad WHERE rubro_version_id = $1", [rubro]);
+      await pool.query(
+        `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+         VALUES ($1, $2, $3, 'COMPARSA', 'Alfa')`,
+        [sujeto, edicion, comparsa],
+      );
+      const faltaFilaFija = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.equal(faltaFilaFija.status, 200);
+      assert.equal(
+        faltaFilaFija.cuerpo.bloqueantes.some((item) => item.codigo === "fila_nominativa_faltante"),
+        true,
+      );
+      assert.equal(faltaFilaFija.cuerpo.bloqueantes.some((item) => item.codigo === "rubro_sin_especialidad"), false);
+
+      await pool.query(
+        `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+         VALUES ($1, $2, $3, $4, 'GENERADA', 1)`,
+        [edicion, hijoId, sujeto, especialidad],
+      );
+
+      const okChecklist = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.equal(okChecklist.status, 200);
+      assert.equal(okChecklist.cuerpo.publicable, true);
+
+      const previa = await pedir(base, `${prefijo}/vista-previa`);
+      assert.equal(previa.status, 200);
+      assert.equal(previa.cuerpo.grupos[0].filas[0].rubro, "Coreografía de Escuadras");
+      assert.equal(previa.cuerpo.grupos[0].filas[0].rubroPadre, "Escuadras");
+    });
+  });
+});

@@ -554,3 +554,94 @@ test("una versión ajena responde 404 y sin administrador no se opera", { skip }
     });
   });
 });
+
+test("los rubros soportan jerarquía padre-hijo y rechazan ciclos, especialidades en padres o filas previas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const padre = await crearRubro(base, {
+        codigo: "PAD",
+        nombre: "Escuadras",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        evaluable: false,
+        orden: 1,
+      });
+      assert.equal(padre.tipoRubro, null);
+      assert.equal(padre.padreId, null);
+
+      const hijo = await crearRubro(base, {
+        codigo: "HIJ",
+        nombre: "Diseño de Escuadras",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        padreId: padre.id,
+        orden: 2,
+      });
+      assert.equal(hijo.padreId, padre.id);
+
+      // No puede apuntarse a sí mismo como padre.
+      const autoPadre = await pedir(base, `${rutaRubros}/${padre.id}`, {
+        metodo: "PATCH",
+        cuerpo: { padreId: padre.id },
+      });
+      assert.equal(autoPadre.status, 400);
+      assert.equal(autoPadre.cuerpo.error, "rubro_padre_invalido");
+
+      // No puede generar un ciclo A -> B -> A.
+      const ciclo = await pedir(base, `${rutaRubros}/${padre.id}`, {
+        metodo: "PATCH",
+        cuerpo: { padreId: hijo.id },
+      });
+      assert.equal(ciclo.status, 409);
+      assert.equal(ciclo.cuerpo.error, "rubro_jerarquia_ciclica");
+
+      // Un rubro padre con hijos no admite especialidades.
+      const espEnPadre = await pedir(base, `${rutaRubros}/${padre.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: [especialidadUno] },
+      });
+      assert.equal(espEnPadre.status, 409);
+      assert.equal(espEnPadre.cuerpo.error, "rubro_con_subitems");
+
+      // Un rubro con filas generadas en planilla no puede convertirse en padre.
+      const hojaConFila = await crearRubro(base, {
+        codigo: "HCF",
+        nombre: "Hoja con fila",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        orden: 4,
+      });
+      await pedir(base, `${rutaRubros}/${hojaConFila.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: [especialidadUno] },
+      });
+      const { rows: [comp] } = await pool.query(
+        "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Alfa', 'PRIMERA') RETURNING id",
+        [edicion],
+      );
+      const { rows: [suj] } = await pool.query(
+        "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'COMPARSA', 'Alfa') RETURNING id",
+        [edicion, comp.id],
+      );
+      await pool.query(
+        `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+         VALUES ($1, $2, $3, $4, 'GENERADA', 1)`,
+        [edicion, hojaConFila.id, suj.id, especialidadUno],
+      );
+      const hijoSobreFila = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "HSF",
+          nombre: "Subrubro tardío",
+          tipoSujeto: "COMPARSA",
+          tipoRubro: null,
+          padreId: hojaConFila.id,
+          orden: 5,
+        },
+      });
+      assert.equal(hijoSobreFila.status, 409);
+      assert.equal(hijoSobreFila.cuerpo.error, "rubro_con_filas");
+    });
+  });
+});

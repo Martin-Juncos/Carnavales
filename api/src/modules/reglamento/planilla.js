@@ -89,6 +89,8 @@ function filaAPlanilla(fila) {
     rubroId: fila.rubro_version_id,
     rubroCodigo: fila.rubro_codigo,
     rubroNombre: fila.rubro_nombre,
+    rubroPadreId: fila.rubro_padre_id ?? null,
+    rubroPadreNombre: fila.rubro_padre_nombre ?? null,
     sujetoId: fila.sujeto_id,
     sujetoNombre: fila.sujeto_nombre ?? null,
     comparsaId: fila.comparsa_id,
@@ -104,6 +106,7 @@ function filaAPlanilla(fila) {
 
 // Las filas se leen con sus nombres para que la planilla sea legible.
 const seleccionPlanilla = `o.id, o.rubro_version_id, rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre,
+  rv.padre_id AS rubro_padre_id, rv_padre.nombre AS rubro_padre_nombre,
   o.sujeto_id, COALESCE(p.nombre_completo, s.nombre) AS sujeto_nombre, s.comparsa_id,
   c.nombre AS comparsa_nombre, o.especialidad_id, e.codigo AS especialidad_codigo,
   o.origen, o.excluida, rv.evaluable, o.orden`;
@@ -121,6 +124,7 @@ export async function listarPlanilla(pool, { edicionId, versionId }) {
     `SELECT ${seleccionPlanilla}
        FROM fila_planilla o
        JOIN rubro_version rv ON rv.id = o.rubro_version_id
+       LEFT JOIN rubro_version rv_padre ON rv_padre.id = rv.padre_id
        JOIN sujeto_evaluable s ON s.id = o.sujeto_id
        LEFT JOIN participante p ON p.id = s.participante_id
        JOIN comparsa c ON c.id = s.comparsa_id
@@ -157,7 +161,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN rubro_especialidad re ON re.rubro_version_id = rv.id
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
-        WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND rv.tipo_rubro = 'NOMINATIVO'
+        WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
@@ -190,7 +194,7 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     await exigirVersion(client, edicionId, versionId);
     const rubro = await exigirRubroDeVersion(client, { edicionId, versionId, rubroId });
     const admiteNominacion = rubro.tipo_rubro === "ALEATORIO"
-       || (rubro.tipo_rubro === "NOMINATIVO" && ["PERSONA", "PAREJA"].includes(rubro.tipo_sujeto));
+       || ((rubro.tipo_rubro === "NOMINATIVO" || rubro.tipo_rubro === null) && ["PERSONA", "PAREJA"].includes(rubro.tipo_sujeto));
     if (!admiteNominacion) {
       throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona o pareja.");
     }
@@ -212,6 +216,7 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     const { rows: [creada] } = await client.query(
       `SELECT ${seleccionPlanilla} FROM fila_planilla o
          JOIN rubro_version rv ON rv.id = o.rubro_version_id
+         LEFT JOIN rubro_version rv_padre ON rv_padre.id = rv.padre_id
          JOIN sujeto_evaluable s ON s.id = o.sujeto_id
          LEFT JOIN participante p ON p.id = s.participante_id
          JOIN comparsa c ON c.id = s.comparsa_id
@@ -271,6 +276,7 @@ export async function actualizarFilaPlanilla(pool, { edicionId, versionId, filaI
     const { rows: [actualizada] } = await client.query(
       `SELECT ${seleccionPlanilla} FROM fila_planilla o
          JOIN rubro_version rv ON rv.id = o.rubro_version_id
+         LEFT JOIN rubro_version rv_padre ON rv_padre.id = rv.padre_id
          JOIN sujeto_evaluable s ON s.id = o.sujeto_id
          LEFT JOIN participante p ON p.id = s.participante_id
          JOIN comparsa c ON c.id = s.comparsa_id

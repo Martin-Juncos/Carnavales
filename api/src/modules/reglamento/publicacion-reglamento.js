@@ -39,6 +39,9 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
        FROM rubro_version rv
       WHERE rv.version_id = $1 AND rv.edicion_id = $2
         AND NOT EXISTS (
+          SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id
+        )
+        AND NOT EXISTS (
           SELECT 1 FROM rubro_especialidad re WHERE re.rubro_version_id = rv.id
         )
       ORDER BY rv.orden`,
@@ -49,6 +52,28 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       codigo: "rubro_sin_especialidad",
       elementoId: rubro.id,
       mensaje: `El rubro «${rubro.nombre}» no tiene especialidades asignadas.`,
+      enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
+    });
+  }
+
+  const { rows: padresConEspecialidad } = await pool.query(
+    `SELECT rv.id, rv.codigo, rv.nombre
+       FROM rubro_version rv
+      WHERE rv.version_id = $1 AND rv.edicion_id = $2
+        AND EXISTS (
+          SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id
+        )
+        AND EXISTS (
+          SELECT 1 FROM rubro_especialidad re WHERE re.rubro_version_id = rv.id
+        )
+      ORDER BY rv.orden`,
+    [versionId, edicionId],
+  );
+  for (const rubro of padresConEspecialidad) {
+    bloqueantes.push({
+      codigo: "rubro_padre_con_especialidades",
+      elementoId: rubro.id,
+      mensaje: `El rubro «${rubro.nombre}» agrupa sub-rubros y no debe tener especialidades directas.`,
       enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
     });
   }
@@ -65,7 +90,7 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
        LEFT JOIN fila_planilla o
          ON o.rubro_version_id = rv.id AND o.sujeto_id = s.id
         AND o.especialidad_id = re.especialidad_id
-      WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND rv.tipo_rubro = 'NOMINATIVO'
+      WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
         AND o.id IS NULL
@@ -190,9 +215,11 @@ export async function obtenerVistaPrevia(pool, { edicionId, versionId }) {
     `SELECT e.id AS especialidad_id, e.codigo AS especialidad_codigo, e.nombre AS especialidad_nombre,
             c.id AS comparsa_id, c.nombre AS comparsa_nombre,
             o.id AS fila_id, o.sujeto_id, s.nombre AS sujeto_nombre, s.tipo_sujeto,
-            rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre, rv.evaluable, o.orden
+            rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre, rv_padre.nombre AS rubro_padre_nombre,
+            rv.evaluable, o.orden
        FROM fila_planilla o
        JOIN rubro_version rv ON rv.id = o.rubro_version_id
+       LEFT JOIN rubro_version rv_padre ON rv_padre.id = rv.padre_id
        JOIN sujeto_evaluable s ON s.id = o.sujeto_id
        JOIN comparsa c ON c.id = s.comparsa_id
        JOIN especialidad e ON e.id = o.especialidad_id
@@ -219,6 +246,7 @@ export async function obtenerVistaPrevia(pool, { edicionId, versionId }) {
       id: fila.fila_id,
       sujeto: fila.sujeto_nombre ?? fila.tipo_sujeto,
       rubro: fila.rubro_nombre,
+      rubroPadre: fila.rubro_padre_nombre ?? null,
       evaluable: fila.evaluable,
       orden: fila.orden,
     });
