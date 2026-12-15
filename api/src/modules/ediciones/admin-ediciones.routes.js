@@ -1,5 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
+import { registrarRutasDesignacion } from "../comisario/designaciones.js";
 import { crearEdicion, eliminarEdicion, listarEdiciones, retirarEdicion } from "./ediciones.js";
 import { manejarErrores } from "../../http/manejo-errores.js";
 import {
@@ -45,6 +46,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
   validarIdentificadores(router, codigosDeIdentificador);
   // Antes de cada ruta: verifica sesión y rol ADMINISTRADOR.
   router.use(requerirAdministrador({ pool, obtenerSesion }));
+  registrarRutasDesignacion(router, pool);
 
   // GET / — listado de ediciones con su estado y la versión de reglamento vigente.
   router.get("/", async (_request, response, next) => {

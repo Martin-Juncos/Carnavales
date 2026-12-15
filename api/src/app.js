@@ -16,6 +16,7 @@ import { iniciarContextoPeticion } from "./http/contexto-peticion.js";
 import { crearMiddlewareLimite } from "./http/limite-peticiones.js";
 import { crearRutasJurado } from "./modules/votacion/jurado.routes.js";
 import { crearRutasEscribano } from "./modules/escribano/escribano.routes.js";
+import { crearRutasComisario } from "./modules/comisario/comisario.routes.js";
 import { crearRutasResultados } from "./modules/resultados/resultados.routes.js";
 import { manejarErrores } from "./http/manejo-errores.js";
 
@@ -189,6 +190,7 @@ export function createApp({
     app.post("/api/escribano/ediciones/:edicionId/resultados/calcular", limitePesado);
     app.post("/api/escribano/ediciones/:edicionId/resultados/:calculoId/actas", limitePesado);
     app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
+    app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion }));
     app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
 
     // Administración de usuarios. La sesión se lee con las cabeceras de la petición.

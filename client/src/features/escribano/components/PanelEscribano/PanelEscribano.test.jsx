@@ -122,6 +122,7 @@ test("the Escribano sees total-closure blockers and closes voting only after exp
       }))
       .mockResolvedValue(respuesta({
         edicionId: "e", estado: "OPEN", puedeCerrar: true, motivo: null, cerradaEn: null,
+        avisosInformes: ["Primera noche: falta el informe."],
       })),
     cerrarVotacionTotal: vi.fn().mockResolvedValue(respuesta({
       edicionId: "e", estado: "CLOSED", cerradaEn: "2026-11-24T12:00:00Z",
@@ -140,6 +141,7 @@ test("the Escribano sees total-closure blockers and closes voting only after exp
   expect(botonCerrar).toBeEnabled();
 
   fireEvent.click(botonCerrar);
+  expect(within(screen.getByRole("dialog")).getByText(/falta el informe/)).toBeVisible();
   expect(api.cerrarVotacionTotal).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
   expect(screen.queryByRole("dialog")).toBeNull();

@@ -47,6 +47,7 @@ resueltas por aparecer una implementación.
 - **API de votación:** [configuración y apertura](voting/configuracion-api.md),
   [asignaciones y suplencias](voting/asignaciones-api.md),
   [planilla y recepción del Jurado](voting/jurado-api.md),
+  [consulta del Comisario](voting/comisario-api.md),
   [supervisión de la jornada](voting/supervision-noche-api.md),
   [actas por jornada](voting/actas-jornada-api.md),
   [cierre de noche](voting/cierre-noche-api.md),

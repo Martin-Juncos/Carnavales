@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AceptarInvitacion } from "./features/auth/components/AceptarInvitacion/AceptarInvitacion.jsx";
 import { crearClienteApi } from "./shared/api/cliente-api.js";
+import { olvidarAcceso, recuperarAcceso } from "./features/comisario/jornada-local.js";
 import {
   cacheOfflinePorDefecto,
   guardarPlanillaLocal as almacenamientoJurado,
@@ -24,6 +25,7 @@ import {
 import { LoginPage } from "./features/auth/components/LoginPage/LoginPage.jsx";
 import { ProveedorAccionesHeader } from "./shared/layout/acciones-header.jsx";
 
+const PanelComisario = lazy(() => import("./features/comisario/PanelComisario.jsx"));
 const PanelAdministracion = lazy(() =>
   import("./features/admin/components/PanelAdministracion/PanelAdministracion.jsx").then((m) => ({
     default: m.PanelAdministracion,
@@ -72,6 +74,7 @@ export function App({
   const [cargando, setCargando] = useState(true);
   // usuario: datos de la persona con sesión, o null si no hay sesión.
   const [usuario, setUsuario] = useState(null);
+  const [recuperada, recuperar] = useState(null);
   // roles: códigos asignados a la persona; null mientras se cargan.
   const [roles, setRoles] = useState(null);
   const [errorRoles, setErrorRoles] = useState("");
@@ -99,10 +102,13 @@ export function App({
       .obtenerSesion()
       .then((resultado) => {
         if (!vigente) return;
-        setUsuario(resultado.cuerpo?.user ?? null);
+        if (resultado.status >= 500) return recuperar(recuperarAcceso());
+        const cuenta = resultado.cuerpo?.user ?? null;
+        if (!cuenta || recuperarAcceso()?.usuarioId !== cuenta.id) olvidarAcceso();
+        setUsuario(cuenta);
       })
       .catch(() => {
-        if (vigente) setUsuario(null);
+        if (vigente) recuperar(recuperarAcceso());
       })
       .finally(() => {
         if (vigente) setCargando(false);
@@ -122,10 +128,12 @@ export function App({
       .then((resultado) => {
         if (cancelado) return;
         if (!resultado?.ok) {
+          if ([401, 403].includes(resultado?.status)) olvidarAcceso();
           setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
           return;
         }
         const lista = resultado.cuerpo?.roles ?? [];
+        if (!lista.includes("COMISARIO")) olvidarAcceso();
         setRoles(lista);
         setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
       })
@@ -141,17 +149,21 @@ export function App({
 
   // Guarda la elección del selector y entra con ese rol.
   function elegirRol(rol) {
+    if (rol !== "COMISARIO") olvidarAcceso();
     guardarRol(rol);
     setRolActivo(rol);
   }
 
   // Vuelve al selector sin cerrar la sesión.
   function cambiarRol() {
+    olvidarAcceso();
     setRolActivo(null);
   }
 
   // Cierra la sesión en el servidor y descarta el rol activo, aunque la petición falle.
   async function ejecutarCerrarSesion() {
+    olvidarAcceso();
+    recuperar(null);
     setConfirmarCierreConPendientes(false);
     await api.cerrarSesion().catch(() => null);
     borrarRolGuardado();
@@ -181,6 +193,12 @@ export function App({
     return <main><p role="status">Cargando…</p></main>;
   }
 
+  if (recuperada) {
+    return <Pantalla><Suspense fallback={<p role="status">Recuperando jornada…</p>}>
+      <PanelComisario api={api} usuarioId={recuperada.usuarioId} nombre="Cuenta del dispositivo"
+        recuperada={recuperada} onCerrarSesion={ejecutarCerrarSesion} />
+    </Suspense></Pantalla>;
+  }
   if (usuario) {
     // La elección de rol ocupa la pantalla completa, sin el encabezado interno
     // de los paneles, para que la composición quede centrada.
@@ -354,12 +372,14 @@ function Panel({
       </Suspense>
     );
   }
-  if (rolActivo === "ESCRIBANO") {
+  if (rolActivo === "COMISARIO" || rolActivo === "ESCRIBANO") {
+    const Panel = rolActivo === "COMISARIO" ? PanelComisario : PanelEscribano;
     return (
       <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <PanelEscribano
+        <Panel
           key={usuario.id}
           api={api}
+          usuarioId={usuario.id}
           nombre={usuario.name || usuario.email}
           onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
           onCerrarSesion={onCerrarSesion}

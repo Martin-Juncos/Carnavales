@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "../../PanelEscribano.module.css";
+import { InformesComisario } from "./InformesComisario.jsx";
 
 const etiquetasTipo = {
   RETRASO_INGRESO: "Retraso de ingreso",
@@ -70,6 +71,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
 
   const [nocheId, setNocheId] = useState("");
   const [comparsaId, setComparsaId] = useState("");
+  const [origen, setOrigen] = useState("");
   const [tipo, setTipo] = useState("RETRASO_INGRESO");
   const [minutos, setMinutos] = useState("1");
   const [rubroVersionId, setRubroVersionId] = useState("");
@@ -116,8 +118,19 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const rubros = contexto?.rubros ?? [];
   const nocheActual = noches.find((n) => n.id === nocheId) ?? noches[0];
   const comparsas = nocheActual?.comparsas ?? [];
+  const informes = contexto?.informes ?? [];
+  const pasadaId = comparsas.find(c => c.id === comparsaId)?.pasadaId;
+  const opciones = informes.filter(i => i.nocheId === nocheId).flatMap(informe => {
+    const detalle = informe.pasadas.find(p => p.pasada.id === pasadaId);
+    return (detalle?.incidentes ?? []).map(i => ({
+      clave: `${informe.id}:${i.operacionId}`, informeId: informe.id, incidenteId: i.operacionId,
+      texto: `Informe v${informe.version} · #${i.version} · ${i.descripcion}`,
+    }));
+  });
+  const seleccion = opciones.find(o => o.clave === origen);
 
   function cambiarNoche(nuevoId) {
+    setOrigen("");
     setNocheId(nuevoId);
     const encontrada = noches.find((n) => n.id === nuevoId);
     setComparsaId(encontrada?.comparsas[0]?.id ?? "");
@@ -128,6 +141,10 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
     setErrorForm("");
     const motivoLimpio = motivo.trim();
     const actaLimpia = referenciaActa.trim();
+    if (origen && !seleccion) {
+      setErrorForm("Revisá el incidente seleccionado antes de continuar.");
+      return;
+    }
     if (!nocheId || !comparsaId || !motivoLimpio || !actaLimpia) {
       setErrorForm("Completá noche, comparsa, motivo y referencia de acta.");
       return;
@@ -139,6 +156,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       tipo,
       motivo: motivoLimpio,
       referenciaActa: actaLimpia,
+      ...(seleccion ? { informeId: seleccion.informeId, incidenteId: seleccion.incidenteId } : {}),
       ...(tipo !== "MINIMO_INTEGRANTES" ? { minutos: Number(minutos) } : {}),
       ...(tipo === "EXCESO_SHOW_BATERIA" ? { rubroVersionId } : {}),
     };
@@ -169,6 +187,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setErrorModalRegistro("");
       setMotivo("");
       setReferenciaActa("");
+      setOrigen("");
     } catch {
       setErrorModalRegistro("No se pudo confirmar el registro. Podés volver a intentar sin duplicar la penalización.");
     } finally {
@@ -221,6 +240,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
 
   return (
     <div className={styles.stageBody}>
+      <InformesComisario informes={informes} penalizaciones={items} />
       {cerrada && <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Las penalizaciones quedaron congeladas por el cierre total.</p>}
       {!cerrada && !abierta && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>La edición todavía no está abierta para registrar penalizaciones.</p>}
 
@@ -236,10 +256,19 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           </label>
           <label>
             Comparsa
-            <select value={comparsaId} onChange={(e) => setComparsaId(e.target.value)} disabled={enviando}>
+            <select value={comparsaId} onChange={(e) => { setComparsaId(e.target.value); setOrigen(""); }} disabled={enviando}>
               {comparsas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
           </label>
+          {!!opciones.length && (
+            <label className={styles.formFull}>
+              Incidente del informe (opcional)
+              <select value={origen} onChange={e => setOrigen(e.target.value)} disabled={enviando}>
+                <option value="">Solo referencia de acta</option>
+                {opciones.map(o => <option key={o.clave} value={o.clave}>{o.texto}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             Tipo
             <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={enviando}>
@@ -304,6 +333,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
                   <td>
                     <div>{item.motivo}</div>
                     <small>{item.referenciaActa}</small>
+                    {item.informeId && <div><small>Informe v{item.informeVersion} · Incidente {item.incidenteId}</small></div>}
                     {item.anulacion && (
                       <div><small>Anulación: {item.anulacion.motivo} ({item.anulacion.referenciaActa})</small></div>
                     )}
@@ -348,6 +378,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           </p>
           <p>{describirEfecto(pendienteRegistro.tipo, pendienteRegistro.minutos)}</p>
           <p>Acta: <strong>{pendienteRegistro.referenciaActa}</strong></p>
+          {seleccion && <p>{seleccion.texto}</p>}
           {errorModalRegistro && <p role="alert">{errorModalRegistro}</p>}
           <button type="button" disabled={enviando} onClick={() => void confirmarRegistro()}>Confirmar penalización</button>{" "}
           <button type="button" disabled={enviando} onClick={() => { setErrorModalRegistro(""); setPendienteRegistro(null); }}>Cancelar</button>

@@ -2,6 +2,7 @@ import express from "express";
 import { requerirEscribano } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
+import { avisosInformes } from "./informes-comisario.js";
 import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
 import { cerrarEdicion, cerrarNoche, suspenderNoche } from "./cierres.js";
 import {
@@ -66,7 +67,9 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
         response.status(404).json({ error: "edicion_inexistente", mensaje: "La edición no existe." });
         return;
       }
+      const avisos = await avisosInformes(pool, edicionId);
       response.json({
+        ...(avisos.length ? { avisosInformes: avisos } : {}),
         edicionId: edicion.id,
         estado: edicion.estado,
         puedeCerrar: edicion.motivo === null,

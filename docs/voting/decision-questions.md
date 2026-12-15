@@ -8,6 +8,14 @@ diseño funcional de Carnavales 2027. Las preguntas no presuponen una respuesta.
 Cuando una regla ya está confirmada en `AGENTS.md`, se registra como tal y no se
 reabre aquí salvo que se quiera cambiarla expresamente.
 
+## Comisario de Corsos · designaciones (15/12/2026)
+
+Confirmado por el responsable del proyecto: Administración registra la designación
+por jornada en las cuatro noches, incluida la premiación. Solo puede haber un
+Comisario activo por jornada. Se registran al menos tres ayudantes por nombre,
+inicialmente sin acceso propio. [Contrato](comisario-api.md). Las suplencias y
+revocaciones del Comisario requieren una decisión separada.
+
 ## D24 para 2027 · Carro Alegórico y Carroza de Reina (15/12/2026)
 
 El responsable del proyecto adoptó la opción A para 2027, sustituyendo la

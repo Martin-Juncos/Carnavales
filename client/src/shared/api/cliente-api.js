@@ -3,6 +3,23 @@
 
 import { crearLlamador, leerJson } from "./http.js";
 
+function rutaControles(nocheId, pasadaId) {
+  const pasada = pasadaId ? `/pasadas/${encodeURIComponent(pasadaId)}` : "";
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}${pasada}/controles`;
+}
+
+// Planilla por pasada o informe nocturno; sin pasada, la ruta apunta a la jornada completa.
+function rutaDocumentos(nocheId, pasadaId, sufijo = "") {
+  const pasada = pasadaId ? `/pasadas/${encodeURIComponent(pasadaId)}` : "";
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}${pasada}/documentos${sufijo}`;
+}
+
+// Documento ya emitido: detalle, descarga, verificación y firmas.
+function rutaDocumento(nocheId, documentoId, sufijo = "") {
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}`
+    + `/documentos/${encodeURIComponent(documentoId)}${sufijo}`;
+}
+
 // Extrae el nombre de archivo de Content-Disposition sin interpretar otros encabezados.
 function nombreDeContentDisposition(valor) {
   const coincidencia = /filename="?([^";]+)"?/i.exec(valor ?? "");
@@ -269,6 +286,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Catálogo y cobertura de asignaciones de jurado. Todas exigen ADMINISTRADOR;
     // la identidad del actor se deriva de la sesión, nunca de estos argumentos.
     listarAsignaciones: () => llamar("/api/admin/asignaciones", { metodo: "GET" }),
+    contextoComisarios: () => llamar("/api/admin/ediciones/comisarios/contexto", { metodo: "GET", cache: "no-store" }),
+    designarComisario: (edicionId, nocheId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/comisario`, { cuerpo }),
     listarJurados: () => llamar("/api/admin/jurados", { metodo: "GET" }),
     listarNoches: () => llamar("/api/admin/noches", { metodo: "GET" }),
     listarEspecialidades: () => llamar("/api/admin/especialidades", { metodo: "GET" }),
@@ -286,6 +306,31 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     // Roles propios de la persona con sesión (GET). Sirven para el selector de rol.
     obtenerMisRoles: () => llamar("/api/mi-cuenta/roles", { metodo: "GET" }),
+    listarNochesComisario: () => llamar("/api/comisario/noches", { metodo: "GET", cache: "no-store" }),
+    consultarControles: (nocheId, pasadaId) =>
+      llamar(rutaControles(nocheId, pasadaId), { metodo: "GET", cache: "no-store" }),
+    registrarControl: (nocheId, pasadaId, cuerpo) =>
+      llamar(rutaControles(nocheId, pasadaId), { cuerpo, cache: "no-store" }),
+    obtenerNocheComisario: (nocheId) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}`, { metodo: "GET", cache: "no-store" }),
+    consultarMarcas: (nocheId, pasadaId) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}/pasadas/${encodeURIComponent(pasadaId)}/marcas`,
+        { metodo: "GET", cache: "no-store" }),
+    registrarMarca: (nocheId, pasadaId, cuerpo) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}/pasadas/${encodeURIComponent(pasadaId)}/marcas`,
+        { cuerpo, cache: "no-store" }),
+    listarDocumentosComisario: (nocheId, pasadaId = null, signal) =>
+      llamar(rutaDocumentos(nocheId, pasadaId), { metodo: "GET", cache: "no-store", signal }),
+    emitirDocumentoComisario: (nocheId, pasadaId, cuerpo) =>
+      llamar(rutaDocumentos(nocheId, pasadaId), { cuerpo, cache: "no-store" }),
+    obtenerDocumentoComisario: (nocheId, documentoId) =>
+      llamar(rutaDocumento(nocheId, documentoId), { metodo: "GET", cache: "no-store" }),
+    descargarDocumentoComisario: (nocheId, documentoId) =>
+      llamarBinario(rutaDocumento(nocheId, documentoId, "/descargar")),
+    verificarDocumentoComisario: (nocheId, documentoId) =>
+      llamar(rutaDocumento(nocheId, documentoId, "/verificar"), { metodo: "GET", cache: "no-store" }),
+    registrarFirmaDocumentoComisario: (nocheId, documentoId, cuerpo) =>
+      llamar(rutaDocumento(nocheId, documentoId, "/firmas"), { cuerpo, cache: "no-store" }),
     listarContextosJurado: () => llamar("/api/jurado/contextos", { metodo: "GET", cache: "no-store" }),
     listarNochesEscribano: () => llamar("/api/escribano/noches", { metodo: "GET", cache: "no-store" }),
     consultarCierreNoche: (edicionId, nocheId) =>

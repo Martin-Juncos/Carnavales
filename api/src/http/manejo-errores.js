@@ -134,6 +134,12 @@ export function manejarErrores(error, request, response, next) {
     if (error.message === "EDICION_EN_VOTACION") {
       return response.status(409).json({ error: "edicion_en_votacion", mensaje: "Hay una jornada competitiva en votación." });
     }
+    if (error.message === "RUBRO_PENALIZACION_INVALIDO") {
+      return response.status(409).json({
+        error: "rubro_penalizacion_invalido",
+        mensaje: "El rubro no corresponde a un rubro evaluable del reglamento vigente.",
+      });
+    }
     if (error.message === "NO_PRESENTADO_NO_PERMITIDO") {
       return response.status(422).json({
         error: "puntajes_invalidos",

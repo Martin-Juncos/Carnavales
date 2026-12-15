@@ -17,8 +17,10 @@ La referencia también tiene un rol distinto, `SCRUTINEER`, que no está incluid
 en el catálogo inicial. **La matriz anterior es histórica y no describe los permisos vigentes.**
 La API exige `ADMINISTRADOR` en `/api/admin/*`, `JURADO` en las
 [rutas de planillas](../voting/jurado-api.md) y `ESCRIBANO` en las
-[rutas de cierre de noche](../voting/cierre-noche-api.md). No hay rutas de
-resultados, penalizaciones ni sorteo.
+[rutas de cierre de noche](../voting/cierre-noche-api.md) y de
+[penalizaciones](../voting/penalizaciones-api.md) (D14). El [Comisario](../voting/comisario-api.md)
+consulta la programación y el equipo de sus jornadas designadas y registra
+marcas, conteos e incidentes dentro de ese contexto.
 
 ## Gestión administrativa de usuarios y roles
 

@@ -1,0 +1,86 @@
+:global(main):has(> .panel) {
+  padding: clamp(1rem, 4vw, 2.5rem);
+  min-height: 100dvh;
+  background: var(--color-admin-page);
+}
+
+:global(main):has(> .panel) :global(.app-header), .panel {
+  max-width: 64rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.panel h2, .lista li::marker {
+  color: var(--color-admin-accent);
+}
+
+.fila {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.panel > .fila {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--color-jurado-border);
+}
+
+.opciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.opciones button {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  text-align: left;
+  background: var(--color-jurado-surface);
+  color: inherit;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.reloj {
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--color-admin-accent-surface);
+  font-weight: 600;
+}
+
+.reloj time {
+  display: block;
+  font-size: clamp(1.75rem, 6vw, 3.5rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.controles button {
+  min-height: 3.5rem;
+  flex: 1 1 13rem;
+}
+
+.opciones button:is(:hover, :focus-visible) {
+  border-color: var(--color-admin-accent);
+  background: var(--color-admin-accent-surface);
+}
+
+.opciones strong, .lista li::marker {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.lista li {
+  padding: 1rem 0.5rem;
+  border-bottom: 1px solid var(--color-jurado-border);
+  font-variant-numeric: tabular-nums;
+}

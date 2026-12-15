@@ -57,7 +57,111 @@ eliminación de ediciones y la consulta de resultados post-cierre. **Jurado**
 completa y confirma sus planillas. **Escribano** supervisa y cierra jornadas
 competitivas, registra/anula penalizaciones digitales, ejecuta el cierre total
 de la votación y calcula, resuelve empates y publica los resultados oficiales.
-No hay un panel de votación para el rol **Comisario**.
+Para designar al **Comisario**, en **Administración → Asignaciones → Comisarios**
+elegí la jornada de competencia o premiación. Seleccioná una cuenta con rol
+Comisario y escribí al menos tres ayudantes, uno por línea. Pulsá **Revisar
+designación**, comprobá los datos y confirmá. Si ya hay un Comisario activo,
+verás el equipo registrado. Los ayudantes no reciben acceso.
+
+**Comisario** dispone de un [panel de control del desfile](voting/comisario-api.md).
+Elegí la tarjeta de la edición y jornada para ver el orden programado, los horarios
+disponibles y los ayudantes. Usá **Actualizar** para volver a consultar o **Volver
+a jornadas** para cambiar de noche. El rol solo no asigna jornadas.
+
+### Preparar la jornada y trabajar sin conexión
+
+1. Antes del desfile, abrí la PWA con conexión en el dispositivo que vas a usar.
+   Elegí la jornada y esperá **Jornada preparada para trabajar sin conexión**.
+2. Si se corta la red, podés cambiar de comparsa y seguir registrando. Cada
+   operación queda **Pendiente de recepción** hasta que la API la confirme.
+   Solo se conservan los datos que registraste, no los formularios a medio llenar.
+3. Si reiniciás sin red, abrí la misma PWA en el mismo dispositivo y perfil.
+   Se recupera la jornada activa. Si ya tenés red, elegí la jornada con pendientes.
+   Cerrar sesión, cambiar de rol o volver a la lista desactiva la reapertura
+   sin red. Para recuperar la cola, ingresá con la misma cuenta y elegí la jornada.
+4. Al volver la red, el envío se reanuda en orden. Si quedan pendientes, usá
+   **Sincronizar jornada**, **Reintentar marca** o **Reintentar registro**.
+   No vuelvas a cargar el hecho. Si aparece un conflicto, conservá el dispositivo
+   y consultá a la organización. No borres los datos del navegador.
+
+Antes de preparar un informe, verificá que **Pendientes de recepción** esté en
+cero. La copia local no es un documento oficial.
+
+### Cronometraje de una comparsa
+
+1. Pulsá **Cronometraje** junto a la comparsa. Verificá el horario previsto y el
+   desfase estimado del dispositivo con respecto al servidor antes de registrar.
+2. Marcá presencia en concentración e ingreso al circuito en el momento observado.
+   El cronómetro del desfile comienza con el ingreso.
+3. Registrá el primer pitazo y el fin del show de batería. Si hay una interrupción,
+   marcá su inicio y la reanudación. Ambos relojes siguen contando.
+4. Registrá la salida del último integrante. En **Volver al programa** se muestra
+   el orden observado por ingreso, separado del programado.
+
+Cada pulsación registra una marca inmutable. El reintento conserva la hora original.
+Los tiempos son orientativos: no descuentan puntos ni sustituyen al reloj oficial.
+
+### Conteo e incidentes
+
+En la jornada, usá **Incidentes de la jornada** si el hecho afecta a todo el
+desfile. Para una comparsa específica, elegí **Conteo e incidentes** en su fila.
+
+- **Conteo:** compará la planilla declarada con lo observado desde el pitido hasta
+  el ingreso del último integrante. La diferencia es observado menos declarado:
+  `−1` indica una persona menos. Indicá si consultaste la lista de buena fe.
+  Pulsá **Registrar conteo** y revisá las alertas de primera categoría en
+  **Historial de registros** después de la recepción. Cada recuento conserva los anteriores.
+- **Incidente:** describí lo ocurrido, indicá el momento en Goya o dejalo vacío
+  para tomar la hora actual. Podés registrar participantes, la referencia de una
+  evidencia, avisos al servicio y a la COC, el descargo y la resolución.
+  Pulsá **Registrar incidente**. Para completar datos posteriores, usá **Agregar
+  información** sobre el incidente original.
+- No se aplican sanciones desde estos formularios.
+
+### Planillas e informe nocturno del Comisario
+
+1. Con conexión y **Pendientes de recepción: 0**, elegí **Planilla** junto a la
+   comparsa o **Informe nocturno** para toda la jornada, incluso sin novedades.
+2. Pulsá **Emitir muestra**. Revisá los faltantes en el diálogo: si confirmás,
+   quedarán impresos. Esta acción no cierra la votación ni aplica sanciones.
+3. Usá **Descargar PDF** para imprimir. **Verificar hash** comprueba la copia del
+   servidor. Para verificar el archivo descargado, compará su SHA-256 con el
+   almacenado; en Windows usá `Get-FileHash -Algorithm SHA256 "archivo.pdf"`.
+4. En el ensayo en papel, usá **Registrar referencia de firma** para indicar
+   quién firmó y dónde está el ejemplar de esa versión. La referencia no firma
+   el documento. La recepción del Escribano solo figura en el modelo impreso.
+5. Para incluir una ampliación posterior, sincronizá, volvé a la planilla o al
+   informe y elegí **Rectificar**. Indicá el motivo y confirmá. Podés descargar
+   cualquier versión anterior.
+
+Son muestras no oficiales hasta validar modelos y circuito con COC y Escribano.
+
+### Custodia y ensayo general (fase 07)
+
+La habilitación operativa depende de pasos que el sistema no ejecuta por sí
+solo. Coordiná con la COC y el Escribano antes de cada noche puntuable:
+
+1. **Acuerdo de custodia por noche:** registrá en papel el sobre de la noche,
+   quién lo abre, el lugar, la hora de entrega y de recepción y los
+   responsables. La constancia de custodia es independiente del contenido:
+   acompañar o custodiar el sobre no habilita a ver notas, PDF de jurados ni
+   resultados. El Comisario conserva acceso solo a sus propias rutas.
+2. **Ensayo con las personas:** Comisario, tres ayudantes, representantes y
+   Escribano recorren los dos extremos del circuito con red intermitente, papel,
+   firmas manuscritas, traslado del sobre, lectura del informe en el escrutinio
+   y cierre según D14/D15. Cotejá relojes y planillas contra el registro físico
+   y explicá cada diferencia antes de habilitar.
+3. **Respaldo en papel:** si el dispositivo se apaga o no sincroniza, el
+   protocolo en papel conserva marcas, conteos e incidentes para conciliar.
+   La confirmación local no equivale a recepción oficial.
+4. **Secreto del voto:** una sesión de Comisario no puede abrir notas ni
+   actas/PDF de jurados por URL directa: la API responde `403` y la prueba
+   `secret-voto.test.js` verifica el conjunto de rutas.
+
+No habilites la edición mientras haya discrepancias sin explicar o decisiones
+pendientes (reloj oficial, modelos y firmantes, batería, mínimos e informes al
+cierre). La asistencia al escrutinio y la presentación del informe se documentan
+en el registro físico, no en la API.
 
 ## 4. Invitar y administrar cuentas (Administrador)
 
@@ -256,6 +360,15 @@ reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
 
 Desde la barra lateral de la **Mesa de Escribano**:
 
+- **Penalizaciones → Informes del Comisario:** desplegá la noche y versión que
+  querés revisar. Consultá las constancias, evidencias, ampliaciones y resoluciones
+  de la COC. Una falla justificada puede quedar documentada sin registrar una
+  sanción. Los informes siguen disponibles para lectura después del cierre total.
+- **Vincular un incidente:** elegí noche y comparsa. Si existen incidentes de esa
+  pasada, elegí la versión y el hecho en **Incidente del informe**. Completá los
+  datos de la sanción y la referencia del acta, revisá el efecto y confirmá.
+  La muestra no sustituye el acta. Si se pierde la respuesta, reintentá desde
+  el mismo diálogo. Al anular, el historial conserva la referencia original.
 - **Penalizaciones digitales (P6B):** mientras la edición está `OPEN`, el
   Escribano puede registrar penalizaciones (`RETRASO_INGRESO`,
   `RETRASO_SALIDA`, `EXCESO_SHOW_BATERIA`, `MINIMO_INTEGRANTES`) indicando
@@ -263,7 +376,9 @@ Desde la barra lateral de la **Mesa de Escribano**:
   confirmación en modal. Al cerrar la votación completa quedan congeladas.
 - **Cierre total de la votación (P6A):** una vez cerradas todas las noches
   competitivas puntuables y sin ninguna noche competitiva en `OPEN`, el
-  Escribano confirma el cierre total en modal. La transición es irreversible,
+  Escribano revisa los avisos del Comisario y confirma el cierre total en modal.
+  Los avisos no bloquean el cierre. Verificá con el Comisario si quedan datos
+  sin sincronizar en el dispositivo. La transición es irreversible,
   congela nuevas escrituras de votación y en 2027 permite abrir el escrutinio.
 - **Apertura del escrutinio 2027:** en **Resultados y publicación**, el
   Escribano elige **Abrir escrutinio** y **Confirmar apertura**. Esta acción

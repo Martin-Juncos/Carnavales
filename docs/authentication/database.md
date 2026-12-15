@@ -52,8 +52,8 @@ base no contiene una bitácora administrativa append-only.
   a quien asignó un rol, `asignado_por` pasa a `NULL`.
 
 El catálogo no es dinámico. La autorización implementada de administración
-comprueba `ADMINISTRADOR` en cada petición. Los permisos de Jurado, Escribano y
-Comisario para funciones de votación aún no están implementados.
+comprueba `ADMINISTRADOR` en cada petición. El [Comisario](../voting/comisario-api.md)
+requiere además de su rol una designación activa por jornada (`0048`).
 
 ### Invitaciones
 

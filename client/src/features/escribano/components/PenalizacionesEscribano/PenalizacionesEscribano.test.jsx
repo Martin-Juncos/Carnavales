@@ -64,7 +64,10 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
       ok: true,
       cuerpo: {
         edicion,
-        noches: [{ id: "n1", orden: 1, nombre: "Primera noche", estado: "OPEN", comparsas: [{ id: "c1", nombre: "Aymara", categoria: "PRIMERA" }] }],
+        noches: [{ id: "n1", orden: 1, nombre: "Primera noche", estado: "OPEN", comparsas: [{ id: "c1", pasadaId: "p", nombre: "Aymara", categoria: "PRIMERA" }] }],
+        informes: [{ id: "d1", version: 2, nocheId: "n1", nombre: "Primera noche", pendientes: ["Sin salida"],
+          incidentesGenerales: [], pasadas: [{ pasada: { id: "p", comparsa: "Aymara" }, conteos: [],
+            incidentes: [{ operacionId: "i1", descripcion: "Demora constatada", campos: { evidencia: "Video 3" }, ampliaciones: [] }] }] }],
         rubros: [{ id: "r1", codigo: "BAT", nombre: "Show de batería", tipoSujeto: "BATERIA" }],
       },
     }),
@@ -79,6 +82,9 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   const seccionPenalizaciones = await screen.findByRole("region", { name: "Penalizaciones" });
 
   await within(seccionPenalizaciones).findByText("Todavía no hay penalizaciones registradas.");
+  fireEvent.click(screen.getByText(/Primera noche · Versión 2/));
+  expect(screen.getByText(/Video 3/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText(/Incidente del informe/), { target: { value: "d1:i1" } });
   fireEvent.change(within(seccionPenalizaciones).getByLabelText("Minutos"), { target: { value: "35" } });
   expect(within(seccionPenalizaciones).getByText(/15,00 pts.*cede turno/i)).toBeVisible();
   fireEvent.change(within(seccionPenalizaciones).getByLabelText("Motivo"), { target: { value: "Demora técnica" } });
@@ -88,11 +94,13 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   expect(api.registrarPenalizacion).not.toHaveBeenCalled();
 
   const modalRegistro = screen.getByRole("dialog");
+  expect(within(modalRegistro).getByText(/Demora constatada/)).toBeVisible();
   fireEvent.click(within(modalRegistro).getByRole("button", { name: "Confirmar penalización" }));
   await within(seccionPenalizaciones).findByText("Demora técnica");
   expect(api.registrarPenalizacion).toHaveBeenCalledTimes(1);
   expect(api.registrarPenalizacion.mock.calls[0][0]).toBe("e1");
   expect(api.registrarPenalizacion.mock.calls[0][1]).toMatchObject({
+    informeId: "d1", incidenteId: "i1",
     nocheId: "n1", comparsaId: "c1", tipo: "RETRASO_INGRESO", minutos: 35, motivo: "Demora técnica", referenciaActa: "Acta 12",
   });
   expect(typeof api.registrarPenalizacion.mock.calls[0][1].operationId).toBe("string");
@@ -118,7 +126,11 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
     listarEdicionesEscribano: async () => ({ ok: true, cuerpo: { items: [edicion] } }),
     consultarCierreTotal: vi.fn(),
     cerrarVotacionTotal: vi.fn(),
-    obtenerContextoPenalizaciones: async () => ({ ok: true, cuerpo: { edicion, noches: [], rubros: [] } }),
+    obtenerContextoPenalizaciones: async () => ({ ok: true, cuerpo: { edicion, noches: [], rubros: [],
+      informes: [{ id: "d", nombre: "Primera noche", version: 1, pasadas: [], pendientes: [],
+        incidentesGenerales: [{ operacionId: "g", descripcion: "Falla general", campos: {},
+          ampliaciones: [{ operacionId: "a", campos: { resolucion: "Justificada por la COC" } }] }] }],
+    } }),
     listarPenalizaciones: async () => ({
       ok: true,
       cuerpo: {
@@ -142,6 +154,9 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Las penalizaciones quedaron congeladas por el cierre total.");
+  fireEvent.click(screen.getByText(/Primera noche · Versión 1/));
+  expect(screen.getByText(/Justificada por la COC/)).toBeVisible();
+  expect(screen.queryByLabelText(/Incidente del informe/)).toBeNull();
   expect(within(seccion).queryByRole("button", { name: "Registrar penalización" })).toBeNull();
   expect(within(seccion).queryByRole("button", { name: /^Anular/ })).toBeNull();
 });

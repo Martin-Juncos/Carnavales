@@ -265,13 +265,16 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
       throw new ErrorConfiguracion("noche_no_editable", "Solo se borra una noche en DRAFT.");
     }
     const { rows: dependencias } = await client.query(
-      "SELECT 1 FROM asignacion_jurado WHERE noche_id = $1 LIMIT 1",
+      `SELECT 1 FROM asignacion_jurado WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM designacion_comisario WHERE noche_id = $1
+       LIMIT 1`,
       [nocheId],
     );
     if (dependencias.length > 0) {
       throw new ErrorConfiguracion(
         "noche_con_dependencias",
-        "La noche tiene asignaciones de jurado y no puede borrarse.",
+        "La noche tiene asignaciones de jurado o designaciones de comisario y no puede borrarse.",
       );
     }
     await client.query("DELETE FROM configuracion_planilla_noche_fila WHERE noche_id = $1", [nocheId]);

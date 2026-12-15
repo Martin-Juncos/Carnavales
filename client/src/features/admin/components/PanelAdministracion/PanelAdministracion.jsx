@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
+import { Comisarios } from "../../asignaciones/Comisarios.jsx";
 import { PanelEdiciones } from "../../ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
 import { PanelInvitaciones } from "../../usuarios/components/PanelInvitaciones/PanelInvitaciones.jsx";
 import { PanelUsuarios } from "../../usuarios/components/PanelUsuarios/PanelUsuarios.jsx";
@@ -47,7 +48,7 @@ const VISTAS = {
   },
   asignaciones: {
     titulo: "Asignaciones",
-    subtitulo: "Asigná jurados por noche y especialidad, y gestioná suplencias y relevos.",
+    subtitulo: "Asigná jurados por especialidad y designá al Comisario de cada jornada.",
   },
 };
 
@@ -79,6 +80,7 @@ function guardarVista(vista, almacenamiento = globalThis.sessionStorage) {
 
 export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [vista, setVista] = useState(leerVistaInicial);
+  const [verComisarios, setVerComisarios] = useState(false);
   const [cuentasVisitadas, setCuentasVisitadas] = useState(() => leerVistaInicial() === "cuentas");
   const [revisionCatalogos, setRevisionCatalogos] = useState(0);
 
@@ -146,7 +148,13 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
         </div>
 
         <div className="admin-paneles" hidden={vista !== "asignaciones"}>
-          <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} activo={vista === "asignaciones"} />
+          <div className="admin-vistas" role="group" aria-label="Tipo de asignación">
+            <button type="button" aria-pressed={!verComisarios} onClick={() => setVerComisarios(false)}>Jurados</button>
+            <button type="button" aria-pressed={verComisarios} onClick={() => setVerComisarios(true)}>Comisarios</button>
+          </div>
+          {verComisarios
+            ? vista === "asignaciones" && <Comisarios api={api} />
+            : <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} activo={vista === "asignaciones"} />}
         </div>
 
         {cuentasVisitadas && (
