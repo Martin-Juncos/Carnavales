@@ -5,6 +5,10 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 ## Estado del repositorio
 
+- P0.3 (`0047`): [D15 para 2027](docs/voting/decision-questions.md) exige noche cerrada para PDF de custodia y apertura expresa por Escribano después del cierre total para notas y resultados. Se audita cada descarga. Pendiente ensayo físico de firma, lacrado y traslado.
+
+- [P0.1 y P0.2](docs/tasks/reglamento-2027/plan-p0.md) (`0045`–`0046`): modalidades en raíces y cálculo `GOYA_2027_V1` por noches válidas, con comparación exacta. Reina Infantil usa el mejor promedio de los trajes de la misma candidata. Carros con aporte y fijos con varios sujetos por comparsa bloqueados hasta resolver D24. Históricos preservados.
+
 - Las ramas permanentes son `main` y `developer` de `Martin-Juncos/Carnavales`.
 - API: Node.js/Express, Better Auth 1.7.22 y PostgreSQL; migraciones SQL en
   `api/migrations/`.
@@ -35,7 +39,7 @@ un PR de `developer` hacia `main`.
 ## Pendientes de producto
 
 - **Actas oficiales (P6D):** implementadas en API (`0035`) y cliente: emisión, descarga y verificación en `ResultadosEdicion` del Escribano.
-- **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario/cantidad exacta de noches (`D1`, `D3`, `D13`); hoy rige el motor v1 basado en el reglamento aportado (titulado 2026) y las decisiones confirmadas del 2026-11-24.
+- **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario (`D1`, `D3`, `D13`). Desde el encabezado rojo de procedimiento sigue en borrador. Ver las [aclaraciones del 14/12/2026](docs/voting/decision-questions.md).
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
 - **Diferido post-v1:** flujo digital de impugnaciones (`D17`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
 - **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.

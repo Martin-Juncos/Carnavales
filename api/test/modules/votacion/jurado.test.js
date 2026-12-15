@@ -103,8 +103,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1, 'ALEATORIO', false)`,
     [rubro, edicion, version],
   );
   await pool.query(
@@ -115,8 +115,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2, 'ALEATORIO', false)`,
     [rubroDos, edicion, version],
   );
   await pool.query(
@@ -1588,7 +1588,7 @@ test("la planilla del jurado expone padreId, padreCodigo y padreNombre para sub-
        VALUES ($1, $2, $3, 'PAD', 'Comisión y Baile', 'PERSONA', NULL, false, 99)`,
       [padreId, edicion, version],
     );
-    await pool.query("UPDATE rubro_version SET padre_id = $1 WHERE id = $2", [padreId, rubro]);
+    await pool.query("UPDATE rubro_version SET padre_id = $1, modalidad_calculo = NULL WHERE id = $2", [padreId, rubro]);
 
     await conServidor(pool, async (base) => {
       const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);

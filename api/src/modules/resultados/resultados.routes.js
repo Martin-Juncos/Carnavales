@@ -39,6 +39,7 @@ export function crearRutasResultados({ pool, obtenerSesion }) {
     response.set("Cache-Control", "no-store");
     try {
       const archivo = await descargarActa(pool, {
+        actorId: request.usuario.id,
         edicionId: request.params.edicionId,
         actaId: request.params.actaId,
         formato: normalizarFormato(request.params.formato),

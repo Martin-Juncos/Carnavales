@@ -67,8 +67,8 @@ async function preparar(pool) {
     [categoria, publicada, edicion],
   );
   await pool.query(
-    `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, categoria_id, orden)
-     VALUES ($1, $2, $3, 'B1', 'Batería', 'BATERIA', $4, 1)`,
+    `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, categoria_id, orden, modalidad_calculo)
+     VALUES ($1, $2, $3, 'B1', 'Batería', 'BATERIA', $4, 1, 'FIJO_GENERAL')`,
     [rubro, publicada, edicion, categoria],
   );
   await pool.query(
@@ -151,10 +151,11 @@ test(
         [edicion],
       );
       const { rows: rubros } = await pool.query(
-        "SELECT id, categoria_id FROM rubro_version WHERE version_id = $1", [nueva.id],
+        "SELECT id, categoria_id, modalidad_calculo FROM rubro_version WHERE version_id = $1", [nueva.id],
       );
       assert.equal(rubros.length, 1);
       assert.notEqual(rubros[0].id, rubro);
+      assert.equal(rubros[0].modalidad_calculo, "FIJO_GENERAL");
       assert.notEqual(rubros[0].categoria_id, categoria);
       const { rows: filas } = await pool.query(
         "SELECT id FROM fila_planilla WHERE rubro_version_id = $1", [rubros[0].id],

@@ -89,18 +89,18 @@ async function padron(pool) {
 // REINA_COMPARSA aleatorio con tope de 5 en la edición y 1 por comparsa.
 async function rubros(pool) {
   const { rows: [carro] } = await pool.query(
-    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden)
-     VALUES ($1, $2, 'CARRO', 'Impacto visual', 'CARRO', 'NOMINATIVO', 1) RETURNING id`,
+    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo)
+     VALUES ($1, $2, 'CARRO', 'Impacto visual', 'CARRO', 'NOMINATIVO', 1, 'FIJO_GENERAL') RETURNING id`,
     [version, edicion],
   );
   const { rows: [reina] } = await pool.query(
-    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, orden)
-     VALUES ($1, $2, 'REINA', 'Mejor reina', 'CARROZA_REINA', 'ALEATORIO', 1, 2) RETURNING id`,
+    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, 'REINA', 'Mejor reina', 'CARROZA_REINA', 'ALEATORIO', 1, 2, 'ALEATORIO', false) RETURNING id`,
     [version, edicion],
   );
   const { rows: [reinaComparsa] } = await pool.query(
-    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa, orden)
-     VALUES ($1, $2, 'REINA2', 'Reina por comparsa', 'CARROZA_REINA', 'ALEATORIO', 5, 1, 3) RETURNING id`,
+    `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, 'REINA2', 'Reina por comparsa', 'CARROZA_REINA', 'ALEATORIO', 5, 1, 3, 'ALEATORIO', false) RETURNING id`,
     [version, edicion],
   );
   for (const rubro of [carro.id, reina.id, reinaComparsa.id]) {

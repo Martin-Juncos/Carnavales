@@ -87,10 +87,10 @@ async function prepararEscenario(pool) {
     [sujetoId, edicionId, comparsaId],
   );
   await pool.query(
-    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, evaluable, orden) VALUES
-       ($1, $2, $3, 'R1', 'Diseño', 'CARRO', 'ALEATORIO', 3, true, 1),
-       ($4, $2, $3, 'R2', 'Terminación', 'CARRO', 'ALEATORIO', 3, true, 2),
-       ($5, $2, $3, 'R3', 'Informativo', 'CARRO', 'ALEATORIO', 3, false, 3)`,
+    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa) VALUES
+       ($1, $2, $3, 'R1', 'Diseño', 'CARRO', 'ALEATORIO', 3, true, 1, 'ALEATORIO', false),
+       ($4, $2, $3, 'R2', 'Terminación', 'CARRO', 'ALEATORIO', 3, true, 2, 'ALEATORIO', false),
+       ($5, $2, $3, 'R3', 'Informativo', 'CARRO', 'ALEATORIO', 3, false, 3, 'ALEATORIO', false)`,
     [rubroUno, edicionId, versionId, rubroDos, randomUUID()],
   );
   const { rows: [rubroInfoRow] } = await pool.query(

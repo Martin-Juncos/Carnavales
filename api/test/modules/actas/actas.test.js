@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { abrirEscrutinio } from "../../../src/modules/resultados/resultados.js";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
@@ -92,8 +93,8 @@ async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
   );
   await pool.query(
     `INSERT INTO rubro_version
-       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable)
-     VALUES ($1, $2, $3, 'R1', 'Desfile', 'COMPARSA', 'NOMINATIVO', 1, true)`,
+       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo)
+     VALUES ($1, $2, $3, 'R1', 'Desfile', 'COMPARSA', 'NOMINATIVO', 1, true, 'FIJO_GENERAL')`,
     [rubroId, edicionId, versionId],
   );
   await pool.query(
@@ -342,6 +343,7 @@ test("0035: actas exigen edición CLOSED y ESCRIBANO, detalle atómico, inmutabi
     );
 
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.edicionId, escribano]);
+    await abrirEscrutinio(pool, { edicionId: ctx.edicionId, actorId: escribano });
     const calculoId = await crearSnapshot(pool, ctx);
 
     // Un ADMINISTRADOR nunca puede generar actas, ni siquiera en la base.
@@ -562,6 +564,7 @@ test("API de actas: RBAC, precondiciones, idempotencia, descarga, verificación 
       // CALCULADO para comprobar el bloqueo 409. La migración impide crear un
       // snapshot nuevo después de publicar, así que ambos se insertan antes.
       await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.edicionId, escribano]);
+      await abrirEscrutinio(pool, { edicionId: ctx.edicionId, actorId: escribano });
       const calculoId = await crearSnapshot(pool, ctx, { publicado: false, numero: 1 });
       const calculoNoPublicado = await crearSnapshot(pool, ctx, { publicado: false, numero: 2 });
       await pool.query(
@@ -673,6 +676,10 @@ test("API de actas: RBAC, precondiciones, idempotencia, descarga, verificación 
       ]) {
         const respuesta = await pedir(base, `${rutaListado}/${acta.id}/${formato}/descargar`, { actor: escribano });
         assert.equal(respuesta.status, 200);
+        assert.equal((await pool.query(
+          "SELECT 1 FROM auditoria WHERE actor_id = $1 AND operacion = $2 AND entidad_id = $3 AND edicion_id = $4",
+          [escribano, `acta_resultado_descargada_${formato}`, acta.id, ctx.edicionId],
+        )).rowCount, 1);
         assert.equal(respuesta.headers.get("content-type"), contentType);
         assert.equal(
           respuesta.headers.get("content-disposition"),
@@ -828,6 +835,7 @@ test("actas excluyen penalizaciones de noches no puntuables, serializan operatio
     );
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx1.edicionId, escribano]);
 
+    await abrirEscrutinio(pool, { edicionId: ctx1.edicionId, actorId: escribano });
     const calculo1 = await crearSnapshot(pool, ctx1);
     const calculo2 = await crearSnapshot(pool, ctx2);
 

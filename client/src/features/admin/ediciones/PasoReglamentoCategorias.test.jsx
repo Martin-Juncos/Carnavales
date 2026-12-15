@@ -88,6 +88,8 @@ test("permite editar la configuración de un rubro desde su categoría", async (
       nombre: "Reina de Comparsa",
       tipoSujeto: "PAREJA",
       tipoRubro: "ALEATORIO",
+      modalidadCalculo: "ALEATORIO",
+      sumaAComparsa: false,
       nominadosMaximosPorComparsa: 2,
     }),
   ));
@@ -242,6 +244,9 @@ test("soporta jerarquía padre-hijo, tipoRubro Fijo (null), puestosPremiados y o
   fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Reina del Carnaval" } });
   fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
   fireEvent.click(formulario.getByRole("radio", { name: /Rubro fijo/ }));
+  fireEvent.change(formulario.getByLabelText("Modalidad de cálculo"), { target: { value: "FIJO_INDIVIDUAL" } });
+  expect(formulario.getByText(/Promedio de noches válidas/)).toBeVisible();
+  expect(formulario.getByLabelText(/Reina Infantil/)).not.toBeChecked();
   fireEvent.change(formulario.getByLabelText(/^Puestos premiados/), { target: { value: "3" } });
   fireEvent.click(formulario.getByRole("button", { name: "Guardar rubro" }));
 
@@ -249,6 +254,7 @@ test("soporta jerarquía padre-hijo, tipoRubro Fijo (null), puestosPremiados y o
   expect(api.crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
     nombre: "Reina del Carnaval",
     tipoRubro: null,
+    modalidadCalculo: "FIJO_INDIVIDUAL",
     puestosPremiados: 3,
   }));
 });

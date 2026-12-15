@@ -6,7 +6,7 @@ import express from "express";
 import { crearRutasAdminEdiciones } from "../../../src/modules/ediciones/admin-ediciones.routes.js";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
-import { calcularResultadosEdicion } from "../../../src/modules/resultados/resultados.js";
+import { abrirEscrutinio, calcularResultadosEdicion } from "../../../src/modules/resultados/resultados.js";
 import { recibirPlanilla } from "../../../src/modules/votacion/recepcion-planillas.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
@@ -109,8 +109,8 @@ async function prepararEscenarioSuspension(pool, { conSegundaNocheCerrada = fals
     [s1Id, s2Id, edicionId, c1Id, c2Id],
   );
   await pool.query(
-    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, suma_a_comparsa)
-     VALUES ($1, $2, $3, 'EST', 'Estandarte', 'COMPARSA', NULL, 1, true, true)`,
+    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, suma_a_comparsa, modalidad_calculo)
+     VALUES ($1, $2, $3, 'EST', 'Estandarte', 'COMPARSA', NULL, 1, true, true, 'FIJO_GENERAL')`,
     [rubroId, edicionId, versionId],
   );
   await pool.query(
@@ -447,6 +447,7 @@ test("noche suspendida bloquea nuevas planillas y penalizaciones, conserva custo
 
     // El cálculo de resultados ignora los puntajes y penalizaciones de la noche suspendida:
     // en Noche 1 Aymara tuvo 5 y Ita Vera 1 (más -5 pen), pero en Noche 2 CLOSED Aymara tuvo 2 e Ita Vera 4.
+    await abrirEscrutinio(pool, { edicionId: ctx.edicionId, actorId: escribano });
     const calculo = await calcularResultadosEdicion(pool, {
       edicionId: ctx.edicionId,
       actorId: escribano,

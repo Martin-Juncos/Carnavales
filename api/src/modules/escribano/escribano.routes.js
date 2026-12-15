@@ -11,6 +11,7 @@ import {
   registrarPenalizacion,
 } from "./penalizaciones.js";
 import {
+  abrirEscrutinio,
   calcularResultadosEdicion,
   publicarResultadoEdicion,
   resolverEmpateResultado,
@@ -167,6 +168,18 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       }
     },
   );
+
+  router.post("/ediciones/:edicionId/escrutinio", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) {
+      return response.status(400).json({ error: "confirmacion_requerida", mensaje: "Confirmá la apertura del escrutinio." });
+    }
+    try {
+      response.json(await abrirEscrutinio(pool, { edicionId: request.params.edicionId, actorId: request.usuario.id }));
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.post(
     "/ediciones/:edicionId/resultados/calcular",
@@ -374,6 +387,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
     response.set("Cache-Control", "no-store");
     try {
       const archivo = await descargarActaJornada(pool, {
+        actorId: request.usuario.id,
         edicionId: request.params.edicionId,
         nocheId: request.params.nocheId,
         actaId: request.params.actaId,

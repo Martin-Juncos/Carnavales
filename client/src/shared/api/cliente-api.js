@@ -355,6 +355,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     },
     obtenerPuntajesDetallados: (edicionId) =>
       llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/puntajes`, { metodo: "GET", cache: "no-store" }),
+    abrirEscrutinio: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/escrutinio`,
+        { cache: "no-store", cuerpo: { confirmar: true } }),
     calcularResultados: (edicionId, opciones = {}) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resultados/calcular`,
         { cache: "no-store", cuerpo: { ...opciones, confirmar: true } }),

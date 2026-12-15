@@ -64,6 +64,13 @@ datos de una planilla.
 
 ## Relación con la API
 
+En **Categorías y rubros** el editor de 2027 guarda `modalidadCalculo` por raíz,
+muestra la operación prevista y su aporte, e identifica pendientes de publicación.
+El progreso exige especialidades en las hojas y modalidad en cada raíz del borrador.
+Reina Infantil admite uno o dos subrubros de persona para sus trajes. Resultados
+muestra el desglose nocturno del servidor y los totales del snapshot publicado o calculado.
+Ver el [contrato de configuración](../docs/voting/configuracion-api.md).
+
 En **Comparsas y figuras**, personas y parejas comparten el panel de participantes
 y la selección explícita de rubros. Para una pareja, el alta pide dos nombres y
 confirmación; guarda un único sujeto con nombre conjunto. `IdentidadPareja`
@@ -107,7 +114,9 @@ debe cambiar las claves ni el formato de los datos guardados.
 
 ## Resultados y actas
 
-Después del cierre total se puede calcular y publicar una versión de resultados.
+En 2027, después del cierre total el Escribano debe abrir el escrutinio en
+**Resultados y publicación** para habilitar el cálculo y la consulta de notas.
+Los PDF de custodia se habilitan por jornada cerrada; cada descarga se audita.
 El Escribano puede emitir un acta sobre una versión publicada; el servidor genera
 PDF y CSV y conserva el hash de los bytes de cada archivo. Descargar o verificar
 un acta requiere los permisos del contrato. Un hash permite comprobar integridad;

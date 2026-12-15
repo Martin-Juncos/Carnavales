@@ -8,6 +8,17 @@ Todas las rutas devuelven `Cache-Control: no-store`. Ningún endpoint expone
 notas individuales por jurado (`D15`) ni los bytes de un acta fuera de su
 endpoint de descarga dedicado.
 
+En 2027 (`0047`), todas las operaciones, incluidos reintentos, listados,
+archivos previos y verificación, exigen [escrutinio abierto](resultados-api.md)
+además del cierre total (`409 escrutinio_no_abierto`). Cada entrega de archivo
+registra actor, edición, acta, instante y operación `acta_resultado_descargada_pdf`
+o `acta_resultado_descargada_csv`, sin copiar notas.
+
+Para `GOYA_2027_V1`, PDF y CSV usan los puestos y puntajes a dos decimales
+del [snapshot publicado](resultados-api.md). La comparación exacta y la
+selección del mejor traje de Reina Infantil ocurren en el motor. Las actas
+no vuelven a sumar los importes visibles ni recalculan actas anteriores.
+
 ## Operación exclusiva del Escribano (`/api/escribano`)
 
 Exige sesión activa con rol `ESCRIBANO` (`401` sin sesión, `403` sin rol),
@@ -25,7 +36,8 @@ si falta `confirmar: true`; `400 operation_id_requerido` si falta o no es
 UUID).
 
 - **Orden de verificación (ver [actas-diseno.md §4.2](actas-diseno.md#42-idempotencia-propuesta-con-vínculo-al-actor)
-  para el detalle completo):** primero se busca una fila existente por
+  para el antecedente):** primero se comprueba que la edición sea visible,
+  esté `CLOSED` y, en 2027, tenga escrutinio abierto. Luego se busca una fila existente por
   `operationId` (`operation_id` es `UNIQUE` global, igual que
   `penalizacion.operation_id`). Si existe y coincide con `edicionId`,
   `calculoId` **y** el actor de la sesión actual (`generada_por`), responde
@@ -34,10 +46,8 @@ UUID).
   cálculo u otro `ESCRIBANO`), responde `409 operacion_conflictiva` con un
   mensaje genérico, **sin incluir ningún dato del acta original** (ni
   número, ni hashes, ni fecha).
-- Solo si no existe ninguna fila con ese `operationId` se validan las
-  precondiciones: edición `CLOSED` y no retirada (`409 edicion_no_cerrada`;
-  edición retirada o inexistente ya quedó cubierta por el `404` de arriba),
-  y que el `calculoId` indicado corresponda a un snapshot en estado
+- Solo si no existe ninguna fila con ese `operationId` se valida
+  que el `calculoId` indicado corresponda a un snapshot en estado
   `PUBLICADO` de esa edición (`409 resultado_no_publicado` si el snapshot
   existe pero no está publicado, `404 calculo_inexistente` si no pertenece a
   la edición).
@@ -124,6 +134,7 @@ edición, o si no tiene representación generada en ese formato.
 | `404 calculo_inexistente` | `:calculoId` no pertenece a la edición |
 | `404 acta_inexistente` | Acta o representación solicitada no existe |
 | `409 edicion_no_cerrada` | Edición existe, no retirada, pero no está `CLOSED` |
+| `409 escrutinio_no_abierto` | Edición 2027 cerrada, pendiente de apertura por el Escribano |
 | `409 resultado_no_publicado` | El snapshot indicado no está `PUBLICADO` |
 | `409 operacion_conflictiva` | `operationId` ya usado por otra edición, otro cálculo u otro actor; la respuesta no incluye datos del acta original |
 

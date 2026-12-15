@@ -107,7 +107,7 @@ export function SeccionResultadosEscribano({ api, edicion }) {
         <p>Elegí un evento para consultar sus resultados.</p>
       ) : edicion.estado !== "CLOSED" ? (
         <p role="status" className={`${panelStyles.statusBanner} ${panelStyles.statusWarn}`}>
-          Cierra la votación completa de la edición para habilitar el cálculo y la consulta de resultados.
+          Cierra la votación completa de la edición para {edicion.anio === 2027 ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
         </p>
       ) : (
         <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar />
@@ -389,7 +389,17 @@ function TablaRubros({ rubros, activo }) {
                           </span>
                         </td>
                         <td>{r.comparsa.nombre}</td>
-                        <td>{fmt(r.puntajeArtistico)}</td>
+                        <td>
+                          {fmt(r.puntajeArtistico)}
+                          {r.detalle?.noches && (
+                            <div><small>
+                              {r.detalle.trajes && "Mejor traje: "}
+                              {r.detalle.divisor > 1
+                                ? `(${r.detalle.noches.map((n) => n.total).join(" + ")}) ÷ ${r.detalle.divisor}`
+                                : r.detalle.noches.map((n) => n.total).join(" + ")}
+                            </small></div>
+                          )}
+                        </td>
                         <td>{fmt(r.descuentoRubro)}</td>
                         <td className={styles.tablaTotal}><strong>{fmt(r.puntajeNeto)}</strong></td>
                       </tr>
@@ -704,6 +714,8 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [recarga, setRecarga] = useState(0);
 
   const [confirmarCalculo, setConfirmarCalculo] = useState(false);
+  const [pendienteApertura, setPendienteApertura] = useState(false);
+  const [confirmarApertura, setConfirmarApertura] = useState(false);
   const [confirmarPublicar, setConfirmarPublicar] = useState(false);
   const [empateActivo, setEmpateActivo] = useState(null);
   const [ganadorId, setGanadorId] = useState("");
@@ -718,11 +730,15 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const datosRef = useRef(null);
   const { pulso } = useActualizacionEnVivo({
     intervaloMs: 15_000,
-    pausado: confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando || datos?.activo?.estado === "PUBLICADO",
+    pausado: confirmarApertura || confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando || datos?.activo?.estado === "PUBLICADO",
   });
 
   useEffect(() => {
     datosRef.current = null;
+    setDatos(null);
+    setPuntajes(null);
+    setPendienteApertura(false);
+    setConfirmarApertura(false);
     setAvisoRefresco("");
   }, [edicion.id]);
 
@@ -730,8 +746,14 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
     let vigente = true;
     api.obtenerResultadosEdicion(edicion.id, calculoSeleccionado || undefined).then(({ ok, cuerpo }) => {
       if (!vigente) return;
+      setPendienteApertura(!ok && cuerpo?.error === "escrutinio_no_abierto");
       if (!ok) {
-        if (datosRef.current !== null) {
+        if (["escrutinio_no_abierto", "edicion_no_cerrada", "sin_permiso", "no_autenticado"].includes(cuerpo?.error)) {
+          datosRef.current = null;
+          setDatos(null);
+          setPuntajes(null);
+          setErrorCarga(cuerpo.mensaje ?? "No hay acceso al escrutinio.");
+        } else if (datosRef.current !== null) {
           setAvisoRefresco("No se pudieron actualizar los resultados en este intento. Se conservan los últimos datos recibidos.");
         } else {
           setErrorCarga(cuerpo?.mensaje ?? "No se pudieron consultar los resultados.");
@@ -754,6 +776,26 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   }, [api, edicion.id, calculoSeleccionado, recarga, pulso]);
 
   const activo = datos?.activo ?? null;
+  async function ejecutarApertura() {
+    if (enviando || !puedeOperar || !pendienteApertura) return;
+    setEnviando(true);
+    setErrorModal("");
+    try {
+      const res = await api.abrirEscrutinio(edicion.id);
+      if (!res.ok) {
+        setErrorModal(res.cuerpo?.mensaje ?? "No se pudo abrir el escrutinio.");
+        return;
+      }
+      setConfirmarApertura(false);
+      setPendienteApertura(false);
+      setErrorCarga("");
+      setRecarga((n) => n + 1);
+    } catch {
+      setErrorModal("No se pudo confirmar la apertura. Revisá la conexión y reintentá.");
+    } finally {
+      setEnviando(false);
+    }
+  }
   const snapshots = datos?.snapshots ?? [];
   const hayEmpatesPendientes = Boolean(activo?.empates?.some((e) => e.estado === "PENDIENTE"));
 
@@ -880,8 +922,11 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
 
       {errorCarga ? (
         <>
-          <p role="alert">{errorCarga}</p>
-          <button type="button" onClick={() => setRecarga((n) => n + 1)}>Reintentar</button>
+          <p role={pendienteApertura ? "status" : "alert"}>{errorCarga}</p>
+          {pendienteApertura && puedeOperar && (
+            <button type="button" onClick={() => { setErrorModal(""); setConfirmarApertura(true); }}>Abrir escrutinio</button>
+          )}
+          <button type="button" onClick={() => setRecarga((n) => n + 1)}>{pendienteApertura ? "Actualizar estado" : "Reintentar"}</button>
         </>
       ) : !datos ? (
         <p role="status">Cargando resultados…</p>
@@ -949,6 +994,18 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
         </div>
       )}
 
+      {confirmarApertura && pendienteApertura && puedeOperar && (
+        <Modal title="Abrir escrutinio" onClose={() => { if (!enviando) setConfirmarApertura(false); }}>
+          <div className={styles.modalCuerpo}>
+            <p>Vas a abrir el escrutinio de <strong>{edicion.nombre}</strong>. El Escribano y Administración podrán consultar las notas. La apertura es irreversible y quedará registrada.</p>
+            {errorModal && <p role="alert">{errorModal}</p>}
+            <div className={styles.modalAcciones}>
+              <button type="button" disabled={enviando} onClick={() => setConfirmarApertura(false)}>Cancelar</button>
+              <button type="button" disabled={enviando} onClick={ejecutarApertura}>Confirmar apertura</button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {confirmarCalculo && (
         <Modal title="Confirmar cálculo de resultados" onClose={() => { if (!enviando) { setErrorModal(""); setConfirmarCalculo(false); } }}>
           <div className={styles.modalCuerpo}>

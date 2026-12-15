@@ -128,7 +128,7 @@ const rubro = {
   noEncontrado: "rubro_inexistente",
   seleccion: `t.id, t.codigo, t.nombre, t.tipo_sujeto, t.evaluable, t.suma_a_comparsa, t.tipo_rubro,
     t.nominados_maximos, t.nominados_maximos_por_comparsa, t.permite_no_presentado, t.orden, t.categoria_id,
-    t.padre_id, t.puestos_premiados,
+    t.padre_id, t.puestos_premiados, t.modalidad_calculo, t.reina_infantil,
     ARRAY(SELECT re.especialidad_id FROM rubro_especialidad re
            WHERE re.rubro_version_id = t.id ORDER BY re.especialidad_id) AS especialidad_ids`,
   aDominio: (fila) => ({
@@ -139,6 +139,8 @@ const rubro = {
     evaluable: fila.evaluable,
     sumaAComparsa: fila.suma_a_comparsa,
     tipoRubro: fila.tipo_rubro,
+    modalidadCalculo: fila.modalidad_calculo,
+    reinaInfantil: fila.reina_infantil,
     nominadosMaximos: fila.nominados_maximos,
     nominadosMaximosPorComparsa: fila.nominados_maximos_por_comparsa,
     permiteNoPresentado: fila.permite_no_presentado,
@@ -158,6 +160,20 @@ const rubro = {
     const tipoRubro = datos.tipoRubro ?? null;
     if (tipoRubro !== null && !tiposDeRubro.has(tipoRubro)) {
       throw new ErrorConfiguracion("tipo_rubro_invalido", "El tipo de rubro debe ser NOMINATIVO o ALEATORIO.");
+    }
+    const modalidad = datos.modalidadCalculo ?? null;
+    const reinaInfantil = booleanoOpcional(datos.reinaInfantil, false, "reina_infantil_invalida");
+    if (reinaInfantil && (padreId || tipoSujeto !== "PERSONA" || modalidad !== "FIJO_INDIVIDUAL")) {
+      throw new ErrorConfiguracion("reina_infantil_invalida", "Reina Infantil requiere una raíz fija individual de tipo persona.");
+    }
+    const aleatorio = modalidad === "ALEATORIO";
+    const aporte = booleanoOpcional(datos.sumaAComparsa, !aleatorio, "suma_a_comparsa_invalida");
+    if (modalidad !== null && (
+      padreId || !["FIJO_GENERAL", "FIJO_INDIVIDUAL", "ALEATORIO"].includes(modalidad)
+      || aleatorio !== (tipoRubro === "ALEATORIO") || aporte === aleatorio
+    )) {
+      throw new ErrorConfiguracion("modalidad_calculo_invalida",
+        "Solo las raíces tienen modalidad. Los fijos suman a comparsa y los aleatorios no.");
     }
     const nominadosMaximos = enteroOpcional(datos.nominadosMaximos, "nominados_invalidos", "Los nominados deben ser un entero positivo.");
     const nominadosMaximosPorComparsa = enteroOpcional(
@@ -189,7 +205,9 @@ const rubro = {
       nombre: normalizarNombre(datos.nombre),
       tipo_sujeto: tipoSujeto,
       evaluable: booleanoOpcional(datos.evaluable, true, "evaluable_invalido"),
-      suma_a_comparsa: booleanoOpcional(datos.sumaAComparsa, true, "suma_a_comparsa_invalida"),
+      suma_a_comparsa: aporte,
+      modalidad_calculo: modalidad,
+      reina_infantil: reinaInfantil,
       tipo_rubro: tipoRubro,
       nominados_maximos: nominadosMaximos,
       nominados_maximos_por_comparsa: nominadosMaximosPorComparsa,

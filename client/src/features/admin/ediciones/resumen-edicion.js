@@ -40,10 +40,10 @@ export const ETIQUETA_ESTADO_PASO = {
 
 const ULTIMO_PASO = PASOS_EDICION.length - 1;
 
-// Un paso se cumple cuando: hay noches y especialidades; hay rubros y todos tienen
-// especialidad; hay comparsas; y la edición está abierta (o cerrada). Las categorías
-// son opcionales; publicar el reglamento corresponde al paso 4.
-export function estadosDePasos({ estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad }) {
+// Solo las hojas reciben especialidades; la modalidad se define en la raíz.
+export function estadosDePasos({
+  estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad, rubrosSinModalidad, exigirModalidad,
+}) {
   const conteosConocidos = [noches, especialidades, comparsas, rubros, rubrosSinEspecialidad]
     .every((n) => typeof n === "number");
   if (!conteosConocidos) return null;
@@ -51,7 +51,7 @@ export function estadosDePasos({ estado, noches, especialidades, comparsas, rubr
   const abierta = estado === "OPEN" || estado === "CLOSED";
   const cumplidos = [
     noches > 0 && especialidades > 0,
-    rubros > 0 && rubrosSinEspecialidad === 0,
+    rubros > 0 && rubrosSinEspecialidad === 0 && (!exigirModalidad || rubrosSinModalidad === 0),
     comparsas > 0,
     abierta,
   ];
@@ -94,9 +94,11 @@ async function resumirRubros(api, edicionId, versionId, signal) {
     const resultado = await api.listarRubros(edicionId, versionId, signal);
     const items = resultado?.ok && Array.isArray(resultado.cuerpo?.items) ? resultado.cuerpo.items : null;
     if (!items) return { rubros: null, rubrosSinEspecialidad: null };
+    const padres = new Set(items.map((r) => r.padreId).filter(Boolean));
     return {
       rubros: items.length,
-      rubrosSinEspecialidad: items.filter((rubro) => !Array.isArray(rubro.especialidadIds) || rubro.especialidadIds.length === 0).length,
+      rubrosSinEspecialidad: items.filter((r) => !padres.has(r.id) && !r.especialidadIds?.length).length,
+      rubrosSinModalidad: items.filter((r) => !r.padreId && !r.modalidadCalculo).length,
     };
   } catch {
     return { rubros: null, rubrosSinEspecialidad: null };

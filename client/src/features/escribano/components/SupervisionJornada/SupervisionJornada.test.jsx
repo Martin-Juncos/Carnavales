@@ -249,6 +249,18 @@ test("live polling refreshes SupervisionJornada every 5 seconds", async () => {
   }
 });
 
+test("2027 oculta impresión individual y lote con la noche abierta", async () => {
+  const api = {
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: supervisionEnVivo }),
+    emitirActaPlanillaJornada: vi.fn(), descargarLoteActasJornada: vi.fn(),
+  };
+  render(<SupervisionJornada api={api} evento={evento} noches={noches} nocheSeleccionadaId="n-1" />);
+  await screen.findByRole("tabpanel");
+  fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
+  expect(screen.queryByRole("button", { name: /Imprimir lote|Emitir acta/ })).toBeNull();
+  expect(screen.getByText(/PDF se habilitan al cerrar la jornada/)).toBeVisible();
+});
+
 test("Custodia emite acta individual con confirmación, conserva operationId al reintentar, descarga, verifica y emite lote sin exponer puntajes", async () => {
   const emitirActaPlanillaJornada = vi.fn()
     .mockRejectedValueOnce(new TypeError("Fallo de red"))
@@ -292,7 +304,9 @@ test("Custodia emite acta individual con confirmación, conserva operationId al 
   const listarActasJornada = vi.fn().mockResolvedValue({ ok: true, cuerpo: { items: [] } });
 
   const api = {
-    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: supervisionEnVivo }),
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: {
+      ...supervisionEnVivo, noche: { ...supervisionEnVivo.noche, estado: "CLOSED" },
+    } }),
     verificarCustodiaPlanilla: vi.fn(),
     listarActasJornada,
     emitirActaPlanillaJornada,

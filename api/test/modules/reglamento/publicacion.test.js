@@ -105,11 +105,11 @@ async function pedir(base, ruta, { metodo = "GET", usuario = admin, cuerpo } = {
 
 const prefijo = `/${edicion}/versiones/${version}`;
 
-async function configurarRubro(pool) {
+async function configurarRubro(pool, modalidad = "FIJO_GENERAL") {
   await pool.query(
-    `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, orden)
-     VALUES ($1, $2, $3, 'R1', 'Carro', 'CARRO', 1)`,
-    [rubro, version, edicion],
+    `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, orden, modalidad_calculo)
+     VALUES ($1, $2, $3, 'R1', 'Carro', 'CARRO', 1, $4)`,
+    [rubro, version, edicion, modalidad],
   );
   await pool.query(
     `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
@@ -134,6 +134,40 @@ test("el checklist identifica escala faltante y especialidades vacías; no publi
     });
     const { rows } = await pool.query("SELECT estado FROM version_reglamento WHERE id = $1", [version]);
     assert.equal(rows[0].estado, "BORRADOR");
+  });
+});
+
+test("Reina Infantil exige subrubros de persona al publicar, incluso por SQL", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await configurarRubro(pool, "FIJO_INDIVIDUAL");
+    await pool.query("UPDATE rubro_version SET tipo_sujeto = 'PERSONA', reina_infantil = true WHERE id = $1", [rubro]);
+    await conServidor(appPublicacion(pool), async (base) => {
+      const lista = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.ok(lista.cuerpo.bloqueantes.some((b) => b.codigo === "reina_infantil_invalida"));
+    });
+    await assert.rejects(pool.query(
+      `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2,
+         publicada_en = CURRENT_TIMESTAMP WHERE id = $1`, [version, admin],
+    ), { code: "23514", constraint: "publicacion_reina_infantil" });
+  });
+});
+
+test("2027 exige modalidad al publicar sin inferirla del tipo de sujeto", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await configurarRubro(pool, null);
+    await pool.query("INSERT INTO escala_puntaje_version (version_id, edicion_id, minimo, maximo) VALUES ($1,$2,1,5)", [version, edicion]);
+    await conServidor(appPublicacion(pool), async (base) => {
+      const lista = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.ok(lista.cuerpo.bloqueantes.some((b) => b.codigo === "rubro_sin_modalidad_calculo" && b.elementoId === rubro));
+      const intento = await pedir(base, `${prefijo}/publicar`, { metodo: "POST" });
+      assert.equal(intento.cuerpo.error, "publicacion_con_bloqueantes");
+      await assert.rejects(pool.query(
+        `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2,
+           publicada_en = CURRENT_TIMESTAMP WHERE id = $1`, [version, admin],
+      ), { code: "23514", constraint: "publicacion_modalidades_completas" });
+    });
   });
 });
 
@@ -271,8 +305,8 @@ test("el checklist exime al padre de especialidades, bloquea si tiene especialid
       [version, edicion],
     );
     await pool.query(
-      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
-       VALUES ($1, $2, $3, 'PAD', 'Escuadras', 'COMPARSA', NULL, false, 1)`,
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden, modalidad_calculo)
+       VALUES ($1, $2, $3, 'PAD', 'Escuadras', 'COMPARSA', NULL, false, 1, 'FIJO_GENERAL')`,
       [rubro, version, edicion],
     );
     const hijoId = "60000000-0000-0000-0000-000000000099";

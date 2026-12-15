@@ -110,6 +110,34 @@ async function crearRubro(base, extra = {}) {
   return respuesta.cuerpo;
 }
 
+test("modalidad independiente de nominación, coherente con aporte y jerarquía", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const raiz = await crearRubro(base, { modalidadCalculo: "FIJO_GENERAL" });
+      assert.equal(raiz.modalidadCalculo, "FIJO_GENERAL");
+      const editar = (cuerpo) => pedir(base, `${rutaRubros}/${raiz.id}`, { metodo: "PATCH", cuerpo });
+      for (const cuerpo of [
+        { modalidadCalculo: "OTRA" }, { modalidadCalculo: "ALEATORIO" }, { sumaAComparsa: false },
+      ]) {
+        assert.equal((await editar(cuerpo)).cuerpo.error, "modalidad_calculo_invalida");
+      }
+      const cambio = await editar({ modalidadCalculo: "FIJO_INDIVIDUAL" });
+      assert.equal(cambio.cuerpo.tipoRubro, "NOMINATIVO");
+      assert.equal((await editar({ nombre: "Nuevo" })).cuerpo.modalidadCalculo, "FIJO_INDIVIDUAL");
+      const aleatorio = await crearRubro(base, {
+        codigo: "R2", orden: 2, tipoRubro: "ALEATORIO", nominadosMaximos: 3, modalidadCalculo: "ALEATORIO",
+      });
+      assert.equal(aleatorio.sumaAComparsa, false);
+      assert.equal((await editar({ padreId: aleatorio.id })).cuerpo.error, "modalidad_calculo_invalida");
+      assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "TRAJE" })).cuerpo.error, "reina_infantil_invalida");
+      assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "PERSONA" })).cuerpo.reinaInfantil, true);
+      await assert.rejects(pool.query("UPDATE rubro_version SET suma_a_comparsa = true WHERE id = $1", [aleatorio.id]),
+        { code: "23514" });
+    });
+  });
+});
+
 test("un rubro se crea, se lista y se modifica conservando el resto de sus datos", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -353,7 +381,7 @@ test("agregar una especialidad conserva las filas de la especialidad existente",
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appReglamento(pool), async (base) => {
-      const rubro = await crearRubro(base);
+      const rubro = await crearRubro(base, { modalidadCalculo: "FIJO_GENERAL" });
       const ruta = `${rutaRubros}/${rubro.id}/especialidades`;
       await pedir(base, ruta, { metodo: "PUT", cuerpo: { especialidadIds: [especialidadDos] } });
       const { rows: [comparsa] } = await pool.query(
@@ -515,11 +543,15 @@ test("con la versión publicada no se escribe, pero sí se consulta", { skip }, 
       const listado = await pedir(base, `${rutaPublicada}/rubros`);
       assert.equal(listado.status, 200);
 
-      const rubroPublicable = await crearRubro(base, { codigo: "P1", orden: 1 });
+      const rubroPublicable = await crearRubro(base, { codigo: "P1", orden: 1, modalidadCalculo: "FIJO_GENERAL" });
       await pool.query(
         `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = CURRENT_TIMESTAMP WHERE id = $1`,
         [versionBorrador, admin],
       );
+      const cambio = await pedir(base, `${rutaRubros}/${rubroPublicable.id}`, {
+        metodo: "PATCH", cuerpo: { modalidadCalculo: "FIJO_INDIVIDUAL" },
+      });
+      assert.equal(cambio.cuerpo.error, "version_no_borrador");
       const reordenada = await pedir(base, `${rutaRubros}/orden`, {
         metodo: "PUT",
         cuerpo: { items: [{ rubroId: rubroPublicable.id, orden: 2 }] },

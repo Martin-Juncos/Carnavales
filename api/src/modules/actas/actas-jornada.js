@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
+import { registrarAuditoria } from "../../shared/auditoria.js";
 import {
   construirContenidoActaJornada,
   ensamblarLotePdf,
@@ -191,6 +192,12 @@ async function emitirActaParaPlanilla(client, { edicion, noche, planilla, actorI
   return { acta: dto, pdfBuffer };
 }
 
+function exigirCustodia(anio, estado) {
+  if (anio === 2027 && estado !== "CLOSED") {
+    throw new ErrorActaJornada("noche_no_habilitada", "Los PDF de custodia requieren una jornada cerrada.", 409);
+  }
+}
+
 async function bloquearNocheYEdicion(client, edicionId, nocheId) {
   // Orden canónico de bloqueos: noche FOR SHARE -> edicion FOR SHARE (evita 40P01).
   const { rows: [noche] } = await client.query(
@@ -211,6 +218,7 @@ async function bloquearNocheYEdicion(client, edicionId, nocheId) {
   if (!noche || noche.tipo !== "COMPETENCIA") {
     throw new ErrorActaJornada("noche_inexistente", "La noche competitiva no existe en la edición.", 404);
   }
+  exigirCustodia(edicion.anio, noche.estado);
   if (noche.estado !== "OPEN" && noche.estado !== "CLOSED") {
     throw new ErrorActaJornada(
       "noche_no_habilitada",
@@ -248,6 +256,7 @@ export async function generarActaPlanillaJornada(pool, { edicionId, nocheId, pla
       [edicionNorm],
     );
 
+    const { edicion, noche } = await bloquearNocheYEdicion(client, edicionNorm, nocheNorm);
     const existente = await leerActaJornada(client, "a.operation_id = $1", [operationId]);
     if (existente) {
       if (
@@ -261,8 +270,6 @@ export async function generarActaPlanillaJornada(pool, { edicionId, nocheId, pla
       await client.query("COMMIT");
       return { repetida: true, acta: existente.dto };
     }
-
-    const { edicion, noche } = await bloquearNocheYEdicion(client, edicionNorm, nocheNorm);
 
     const { rows: [planilla] } = await client.query(
       `SELECT pr.id, pr.operation_id, pr.asignacion_id, pr.version_id, pr.hash_contenido, pr.recibida_en,
@@ -308,7 +315,7 @@ export async function listarActasJornada(pool, { edicionId, nocheId }) {
   const nocheNorm = uuidRequerido(nocheId, "noche_inexistente", "La noche competitiva no existe en la edición.", 404);
 
   const { rows: [noche] } = await pool.query(
-    `SELECT n.id
+    `SELECT n.id, n.estado, e.anio
        FROM noche n
        JOIN edicion e ON e.id = n.edicion_id
       WHERE n.id = $1 AND n.edicion_id = $2 AND n.tipo = 'COMPETENCIA'
@@ -319,6 +326,7 @@ export async function listarActasJornada(pool, { edicionId, nocheId }) {
     throw new ErrorActaJornada("noche_inexistente", "La noche competitiva no existe en la edición.", 404);
   }
 
+  exigirCustodia(noche.anio, noche.estado);
   const { rows } = await pool.query(
     `${seleccionActaJornada}
       WHERE a.edicion_id = $1 AND a.noche_id = $2
@@ -334,7 +342,8 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
   const actaNorm = uuidRequerido(actaId, "acta_inexistente", "El acta solicitada no existe.", 404);
 
   const { rows: [fila] } = await pool.query(
-    `SELECT a.id, a.numero, a.contenido, a.hash_sha256, a.content_type
+    `SELECT a.id, a.numero, a.hash_sha256, a.content_type, e.anio, n.estado,
+            CASE WHEN e.anio <> 2027 OR n.estado = 'CLOSED' THEN a.contenido END AS contenido
        FROM acta_planilla_jornada a
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion e ON e.id = a.edicion_id
@@ -345,11 +354,15 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
   if (!fila) {
     throw new ErrorActaJornada("acta_inexistente", "El acta solicitada no existe.", 404);
   }
+  exigirCustodia(fila.anio, fila.estado);
   return fila;
 }
 
-export async function descargarActaJornada(pool, { edicionId, nocheId, actaId }) {
+export async function descargarActaJornada(pool, { edicionId, nocheId, actaId, actorId }) {
   const fila = await leerArchivoActaJornada(pool, { edicionId, nocheId, actaId });
+  await registrarAuditoria(pool, {
+    actorId, operacion: "acta_jornada_descargada", entidadTipo: "acta_planilla_jornada", entidadId: fila.id, edicionId,
+  });
   return {
     contenido: fila.contenido,
     sha256: fila.hash_sha256,
@@ -410,7 +423,7 @@ export async function generarLoteActasJornada(pool, { edicionId, nocheId, actorI
     const actorNombre = actor?.nombre ?? actorId;
 
     const { rows: existentesFilas } = await client.query(
-      `SELECT DISTINCT ON (planilla_id) planilla_id, numero, contenido
+      `SELECT DISTINCT ON (planilla_id) id, planilla_id, numero, contenido
          FROM acta_planilla_jornada
         WHERE edicion_id = $1 AND noche_id = $2
         ORDER BY planilla_id, numero DESC`,
@@ -420,10 +433,12 @@ export async function generarLoteActasJornada(pool, { edicionId, nocheId, actorI
 
     const buffers = [];
     const numeros = [];
+    const actaIds = [];
     for (const planilla of planillas) {
       const existente = existentesPorPlanilla.get(planilla.id);
       if (existente) {
         buffers.push(existente.contenido);
+        actaIds.push(existente.id);
         numeros.push(existente.numero);
       } else {
         const { acta, pdfBuffer } = await emitirActaParaPlanilla(client, {
@@ -435,12 +450,19 @@ export async function generarLoteActasJornada(pool, { edicionId, nocheId, actorI
           operationId: randomUUID(),
         });
         buffers.push(pdfBuffer);
+        actaIds.push(acta.id);
         numeros.push(acta.numero);
       }
     }
 
-    await client.query("COMMIT");
     const contenido = await ensamblarLotePdf(buffers);
+    await client.query(
+      `INSERT INTO auditoria (actor_id, operacion, entidad_tipo, entidad_id, edicion_id)
+       SELECT $1, 'acta_jornada_descargada_lote', 'acta_planilla_jornada', id::text, $2
+         FROM unnest($3::uuid[]) AS documentos(id)`,
+      [actorId, edicionNorm, actaIds],
+    );
+    await client.query("COMMIT");
     return {
       contenido,
       cantidad: buffers.length,

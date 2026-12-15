@@ -34,6 +34,31 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     });
   }
 
+  if (version.estado === "BORRADOR") {
+    const { rows: [reina] } = await pool.query("SELECT reina_infantil_valida($1) AS valida", [versionId]);
+    if (!reina.valida) {
+      bloqueantes.push({
+        codigo: "reina_infantil_invalida",
+        mensaje: "Configurá una sola Reina Infantil con uno o dos subrubros de persona, uno por traje, y una candidata por comparsa.",
+        enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros`,
+      });
+    }
+    const { rows } = await pool.query(
+      `SELECT r.id, r.nombre FROM rubro_version r JOIN edicion e ON e.id = r.edicion_id
+        WHERE r.version_id = $1 AND r.edicion_id = $2 AND e.anio = 2027
+          AND r.padre_id IS NULL AND r.modalidad_calculo IS NULL ORDER BY r.orden`,
+      [versionId, edicionId],
+    );
+    for (const rubro of rows) {
+      bloqueantes.push({
+        codigo: "rubro_sin_modalidad_calculo",
+        elementoId: rubro.id,
+        mensaje: `Elegí la modalidad de cálculo de «${rubro.nombre}» en Reglamento.`,
+        enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
+      });
+    }
+  }
+
   const { rows: rubrosSinEspecialidad } = await pool.query(
     `SELECT rv.id, rv.codigo, rv.nombre
        FROM rubro_version rv

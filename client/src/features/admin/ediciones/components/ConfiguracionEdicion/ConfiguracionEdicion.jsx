@@ -148,7 +148,10 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
     && versionActiva.estado !== "BORRADOR"
     && typeof api.crearVersionDesdePublicada === "function";
-  const pasos = estadosDePasos({ estado: estadoActual, ...resumen });
+  const pasos = estadosDePasos({
+    estado: estadoActual, ...resumen,
+    exigirModalidad: edicion.anio === 2027 && versionActiva?.estado === "BORRADOR",
+  });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);
 

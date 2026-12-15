@@ -79,8 +79,21 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 | `GET` / `POST` | `categorias` | Lista o crea una categoría de agrupación de rubros (`{ "nombre", "orden" }`), migración `0033`. |
 | `PATCH` / `DELETE` | `categorias/:categoriaId` | Modifica nombre u orden, o borra una categoría sin rubros asignados. |
 
-- Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo/general);
+- Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo);
   un rubro `ALEATORIO` exige `nominadosMaximosPorComparsa` o `nominadosMaximos` (R7: configurable). La interfaz web configura `nominadosMaximosPorComparsa` (migración `0030`).
+- `GET`, `POST` y `PATCH` de rubros incluyen `modalidadCalculo` (`0045`). Solo las raíces pueden declararla. Los subrubros llevan `null` y se suman a su padre. Al convertir una raíz en hija, enviar también `modalidadCalculo: null`.
+  - `FIJO_INDIVIDUAL` (promedio de tres noches) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`, `sumaAComparsa: true`.
+  - `ALEATORIO` (promedio de tres noches): `tipoRubro: "ALEATORIO"`, `sumaAComparsa: false`.
+  - Al crear con modalidad, el aporte se completa si se omite. `PATCH` conserva campos omitidos: al cambiar entre fijo y aleatorio enviar juntos modalidad, tipo, aporte y cupo correspondiente. Valores o combinaciones incompatibles: `400 modalidad_calculo_invalida`.
+  - Se admite `null` en borrador. Para `edicion.anio = 2027` el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - El [motor 2027](resultados-api.md) divide por las noches válidas si hay suspensión.
+  - `reinaInfantil` (`0046`, booleano, por defecto `false`) identifica la excepción
+    del §417. Solo una raíz `FIJO_INDIVIDUAL` de `PERSONA` puede activarla
+    (`400 reina_infantil_invalida`). Al publicar se exige uno o dos hijos
+    directos evaluables de `PERSONA` sin descendientes, uno por traje, y
+    como máximo una persona distinta por comparsa en esas filas no excluidas.
+    El checklist informa `reina_infantil_invalida` si la estructura es incorrecta.
+    Cada traje se promedia aparte; se toma el mejor en lugar de sumarlos.
 - Jerarquía padre-hijo y puestos premiados (migraciones `0014` y `0044`): un rubro puede referenciar opcionalmente a otro de la misma versión vía `padreId` (`null` en rubros raíz). Un rubro con filas ya generadas en planilla no puede recibir sub-rubros (`409 rubro_con_filas`), se rechazan auto-referencias (`400 rubro_padre_invalido`) y ciclos (`409 rubro_jerarquia_ciclica`). Los rubros padre con sub-rubros no admiten especialidades directas (`409 rubro_con_subitems`) y suman sus hijos en el cálculo. Los rubros raíz definen `puestosPremiados` entero entre `1` y `10` (por defecto `1`; p. ej. `3` para Reina y Princesas), validado con `400 puestos_premiados_invalidos`.
 - En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.

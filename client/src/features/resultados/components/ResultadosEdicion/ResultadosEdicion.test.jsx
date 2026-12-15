@@ -211,6 +211,23 @@ test("after recalculating, choosing an older snapshot reloads it", async () => {
   expect(api.obtenerResultadosEdicion).toHaveBeenLastCalledWith("e1", "calc1");
 });
 
+test("el Escribano confirma la apertura antes de poder calcular", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const api = {
+    abrirEscrutinio: vi.fn().mockResolvedValue({ ok: true }),
+    obtenerResultadosEdicion: vi.fn()
+      .mockResolvedValueOnce({ ok: false, cuerpo: { error: "escrutinio_no_abierto", mensaje: "Pendiente de apertura" } })
+      .mockResolvedValue({ ok: true, cuerpo: { edicion, snapshots: [], activo: null } }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir escrutinio" }));
+  expect(screen.queryByText("Calcular resultados")).toBeNull();
+  expect(api.abrirEscrutinio).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar apertura" }));
+  expect(await screen.findByText("Calcular resultados")).toBeVisible();
+  expect(api.abrirEscrutinio).toHaveBeenCalledWith("e1");
+});
+
 test("el podio muestra Reina, princesas y comparsa ganadora según los rankings publicados", async () => {
   const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
   const snapshot = {
@@ -223,7 +240,8 @@ test("el podio muestra Reina, princesas y comparsa ganadora según los rankings 
     rubros: [{
       rubro: { id: "r1", codigo: "R1", nombre: "Reina del Carnaval" },
       resultados: [
-        { sujeto: { id: "s1", nombre: "Ester" }, comparsa: { nombre: "Aymara" }, posicion: 1, puntajeArtistico: 15, descuentoRubro: 0, puntajeNeto: 15 },
+        { sujeto: { id: "s1", nombre: "Ester" }, comparsa: { nombre: "Aymara" }, posicion: 1, puntajeArtistico: 15, descuentoRubro: 0, puntajeNeto: 15,
+          detalle: { noches: [{ total: 14 }, { total: 15 }, { total: 16 }], divisor: 3 } },
         { sujeto: { id: "s2", nombre: "María" }, comparsa: { nombre: "Poramba" }, posicion: 2, puntajeArtistico: 14, descuentoRubro: 0, puntajeNeto: 14 },
         { sujeto: { id: "s3", nombre: "Ana" }, comparsa: { nombre: "Aymara" }, posicion: 3, puntajeArtistico: 13, descuentoRubro: 0, puntajeNeto: 13 },
       ],
@@ -236,6 +254,7 @@ test("el podio muestra Reina, princesas y comparsa ganadora según los rankings 
   }} edicion={edicion} />);
 
   const podio = await screen.findByRole("region", { name: "Podio oficial" });
+  expect(screen.getByText("(14 + 15 + 16) ÷ 3")).toBeVisible();
   expect(within(podio).getByRole("heading", { name: "Reina del Carnaval" })).toBeVisible();
   expect(within(podio).getByText(/Ester · Aymara/)).toBeVisible();
   expect(within(podio).getByText("Primera Princesa")).toBeVisible();

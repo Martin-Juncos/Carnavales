@@ -198,7 +198,8 @@ export function SupervisionJornada({
 
     setRefrescando(true);
     const estadoActual = datosRef.current?.noche?.estado ?? nocheActiva.estado;
-    const consultoActas = estadoActual !== "DRAFT" && typeof api.listarActasJornada === "function";
+    const admiteActas = (estado) => evento.anio === 2027 ? estado === "CLOSED" : estado !== "DRAFT";
+    const consultoActas = admiteActas(estadoActual) && typeof api.listarActasJornada === "function";
     const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal);
     const promesaActas = consultoActas
       ? api.listarActasJornada(evento.id, nocheActiva.id, controller.signal).catch(() => null)
@@ -212,7 +213,7 @@ export function SupervisionJornada({
         setDatos(resSup.cuerpo);
         if (resActas?.ok && Array.isArray(resActas.cuerpo?.items)) {
           setActasJornada(resActas.cuerpo.items);
-        } else if (!consultoActas && resSup.cuerpo.noche.estado !== "DRAFT" && typeof api.listarActasJornada === "function") {
+        } else if (!consultoActas && admiteActas(resSup.cuerpo.noche.estado) && typeof api.listarActasJornada === "function") {
           const resActasTardias = await api
             .listarActasJornada(evento.id, nocheActiva.id, controller.signal)
             .catch(() => null);
@@ -243,7 +244,7 @@ export function SupervisionJornada({
       vigente = false;
       controller.abort();
     };
-  }, [api, evento?.id, nocheActiva?.id, pulso, intentoManual]);
+  }, [api, evento?.id, evento?.anio, nocheActiva?.id, pulso, intentoManual]);
 
   async function verificarCustodia(planillaId) {
     if (!evento?.id || !nocheActiva?.id || !planillaId || typeof api.verificarCustodiaPlanilla !== "function") return;
@@ -457,6 +458,7 @@ export function SupervisionJornada({
 
   const estadoNoche = ESTADO_NOCHE[datos?.noche?.estado ?? nocheActiva.estado] ?? ESTADO_NOCHE.DRAFT;
   const planillas = datos?.planillas ?? [];
+  const pdfHabilitado = evento?.anio !== 2027 || datos?.noche?.estado === "CLOSED";
   const resumen = datos?.resumen ?? {
     enCarga: 0,
     confirmadas: 0,
@@ -841,10 +843,12 @@ export function SupervisionJornada({
                     <div>
                       <h3 className={styles.sectionTitle}>Custodia oficial de planillas</h3>
                       <p className={styles.sectionLead}>
-                        Registro inmutable con verificación criptográfica SHA-256 sobre los votos recibidos y emisión de actas individuales para firma manuscrita.
+                        {pdfHabilitado
+                          ? "Cada descarga queda registrada. Retirá las copias de inmediato, recabá firma y aclaración y lacrá el sobre con los representantes."
+                          : "Los PDF se habilitan al cerrar la jornada. Podés verificar la integridad de las planillas sin consultar las notas."}
                       </p>
                     </div>
-                    {resumen.confirmadas > 0 && typeof api.descargarLoteActasJornada === "function" && (
+                    {pdfHabilitado && resumen.confirmadas > 0 && typeof api.descargarLoteActasJornada === "function" && (
                       <button
                         type="button"
                         className={styles.btnPrimary}
@@ -880,7 +884,7 @@ export function SupervisionJornada({
                         const enCustodia = item.custodia.estado === "EN_CUSTODIA";
                         const planillaId = item.custodia.planillaId;
                         const estadoVerif = planillaId ? verificaciones[planillaId] : null;
-                        const actasDePlanilla = planillaId
+                        const actasDePlanilla = pdfHabilitado && planillaId
                           ? actasJornada.filter((acta) => acta.planillaId === planillaId)
                           : [];
                         return (
@@ -916,7 +920,7 @@ export function SupervisionJornada({
                                   >
                                     {estadoVerif?.cargando ? "Verificando…" : "Verificar SHA-256"}
                                   </button>
-                                  {typeof api.emitirActaPlanillaJornada === "function" && (
+                                  {pdfHabilitado && typeof api.emitirActaPlanillaJornada === "function" && (
                                     <button
                                       type="button"
                                       className={styles.btnPrimary}
@@ -1055,7 +1059,7 @@ export function SupervisionJornada({
         </>
       ) : null}
 
-      {modalEmision && (
+      {pdfHabilitado && modalEmision && (
         <Modal
           title="Emitir acta de registro de votación"
           tone="info"
@@ -1097,7 +1101,7 @@ export function SupervisionJornada({
         </Modal>
       )}
 
-      {confirmarLote && (
+      {pdfHabilitado && confirmarLote && (
         <Modal
           title="Imprimir lote de actas de la jornada"
           tone="info"

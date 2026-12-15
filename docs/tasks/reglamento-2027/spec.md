@@ -1,6 +1,8 @@
-# Feature diferido: reglas de puntuación pendientes del reglamento 2027
+# Reglamento 2027: reglas aprobadas y pendientes
 
-**Estado:** base v1 aprobada el 2026-11-24; ajuste final diferido hasta disponer del reglamento 2027 definitivo.
+[Plan P0: cálculo y secreto del voto](plan-p0.md) · P0.1–P0.3 implementados para los casos definidos. Pendientes: selección D24 para carros y múltiples sujetos y ensayo de custodia en papel.
+
+**Estado al 2026-12-14:** el responsable confirmó la aprobación del texto anterior al encabezado rojo «PROCEDIMIENTO PARA LA PUNTUACION DEL JURADO». Ese encabezado y todo lo posterior siguen en borrador. Ver [auditoría del tramo aprobado](auditoria-proyecto-2027.md). La base v1 y las decisiones R1–R11 de abajo describen el antecedente de implementación, no la aprobación integral de las reglas 2027.
 
 **Motivo:** el usuario no cuenta todavía con el reglamento 2027 definitivo. El 2026-11-24 se decidió adoptar formalmente la base Goya (titulada 2026) junto con las reglas ya confirmadas (`D22`, `D24`, `D13`, `D14`) como motor de cálculo v1, manteniendo los parámetros configurables por versión de reglamento para adaptarlos cuando exista el texto definitivo 2027.
 

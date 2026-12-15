@@ -8,14 +8,53 @@ diseño funcional de Carnavales 2027. Las preguntas no presuponen una respuesta.
 Cuando una regla ya está confirmada en `AGENTS.md`, se registra como tal y no se
 reabre aquí salvo que se quiera cambiarla expresamente.
 
+## D15 para 2027 · custodia y escrutinio (14/12/2026)
+
+Fuente: decisiones expresas del responsable durante [P0.3](../tasks/reglamento-2027/plan-p0.md)
+sobre §§40 y 105–106. Para el año 2027, `0047` sustituye la excepción
+del 09/12 y el acceso automático por cierre total descritos en el historial v1.
+
+- La noche debe estar `CLOSED` para que el Escribano acceda a los PDF
+  individuales o al lote de esa noche. Las notas quedan bajo su custodia
+  para impresión, firmas y lacrado. La supervisión solo presenta estados,
+  avance e integridad. Una suspensión no es un cierre.
+- Auditar cada entrega por servidor, incluidas repeticiones y cada documento
+  del lote, con actor, acción, instante y documento. No se exige motivo.
+- Tras el cierre total, el Escribano abre expresamente el escrutinio. Recién
+  entonces pueden Escribano y Administrador consultar notas y resultados.
+  Solo Escribano calcula, registra resoluciones, publica y emite actas.
+  El Jurado conserva su flujo propio y no accede al escrutinio.
+- La [guía de custodia](../user-guide.md#custodia-de-planillas-en-2027)
+  distingue entrega digital y control físico. El ensayo en papel sigue pendiente.
+
+## Cálculo 2027 · aclaraciones del 14/12/2026
+
+Fuente: respuestas del responsable del proyecto durante [P0.2](../tasks/reglamento-2027/plan-p0.md)
+y transcripción del §417, antes del corte rojo. Estas precisiones operativas
+no aprueban el borrador posterior ni sustituyen las decisiones históricas de v1.
+
+- Sumar y comparar valores exactos, incluidos empates. Mostrar dos decimales
+  redondeando mitades hacia arriba. Tres aportes de 10/3 dan 10,00.
+- Promediar por noches puntuables válidas, excluyendo suspendidas. Un cero
+  explícito cuenta; una fila faltante en una noche válida bloquea.
+- Habilitar los casos definidos. Queda para la COC la combinación con D24
+  de carros con aporte y fijos con varios sujetos de una comparsa.
+- §417: una candidata por comparsa, una fila por traje y especialidad para
+  la misma persona, uno o dos trajes en todas las noches válidas. Se compara
+  el promedio completo de cada traje. El mayor representa a la candidata
+  en el premio y aporta una vez. Ejemplo: 5/3/5 frente a 3/5/3 da 13/3.
+  El espaldar fijo que no lleva la figura sobre sí se evalúa como carro.
+  Edad de 4 a 11 años (categoría 2016), criterios artísticos y permanencia
+  sobre el carro son condiciones del texto; el motor no verifica esas condiciones.
+
 ## Reglas confirmadas que este cuestionario respeta
 
 - Para Carnavales 2027 se adoptó la escala de `1` a `5`; `No se presentó` es una
   decisión separada registrada con valor `0`.
 - Una puntuación confirmada es inmutable. No se editan ni eliminan votos
   confirmados por operaciones ordinarias.
-- Los totales se calculan por suma. Un ítem padre con hijos suma sus resultados;
-  no recibe nota manual.
+- El padre no recibe nota manual. En 2027 suma hijos por noche antes de aplicar
+  su modalidad, con la excepción de selección de traje del §417.
 - No se descarta automáticamente la nota más alta ni la más baja.
 - Las penalizaciones confirmadas descuentan puntos según la regla aplicable.
 - La PWA permite confirmar una planilla en el dispositivo sin conexión. Ese
