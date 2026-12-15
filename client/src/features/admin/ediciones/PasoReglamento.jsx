@@ -34,13 +34,111 @@ function etiquetaTipoSujeto(codigo) {
   return TIPOS_SUJETO.find((t) => t.codigo === codigo)?.etiqueta ?? codigo;
 }
 
+const MODALIDADES = {
+  FIJO_INDIVIDUAL: "Fijo individual · Promedio de noches válidas · Suma a la comparsa",
+  FIJO_GENERAL: "Fijo general · Suma de las noches · Suma a la comparsa",
+  ALEATORIO: "Aleatorio · Promedio de noches válidas · No suma a la comparsa",
+};
+
+function calculoDelRubro(datos) {
+  if (datos.padreId) return { modalidadCalculo: null, reinaInfantil: false };
+  const modalidadCalculo = datos.tipoRubro === "ALEATORIO" ? "ALEATORIO" : datos.modalidadFija || null;
+  if (!modalidadCalculo) return { modalidadCalculo: null, reinaInfantil: false };
+  const reinaInfantil = modalidadCalculo === "FIJO_INDIVIDUAL" && datos.tipoSujeto === "PERSONA" && !!datos.reinaInfantil;
+  return { modalidadCalculo, sumaAComparsa: modalidadCalculo !== "ALEATORIO", reinaInfantil };
+}
+
+function ModalidadCalculo({ datos, actualizar, guardando }) {
+  const id = useId();
+  if (datos.padreId) return <p className={styles.campoAyuda}>El rubro principal define cómo se computa este subrubro.</p>;
+  const { modalidadCalculo } = calculoDelRubro(datos);
+  return (
+    <div>
+      {datos.tipoRubro !== "ALEATORIO" && (
+        <label className={styles.edicionCampo}>
+          Modalidad de cálculo
+          <select
+            aria-label="Modalidad de cálculo"
+            aria-describedby={id}
+            value={datos.modalidadFija}
+            disabled={guardando}
+            onChange={(evento) => actualizar("modalidadFija", evento.target.value)}
+          >
+            <option value="">Pendiente de definir</option>
+            <option value="FIJO_INDIVIDUAL">Fijo individual</option>
+            <option value="FIJO_GENERAL">Fijo general</option>
+          </select>
+        </label>
+      )}
+      <p id={id} className={styles.campoAyuda}>
+        {MODALIDADES[modalidadCalculo] ?? "Elegí una modalidad antes de publicar el reglamento."}
+      </p>
+      {modalidadCalculo === "FIJO_INDIVIDUAL" && datos.tipoSujeto === "PERSONA" && (
+        <label>
+          <input type="checkbox" checked={!!datos.reinaInfantil} disabled={guardando}
+            onChange={(evento) => actualizar("reinaInfantil", evento.target.checked)} />
+          Reina Infantil: usar el mejor promedio de uno o dos trajes
+        </label>
+      )}
+    </div>
+  );
+}
+
 function describirParticipacion(rubro) {
-  if (rubro.tipoRubro !== "ALEATORIO") return "Compiten todas las comparsas";
-  if (rubro.nominadosMaximosPorComparsa) {
-    return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
+  if (rubro.tipoRubro === "ALEATORIO") {
+    if (rubro.nominadosMaximosPorComparsa) {
+      return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
+    }
+    if (rubro.nominadosMaximos) return `Solo nominados (hasta ${rubro.nominadosMaximos} en total)`;
+    return "Solo nominados";
   }
-  if (rubro.nominadosMaximos) return `Solo nominados (hasta ${rubro.nominadosMaximos} en total)`;
-  return "Solo nominados";
+  if (rubro.tipoRubro === null) return "Rubro fijo (compiten todas las comparsas)";
+  return "Compiten todas las comparsas";
+}
+
+function descendientesDe(rubroId, listaRubros) {
+  const hijosPorPadre = new Map();
+  for (const r of listaRubros) {
+    if (!r.padreId) continue;
+    if (!hijosPorPadre.has(r.padreId)) hijosPorPadre.set(r.padreId, []);
+    hijosPorPadre.get(r.padreId).push(r.id);
+  }
+  const visitados = new Set();
+  const pila = [rubroId];
+  while (pila.length > 0) {
+    const actual = pila.pop();
+    if (visitados.has(actual)) continue;
+    visitados.add(actual);
+    for (const hijo of hijosPorPadre.get(actual) ?? []) pila.push(hijo);
+  }
+  return visitados;
+}
+
+function ordenarJerarquicamente(listaGrupo) {
+  const idsEnGrupo = new Set(listaGrupo.map((r) => r.id));
+  const hijosPorPadre = new Map();
+  const raices = [];
+  for (const r of listaGrupo) {
+    if (r.padreId && idsEnGrupo.has(r.padreId)) {
+      if (!hijosPorPadre.has(r.padreId)) hijosPorPadre.set(r.padreId, []);
+      hijosPorPadre.get(r.padreId).push(r);
+    } else {
+      raices.push(r);
+    }
+  }
+  const resultado = [];
+  const agregados = new Set();
+  function visitar(item, nivel) {
+    if (agregados.has(item.id)) return;
+    agregados.add(item.id);
+    resultado.push({ rubro: item, nivel });
+    for (const hijo of hijosPorPadre.get(item.id) ?? []) {
+      visitar(hijo, nivel + 1);
+    }
+  }
+  for (const r of raices) visitar(r, 0);
+  for (const r of listaGrupo) visitar(r, 0);
+  return resultado;
 }
 
 function IconoMas() {
@@ -159,7 +257,13 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       ? [{ clave: SIN_CATEGORIA, nombre: "Sin categoría", categoria: null, rubros: sinCategoria }]
       : []),
   ];
-  const sinEspecialidad = ordenados.filter((r) => (r.especialidadIds ?? []).length === 0).length;
+  const padresConHijos = new Set(ordenados.map((r) => r.padreId).filter(Boolean));
+  const nombresPorId = new Map(ordenados.map((r) => [r.id, r.nombre]));
+  const sinEspecialidad = ordenados.filter(
+    (r) => !padresConHijos.has(r.id) && (r.especialidadIds ?? []).length === 0,
+  ).length;
+  const sinModalidad = edicion.anio === 2027 && editable
+    ? ordenados.filter((r) => !r.padreId && !r.modalidadCalculo).length : 0;
 
   async function crearCategoria(evento) {
     evento.preventDefault();
@@ -219,9 +323,14 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       codigo: codigoDesdeNombre(datos.nombre, rubros ?? []),
       orden,
       tipoSujeto: datos.tipoSujeto,
-      tipoRubro: datos.tipoRubro,
+      tipoRubro: datos.tipoRubro || null,
+      ...(edicion.anio === 2027 ? calculoDelRubro(datos) : {}),
       evaluable: true,
       categoriaId: grupo === SIN_CATEGORIA ? null : grupo,
+      ...(datos.padreId ? { padreId: datos.padreId } : {}),
+      ...(!datos.padreId && datos.puestosPremiados
+        ? { puestosPremiados: Number(datos.puestosPremiados) }
+        : {}),
       ...(datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa
         ? { nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa }
         : {}),
@@ -429,7 +538,15 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                   {" · "}{sinEspecialidad} sin especialidad
                 </span>
               )}
+              {sinModalidad > 0 && (
+                <span className={styles.resumenAlerta}>{" · "}{sinModalidad} sin modalidad de cálculo</span>
+              )}
             </p>
+            {edicion.anio === 2027 && (
+              <p className={styles.campoAyuda}>
+                Las noches suspendidas no cuentan. Se evalúan todos los carros alegóricos y solo suma el mejor acumulado de cada comparsa. La Carroza de Reina suma aparte. Los demás fijos con varios sujetos por comparsa bloquean el cálculo.
+              </p>
+            )}
           </div>
           <span className={styles.escala}>Escala fija: 1 a 5</span>
         </div>
@@ -460,8 +577,12 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           <div className={styles.grupos}>
             {grupos.map((grupo) => (
               <GrupoRubros
+                es2027={edicion.anio === 2027}
                 key={grupo.clave}
                 grupo={grupo}
+                todosLosRubros={ordenados}
+                padresConHijos={padresConHijos}
+                nombresPorId={nombresPorId}
                 especialidades={especialidades}
                 editable={editable}
                 guardando={guardando}
@@ -561,7 +682,10 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       )}
       {rubroAEditar && (
         <EditarRubroModal
+          es2027={edicion.anio === 2027}
           rubro={rubroAEditar}
+          todosLosRubros={ordenados}
+          tieneHijos={padresConHijos.has(rubroAEditar.id)}
           categorias={listaCategorias}
           especialidades={especialidades}
           guardando={guardando}
@@ -585,13 +709,16 @@ function Mensaje({ mensaje }) {
 }
 
 function GrupoRubros({
-  grupo, especialidades, editable, guardando, puedeCrear, puedeEliminarRubro, puedeEliminarCategoria,
-  puedeCambiarTipo, puedeEditarRubro, formularioAbierto, mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro,
-  alAlternarEspecialidad, alCambiarTipo, alEliminarRubro, alEditarRubro, alEliminarCategoria,
+  es2027,
+  grupo, todosLosRubros, padresConHijos, nombresPorId, especialidades, editable, guardando, puedeCrear,
+  puedeEliminarRubro, puedeEliminarCategoria, puedeCambiarTipo, puedeEditarRubro, formularioAbierto,
+  mensaje, alAbrirFormulario, alCerrarFormulario, alCrearRubro, alAlternarEspecialidad, alCambiarTipo,
+  alEliminarRubro, alEditarRubro, alEliminarCategoria,
 }) {
   const idTitulo = useId();
   const cantidad = grupo.rubros.length;
   const destino = grupo.categoria ? `en ${grupo.nombre}` : "sin categoría";
+  const filasJerarquicas = ordenarJerarquicamente(grupo.rubros);
 
   return (
     <section aria-labelledby={idTitulo} className={styles.grupo}>
@@ -641,11 +768,15 @@ function GrupoRubros({
 
       {cantidad > 0 && (
         <ol className={styles.filas}>
-          {grupo.rubros.map((rubro, indice) => (
+          {filasJerarquicas.map(({ rubro, nivel }, indice) => (
             <FilaRubro
+              es2027={es2027}
               key={rubro.id}
               numero={indice + 1}
               rubro={rubro}
+              nivel={nivel}
+              nombrePadre={rubro.padreId ? (nombresPorId.get(rubro.padreId) ?? null) : null}
+              tieneHijos={padresConHijos.has(rubro.id)}
               especialidades={especialidades}
               editable={editable}
               guardando={guardando}
@@ -663,7 +794,9 @@ function GrupoRubros({
 
       {formularioAbierto && (
         <FormularioRubro
+          es2027={es2027}
           destino={destino}
+          todosLosRubros={todosLosRubros}
           especialidades={especialidades}
           guardando={guardando}
           alEnviar={alCrearRubro}
@@ -675,15 +808,22 @@ function GrupoRubros({
 }
 
 function FilaRubro({
-  numero, rubro, especialidades, editable, guardando, puedeEliminar, puedeCambiarTipo, puedeEditar,
-  alAlternarEspecialidad, alCambiarTipo, alEliminar, alEditar,
+  es2027,
+  numero, rubro, nivel = 0, nombrePadre = null, tieneHijos = false, especialidades, editable, guardando,
+  puedeEliminar, puedeCambiarTipo, puedeEditar, alAlternarEspecialidad, alCambiarTipo, alEliminar, alEditar,
 }) {
   const marcadas = rubro.especialidadIds ?? [];
   return (
-    <li className={styles.fila}>
+    <li className={`${styles.fila} ${nivel > 0 ? styles.filaSubrubro : ""}`}>
       <div className={styles.filaCabecera}>
         <p className={styles.filaTitulo}>
           {numero}. {rubro.nombre}
+          {nombrePadre && (
+            <span className={styles.subrubroEtiqueta}>Sub-rubro de {nombrePadre}</span>
+          )}
+          {tieneHijos && (
+            <span className={styles.padreBadge}>{rubro.reinaInfantil ? "Reina Infantil · Mejor traje" : "Agrupa sub-rubros (suma hijos)"}</span>
+          )}
         </p>
         <div className={styles.filaAcciones}>
           {puedeEditar && (
@@ -724,11 +864,18 @@ function FilaRubro({
           <span className={styles.meta}>Puntúa: {etiquetaTipoSujeto(rubro.tipoSujeto)}</span>
         )}
         <span className={styles.meta}>{describirParticipacion(rubro)}</span>
+        {es2027 && !rubro.padreId && (
+          <span className={styles.meta}>
+            {MODALIDADES[rubro.modalidadCalculo] ?? (editable ? "Modalidad pendiente" : "Sin modalidad registrada")}
+          </span>
+        )}
       </div>
 
       <div className={`${styles.especialidades} ${controles.chips}`} role="group" aria-label={`Especialidades que puntúan ${rubro.nombre}`}>
         <span className={styles.especialidadesEtiqueta}>Lo puntúa</span>
-        {especialidades.length === 0 ? (
+        {tieneHijos && marcadas.length === 0 ? (
+          <span className={styles.meta}>{rubro.reinaInfantil ? "Se usa el mejor promedio de los trajes de la candidata." : "Se calcula sumando sus sub-rubros."}</span>
+        ) : especialidades.length === 0 ? (
           <span className={styles.meta}>Primero agregá especialidades en el paso 1.</span>
         ) : (
           especialidades.map((esp) => (
@@ -736,31 +883,43 @@ function FilaRubro({
               <input
                 type="checkbox"
                 checked={marcadas.includes(esp.id)}
-                disabled={!editable || guardando}
+                disabled={!editable || guardando || (tieneHijos && !marcadas.includes(esp.id))}
                 onChange={() => alAlternarEspecialidad(rubro, esp.id)}
               />
               <span>{esp.nombre}</span>
             </label>
           ))
         )}
-        {especialidades.length > 0 && marcadas.length === 0 && (
+        {!tieneHijos && especialidades.length > 0 && marcadas.length === 0 && (
           <span className={controles.alerta}>Ningún jurado lo puntúa</span>
+        )}
+        {tieneHijos && marcadas.length > 0 && (
+          <span className={controles.alerta}>Un rubro padre no debe tener especialidades directas; desmarcalas.</span>
         )}
       </div>
     </li>
   );
 }
 
-function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuardar, alCerrar }) {
+function EditarRubroModal({
+  es2027,
+  rubro, todosLosRubros = [], tieneHijos = false, categorias, especialidades, guardando, alGuardar, alCerrar,
+}) {
   const formId = useId();
   const idAyudaTipo = useId();
   const nombreRef = useRef(null);
+  const excluidosComoPadre = descendientesDe(rubro.id, todosLosRubros);
+  const posiblesPadres = todosLosRubros.filter((r) => !excluidosComoPadre.has(r.id));
   const [datos, setDatos] = useState({
     nombre: rubro.nombre,
     tipoSujeto: rubro.tipoSujeto,
-    tipoRubro: rubro.tipoRubro ?? "NOMINATIVO",
+    tipoRubro: rubro.tipoRubro ?? "",
+    modalidadFija: rubro.modalidadCalculo === "ALEATORIO" ? "" : rubro.modalidadCalculo ?? "",
+    reinaInfantil: rubro.reinaInfantil,
     nominadosMaximosPorComparsa: rubro.nominadosMaximosPorComparsa ?? "",
     categoriaId: rubro.categoriaId ?? "",
+    padreId: rubro.padreId ?? "",
+    puestosPremiados: String(rubro.puestosPremiados ?? 1),
     especialidadIds: rubro.especialidadIds ?? [],
   });
 
@@ -784,8 +943,8 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
       nombre: datos.nombre.trim(),
       tipoSujeto: datos.tipoSujeto,
       evaluable: rubro.evaluable !== false,
-      sumaAComparsa: rubro.sumaAComparsa !== false,
-      tipoRubro: datos.tipoRubro,
+      ...(es2027 ? calculoDelRubro(datos) : { sumaAComparsa: rubro.sumaAComparsa !== false }),
+      tipoRubro: datos.tipoRubro || null,
       nominadosMaximos: datos.tipoRubro === "ALEATORIO" ? rubro.nominadosMaximos ?? null : null,
       nominadosMaximosPorComparsa: datos.tipoRubro === "ALEATORIO"
         ? Number(datos.nominadosMaximosPorComparsa)
@@ -793,7 +952,9 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
       permiteNoPresentado: rubro.permiteNoPresentado !== false,
       orden: rubro.orden,
       categoriaId: datos.categoriaId || null,
-      especialidadIds: datos.especialidadIds,
+      padreId: datos.padreId || null,
+      puestosPremiados: datos.padreId ? 1 : Number(datos.puestosPremiados) || 1,
+      especialidadIds: tieneHijos ? [] : datos.especialidadIds,
     };
     await alGuardar(cambios);
   }
@@ -861,6 +1022,19 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
               ))}
             </select>
           </label>
+          <label className={`${styles.edicionCampo} ${styles.edicionAyudaAncho}`}>
+            Rubro padre (opcional)
+            <select
+              value={datos.padreId}
+              disabled={guardando}
+              onChange={(evento) => actualizar("padreId", evento.target.value)}
+            >
+              <option value="">Sin rubro padre (rubro principal)</option>
+              {posiblesPadres.map((p) => (
+                <option key={p.id} value={p.id}>{p.nombre}</option>
+              ))}
+            </select>
+          </label>
           <p id={idAyudaTipo} className={`${styles.campoAyuda} ${styles.edicionAyudaAncho}`}>
             Cambiar el sujeto puede modificar quién aparece en la planilla al volver a sincronizarla.
           </p>
@@ -885,6 +1059,19 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
             <input
               type="radio"
               name="tipoRubroEdicion"
+              value=""
+              checked={datos.tipoRubro === ""}
+              onChange={() => actualizar("tipoRubro", "")}
+            />
+            <span>
+              <strong>Rubro fijo</strong>
+              <span className={styles.campoAyuda}>Acumula todas las filas del rubro para la comparsa.</span>
+            </span>
+          </label>
+          <label className={styles.edicionOpcion}>
+            <input
+              type="radio"
+              name="tipoRubroEdicion"
               value="ALEATORIO"
               checked={datos.tipoRubro === "ALEATORIO"}
               onChange={() => actualizar("tipoRubro", "ALEATORIO")}
@@ -896,6 +1083,7 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
           </label>
         </fieldset>
 
+        {es2027 && <ModalidadCalculo datos={datos} actualizar={actualizar} guardando={guardando} />}
         {datos.tipoRubro === "ALEATORIO" && (
           <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
             Máximo de nominados por comparsa
@@ -912,28 +1100,54 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
           </label>
         )}
 
-        <fieldset className={styles.edicionEspecialidades} disabled={guardando}>
+        {!datos.padreId && (
+          <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
+            Puestos premiados
+            <input
+              type="number"
+              min="1"
+              max="10"
+              step="1"
+              inputMode="numeric"
+              required
+              value={datos.puestosPremiados}
+              disabled={guardando}
+              onChange={(evento) => actualizar("puestosPremiados", evento.target.value)}
+            />
+            <span className={styles.campoAyuda}>Usá 3 para podios como Reina y Princesas.</span>
+          </label>
+        )}
+
+        <fieldset className={styles.edicionEspecialidades} disabled={guardando || tieneHijos}>
           <legend>Especialidades que lo puntúan</legend>
-          <p className={cantidadEspecialidades === 0 ? styles.edicionConteoAlerta : styles.edicionConteo}>
-            {cantidadEspecialidades === 0
-              ? "Sin especialidades asignadas"
-              : `${cantidadEspecialidades} ${cantidadEspecialidades === 1 ? "especialidad seleccionada" : "especialidades seleccionadas"}`}
-          </p>
-          {especialidades.length === 0 ? (
-            <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+          {tieneHijos ? (
+            <p className={styles.campoAyuda}>
+              Este rubro agrupa sub-rubros y suma sus puntajes; no recibe especialidades directas.
+            </p>
           ) : (
-            <div className={controles.chips}>
-              {especialidades.map((especialidad) => (
-                <label key={especialidad.id} className={controles.chip}>
-                  <input
-                    type="checkbox"
-                    checked={datos.especialidadIds.includes(especialidad.id)}
-                    onChange={() => alternarEspecialidad(especialidad.id)}
-                  />
-                  <span>{especialidad.nombre}</span>
-                </label>
-              ))}
-            </div>
+            <>
+              <p className={cantidadEspecialidades === 0 ? styles.edicionConteoAlerta : styles.edicionConteo}>
+                {cantidadEspecialidades === 0
+                  ? "Sin especialidades asignadas"
+                  : `${cantidadEspecialidades} ${cantidadEspecialidades === 1 ? "especialidad seleccionada" : "especialidades seleccionadas"}`}
+              </p>
+              {especialidades.length === 0 ? (
+                <span className={styles.campoAyuda}>Primero agregá especialidades en el paso 1.</span>
+              ) : (
+                <div className={controles.chips}>
+                  {especialidades.map((especialidad) => (
+                    <label key={especialidad.id} className={controles.chip}>
+                      <input
+                        type="checkbox"
+                        checked={datos.especialidadIds.includes(especialidad.id)}
+                        onChange={() => alternarEspecialidad(especialidad.id)}
+                      />
+                      <span>{especialidad.nombre}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </fieldset>
       </form>
@@ -942,14 +1156,17 @@ function EditarRubroModal({ rubro, categorias, especialidades, guardando, alGuar
 }
 
 const FORMULARIO_INICIAL = {
+  modalidadFija: "",
   nombre: "",
   tipoSujeto: "COMPARSA",
   tipoRubro: "NOMINATIVO",
+  padreId: "",
+  puestosPremiados: "1",
   nominadosMaximosPorComparsa: "",
   especialidadIds: [],
 };
 
-function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerrar }) {
+function FormularioRubro({ es2027, destino, todosLosRubros = [], especialidades, guardando, alEnviar, alCerrar }) {
   const idTitulo = useId();
   const idAyudaTipo = useId();
   const nombreRef = useRef(null);
@@ -1042,6 +1259,21 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
         </span>
       </label>
 
+      <label>
+        Rubro padre (opcional)
+        <select
+          name="padreId"
+          value={datos.padreId}
+          disabled={guardando}
+          onChange={(e) => actualizar("padreId", e.target.value)}
+        >
+          <option value="">Sin rubro padre (rubro principal)</option>
+          {todosLosRubros.map((r) => (
+            <option key={r.id} value={r.id}>{r.nombre}</option>
+          ))}
+        </select>
+      </label>
+
       <fieldset className={styles.opciones} disabled={guardando}>
         <legend>Cómo entran en la planilla</legend>
         <label className={styles.opcion}>
@@ -1061,6 +1293,19 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
           <input
             type="radio"
             name="tipoRubro"
+            value=""
+            checked={datos.tipoRubro === ""}
+            onChange={() => actualizar("tipoRubro", "")}
+          />
+          <span>
+            <strong>Rubro fijo</strong>
+            <span className={styles.campoAyuda}>Acumula todas las filas del rubro para la comparsa.</span>
+          </span>
+        </label>
+        <label className={styles.opcion}>
+          <input
+            type="radio"
+            name="tipoRubro"
             value="ALEATORIO"
             checked={datos.tipoRubro === "ALEATORIO"}
             onChange={() => actualizar("tipoRubro", "ALEATORIO")}
@@ -1072,6 +1317,7 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
         </label>
       </fieldset>
 
+      {es2027 && <ModalidadCalculo datos={datos} actualizar={actualizar} guardando={guardando} />}
       {datos.tipoRubro === "ALEATORIO" && (
         <label className={styles.campoCorto}>
           Máximo de nominados por comparsa
@@ -1086,6 +1332,25 @@ function FormularioRubro({ destino, especialidades, guardando, alEnviar, alCerra
             disabled={guardando}
             onChange={(e) => actualizar("nominadosMaximosPorComparsa", e.target.value)}
           />
+        </label>
+      )}
+
+      {!datos.padreId && (
+        <label className={styles.campoCorto}>
+          Puestos premiados
+          <input
+            name="puestosPremiados"
+            type="number"
+            min="1"
+            max="10"
+            step="1"
+            inputMode="numeric"
+            required
+            value={datos.puestosPremiados}
+            disabled={guardando}
+            onChange={(e) => actualizar("puestosPremiados", e.target.value)}
+          />
+          <span className={styles.campoAyuda}>Usá 3 para podios como Reina y Princesas.</span>
         </label>
       )}
 

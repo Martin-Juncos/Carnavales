@@ -326,6 +326,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { cache: "no-store", cuerpo: { confirmar: true } }),
+    suspenderNoche: (edicionId, nocheId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/suspender`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarEdicionesEscribano: () => llamar("/api/escribano/ediciones", { metodo: "GET", cache: "no-store" }),
     consultarCierreTotal: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/cierre`, { metodo: "GET", cache: "no-store" }),
@@ -352,6 +355,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     },
     obtenerPuntajesDetallados: (edicionId) =>
       llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/puntajes`, { metodo: "GET", cache: "no-store" }),
+    abrirEscrutinio: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/escrutinio`,
+        { cache: "no-store", cuerpo: { confirmar: true } }),
     calcularResultados: (edicionId, opciones = {}) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resultados/calcular`,
         { cache: "no-store", cuerpo: { ...opciones, confirmar: true } }),

@@ -1,5 +1,9 @@
 # API de cierre total de la votación (P6A)
 
+En 2027 `CLOSED` finaliza la votación. El acceso a puntajes y resultados
+requiere la [apertura expresa del escrutinio](resultados-api.md) por el
+Escribano (`0047`), una acción posterior e independiente.
+
 `GET /api/escribano/ediciones` lista las ediciones no retiradas ordenadas por
 año descendente. Devuelve únicamente `id`, `nombre`, `anio`, `estado` y
 `cerradaEn` (`string | null`). El panel **Cierre total de la votación** usa esa
@@ -25,10 +29,13 @@ requisitos; de lo contrario es:
 
 No se devuelven puntajes ni conteos (`D15`).
 
-Condiciones verificadas (`D10`): debe existir al menos una noche `COMPETENCIA`
-con `cuenta_para_puntaje = true`, todas esas noches deben estar en `CLOSED` y
-ninguna noche `COMPETENCIA` de la edición puede estar en `OPEN`. Las noches
-`PREMIACION` no bloquean el cierre total.
+Condiciones verificadas (`D10` y migración `0043`): debe existir al menos una
+noche `COMPETENCIA` con `cuenta_para_puntaje = true` y estado `CLOSED`, todas
+las noches `COMPETENCIA` con `cuenta_para_puntaje = true` deben estar en
+`CLOSED` o `SUSPENDED`, y ninguna noche `COMPETENCIA` de la edición puede estar
+en `OPEN`. Las noches en `SUSPENDED` no bloquean el cierre total (aunque si
+todas las noches puntuables quedan suspendidas, bloquea con
+`sin_noches_puntuables`). Las noches `PREMIACION` no bloquean el cierre total.
 
 Esta consulta no modifica ni cierra la edición.
 

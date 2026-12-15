@@ -249,6 +249,18 @@ test("live polling refreshes SupervisionJornada every 5 seconds", async () => {
   }
 });
 
+test("2027 oculta impresión individual y lote con la noche abierta", async () => {
+  const api = {
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: supervisionEnVivo }),
+    emitirActaPlanillaJornada: vi.fn(), descargarLoteActasJornada: vi.fn(),
+  };
+  render(<SupervisionJornada api={api} evento={evento} noches={noches} nocheSeleccionadaId="n-1" />);
+  await screen.findByRole("tabpanel");
+  fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
+  expect(screen.queryByRole("button", { name: /Imprimir lote|Emitir acta/ })).toBeNull();
+  expect(screen.getByText(/PDF se habilitan al cerrar la jornada/)).toBeVisible();
+});
+
 test("Custodia emite acta individual con confirmación, conserva operationId al reintentar, descarga, verifica y emite lote sin exponer puntajes", async () => {
   const emitirActaPlanillaJornada = vi.fn()
     .mockRejectedValueOnce(new TypeError("Fallo de red"))
@@ -292,7 +304,9 @@ test("Custodia emite acta individual con confirmación, conserva operationId al 
   const listarActasJornada = vi.fn().mockResolvedValue({ ok: true, cuerpo: { items: [] } });
 
   const api = {
-    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: supervisionEnVivo }),
+    consultarSupervisionNoche: vi.fn().mockResolvedValue({ ok: true, cuerpo: {
+      ...supervisionEnVivo, noche: { ...supervisionEnVivo.noche, estado: "CLOSED" },
+    } }),
     verificarCustodiaPlanilla: vi.fn(),
     listarActasJornada,
     emitirActaPlanillaJornada,
@@ -475,4 +489,72 @@ test("carga actas emitidas si la jornada figura DRAFT localmente pero el servido
   expect(listarActasJornada).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
   expect(await screen.findByText("Acta N° 0001")).toBeVisible();
+});
+
+test("permite suspender una jornada abierta con motivo y referencia de acta y muestra banner SUSPENDED", async () => {
+  const suspenderNoche = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: {
+      nocheId: "n-1",
+      estado: "SUSPENDED",
+      suspendidaEn: "2027-02-11T01:00:00.000Z",
+      motivoSuspension: "Lluvia intensa",
+      referenciaActaSuspension: "Acta COC 04/2027",
+    },
+  });
+  const consultarSupervisionNoche = vi.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      cuerpo: {
+        ...supervisionEnVivo,
+        noche: { ...supervisionEnVivo.noche, puedeSuspender: true },
+      },
+    })
+    .mockResolvedValue({
+      ok: true,
+      cuerpo: {
+        ...supervisionEnVivo,
+        noche: {
+          ...supervisionEnVivo.noche,
+          estado: "SUSPENDED",
+          puedeCerrar: false,
+          puedeSuspender: false,
+          suspendidaEn: "2027-02-11T01:00:00.000Z",
+          motivoSuspension: "Lluvia intensa",
+          referenciaActaSuspension: "Acta COC 04/2027",
+        },
+      },
+    });
+  const onNocheSuspendida = vi.fn();
+
+  render(
+    <SupervisionJornada
+      api={{ consultarSupervisionNoche, suspenderNoche }}
+      evento={evento}
+      noches={noches}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+      onNocheSuspendida={onNocheSuspendida}
+    />,
+  );
+
+  await screen.findByRole("tabpanel");
+  fireEvent.click(screen.getByRole("button", { name: "Suspender jornada (no computable)" }));
+  const modal = screen.getByRole("dialog", { name: "Suspender jornada (no computable)" });
+  fireEvent.change(within(modal).getByLabelText("Motivo de suspensión"), { target: { value: "Lluvia intensa" } });
+  fireEvent.change(within(modal).getByLabelText("Referencia de acta / resolución COC"), { target: { value: "Acta COC 04/2027" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar suspensión" }));
+
+  await vi.waitFor(() => {
+    expect(suspenderNoche).toHaveBeenCalledWith("ed-1", "n-1", {
+      motivo: "Lluvia intensa",
+      referenciaActa: "Acta COC 04/2027",
+    });
+  });
+  expect(await screen.findByText(/Jornada suspendida \(no computable\)/)).toBeVisible();
+  expect(screen.getByText(/Lluvia intensa/)).toBeVisible();
+  expect(screen.getByText(/Acta COC 04\/2027/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Suspender jornada (no computable)" })).toBeNull();
+  expect(onNocheSuspendida).toHaveBeenCalledTimes(1);
 });

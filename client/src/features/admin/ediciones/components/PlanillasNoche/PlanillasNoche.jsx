@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import estilos from "./PlanillasNoche.module.css";
 
-const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoVersion = { BORRADOR: "Borrador", PUBLICADA: "Publicada", SUPERSEDIDA: "Reemplazada" };
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
@@ -236,7 +236,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
                     {candidatas.map((fila) => (
                       <label key={fila.id} className="admin-casilla">
                         <input type="checkbox" checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
-                        {fila.rubroNombre} · {fila.comparsaNombre}
+                        {fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ` : ""}{fila.rubroNombre} · {fila.comparsaNombre}
                       </label>
                     ))}
                   </fieldset>

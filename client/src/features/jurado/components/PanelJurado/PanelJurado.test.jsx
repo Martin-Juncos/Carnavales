@@ -869,3 +869,38 @@ test("sin red carga contextos y planilla desde copia local, pero 409 dispositivo
   expect(await screen.findByRole("alert")).toHaveTextContent(/otro dispositivo/);
   expect(screen.queryByRole("group", { name: /Comparsa · Traje/ })).toBeNull();
 });
+
+test("muestra contexto Padre › Sub-rubro y bloquea la puntuación cuando la noche está SUSPENDED", async () => {
+  const planillaSubrubro = {
+    ...planilla,
+    filas: [
+      {
+        id: "f-sub",
+        evaluable: true,
+        rubro: { id: "r-sub", nombre: "Diseño de Escuadras", padreId: "r-pad", padreNombre: "Escuadras" },
+        sujeto: { nombre: "Alfa", comparsa: { nombre: "Alfa" } },
+      },
+    ],
+  };
+  const { montar, guardar } = entorno(planillaSubrubro);
+  const vista = montar();
+  await abrir();
+  expect(await buscarGrupo(/Alfa · Escuadras › Diseño de Escuadras/)).toBeVisible();
+  vista.unmount();
+
+  const contextoSuspendido = {
+    asignacionId: "asignacion-susp",
+    noche: { nombre: "Noche suspendida", estado: "SUSPENDED", edicion: { nombre: "Carnaval 2027" } },
+    especialidad: { nombre: "Vestuario" },
+  };
+  const apiSusp = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contextoSuspendido] });
+    if (url === "/api/jurado/planillas/asignacion-susp") {
+      return Response.json({ ...contextoSuspendido, versionId: "v1", recepcionHabilitada: false, filas: [] });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<PanelJurado api={apiSusp} juradoId="j-susp" guardar={guardar} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Noche suspendida.*Vestuario/ }));
+  expect(await screen.findByText(/Jornada suspendida \(no computable\)/)).toBeVisible();
+});

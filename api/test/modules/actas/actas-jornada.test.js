@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { migrate } from "../../../src/cli/migrate.js";
 import test from "node:test";
 import express from "express";
 import { PDFDocument } from "pdf-lib";
@@ -217,10 +222,10 @@ async function prepararEscenario(pool, { anio = 2027, conPlanillas = true, noche
   );
   await pool.query(
     `INSERT INTO rubro_version
-       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, categoria_id)
+       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, categoria_id, modalidad_calculo)
      VALUES
-       ($1, $3, $4, 'R1', 'Despliegue Coreográfico', 'COMPARSA', 'NOMINATIVO', 1, true, $5),
-       ($2, $3, $4, 'R2', 'Diseño de Traje', 'COMPARSA', 'NOMINATIVO', 2, true, $5)`,
+       ($1, $3, $4, 'R1', 'Despliegue Coreográfico', 'COMPARSA', 'NOMINATIVO', 1, true, $5, 'FIJO_GENERAL'),
+       ($2, $3, $4, 'R2', 'Diseño de Traje', 'COMPARSA', 'NOMINATIVO', 2, true, $5, 'FIJO_GENERAL')`,
     [rubro1, rubro2, edicionId, versionId, categoriaId],
   );
   await pool.query(
@@ -409,6 +414,14 @@ test("0039: triggers de inmutabilidad, rol ESCRIBANO, hash origen, auditoría y 
       { code: "23514", message: "ACTA_JORNADA_NOCHE_INVALIDA" },
     );
 
+    await assert.rejects(pool.query(
+      `INSERT INTO acta_planilla_jornada
+        (edicion_id, noche_id, planilla_id, numero, generada_por, operation_id,
+         hash_planilla_origen, contenido, hash_sha256, tamanio_bytes, content_type)
+       VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,'application/pdf')`,
+      [ctx.edicionId, ctx.nocheId, ctx.planilla1, escribano, randomUUID(), "a".repeat(64), pdfFalso, hashPdf, pdfFalso.length],
+    ), { code: "23514", message: "ACTA_JORNADA_NOCHE_INVALIDA" });
+    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
     // Inserción válida por ESCRIBANO y auditoría automática.
     const { rows: [acta] } = await pool.query(
       `INSERT INTO acta_planilla_jornada
@@ -459,14 +472,58 @@ test("0039: triggers de inmutabilidad, rol ESCRIBANO, hash origen, auditoría y 
     assert.equal(privs.attr_public, false);
     assert.equal(privs.elim_public, false);
 
-    // Cerrar noche y purgar edición completa.
-    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
+    // Purgar edición completa.
     await pool.query("SELECT eliminar_edicion_completa($1::uuid, $2::text)", [ctx.edicionId, admin]);
 
     assert.equal((await pool.query("SELECT 1 FROM acta_planilla_jornada WHERE edicion_id = $1", [ctx.edicionId])).rowCount, 0);
     assert.equal((await pool.query("SELECT 1 FROM edicion WHERE id = $1", [ctx.edicionId])).rowCount, 0);
     assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE edicion_id = $1 OR entidad_id = $2", [ctx.edicionId, categoria.id])).rowCount, 0);
   });
+});
+
+test("0047 protege una URL y operationId previos hasta el cierre sin alterar el PDF", { skip }, async (t) => {
+  const directorio = fileURLToPath(new URL("../../../migrations/", import.meta.url));
+  const anterior = await mkdtemp(join(tmpdir(), "carnavales-custodia-"));
+  t.after(() => rm(anterior, { recursive: true, force: true }));
+  for (const nombre of await readdir(directorio)) {
+    if (/^\d{4}-.+\.sql$/.test(nombre) && nombre < "0047-") {
+      await copyFile(join(directorio, nombre), join(anterior, nombre));
+    }
+  }
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararActores(pool);
+    const ctx = await prepararEscenario(pool);
+    const operationId = randomUUID();
+    const pdf = Buffer.from("%PDF-1.4\nanterior");
+    const { rows: [acta] } = await pool.query(
+      `INSERT INTO acta_planilla_jornada
+        (edicion_id, noche_id, planilla_id, numero, generada_por, operation_id,
+         hash_planilla_origen, contenido, hash_sha256, tamanio_bytes, content_type)
+       VALUES ($1,$2,$3,1,$4,$5,$6,$7,$8,$9,'application/pdf') RETURNING id`,
+      [ctx.edicionId, ctx.nocheId, ctx.planilla1, escribano, operationId, "a".repeat(64), pdf, sha256(pdf), pdf.length],
+    );
+    await migrate(pool);
+    await conServidor(pool, async (base) => {
+      const raiz = `/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheId}`;
+      const url = `${raiz}/actas/${acta.id}/descargar`;
+      for (const ruta of [url, `${raiz}/actas/${acta.id}/verificar`, `${raiz}/actas`]) {
+        const r = await pedir(base, ruta, { actor: escribano });
+        assert.equal(r.status, 409);
+        assert.equal((await r.json()).error, "noche_no_habilitada");
+      }
+      const reintentar = () => pedir(base, `${raiz}/planillas/${ctx.planilla1}/actas`, {
+        actor: escribano, method: "POST", body: { confirmar: true, operationId },
+      });
+      assert.equal((await reintentar()).status, 409);
+      await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
+      for (const actor of [admin, jurado1]) assert.equal((await pedir(base, url, { actor })).status, 403);
+      assert.equal((await reintentar()).status, 200);
+      const descarga = await pedir(base, url, { actor: escribano });
+      assert.equal(descarga.headers.get("cache-control"), "no-store");
+      assert.deepEqual(Buffer.from(await descarga.arrayBuffer()), pdf);
+      assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE operacion='acta_jornada_descargada'")).rowCount, 1);
+    });
+  }, { migrationsDirectory: anterior });
 });
 
 test("API de actas por jornada: RBAC, emisión idempotente, conflicto 409, descarga, verificación y lote", { skip }, async () => {
@@ -505,7 +562,14 @@ test("API de actas por jornada: RBAC, emisión idempotente, conflicto 409, desca
         404,
       );
 
-      // Emisión con noche OPEN -> 201, correlativo 1, sin bytes ni puntajes en JSON.
+      for (const ruta of [rutaEmitir1, rutaLote]) {
+        const antes = await pedir(base, ruta, { actor: escribano, method: "POST", body: { confirmar: true, operationId: op1 } });
+        assert.equal(antes.status, 409);
+        assert.equal((await antes.json()).error, "noche_no_habilitada");
+      }
+      assert.equal((await pool.query("SELECT 1 FROM acta_planilla_jornada")).rowCount, 0);
+      await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
+      // Desde el cierre de la jornada se habilita la excepción de custodia.
       const res1 = await pedir(base, rutaEmitir1, {
         actor: escribano,
         method: "POST",
@@ -582,8 +646,9 @@ test("API de actas por jornada: RBAC, emisión idempotente, conflicto 409, desca
         hashRecalculado: acta1.sha256,
       });
 
-      // Cerrar la noche y emitir lote: planilla1 ya tiene acta 1, planilla2 recibe acta 2.
-      await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
+      const otra = await pedir(base, `${rutaListar}/${acta1.id}/descargar`, { actor: escribano });
+      assert.equal(otra.status, 200);
+      assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE operacion='acta_jornada_descargada' AND actor_id=$1 AND entidad_id=$2", [escribano, acta1.id])).rowCount, 2);
 
       const resLote = await pedir(base, rutaLote, {
         actor: escribano,
@@ -597,6 +662,7 @@ test("API de actas por jornada: RBAC, emisión idempotente, conflicto 409, desca
       const bytesLote = Buffer.from(await resLote.arrayBuffer());
       const docLote = await PDFDocument.load(bytesLote);
       assert.equal(docLote.getPageCount(), 2);
+      assert.equal((await pool.query("SELECT DISTINCT entidad_id FROM auditoria WHERE operacion='acta_jornada_descargada_lote' AND actor_id=$1", [escribano])).rowCount, 2);
 
       // Listado final debe mostrar ambas actas ordenadas por numero DESC.
       const resLista = await pedir(base, rutaListar, { actor: escribano });

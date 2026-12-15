@@ -80,6 +80,18 @@ describe("cargarResumenEdicion", () => {
     expect(api.listarNochesEdicion).toHaveBeenCalledWith("e1", undefined);
   });
 
+  it("en 2027 exige modalidad en la raíz y especialidad solo en las hojas", async () => {
+    const items = [{ id: "padre", modalidadCalculo: null }, { id: "hijo", padreId: "padre", especialidadIds: ["J1"] }];
+    const api = { listarRubros: async () => ({ ok: true, cuerpo: { items } }) };
+    const paso = async () => estadosDePasos({
+      ...await cargarResumenEdicion(api, "e1", undefined, "v1"),
+      noches: 3, especialidades: 3, comparsas: 1, exigirModalidad: true,
+    })[1].estado;
+    expect(await paso()).toBe("en_curso");
+    items[0].modalidadCalculo = "FIJO_GENERAL";
+    expect(await paso()).toBe("completo");
+  });
+
   it("obtiene el estado de los rubros del borrador sin exigir su publicación", async () => {
     const resumen = await cargarResumenEdicion({
       listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "n1" }] } }),

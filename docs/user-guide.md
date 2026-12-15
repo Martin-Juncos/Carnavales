@@ -128,14 +128,26 @@ lineal en 4 etapas:
    especialidades (código automático). Cada fila tiene **Editar**, que abre un
    modal para corregir nombre, fecha, tipo y si cuenta para puntaje (noches) o
    nombre, código y estado activo (especialidades), con confirmación.
-2. **Categorías y rubros:** rubros nominativos o aleatorios, categorías
+2. **Categorías y rubros:** rubros fijos, nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
    rubros asignados) y asignación de especialidades por rubro y tipo de sujeto
    (con confirmación en modal en cambios directos). La versión del
    reglamento se crea automáticamente; esta etapa es donde definís su contenido.
-   El asistente marca esta etapa completa cuando hay al menos un rubro y todos
-   tienen una especialidad asignada; no exige publicar todavía. La escala `1–5`
-   se aplica automáticamente; no hay que elegirla.
+   En el borrador 2027, elegí **Modalidad de cálculo** en cada rubro principal:
+   **Fijo individual** (promedio de noches válidas) o **Fijo general** (suma de
+   noches). Ambos aportan a la comparsa. Al elegir **Solo nominados** se indica
+   **Aleatorio** (promedio sin aporte). Los subrubros se suman al padre.
+   Podés guardar una modalidad pendiente, pero debés completarla antes de
+   publicar, también si copiaste un reglamento anterior. El asistente pide al
+   menos un rubro, especialidades en cada hoja y modalidades en las raíces del
+   borrador 2027. La escala `1–5` se aplica automáticamente.
+   **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
+   **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
+   si se usa, «Traje 2». Asigná las especialidades a los trajes. En
+   Comparsas y figuras registrá una sola candidata por comparsa y marcá
+   los trajes que usa. Incluí esas filas en cada noche puntuable. El
+   mejor promedio de la niña cuenta una vez para el premio y la general.
+   El espaldar fijo del carro no se califica como vestuario.
 3. **Comparsas y figuras:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
    visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
    del Jurado), figuras nominadas en un solo paso (para rubros individuales
@@ -211,7 +223,8 @@ reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
    con avance por comparsa; y **Custodia** con verificación bajo demanda de la
    huella SHA-256 de cada planilla sellada, emisión/descarga/verificación de
    **actas individuales en PDF** por planilla recibida e impresión en **lote** de
-   todas las actas de la jornada para firma manuscrita de jurado y escribano), con
+    todas las actas de la jornada para firma manuscrita de jurado y escribano
+    **solo al cerrar esa noche en 2027**), con
    atajo a **Cierre de noche**
    apenas llegan todas las planillas esperadas. En **Cierre de noche** ve
    las noches de ese evento; la que está en votación queda elegida y su estado se
@@ -221,6 +234,23 @@ reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
    deshacer. Debajo del estado ve cuántas planillas esperadas recibió el
    servidor y cuáles faltan, por jurado y especialidad (las pendientes primero);
    nunca ve puntajes.
+
+### Custodia de planillas en 2027
+
+1. En **Supervisión de jornada → Custodia**, el Escribano comprueba los
+   acuses y las huellas. Mientras la noche está abierta no hay PDF con notas.
+   Una noche suspendida tampoco habilita esos PDF.
+2. Tras **Cerrar noche**, seleccioná la jornada cerrada. Emití el PDF
+   individual o el lote bajo custodia del Escribano. Retirá de inmediato
+   las hojas y presentá a cada jurado únicamente su planilla.
+3. Comprobá que estén la firma y la aclaración al pie de cada planilla,
+   incluidas las intervenciones por suplencia y la firma del Escribano.
+   Guardá las planillas en el sobre de esa noche, cerralo, lacralo y recabá
+   las firmas de los representantes artísticos. El Escribano custodia el traslado.
+4. Para reimprimir, descargá la versión existente y verificá su SHA-256.
+   Cada descarga se registra, también en lote. El navegador puede imprimir
+   varias veces un archivo local: el registro del servidor no cuenta copias
+   físicas. Mantené también los archivos descargados bajo custodia.
 
 ### Penalizaciones, cierre total, resultados y actas (P6A–P6D)
 
@@ -234,15 +264,25 @@ Desde la barra lateral de la **Mesa de Escribano**:
 - **Cierre total de la votación (P6A):** una vez cerradas todas las noches
   competitivas puntuables y sin ninguna noche competitiva en `OPEN`, el
   Escribano confirma el cierre total en modal. La transición es irreversible,
-  congela nuevas escrituras y habilita el escrutinio.
-- **Resultados y publicación (P6C):** solo disponible tras el cierre total. El
+  congela nuevas escrituras de votación y en 2027 permite abrir el escrutinio.
+- **Apertura del escrutinio 2027:** en **Resultados y publicación**, el
+  Escribano elige **Abrir escrutinio** y **Confirmar apertura**. Esta acción
+  irreversible queda auditada. Si se pierde la respuesta, se puede repetir
+  sin duplicar el acto. No se publica nada al abrir.
+- **Resultados y publicación (P6C):** tras la apertura del escrutinio. El
   Escribano calcula un snapshot versionado de resultados, resuelve manualmente
   cualquier empate en primer puesto (con motivo y referencia de acta, sin
-  modificar votos) y publica el resultado oficial. Ningún puntaje se muestra
-  antes del cierre total.
+   modificar votos) y publica el resultado oficial.
+- **Cálculo 2027:** las noches suspendidas quedan fuera. Si falta una fila
+  en una noche válida, el cálculo se bloquea. «No se presentó» cuenta como
+  cero. En Resultados por rubro se muestran los totales nocturnos y, si
+  corresponde, el divisor. Los puestos usan valores exactos; el total puede
+  diferir de la suma de importes mostrados a dos decimales. Los carros con
+  aporte y los rubros fijos con varios sujetos por comparsa requieren una
+  decisión de la COC antes de calcular.
 - **Consulta post-cierre (Administrador):** desde la sección **Resultados** del
   panel de Administración (solo lectura), puede consultar snapshots y puntajes
-  detallados una vez cerrada la votación completa. El rol **Jurado** nunca
+   detallados una vez abierto el escrutinio. El rol **Jurado** nunca
   accede al escrutinio ni a puntajes ajenos.
 - **Actas oficiales (P6D):** sobre un resultado publicado, el Escribano emite
   un acta en PDF y CSV con hash SHA-256 por archivo. Cada emisión crea una

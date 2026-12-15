@@ -1,10 +1,23 @@
 # API de actas individuales de registro de votación por jornada (`0039`)
 
-> **Contrato vigente e implementado en la migración `0039`.** Todas las rutas
+> **Contrato `0039`, actualizado para 2027 por `0047`.** Todas las rutas
 > viven bajo `/api/escribano`, exigen sesión activa con rol `ESCRIBANO`
 > (`401` sin sesión, `403 sin_permiso` para `JURADO` y `ADMINISTRADOR`) y
 > devuelven `Cache-Control: no-store`. Ningún endpoint JSON devuelve puntajes ni
 > bytes de archivo fuera de las rutas de descarga PDF.
+
+**Custodia 2027:** solo se admite una noche `CLOSED`. Aplica al listado,
+emisión, repetición con `operationId`, lote, descarga y verificación de PDF,
+también si se generó antes de actualizar. Una jornada abierta o suspendida
+no habilita esos documentos (`409 noche_no_habilitada`). La verificación
+de la [planilla recibida](supervision-noche-api.md) sigue disponible sin PDF
+ni notas. La custodia de una noche cerrada es independiente del escrutinio.
+
+Se registra `acta_jornada_descargada` por descarga individual y
+`acta_jornada_descargada_lote` por cada acta incluida en cada entrega de lote.
+La auditoría contiene actor, instante, operación, edición y documento sin notas.
+Solo se envía el archivo tras registrar la entrega. La verificación SHA-256
+no descarga el documento. El registro no acredita impresión física.
 
 ## Listar actas de planilla emitidas en una jornada
 
@@ -43,13 +56,13 @@ Cuerpo JSON: `{ "operationId": "uuid", "confirmar": true }`.
 
 - `400 confirmacion_requerida` si falta `confirmar: true`; `400 operation_id_requerido`
   si `operationId` falta o no es UUID.
-- **Idempotencia:** busca primero por `operationId`. Si coincide `(edicionId,
+- **Idempotencia:** tras validar la edición y la noche, busca por `operationId`. Si coincide `(edicionId,
   nocheId, planillaId, generadaPor)` responde `200` con los metadatos previos sin
   duplicar auditoría; si difiere alguno responde `409 operacion_conflictiva` sin
   exponer datos del acta original.
 - Precondiciones de nueva emisión: edición existente (`404 edicion_inexistente`) y
   no retirada (`409 edicion_retirada`), noche competitiva existente (`404
-  noche_inexistente`) en estado `OPEN` o `CLOSED` (`409 noche_no_habilitada`), y
+  noche_inexistente`) en estado `CLOSED` (también `OPEN` fuera de 2027; `409 noche_no_habilitada`), y
   planilla recibida perteneciente a esa edición y noche (`404 planilla_inexistente`).
 - Genera el PDF oficial con número correlativo `numero` único por edición,
   calcula su SHA-256, persiste la fila inmutable junto a la auditoría
@@ -61,7 +74,7 @@ Cuerpo JSON: `{ "operationId": "uuid", "confirmar": true }`.
 
 Cuerpo JSON: `{ "confirmar": true }`.
 
-- Valida edición no retirada y noche competitiva en `OPEN` o `CLOSED`.
+- Valida edición no retirada y noche competitiva `CLOSED` (también `OPEN` fuera de 2027).
 - Si todavía no hay planillas recibidas en la jornada, responde
   `409 sin_planillas_recibidas`.
 - Para cada planilla recibida de la noche (ordenada por especialidad y jurado),

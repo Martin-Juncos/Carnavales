@@ -39,6 +39,10 @@ function LogoComparsa({ src, size = "md", ringColor = null }) {
   );
 }
 
+function etiquetaRubro(rubro) {
+  return rubro?.padreNombre ? `${rubro.padreNombre} › ${rubro.nombre}` : rubro?.nombre ?? "";
+}
+
 export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
@@ -475,7 +479,11 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           </h2>
           <span className={`${styles.badge} ${styles.badgeNeutral}`}>Solo lectura</span>
         </div>
-        <p className={styles.stateCopy}>La noche no está abierta para puntuar.</p>
+        <p className={styles.stateCopy}>
+          {planilla.noche.estado === "SUSPENDED"
+            ? "Jornada suspendida (no computable). No admite nuevas puntuaciones."
+            : "La noche no está abierta para puntuar."}
+        </p>
         <div className={styles.stateActions}>
           <button type="button" className={styles.btnSecondary} onClick={onVolver}>
             Volver a las asignaciones
@@ -501,7 +509,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         <ul className={styles.historicalList}>
           {planilla.filas.map(({ id, rubro, sujeto }) => (
             <li key={id} className={styles.historicalItem}>
-              {rubro.nombre} · {sujeto.nombre ?? sujeto.comparsa.nombre}
+              {etiquetaRubro(rubro)} · {sujeto.nombre ?? sujeto.comparsa.nombre}
             </li>
           ))}
         </ul>
@@ -747,11 +755,12 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                   const valor = local.puntajes[f.id];
                   const esHeredada = heredadas.has(f.id);
                   const esReq = requeridas.has(f.id);
+                  const nombreRubro = etiquetaRubro(f.rubro);
                   const participante = textoParticipante(f.rubro.nombre, f.sujeto.comparsa.nombre, f.sujeto.nombre);
                   return (
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
-                        <div className={styles.reviewRowTitle}>{f.rubro.nombre}</div>
+                        <div className={styles.reviewRowTitle}>{nombreRubro}</div>
                         {participante ? <div className={styles.reviewRowParticipant}>{participante}</div> : null}
                       </div>
                       {esHeredada ? (
@@ -830,7 +839,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                             {puntuada || esHeredada ? <IconoCheck size={16} /> : <IconoPendiente />}
                           </span>
                           <span className={styles.summaryItemLabel}>
-                            {f.rubro.nombre}{!esReq && !esHeredada ? " (Info)" : ""}
+                            {etiquetaRubro(f.rubro)}{!esReq && !esHeredada ? " (Info)" : ""}
                           </span>
                           {puntuada ? <span className={styles.summaryStatusTag}>Votado</span> : null}
                         </button>
@@ -868,6 +877,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 const { id, rubro, sujeto } = filaActual;
                 const comparsa = sujeto.comparsa.nombre;
                 const logoComparsa = comparsaCatalogo.get(sujeto.comparsa.id)?.logoDataUrl ?? sujeto.comparsa.logoDataUrl ?? null;
+                const nombreRubro = etiquetaRubro(rubro);
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
                 const hayAnterior = indiceFilaActual > 0;
                 const idxComparsa = comparsasOrdenadas.findIndex((g) => g.nombre === comparsaSeleccionada?.nombre);
@@ -882,7 +892,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                         <span>{comparsa}</span>
                       </p>
                       <div className={styles.rubroLine}>
-                        <h3 className={styles.rubroTitle}>{rubro.nombre}</h3>
+                        <h3 className={styles.rubroTitle}>{nombreRubro}</h3>
                         {participante ? (
                           <>
                             <span className={styles.rubroSeparador} aria-hidden="true">·</span>
@@ -953,7 +963,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                     key={id}
                     id={`fila-jurado-${id}`}
                     role="group"
-                    aria-label={`${comparsa} · ${rubro.nombre}`}
+                    aria-label={`${comparsa} · ${nombreRubro}`}
                     className={`${styles.scoreCard} ${evaluada ? styles.scoreCardScored : styles.scoreCardActive}`}
                   >
                     {cabeceraComparsa}
@@ -986,7 +996,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                                   aria-pressed={false}
                                   disabled={filaBloqueada}
                                   className={styles.scoreTile}
-                                  onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: nota })}
+                                  onClick={() => setVotoPendiente({ id, comparsa, rubro: nombreRubro, participante, valor: nota })}
                                 >
                                   {nota}
                                 </button>
@@ -997,7 +1007,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                               aria-pressed={false}
                               disabled={filaBloqueada}
                               className={styles.btnWarning}
-                              onClick={() => setVotoPendiente({ id, comparsa, rubro: rubro.nombre, participante, valor: 0 })}
+                              onClick={() => setVotoPendiente({ id, comparsa, rubro: nombreRubro, participante, valor: 0 })}
                             >
                               <IconoAlerta size={15} />
                               No se presentó

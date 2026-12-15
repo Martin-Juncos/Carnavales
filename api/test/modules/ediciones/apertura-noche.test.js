@@ -58,8 +58,8 @@ async function preparar(pool) {
   );
   await pool.query(
     `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto,
-                                tipo_rubro, nominados_maximos, orden)
-     VALUES ($1, $2, $3, 'R1', 'Traje', 'TRAJE', 'ALEATORIO', 2, 1)`,
+                                tipo_rubro, nominados_maximos, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R1', 'Traje', 'TRAJE', 'ALEATORIO', 2, 1, 'ALEATORIO', false)`,
     [rubro, version, edicion],
   );
   await pool.query(

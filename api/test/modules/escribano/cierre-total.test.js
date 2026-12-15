@@ -79,8 +79,8 @@ async function prepararEdicionConNocheCerrada(pool) {
     [sujetoId, edicionId, comparsaId],
   );
   await pool.query(
-    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable)
-     VALUES ($1, $2, $3, 'R1', 'Impacto', 'CARRO', 'NOMINATIVO', 1, true)`,
+    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo)
+     VALUES ($1, $2, $3, 'R1', 'Impacto', 'CARRO', 'NOMINATIVO', 1, true, 'FIJO_GENERAL')`,
     [rubroId, edicionId, versionId],
   );
   await pool.query(

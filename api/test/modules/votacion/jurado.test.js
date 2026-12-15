@@ -103,8 +103,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1, 'ALEATORIO', false)`,
     [rubro, edicion, version],
   );
   await pool.query(
@@ -115,8 +115,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2, 'ALEATORIO', false)`,
     [rubroDos, edicion, version],
   );
   await pool.query(
@@ -1409,7 +1409,7 @@ test("la planilla esperada incluye filas grises, excluye las descartadas y no ex
         "evaluable", "id", "orden", "origen", "rubro", "sujeto",
       ]);
       assert.deepEqual(Object.keys(cuerpo.filas[0].rubro).sort(), [
-        "codigo", "id", "nombre", "padreId", "tipo",
+        "codigo", "id", "nombre", "padreCodigo", "padreId", "padreNombre", "tipo",
       ]);
       assert.equal("colorPrimario" in cuerpo.filas[0].sujeto.comparsa, false);
       assert.doesNotMatch(JSON.stringify(cuerpo), /puntaje|nota|valor|calificacion|score/i);
@@ -1576,5 +1576,27 @@ test("recepción rechaza No se presentó cuando el rubro tiene permite_no_presen
     } finally {
       client.release();
     }
+  });
+});
+
+test("la planilla del jurado expone padreId, padreCodigo y padreNombre para sub-rubros", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const padreId = randomUUID();
+    await pool.query(
+      `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, $3, 'PAD', 'Comisión y Baile', 'PERSONA', NULL, false, 99)`,
+      [padreId, edicion, version],
+    );
+    await pool.query("UPDATE rubro_version SET padre_id = $1, modalidad_calculo = NULL WHERE id = $2", [padreId, rubro]);
+
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas[0].rubro.padreId, padreId);
+      assert.equal(cuerpo.filas[0].rubro.padreCodigo, "PAD");
+      assert.equal(cuerpo.filas[0].rubro.padreNombre, "Comisión y Baile");
+    });
   });
 });

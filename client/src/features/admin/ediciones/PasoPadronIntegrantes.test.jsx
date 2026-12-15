@@ -75,6 +75,28 @@ const rubrosPareja = [
   { id: "r-baile", nombre: "Mejor pareja de baile", tipoSujeto: "PAREJA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] },
 ];
 
+test("Reina Infantil: se nomina a la misma niña por traje y el segundo es opcional", async () => {
+  const items = [
+    { id: "ri", tipoSujeto: "PERSONA", nombre: "Reina Infantil", reinaInfantil: true },
+    ...[1, 2].map((n) => ({ id: `t${n}`, padreId: "ri", nombre: `Traje ${n}`, tipoSujeto: "PERSONA", especialidadIds: ["esp1"] })),
+  ];
+  const api = montar({ listarRubros: async () => ({ ok: true, cuerpo: { items } }) });
+  const sec = await abrirIntegrantes();
+  expect(sec.queryByRole("checkbox", { name: "Reina Infantil" })).toBeNull();
+  fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
+  fireEvent.click(sec.getByRole("checkbox", { name: /Traje 1/ }));
+  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
+  await waitFor(() => expect(api.nominarEnRubro).toHaveBeenCalledTimes(1));
+  expect(await sec.findByText("Opcional")).toBeVisible();
+  expect(screen.queryByText(/rubro sin nadie/)).toBeNull();
+  fireEvent.change(sec.getByLabelText("Nombre del integrante"), { target: { value: "Otra candidata" } });
+  const formulario = within(sec.getByLabelText("Nombre del integrante").closest("form"));
+  fireEvent.click(formulario.getByRole("checkbox", { name: /Traje 2/ }));
+  fireEvent.click(sec.getByRole("button", { name: "Guardar integrante" }));
+  expect(await sec.findByText(/Los dos trajes deben pertenecer/)).toBeVisible();
+  expect(api.crearParticipante).toHaveBeenCalledTimes(1);
+});
+
 test("las parejas se cargan con dos nombres y rubros explícitos desde participantes", async () => {
   let filas = [];
   let sujetos = [];

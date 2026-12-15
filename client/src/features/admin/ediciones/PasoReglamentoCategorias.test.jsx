@@ -88,6 +88,8 @@ test("permite editar la configuración de un rubro desde su categoría", async (
       nombre: "Reina de Comparsa",
       tipoSujeto: "PAREJA",
       tipoRubro: "ALEATORIO",
+      modalidadCalculo: "ALEATORIO",
+      sumaAComparsa: false,
       nominadosMaximosPorComparsa: 2,
     }),
   ));
@@ -218,4 +220,41 @@ test("solo se ofrece eliminar una categoría vacía", async () => {
   await screen.findByRole("region", { name: "Reina" });
   expect(screen.queryByRole("button", { name: "Eliminar categoría Reina" })).toBeNull();
   expect(screen.getByRole("button", { name: "Eliminar categoría Batería" })).toBeVisible();
+});
+
+test("soporta jerarquía padre-hijo, tipoRubro Fijo (null), puestosPremiados y oculta especialidades en rubros padre", async () => {
+  const api = renderPaso({
+    rubrosIniciales: [
+      { id: "r-padre", nombre: "Escuadras", codigo: "ESC", orden: 1, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: null, puestosPremiados: 1, especialidadIds: [] },
+      { id: "r-hijo", nombre: "Coreografía", codigo: "COR", orden: 2, tipoSujeto: "COMPARSA", tipoRubro: null, padreId: "r-padre", puestosPremiados: 1, especialidadIds: ["esp-vestuario"] },
+    ],
+  });
+
+  await screen.findByText("Agrupa sub-rubros (suma hijos)");
+  expect(screen.getByText(/Sub-rubro de.*Escuadras/)).toBeVisible();
+  // Un rubro padre con sub-rubros no muestra alerta de "Ningún jurado lo puntúa" ni checkboxes de especialidad.
+  expect(screen.queryByText("Ningún jurado lo puntúa")).toBeNull();
+  const grupoPadreEsp = screen.getByRole("group", { name: "Especialidades que puntúan Escuadras" });
+  expect(within(grupoPadreEsp).getByText("Se calcula sumando sus sub-rubros.")).toBeVisible();
+  expect(within(grupoPadreEsp).queryByRole("checkbox")).toBeNull();
+  expect(screen.getByRole("group", { name: "Especialidades que puntúan Coreografía" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Agregar rubro sin categoría" }));
+  const formulario = within(screen.getByRole("form", { name: "Nuevo rubro sin categoría" }));
+  fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Reina del Carnaval" } });
+  fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
+  fireEvent.click(formulario.getByRole("radio", { name: /Rubro fijo/ }));
+  fireEvent.change(formulario.getByLabelText("Modalidad de cálculo"), { target: { value: "FIJO_INDIVIDUAL" } });
+  expect(formulario.getByText(/Promedio de noches válidas/)).toBeVisible();
+  expect(formulario.getByLabelText(/Reina Infantil/)).not.toBeChecked();
+  fireEvent.change(formulario.getByLabelText(/^Puestos premiados/), { target: { value: "3" } });
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar rubro" }));
+
+  await screen.findByText(/Rubro «Reina del Carnaval» creado/);
+  expect(api.crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
+    nombre: "Reina del Carnaval",
+    tipoRubro: null,
+    modalidadCalculo: "FIJO_INDIVIDUAL",
+    puestosPremiados: 3,
+  }));
 });

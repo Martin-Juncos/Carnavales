@@ -112,6 +112,9 @@ function filaANoche(fila) {
     estado: fila.estado,
     abiertaEn: fila.abierta_en?.toISOString() ?? null,
     cerradaEn: fila.cerrada_en?.toISOString() ?? null,
+    suspendidaEn: fila.suspendida_en?.toISOString() ?? null,
+    motivoSuspension: fila.motivo_suspension ?? null,
+    referenciaActaSuspension: fila.referencia_acta_suspension ?? null,
   };
 }
 
@@ -134,7 +137,8 @@ export async function listarNoches(pool, edicionId) {
   await exigirEdicion(pool, edicionId);
   const { rows } = await pool.query(
     `SELECT id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-            cuenta_para_puntaje, estado, abierta_en, cerrada_en
+            cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+            suspendida_en, motivo_suspension, referencia_acta_suspension
        FROM noche
       WHERE edicion_id = $1
       ORDER BY orden`,
@@ -162,7 +166,8 @@ export async function crearNoche(pool, { edicionId, actorId, datos }) {
       `INSERT INTO noche (edicion_id, orden, nombre, fecha, tipo, cuenta_para_puntaje)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-                 cuenta_para_puntaje, estado, abierta_en, cerrada_en`,
+                 cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+                 suspendida_en, motivo_suspension, referencia_acta_suspension`,
       [edicionId, orden, nombre, fecha, tipo, cuentaParaPuntaje],
     );
     await registrarAuditoria(client, {
@@ -220,7 +225,8 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
           SET ${asignaciones.join(", ")}
         WHERE id = $${columnas.length + 1} AND edicion_id = $${columnas.length + 2}
         RETURNING id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-                  cuenta_para_puntaje, estado, abierta_en, cerrada_en`,
+                  cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+                  suspendida_en, motivo_suspension, referencia_acta_suspension`,
       [...valores, nocheId, edicionId],
     );
     await registrarAuditoria(client, {

@@ -6,6 +6,8 @@ import express from "express";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
 import { crearRutasResultados } from "../../../src/modules/resultados/resultados.routes.js";
+import { abrirEscrutinio } from "../../../src/modules/resultados/resultados.js";
+import { descargarActa, generarActa, verificarActa } from "../../../src/modules/actas/actas.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -37,7 +39,7 @@ async function prepararActores(pool) {
   }
 }
 
-async function prepararEdicionCerradaMinima(pool) {
+async function prepararEdicionCerradaMinima(pool, { tresNoches = false } = {}) {
   await prepararActores(pool);
   const edicionId = randomUUID();
   const versionId = randomUUID();
@@ -49,10 +51,12 @@ async function prepararEdicionCerradaMinima(pool) {
   const rubroId = randomUUID();
   const f1 = randomUUID();
   const f2 = randomUUID();
-  const nocheId = randomUUID();
-  const asigId = randomUUID();
-  const instId = randomUUID();
-  const planillaId = randomUUID();
+  const noches = Array.from({ length: tresNoches ? 3 : 1 }, (_, i) => ({
+    nocheId: randomUUID(), asigId: randomUUID(), orden: i + 1,
+  }));
+  const individual = randomUUID();
+  const f3 = randomUUID();
+  const f4 = randomUUID();
 
   await pool.query("INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 'CONFIGURING', $2)", [edicionId, admin]);
   await pool.query("INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'Base', $3)", [versionId, edicionId, admin]);
@@ -66,7 +70,7 @@ async function prepararEdicionCerradaMinima(pool) {
     [s1, s2, edicionId, c1, c2],
   );
   await pool.query(
-    "INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable) VALUES ($1, $2, $3, 'R1', 'Desfile', 'COMPARSA', 'NOMINATIVO', 1, true)",
+    "INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo) VALUES ($1, $2, $3, 'R1', 'Desfile', 'COMPARSA', 'NOMINATIVO', 1, true, 'FIJO_GENERAL')",
     [rubroId, edicionId, versionId],
   );
   await pool.query("INSERT INTO rubro_especialidad (edicion_id, rubro_version_id, especialidad_id) VALUES ($1, $2, $3)", [edicionId, rubroId, especialidadId]);
@@ -75,51 +79,108 @@ async function prepararEdicionCerradaMinima(pool) {
        ($1, $3, $4, $5, $6, 1, 'GENERADA'), ($2, $3, $4, $5, $7, 2, 'GENERADA')`,
     [f1, f2, edicionId, especialidadId, rubroId, s1, s2],
   );
-  await pool.query("INSERT INTO noche (id, edicion_id, orden, nombre, tipo, cuenta_para_puntaje) VALUES ($1, $2, 1, 'Noche 1', 'COMPETENCIA', true)", [nocheId, edicionId]);
-  await pool.query(
-    "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1), ($1, $2, $4, 2)",
-    [edicionId, nocheId, c1, c2],
-  );
-  await pool.query("INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id) VALUES ($1, $2, $3, $4)", [edicionId, versionId, nocheId, especialidadId]);
-  await pool.query(
-    `INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden) VALUES
-       ($1, $2, $3, $4, $5, $7, 1), ($1, $2, $3, $4, $6, $7, 2)`,
-    [edicionId, versionId, nocheId, especialidadId, f1, f2, rubroId],
-  );
-  await pool.query(
-    "INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por) VALUES ($1, $2, $3, $4, $5, $6)",
-    [asigId, edicionId, jurado, nocheId, especialidadId, admin],
-  );
+  if (tresNoches) {
+    await pool.query(
+      `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, orden, modalidad_calculo)
+       VALUES ($1,$2,$3,'R2','Individual','COMPARSA',2,'FIJO_INDIVIDUAL')`, [individual, edicionId, versionId],
+    );
+    await pool.query("INSERT INTO rubro_especialidad (edicion_id, rubro_version_id, especialidad_id) VALUES ($1,$2,$3)",
+      [edicionId, individual, especialidadId]);
+    await pool.query(
+      `INSERT INTO fila_planilla (id, edicion_id, especialidad_id, rubro_version_id, sujeto_id, orden, origen) VALUES
+       ($1,$3,$4,$5,$6,3,'GENERADA'), ($2,$3,$4,$5,$7,4,'GENERADA')`,
+      [f3, f4, edicionId, especialidadId, individual, s1, s2],
+    );
+  }
+  for (const { nocheId, asigId, orden } of noches) {
+    await pool.query("INSERT INTO noche (id, edicion_id, orden, nombre, tipo, cuenta_para_puntaje) VALUES ($1,$2,$3,$4,'COMPETENCIA',true)", [nocheId, edicionId, orden, `Noche ${orden}`]);
+    await pool.query(
+      "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1), ($1, $2, $4, 2)",
+      [edicionId, nocheId, c1, c2],
+    );
+    await pool.query("INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id) VALUES ($1, $2, $3, $4)", [edicionId, versionId, nocheId, especialidadId]);
+    await pool.query(
+      `INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden)
+       SELECT edicion_id, $2, $3, especialidad_id, id, rubro_version_id, orden FROM fila_planilla WHERE edicion_id = $1`,
+      [edicionId, versionId, nocheId],
+    );
+    await pool.query(
+      "INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por) VALUES ($1, $2, $3, $4, $5, $6)",
+      [asigId, edicionId, jurado, nocheId, especialidadId, admin],
+    );
+  }
   await pool.query("UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = now() WHERE id = $1", [versionId, admin]);
   await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = now() WHERE id = $1", [edicionId, admin]);
   await pool.query("UPDATE version_reglamento SET estado = 'CONGELADA', congelada_en = now() WHERE id = $1", [versionId]);
-  await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = now() WHERE id = $1", [nocheId]);
-  await pool.query(
-    "INSERT INTO instantanea_planillas_esperadas (id, edicion_id, noche_id, version_id, congelada_en, filas_configuradas) VALUES ($1, $2, $3, $4, now(), true)",
-    [instId, edicionId, nocheId, versionId],
-  );
-  await pool.query(
-    "INSERT INTO instantanea_planilla_esperada_detalle (instantanea_id, edicion_id, noche_id, asignacion_id) VALUES ($1, $2, $3, $4)",
-    [instId, edicionId, nocheId, asigId],
-  );
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(
-      "INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id) VALUES ($1, $2, 5, false, $4), ($1, $3, 5, false, $4)",
-      [planillaId, f1, f2, jurado],
+  for (const { nocheId, asigId, orden } of noches) {
+    const instId = randomUUID();
+    const planillaId = randomUUID();
+    await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = now() WHERE id = $1", [nocheId]);
+    await pool.query(
+      "INSERT INTO instantanea_planillas_esperadas (id, edicion_id, noche_id, version_id, congelada_en, filas_configuradas) VALUES ($1, $2, $3, $4, now(), true)",
+      [instId, edicionId, nocheId, versionId],
     );
-    await client.query(
-      "INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido) VALUES ($1, $2, $3, $4, $5)",
-      [planillaId, randomUUID(), asigId, versionId, "a".repeat(64)],
+    await pool.query(
+      "INSERT INTO instantanea_planilla_esperada_detalle (instantanea_id, edicion_id, noche_id, asignacion_id) VALUES ($1, $2, $3, $4)",
+      [instId, edicionId, nocheId, asigId],
     );
-    await client.query("COMMIT");
-  } finally {
-    client.release();
+    const notas = [[f1, tresNoches ? 3 : 5], [f2, orden === 1 ? 5 : 4]];
+    if (tresNoches) notas.push([f3, 5], [f4, 3]);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (const [fila, valor] of notas) {
+        await client.query(
+          "INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id) VALUES ($1,$2,$3,false,$4)",
+          [planillaId, fila, valor, jurado],
+        );
+      }
+      await client.query(
+        "INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido) VALUES ($1, $2, $3, $4, $5)",
+        [planillaId, randomUUID(), asigId, versionId, "a".repeat(64)],
+      );
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [nocheId, escribano]);
   }
-  await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [nocheId, escribano]);
-  return { edicionId, versionId, c1, c2, s1, s2, rubroId, nocheId };
+  return { edicionId, versionId, c1, c2, s1, s2, rubroId, nocheId: noches[0].nocheId };
 }
+
+test("2027: tres noches, clasificación persistida, publicación y acta PDF/CSV", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const { edicionId } = await prepararEdicionCerradaMinima(pool, { tresNoches: true });
+    await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [edicionId, escribano]);
+    await conApp(pool, async (base) => {
+      const pedir = (ruta) => fetch(`${base}/api/escribano/ediciones/${edicionId}/resultados/${ruta}`, {
+        method: "POST", headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+        body: JSON.stringify({ confirmar: true, algoritmo: "GOYA_2026_V1", maxCarrosComparsa: 2 }),
+      });
+      const apertura = await fetch(`${base}/api/escribano/ediciones/${edicionId}/escrutinio`, {
+        method: "POST", headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+        body: JSON.stringify({ confirmar: true }),
+      });
+      assert.equal(apertura.status, 200);
+      const res = await pedir("calcular");
+      assert.equal(res.status, 201);
+      const snap = await res.json();
+      assert.equal(snap.algoritmo, "GOYA_2027_V1");
+      assert.equal(snap.parametros.maxCarrosComparsa, 1);
+      assert.deepEqual(snap.comparsas.map((c) => [c.comparsa.nombre, c.puntajeTotal]), [["Poramba", 16], ["Aymara", 14]]);
+      assert.equal(snap.rubros[1].resultados[0].detalle.divisor, 3);
+      const publicado = await pedir(`${snap.id}/publicar`);
+      assert.equal(publicado.status, 200);
+      assert.deepEqual((await publicado.json()).rubros, snap.rubros);
+      const { acta } = await generarActa(pool, { edicionId, calculoId: snap.id, actorId: escribano, datos: { operationId: randomUUID(), confirmar: true } });
+      const params = { edicionId, actaId: acta.id, actorId: escribano };
+      const csv = await descargarActa(pool, { ...params, formato: "CSV" });
+      assert.match(csv.contenido.toString(), /Poramba[^\n]+16\.00/);
+      assert.match(csv.contenido.toString(), /Aymara[^\n]+14\.00/);
+      assert.equal((await verificarActa(pool, { ...params, formato: "PDF" })).coincide, true);
+    });
+  });
+});
 
 test("0028 enforces CLOSED guard, ESCRIBANO role, tie-break publication blocker, append-only/TRUNCATE, audit and purge", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
@@ -139,6 +200,13 @@ test("0028 enforces CLOSED guard, ESCRIBANO role, tie-break publication blocker,
     // Close edition
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.edicionId, escribano]);
 
+    await assert.rejects(pool.query(
+      `INSERT INTO calculo_resultado (edicion_id, version_reglamento_id, numero, parametros, hash_entradas, calculado_por)
+       VALUES ($1, $2, 1, '{}'::jsonb, $3, $4)`, [ctx.edicionId, ctx.versionId, hash, escribano],
+    ), { code: "23514", message: "ESCRUTINIO_NO_ABIERTO" });
+    await assert.rejects(abrirEscrutinio(pool, { edicionId: ctx.edicionId, actorId: admin }),
+      { code: "23514", message: "ESCRUTINIO_REQUIERE_ESCRIBANO" });
+    await abrirEscrutinio(pool, { edicionId: ctx.edicionId, actorId: escribano });
     // Non-ESCRIBANO rejected
     await assert.rejects(
       pool.query(
@@ -312,6 +380,9 @@ test("results API enforces D15 privacy before closure, RBAC, tie-break resolutio
       const rutaRes = `/api/resultados/ediciones/${ctx.edicionId}`;
       const rutaPuntajes = `/api/resultados/ediciones/${ctx.edicionId}/puntajes`;
       const rutaCalc = `/api/escribano/ediciones/${ctx.edicionId}/resultados/calcular`;
+      const rutaInicio = `/api/escribano/ediciones/${ctx.edicionId}/escrutinio`;
+      const abrir = (actor, body = { confirmar: true }) => pedir(rutaInicio, { actor, method: "POST", body });
+      assert.equal((await abrir(escribano)).status, 409);
 
       // Before total closure: D15 blocks ALL score/result access & calculation
       assert.equal((await pedir(rutaRes)).status, 401);
@@ -326,6 +397,23 @@ test("results API enforces D15 privacy before closure, RBAC, tie-break resolutio
       await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.edicionId, escribano]);
 
       // RBAC post-closure: JURADO still 403; ADMIN cannot calculate (403) but can read (200)
+      assert.equal((await abrir()).status, 401);
+      assert.equal((await abrir(admin)).status, 403);
+      assert.equal((await abrir(jurado)).status, 403);
+      assert.equal((await abrir(escribano, {})).status, 400);
+      for (const actor of [admin, escribano]) {
+        for (const ruta of [rutaRes, rutaPuntajes, `${rutaRes}/actas`]) {
+          const bloqueada = await pedir(ruta, { actor });
+          assert.equal(bloqueada.status, 409);
+          assert.equal((await bloqueada.json()).error, "escrutinio_no_abierto");
+        }
+      }
+      const previo = await pedir(rutaCalc, { actor: escribano, method: "POST", body: { confirmar: true } });
+      assert.equal(previo.status, 409);
+      const aperturas = await Promise.all([abrir(escribano), abrir(escribano)]);
+      for (const r of aperturas) assert.equal(r.status, 200);
+      assert.deepEqual(await aperturas[0].json(), await aperturas[1].json());
+      assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE operacion = 'escrutinio_abierto' AND actor_id = $1", [escribano])).rowCount, 1);
       assert.equal((await pedir(rutaRes, { actor: jurado })).status, 403);
       assert.equal((await pedir(rutaPuntajes, { actor: jurado })).status, 403);
       assert.equal((await pedir(rutaCalc, { actor: admin, method: "POST", body: { confirmar: true } })).status, 403);
@@ -340,6 +428,9 @@ test("results API enforces D15 privacy before closure, RBAC, tie-break resolutio
       assert.equal(cB.status, 201);
       const snapA = await cA.json();
       const snapB = await cB.json();
+      assert.equal(snapA.algoritmo, "GOYA_2027_V1");
+      assert.equal(snapA.hashEntradas, snapB.hashEntradas);
+      assert.deepEqual(snapA.rubros[0].resultados[0].detalle.noches, [{ nocheId: ctx.nocheId, total: 5 }]);
       assert.deepEqual([snapA.numero, snapB.numero].sort((x, y) => x - y), [1, 2]);
       const snap = snapA.numero === 2 ? snapA : snapB;
       assert.equal(snap.empates.length, 2); // 1 COMPARSA tie + 1 RUBRO tie
@@ -474,7 +565,8 @@ test("GOYA_2026_V1 calculation engine applies D24, D25 parent sums, A10, D13 sco
     const noche1 = randomUUID(); // scoring
     const nocheShow = randomUUID(); // non-scoring (MUST be excluded)
 
-    await pool.query("INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Goya 2027', 2027, 'CONFIGURING', $2)", [edicionId, admin]);
+    // Escenario histórico v1: incluye un nominativo sin aporte, anterior a las modalidades 2027.
+    await pool.query("INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Goya 2026', 2026, 'CONFIGURING', $2)", [edicionId, admin]);
     await pool.query("INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'Goya', $3)", [versionId, edicionId, admin]);
     await pool.query("INSERT INTO especialidad (id, edicion_id, codigo, nombre, orden) VALUES ($1, $2, 'J1', 'Jurado', 1)", [espId, edicionId]);
     await pool.query(

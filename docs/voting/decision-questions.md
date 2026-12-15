@@ -8,14 +8,69 @@ diseño funcional de Carnavales 2027. Las preguntas no presuponen una respuesta.
 Cuando una regla ya está confirmada en `AGENTS.md`, se registra como tal y no se
 reabre aquí salvo que se quiera cambiarla expresamente.
 
+## D24 para 2027 · Carro Alegórico y Carroza de Reina (15/12/2026)
+
+El responsable del proyecto adoptó la opción A para 2027, sustituyendo la
+selección histórica de dos carros. Los §§62, 66, 164 y 191 del Word distinguen
+los rubros. El Excel histórico suma una columna por cada uno, sin mostrar la
+selección entre varios carros. El §442 sigue en borrador: la decisión de
+proyecto es la fuente de la regla operativa.
+
+- Evaluar por separado todos los carros de cada comparsa y conservar todos
+  los resultados. Cada carro acumula sus notas de las noches válidas.
+- Para Mejor Comparsa sumar una sola vez el mayor acumulado, sin combinar
+  máximos nocturnos de distintos carros. Un empate conserva los candidatos
+  sin adjudicar el premio por orden de registro.
+- La única Carroza de Reina de cada comparsa acumula y aporta aparte.
+  Los demás rubros fijos con varios sujetos siguen pendientes.
+
+## D15 para 2027 · custodia y escrutinio (14/12/2026)
+
+Fuente: decisiones expresas del responsable durante [P0.3](../tasks/reglamento-2027/plan-p0.md)
+sobre §§40 y 105–106. Para el año 2027, `0047` sustituye la excepción
+del 09/12 y el acceso automático por cierre total descritos en el historial v1.
+
+- La noche debe estar `CLOSED` para que el Escribano acceda a los PDF
+  individuales o al lote de esa noche. Las notas quedan bajo su custodia
+  para impresión, firmas y lacrado. La supervisión solo presenta estados,
+  avance e integridad. Una suspensión no es un cierre.
+- Auditar cada entrega por servidor, incluidas repeticiones y cada documento
+  del lote, con actor, acción, instante y documento. No se exige motivo.
+- Tras el cierre total, el Escribano abre expresamente el escrutinio. Recién
+  entonces pueden Escribano y Administrador consultar notas y resultados.
+  Solo Escribano calcula, registra resoluciones, publica y emite actas.
+  El Jurado conserva su flujo propio y no accede al escrutinio.
+- La [guía de custodia](../user-guide.md#custodia-de-planillas-en-2027)
+  distingue entrega digital y control físico. El ensayo en papel sigue pendiente.
+
+## Cálculo 2027 · aclaraciones del 14/12/2026
+
+Fuente: respuestas del responsable del proyecto durante [P0.2](../tasks/reglamento-2027/plan-p0.md)
+y transcripción del §417, antes del corte rojo. Estas precisiones operativas
+no aprueban el borrador posterior ni sustituyen las decisiones históricas de v1.
+
+- Sumar y comparar valores exactos, incluidos empates. Mostrar dos decimales
+  redondeando mitades hacia arriba. Tres aportes de 10/3 dan 10,00.
+- Promediar por noches puntuables válidas, excluyendo suspendidas. Un cero
+  explícito cuenta; una fila faltante en una noche válida bloquea.
+- Habilitar los casos definidos. La aclaración D24 del 15/12 resuelve los
+  carros; quedan pendientes los demás fijos con varios sujetos de una comparsa.
+- §417: una candidata por comparsa, una fila por traje y especialidad para
+  la misma persona, uno o dos trajes en todas las noches válidas. Se compara
+  el promedio completo de cada traje. El mayor representa a la candidata
+  en el premio y aporta una vez. Ejemplo: 5/3/5 frente a 3/5/3 da 13/3.
+  El espaldar fijo que no lleva la figura sobre sí se evalúa como carro.
+  Edad de 4 a 11 años (categoría 2016), criterios artísticos y permanencia
+  sobre el carro son condiciones del texto; el motor no verifica esas condiciones.
+
 ## Reglas confirmadas que este cuestionario respeta
 
 - Para Carnavales 2027 se adoptó la escala de `1` a `5`; `No se presentó` es una
   decisión separada registrada con valor `0`.
 - Una puntuación confirmada es inmutable. No se editan ni eliminan votos
   confirmados por operaciones ordinarias.
-- Los totales se calculan por suma. Un ítem padre con hijos suma sus resultados;
-  no recibe nota manual.
+- El padre no recibe nota manual. En 2027 suma hijos por noche antes de aplicar
+  su modalidad, con la excepción de selección de traje del §417.
 - No se descarta automáticamente la nota más alta ni la más baja.
 - Las penalizaciones confirmadas descuentan puntos según la regla aplicable.
 - La PWA permite confirmar una planilla en el dispositivo sin conexión. Ese
@@ -73,7 +128,7 @@ artículo, o compartir el archivo.
 | D21 | En v1 (2026-11-24): conservación indefinida de solo lectura sin purga automática; el `ADMINISTRADOR` puede eliminar físicamente una edición completa (incluidos sus votos, penalizaciones, resultados, actas/documentos y auditoría atribuible) fuera de votación activa mediante la excepción confirmada de eliminación completa (con confirmación explícita en modal y validación de rol en API/BD), manteniendo bloqueado todo borrado parcial de votos, actas o auditoría individuales. | Resuelta para v1 (2026-11-24) |
 | D22 | Para 2027 se adopta la escala 1–5 del reglamento aportado; 0 se reserva para “no se presentó”. | Respondida; reflejada en `AGENTS.md` y diseños |
 | D23 | El sistema no permitirá saltear puntuaciones requeridas; no se podrá confirmar una planilla incompleta. | Respondida; reflejada en los diseños |
-| D24 | Resultado general de comparsas: sumar rubros fijos, contar el mayor puntaje de cada comparsa en rubros nominativos y contar solo sus dos carros de mejor puntaje. | Respondida por el responsable del proyecto (19/11/2026); reflejar en el catálogo de cálculo |
+| D24 | En 2027 aporta el mejor acumulado de Carro Alegórico y la Carroza de Reina por separado. | Decisión del 15/12/2026; los dos carros del 19/11 corresponden al antecedente v1. |
 | D25 | Conflicto entre fuentes: `AGENTS.md` §2 confirma que un ítem padre con hijos no recibe nota manual y suma sus subítems; `diseno-fisico-evento.md` v3 (§0 y H10) descarta esa jerarquía porque la planilla modelo puntúa cada fila por separado. Requiere decisión expresa; no se resuelve por inferencia. | Respondida el 2026-11-19: priorizar `AGENTS.md`; el diseño físico debe adaptarse |
 
 ### Decisiones recibidas el 2026-11-24 (desbloqueo de P6 / v1)
@@ -128,8 +183,8 @@ Hallazgos relevantes para el diseño:
 - **Páginas 6–7:** el resultado general de comparsas suma rubros fijos y aplica
   reglas particulares a rubros nominativos y carros alegóricos: para cada
   comparsa, en rubros nominativos cuenta el puntaje de mayor valor; si presenta
-  más de dos carros, cuenta los dos de mejor rendimiento. La adopción de esta
-  fórmula para 2027 todavía debe confirmarse.
+  más de dos carros, cuenta los dos de mejor rendimiento. En 2027 prevalece
+  la actualización de D24 del 15/12.
 - **Páginas 8–9:** el reglamento contiene penalidades por retrasos, límites de
   duración y faltas de integrantes: 0,50 puntos por minuto de retraso al ingreso
   o salida; 0,50 puntos por minuto de exceso del show de batería, descontados de
@@ -288,7 +343,7 @@ auditoría, actas y documentos oficiales? Indica plazos, responsables y
 restricciones de eliminación. No se propone borrado físico de evidencia sin
 esta decisión.
 
-**D24 — Respondida.** Para 2027 se adopta la fórmula de resultado general del
+**D24 — Antecedente histórico (reemplazado para carros en 2027).** Se adoptó la fórmula de resultado general del
 reglamento aportado: suma de rubros fijos, mayor puntaje por comparsa en rubros
 nominativos y solo los dos carros de mejor puntaje. Respondida por el responsable
 del proyecto el 19/11/2026.

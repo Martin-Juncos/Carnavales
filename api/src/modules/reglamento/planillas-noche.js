@@ -6,6 +6,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const desdeCandidatas = `
     FROM fila_planilla f
     JOIN rubro_version r ON r.id = f.rubro_version_id
+    LEFT JOIN rubro_version rp ON rp.id = r.padre_id
     JOIN sujeto_evaluable s ON s.id = f.sujeto_id
     JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
     JOIN orden_presentacion op ON op.comparsa_id = c.id AND op.edicion_id = f.edicion_id
@@ -13,7 +14,7 @@ const desdeCandidatas = `
      AND f.especialidad_id = $4 AND op.estado = 'SCHEDULED' AND s.activo AND NOT f.excluida`;
 const filasCandidatas = `SELECT f.id, f.rubro_version_id, op.orden_presentacion, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
 // Mismas filas que filasCandidatas, con los nombres que muestra el panel.
-const detalleCandidatas = `SELECT f.id, r.nombre AS rubro_nombre, c.nombre AS comparsa_nombre,
+const detalleCandidatas = `SELECT f.id, r.nombre AS rubro_nombre, rp.nombre AS rubro_padre_nombre, c.nombre AS comparsa_nombre,
   op.orden_presentacion, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
 
 async function conContexto(pool, { edicionId, versionId, nocheId, especialidadId }, escribir, operacion) {
@@ -56,8 +57,11 @@ export async function listarCandidatasPlanillaNoche(pool, contexto) {
       `${detalleCandidatas} ORDER BY op.orden_presentacion, r.orden, f.orden, f.id`, claves,
     );
     return {
-      items: rows.map(({ id, rubro_nombre, comparsa_nombre }) => ({
-        id, rubroNombre: rubro_nombre, comparsaNombre: comparsa_nombre,
+      items: rows.map(({ id, rubro_nombre, rubro_padre_nombre, comparsa_nombre }) => ({
+        id,
+        rubroNombre: rubro_nombre,
+        rubroPadreNombre: rubro_padre_nombre ?? null,
+        comparsaNombre: comparsa_nombre,
       })),
     };
   });

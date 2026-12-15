@@ -7,6 +7,7 @@ const ESTADO_NOCHE = {
   DRAFT: { texto: "Sin abrir", clase: "badgeNeutral", ventana: "Pendiente de apertura" },
   OPEN: { texto: "Abierta", clase: "badgeOpen", ventana: "Abierta" },
   CLOSED: { texto: "Cerrada", clase: "badgeNeutral", ventana: "Cerrada" },
+  SUSPENDED: { texto: "Suspendida (no computable)", clase: "badgeWarn", ventana: "Suspendida" },
 };
 
 const ESTADO_PLANILLA = {
@@ -116,6 +117,7 @@ export function SupervisionJornada({
   nocheSeleccionadaId,
   onSeleccionarNoche,
   onIrACierre,
+  onNocheSuspendida,
 }) {
   const nocheActiva = noches.find((n) => n.id === nocheSeleccionadaId)
     ?? noches.find((n) => n.estado === "OPEN")
@@ -139,18 +141,27 @@ export function SupervisionJornada({
   const [errorLote, setErrorLote] = useState("");
   const [avisoLote, setAvisoLote] = useState("");
   const [estadosActa, setEstadosActa] = useState({});
+  const [modalSuspension, setModalSuspension] = useState(false);
+  const [motivoSuspension, setMotivoSuspension] = useState("");
+  const [referenciaSuspension, setReferenciaSuspension] = useState("");
+  const [suspendiendo, setSuspendiendo] = useState(false);
+  const [errorSuspension, setErrorSuspension] = useState("");
 
   const contextoId = `${evento?.id ?? ""}:${nocheActiva?.id ?? ""}`;
   const contextoRef = useRef(contextoId);
   contextoRef.current = contextoId;
   const datosRef = useRef(null);
 
+  const estadoNocheActual = datos?.noche?.estado ?? nocheActiva?.estado;
   const pausadoEnVivo = !nocheActiva
-    || (datos?.noche?.estado ?? nocheActiva.estado) === "CLOSED"
+    || estadoNocheActual === "CLOSED"
+    || estadoNocheActual === "SUSPENDED"
     || modalEmision !== null
     || confirmarLote
+    || modalSuspension
     || emitiendo
-    || descargandoLote;
+    || descargandoLote
+    || suspendiendo;
 
   const { pulso, enLinea } = useActualizacionEnVivo({
     intervaloMs: 5_000,
@@ -172,6 +183,11 @@ export function SupervisionJornada({
     setErrorLote("");
     setAvisoLote("");
     setEstadosActa({});
+    setModalSuspension(false);
+    setMotivoSuspension("");
+    setReferenciaSuspension("");
+    setSuspendiendo(false);
+    setErrorSuspension("");
     setCargandoInicial(Boolean(nocheActiva));
   }, [evento?.id, nocheActiva?.id]);
 
@@ -182,7 +198,8 @@ export function SupervisionJornada({
 
     setRefrescando(true);
     const estadoActual = datosRef.current?.noche?.estado ?? nocheActiva.estado;
-    const consultoActas = estadoActual !== "DRAFT" && typeof api.listarActasJornada === "function";
+    const admiteActas = (estado) => evento.anio === 2027 ? estado === "CLOSED" : estado !== "DRAFT";
+    const consultoActas = admiteActas(estadoActual) && typeof api.listarActasJornada === "function";
     const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal);
     const promesaActas = consultoActas
       ? api.listarActasJornada(evento.id, nocheActiva.id, controller.signal).catch(() => null)
@@ -196,7 +213,7 @@ export function SupervisionJornada({
         setDatos(resSup.cuerpo);
         if (resActas?.ok && Array.isArray(resActas.cuerpo?.items)) {
           setActasJornada(resActas.cuerpo.items);
-        } else if (!consultoActas && resSup.cuerpo.noche.estado !== "DRAFT" && typeof api.listarActasJornada === "function") {
+        } else if (!consultoActas && admiteActas(resSup.cuerpo.noche.estado) && typeof api.listarActasJornada === "function") {
           const resActasTardias = await api
             .listarActasJornada(evento.id, nocheActiva.id, controller.signal)
             .catch(() => null);
@@ -227,7 +244,7 @@ export function SupervisionJornada({
       vigente = false;
       controller.abort();
     };
-  }, [api, evento?.id, nocheActiva?.id, pulso, intentoManual]);
+  }, [api, evento?.id, evento?.anio, nocheActiva?.id, pulso, intentoManual]);
 
   async function verificarCustodia(planillaId) {
     if (!evento?.id || !nocheActiva?.id || !planillaId || typeof api.verificarCustodiaPlanilla !== "function") return;
@@ -384,6 +401,40 @@ export function SupervisionJornada({
     }
   }
 
+  async function confirmarSuspensionNoche(event) {
+    event.preventDefault();
+    if (suspendiendo || !evento?.id || !nocheActiva?.id || typeof api.suspenderNoche !== "function") return;
+    const motivo = motivoSuspension.trim();
+    const referenciaActa = referenciaSuspension.trim();
+    if (!motivo || !referenciaActa) {
+      setErrorSuspension("Completá el motivo y la referencia de acta para suspender la jornada.");
+      return;
+    }
+    const contextoInicial = contextoRef.current;
+    setSuspendiendo(true);
+    setErrorSuspension("");
+    try {
+      const res = await api.suspenderNoche(evento.id, nocheActiva.id, { motivo, referenciaActa });
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok || res.cuerpo?.estado !== "SUSPENDED") {
+        setErrorSuspension(res.cuerpo?.mensaje ?? "No se pudo suspender la jornada.");
+        return;
+      }
+      setModalSuspension(false);
+      setMotivoSuspension("");
+      setReferenciaSuspension("");
+      onNocheSuspendida?.(nocheActiva.id, res.cuerpo);
+      setIntentoManual((n) => n + 1);
+    } catch {
+      if (contextoRef.current !== contextoInicial) return;
+      setErrorSuspension("No se pudo suspender la jornada. Revisá la conexión e intentá nuevamente.");
+    } finally {
+      if (contextoRef.current === contextoInicial) {
+        setSuspendiendo(false);
+      }
+    }
+  }
+
   if (!noches.length || !nocheActiva) {
     return (
       <section aria-labelledby="titulo-supervision" className={styles.stageCard}>
@@ -407,6 +458,7 @@ export function SupervisionJornada({
 
   const estadoNoche = ESTADO_NOCHE[datos?.noche?.estado ?? nocheActiva.estado] ?? ESTADO_NOCHE.DRAFT;
   const planillas = datos?.planillas ?? [];
+  const pdfHabilitado = evento?.anio !== 2027 || datos?.noche?.estado === "CLOSED";
   const resumen = datos?.resumen ?? {
     enCarga: 0,
     confirmadas: 0,
@@ -499,6 +551,16 @@ export function SupervisionJornada({
       {avisoRefresco && (
         <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
           {avisoRefresco}
+        </p>
+      )}
+
+      {datos?.noche?.estado === "SUSPENDED" && (
+        <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
+          Jornada suspendida (no computable)
+          {datos.noche.suspendidaEn ? ` el ${formatearHora(datos.noche.suspendidaEn)}` : ""}.
+          {datos.noche.motivoSuspension ? ` Motivo: ${datos.noche.motivoSuspension}.` : ""}
+          {datos.noche.referenciaActaSuspension ? ` Referencia: ${datos.noche.referenciaActaSuspension}.` : ""}{" "}
+          Las planillas recibidas se conservan en solo lectura y no computan para el resultado oficial.
         </p>
       )}
 
@@ -597,15 +659,31 @@ export function SupervisionJornada({
                       <p className={styles.progressCaption}>
                         {resumen.confirmadas} de {resumen.totalVotante} planillas confirmadas oficialmente
                       </p>
-                      {datos.noche.puedeCerrar && typeof onIrACierre === "function" && (
-                        <button
-                          type="button"
-                          className={styles.btnPrimary}
-                          onClick={() => onIrACierre(nocheActiva.id)}
-                        >
-                          Ir a cerrar noche
-                        </button>
-                      )}
+                      <div className={styles.actionsRow}>
+                        {datos.noche.estado === "OPEN"
+                          && datos.noche.puedeSuspender !== false
+                          && typeof api.suspenderNoche === "function" && (
+                          <button
+                            type="button"
+                            className={styles.btnDanger}
+                            onClick={() => {
+                              setErrorSuspension("");
+                              setModalSuspension(true);
+                            }}
+                          >
+                            Suspender jornada (no computable)
+                          </button>
+                        )}
+                        {datos.noche.puedeCerrar && typeof onIrACierre === "function" && (
+                          <button
+                            type="button"
+                            className={styles.btnPrimary}
+                            onClick={() => onIrACierre(nocheActiva.id)}
+                          >
+                            Ir a cerrar noche
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -765,10 +843,12 @@ export function SupervisionJornada({
                     <div>
                       <h3 className={styles.sectionTitle}>Custodia oficial de planillas</h3>
                       <p className={styles.sectionLead}>
-                        Registro inmutable con verificación criptográfica SHA-256 sobre los votos recibidos y emisión de actas individuales para firma manuscrita.
+                        {pdfHabilitado
+                          ? "Cada descarga queda registrada. Retirá las copias de inmediato, recabá firma y aclaración y lacrá el sobre con los representantes."
+                          : "Los PDF se habilitan al cerrar la jornada. Podés verificar la integridad de las planillas sin consultar las notas."}
                       </p>
                     </div>
-                    {resumen.confirmadas > 0 && typeof api.descargarLoteActasJornada === "function" && (
+                    {pdfHabilitado && resumen.confirmadas > 0 && typeof api.descargarLoteActasJornada === "function" && (
                       <button
                         type="button"
                         className={styles.btnPrimary}
@@ -804,7 +884,7 @@ export function SupervisionJornada({
                         const enCustodia = item.custodia.estado === "EN_CUSTODIA";
                         const planillaId = item.custodia.planillaId;
                         const estadoVerif = planillaId ? verificaciones[planillaId] : null;
-                        const actasDePlanilla = planillaId
+                        const actasDePlanilla = pdfHabilitado && planillaId
                           ? actasJornada.filter((acta) => acta.planillaId === planillaId)
                           : [];
                         return (
@@ -840,7 +920,7 @@ export function SupervisionJornada({
                                   >
                                     {estadoVerif?.cargando ? "Verificando…" : "Verificar SHA-256"}
                                   </button>
-                                  {typeof api.emitirActaPlanillaJornada === "function" && (
+                                  {pdfHabilitado && typeof api.emitirActaPlanillaJornada === "function" && (
                                     <button
                                       type="button"
                                       className={styles.btnPrimary}
@@ -979,7 +1059,7 @@ export function SupervisionJornada({
         </>
       ) : null}
 
-      {modalEmision && (
+      {pdfHabilitado && modalEmision && (
         <Modal
           title="Emitir acta de registro de votación"
           tone="info"
@@ -1021,7 +1101,7 @@ export function SupervisionJornada({
         </Modal>
       )}
 
-      {confirmarLote && (
+      {pdfHabilitado && confirmarLote && (
         <Modal
           title="Imprimir lote de actas de la jornada"
           tone="info"
@@ -1059,6 +1139,71 @@ export function SupervisionJornada({
               {errorLote}
             </p>
           )}
+        </Modal>
+      )}
+
+      {modalSuspension && (
+        <Modal
+          title="Suspender jornada (no computable)"
+          tone="warning"
+          icon="alert"
+          onClose={() => { if (!suspendiendo) { setModalSuspension(false); setErrorSuspension(""); } }}
+          footer={(
+            <div className={styles.modalFooter}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                disabled={suspendiendo}
+                onClick={() => { setModalSuspension(false); setErrorSuspension(""); }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-suspender-noche"
+                className={styles.btnDanger}
+                disabled={suspendiendo}
+              >
+                {suspendiendo ? "Suspendiendo…" : "Confirmar suspensión"}
+              </button>
+            </div>
+          )}
+        >
+          <form id="form-suspender-noche" className={styles.modalForm} onSubmit={(e) => void confirmarSuspensionNoche(e)}>
+            <p className={styles.modalCopy}>
+              Vas a declarar <strong>{nocheActiva.nombre}</strong> como{" "}
+              <strong>suspendida y no computable</strong>. Esta acción es irreversible: bloquea nuevas
+              planillas y penalizaciones, conserva las planillas recibidas en solo lectura y excluye
+              la jornada del cálculo oficial.
+            </p>
+            <label className={styles.modalField}>
+              <span>Motivo de suspensión</span>
+              <input
+                type="text"
+                required
+                disabled={suspendiendo}
+                placeholder="Ej.: Suspensión climática por lluvia intensa"
+                value={motivoSuspension}
+                onChange={(e) => setMotivoSuspension(e.target.value)}
+              />
+            </label>
+            <label className={styles.modalField}>
+              <span>Referencia de acta / resolución COC</span>
+              <input
+                type="text"
+                required
+                disabled={suspendiendo}
+                placeholder="Ej.: Acta COC N.º 04/2027"
+                value={referenciaSuspension}
+                onChange={(e) => setReferenciaSuspension(e.target.value)}
+              />
+            </label>
+            {errorSuspension && (
+              <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>
+                {errorSuspension}
+              </p>
+            )}
+          </form>
         </Modal>
       )}
     </section>

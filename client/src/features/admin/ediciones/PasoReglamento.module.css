@@ -157,6 +157,34 @@
   padding: 0.875rem 0.75rem 0.875rem 1rem;
 }
 
+.filaSubrubro {
+  padding-left: 2.25rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
+.subrubroEtiqueta,
+.padreBadge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.subrubroEtiqueta {
+  border: 1px solid var(--color-jurado-border);
+  background: var(--color-jurado-surface);
+  color: var(--color-admin-muted);
+}
+
+.padreBadge {
+  border: 1px solid var(--color-jurado-accent-border);
+  background: var(--color-jurado-surface);
+  color: var(--color-admin-accent);
+}
+
 .fila + .fila {
   border-top: 1px solid var(--color-jurado-border);
 }

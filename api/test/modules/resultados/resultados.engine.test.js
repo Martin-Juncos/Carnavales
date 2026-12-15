@@ -97,3 +97,47 @@ test("EXCESO_SHOW_BATERIA en rubro CARRO con dos carros se descuenta una sola ve
   assert.equal(compA.puntajeCarros, 7.5);
   assert.equal(compA.puntajeTotal, 7.5);
 });
+
+test("puestosPremiados > 1 detecta empates en puestos 2 y 3 (p. ej. Reina y Princesas) y EXCESO_SHOW_BATERIA aplica sobre rubro padre", () => {
+  const datos = {
+    comparsas: [
+      { id: "c1", categoria: "PRIMERA" },
+      { id: "c2", categoria: "PRIMERA" },
+      { id: "c3", categoria: "PRIMERA" },
+      { id: "c4", categoria: "PRIMERA" },
+    ],
+    sujetos: [
+      { id: "s1", comparsaId: "c1" },
+      { id: "s2", comparsaId: "c2" },
+      { id: "s3", comparsaId: "c3" },
+      { id: "s4", comparsaId: "c4" },
+    ],
+    rubros: [
+      { id: "reina", evaluable: true, sumaAComparsa: false, tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", puestosPremiados: 3 },
+      { id: "bat-padre", evaluable: false, sumaAComparsa: true, tipoSujeto: "COMPARSA", tipoRubro: null, puestosPremiados: 1 },
+      { id: "bat-h1", padreId: "bat-padre", evaluable: true, sumaAComparsa: true, tipoSujeto: "COMPARSA", tipoRubro: null },
+    ],
+    puntajes: [
+      // Reina: s1=10 (pos 1), s2=8 & s3=8 (empate pos 2), s4=6 (pos 4)
+      { rubroVersionId: "reina", sujetoId: "s1", valor: 10 },
+      { rubroVersionId: "reina", sujetoId: "s2", valor: 8 },
+      { rubroVersionId: "reina", sujetoId: "s3", valor: 8 },
+      { rubroVersionId: "reina", sujetoId: "s4", valor: 6 },
+      // Show de batería padre/hijo: c1=9 con descuento 2 en bat-padre -> 7
+      { rubroVersionId: "bat-h1", sujetoId: "s1", valor: 9 },
+    ],
+    penalizaciones: [
+      { comparsaId: "c1", tipo: "EXCESO_SHOW_BATERIA", rubroVersionId: "bat-padre", puntosDescuento: 2 },
+    ],
+    parametros: { maxCarrosComparsa: 2, categoriasGenerales: ["PRIMERA"] },
+  };
+  const salida = calcularResultadosV1(datos);
+  const empatesReina = salida.empates.filter((e) => e.ambito === "RUBRO" && e.rubroVersionId === "reina");
+  assert.equal(empatesReina.length, 1);
+  assert.equal(empatesReina[0].posicionEmpatada, 2);
+  assert.deepEqual(empatesReina[0].candidatosIds.sort(), ["s2", "s3"]);
+
+  const comp1 = salida.resultadosComparsa.find((c) => c.comparsaId === "c1");
+  assert.equal(comp1.descuentoRubros, 2);
+  assert.equal(comp1.puntajeFijos, 7);
+});

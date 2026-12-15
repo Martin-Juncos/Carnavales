@@ -110,6 +110,34 @@ async function crearRubro(base, extra = {}) {
   return respuesta.cuerpo;
 }
 
+test("modalidad independiente de nominación, coherente con aporte y jerarquía", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const raiz = await crearRubro(base, { modalidadCalculo: "FIJO_GENERAL" });
+      assert.equal(raiz.modalidadCalculo, "FIJO_GENERAL");
+      const editar = (cuerpo) => pedir(base, `${rutaRubros}/${raiz.id}`, { metodo: "PATCH", cuerpo });
+      for (const cuerpo of [
+        { modalidadCalculo: "OTRA" }, { modalidadCalculo: "ALEATORIO" }, { sumaAComparsa: false },
+      ]) {
+        assert.equal((await editar(cuerpo)).cuerpo.error, "modalidad_calculo_invalida");
+      }
+      const cambio = await editar({ modalidadCalculo: "FIJO_INDIVIDUAL" });
+      assert.equal(cambio.cuerpo.tipoRubro, "NOMINATIVO");
+      assert.equal((await editar({ nombre: "Nuevo" })).cuerpo.modalidadCalculo, "FIJO_INDIVIDUAL");
+      const aleatorio = await crearRubro(base, {
+        codigo: "R2", orden: 2, tipoRubro: "ALEATORIO", nominadosMaximos: 3, modalidadCalculo: "ALEATORIO",
+      });
+      assert.equal(aleatorio.sumaAComparsa, false);
+      assert.equal((await editar({ padreId: aleatorio.id })).cuerpo.error, "modalidad_calculo_invalida");
+      assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "TRAJE" })).cuerpo.error, "reina_infantil_invalida");
+      assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "PERSONA" })).cuerpo.reinaInfantil, true);
+      await assert.rejects(pool.query("UPDATE rubro_version SET suma_a_comparsa = true WHERE id = $1", [aleatorio.id]),
+        { code: "23514" });
+    });
+  });
+});
+
 test("un rubro se crea, se lista y se modifica conservando el resto de sus datos", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -353,7 +381,7 @@ test("agregar una especialidad conserva las filas de la especialidad existente",
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appReglamento(pool), async (base) => {
-      const rubro = await crearRubro(base);
+      const rubro = await crearRubro(base, { modalidadCalculo: "FIJO_GENERAL" });
       const ruta = `${rutaRubros}/${rubro.id}/especialidades`;
       await pedir(base, ruta, { metodo: "PUT", cuerpo: { especialidadIds: [especialidadDos] } });
       const { rows: [comparsa] } = await pool.query(
@@ -515,11 +543,15 @@ test("con la versión publicada no se escribe, pero sí se consulta", { skip }, 
       const listado = await pedir(base, `${rutaPublicada}/rubros`);
       assert.equal(listado.status, 200);
 
-      const rubroPublicable = await crearRubro(base, { codigo: "P1", orden: 1 });
+      const rubroPublicable = await crearRubro(base, { codigo: "P1", orden: 1, modalidadCalculo: "FIJO_GENERAL" });
       await pool.query(
         `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = CURRENT_TIMESTAMP WHERE id = $1`,
         [versionBorrador, admin],
       );
+      const cambio = await pedir(base, `${rutaRubros}/${rubroPublicable.id}`, {
+        metodo: "PATCH", cuerpo: { modalidadCalculo: "FIJO_INDIVIDUAL" },
+      });
+      assert.equal(cambio.cuerpo.error, "version_no_borrador");
       const reordenada = await pedir(base, `${rutaRubros}/orden`, {
         metodo: "PUT",
         cuerpo: { items: [{ rubroId: rubroPublicable.id, orden: 2 }] },
@@ -551,6 +583,121 @@ test("una versión ajena responde 404 y sin administrador no se opera", { skip }
         cuerpo: { codigo: "R1", nombre: "X", tipoSujeto: "CARRO", orden: 1 },
       });
       assert.equal(comoJurado.status, 403);
+    });
+  });
+});
+
+test("los rubros soportan jerarquía padre-hijo, puestosPremiados y rechazan ciclos, especialidades en padres o filas previas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const padre = await crearRubro(base, {
+        codigo: "PAD",
+        nombre: "Escuadras",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        evaluable: false,
+        puestosPremiados: 3,
+        orden: 1,
+      });
+      assert.equal(padre.tipoRubro, null);
+      assert.equal(padre.padreId, null);
+      assert.equal(padre.puestosPremiados, 3);
+
+      const hijo = await crearRubro(base, {
+        codigo: "HIJ",
+        nombre: "Diseño de Escuadras",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        padreId: padre.id,
+        orden: 2,
+      });
+      assert.equal(hijo.padreId, padre.id);
+      assert.equal(hijo.puestosPremiados, 1);
+
+      const invalidoPuestos = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "BADP",
+          nombre: "Inválido",
+          tipoSujeto: "PERSONA",
+          tipoRubro: "NOMINATIVO",
+          puestosPremiados: 11,
+          orden: 3,
+        },
+      });
+      assert.equal(invalidoPuestos.status, 400);
+      assert.equal(invalidoPuestos.cuerpo.error, "puestos_premiados_invalidos");
+
+      const actualizado = await pedir(base, `${rutaRubros}/${hijo.id}`, {
+        metodo: "PATCH",
+        cuerpo: { puestosPremiados: 2 },
+      });
+      assert.equal(actualizado.status, 200);
+      assert.equal(actualizado.cuerpo.puestosPremiados, 2);
+
+      // No puede apuntarse a sí mismo como padre.
+      const autoPadre = await pedir(base, `${rutaRubros}/${padre.id}`, {
+        metodo: "PATCH",
+        cuerpo: { padreId: padre.id },
+      });
+      assert.equal(autoPadre.status, 400);
+      assert.equal(autoPadre.cuerpo.error, "rubro_padre_invalido");
+
+      // No puede generar un ciclo A -> B -> A.
+      const ciclo = await pedir(base, `${rutaRubros}/${padre.id}`, {
+        metodo: "PATCH",
+        cuerpo: { padreId: hijo.id },
+      });
+      assert.equal(ciclo.status, 409);
+      assert.equal(ciclo.cuerpo.error, "rubro_jerarquia_ciclica");
+
+      // Un rubro padre con hijos no admite especialidades.
+      const espEnPadre = await pedir(base, `${rutaRubros}/${padre.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: [especialidadUno] },
+      });
+      assert.equal(espEnPadre.status, 409);
+      assert.equal(espEnPadre.cuerpo.error, "rubro_con_subitems");
+
+      // Un rubro con filas generadas en planilla no puede convertirse en padre.
+      const hojaConFila = await crearRubro(base, {
+        codigo: "HCF",
+        nombre: "Hoja con fila",
+        tipoSujeto: "COMPARSA",
+        tipoRubro: null,
+        orden: 4,
+      });
+      await pedir(base, `${rutaRubros}/${hojaConFila.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: [especialidadUno] },
+      });
+      const { rows: [comp] } = await pool.query(
+        "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Alfa', 'PRIMERA') RETURNING id",
+        [edicion],
+      );
+      const { rows: [suj] } = await pool.query(
+        "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'COMPARSA', 'Alfa') RETURNING id",
+        [edicion, comp.id],
+      );
+      await pool.query(
+        `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+         VALUES ($1, $2, $3, $4, 'GENERADA', 1)`,
+        [edicion, hojaConFila.id, suj.id, especialidadUno],
+      );
+      const hijoSobreFila = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "HSF",
+          nombre: "Subrubro tardío",
+          tipoSujeto: "COMPARSA",
+          tipoRubro: null,
+          padreId: hojaConFila.id,
+          orden: 5,
+        },
+      });
+      assert.equal(hijoSobreFila.status, 409);
+      assert.equal(hijoSobreFila.cuerpo.error, "rubro_con_filas");
     });
   });
 });

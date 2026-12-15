@@ -79,8 +79,22 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 | `GET` / `POST` | `categorias` | Lista o crea una categoría de agrupación de rubros (`{ "nombre", "orden" }`), migración `0033`. |
 | `PATCH` / `DELETE` | `categorias/:categoriaId` | Modifica nombre u orden, o borra una categoría sin rubros asignados. |
 
-- Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO` o `ALEATORIO`;
+- Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo);
   un rubro `ALEATORIO` exige `nominadosMaximosPorComparsa` o `nominadosMaximos` (R7: configurable). La interfaz web configura `nominadosMaximosPorComparsa` (migración `0030`).
+- `GET`, `POST` y `PATCH` de rubros incluyen `modalidadCalculo` (`0045`). Solo las raíces pueden declararla. Los subrubros llevan `null` y se suman a su padre. Al convertir una raíz en hija, enviar también `modalidadCalculo: null`.
+  - `FIJO_INDIVIDUAL` (promedio de tres noches) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`, `sumaAComparsa: true`.
+  - `ALEATORIO` (promedio de tres noches): `tipoRubro: "ALEATORIO"`, `sumaAComparsa: false`.
+  - Al crear con modalidad, el aporte se completa si se omite. `PATCH` conserva campos omitidos: al cambiar entre fijo y aleatorio enviar juntos modalidad, tipo, aporte y cupo correspondiente. Valores o combinaciones incompatibles: `400 modalidad_calculo_invalida`.
+  - Se admite `null` en borrador. Para `edicion.anio = 2027` el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - El [motor 2027](resultados-api.md) divide por las noches válidas si hay suspensión.
+  - `reinaInfantil` (`0046`, booleano, por defecto `false`) identifica la excepción
+    del §417. Solo una raíz `FIJO_INDIVIDUAL` de `PERSONA` puede activarla
+    (`400 reina_infantil_invalida`). Al publicar se exige uno o dos hijos
+    directos evaluables de `PERSONA` sin descendientes, uno por traje, y
+    como máximo una persona distinta por comparsa en esas filas no excluidas.
+    El checklist informa `reina_infantil_invalida` si la estructura es incorrecta.
+    Cada traje se promedia aparte; se toma el mejor en lugar de sumarlos.
+- Jerarquía padre-hijo y puestos premiados (migraciones `0014` y `0044`): un rubro puede referenciar opcionalmente a otro de la misma versión vía `padreId` (`null` en rubros raíz). Un rubro con filas ya generadas en planilla no puede recibir sub-rubros (`409 rubro_con_filas`), se rechazan auto-referencias (`400 rubro_padre_invalido`) y ciclos (`409 rubro_jerarquia_ciclica`). Los rubros padre con sub-rubros no admiten especialidades directas (`409 rubro_con_subitems`) y suman sus hijos en el cálculo. Los rubros raíz definen `puestosPremiados` entero entre `1` y `10` (por defecto `1`; p. ej. `3` para Reina y Princesas), validado con `400 puestos_premiados_invalidos`.
 - En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.
 - Las especialidades de un rubro deben pertenecer a la misma edición.
@@ -92,8 +106,9 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   `409 orden_existente`; para cambiarlo de varios rubros a la vez, usar `PUT rubros/orden`.
 - Códigos nuevos: `version_inexistente` (404), `rubro_inexistente`, `requisito_inexistente`,
   `premio_inexistente` (404), `version_no_borrador` (409), `codigo_existente` (409),
-  `nombre_existente` (409), `con_dependencias` (409), y validaciones 400 como `tipo_sujeto_invalido`,
-  `tipo_rubro_invalido`, `nominados_requeridos`, `escala_invalida`, `modalidad_invalida`.
+  `nombre_existente` (409), `con_dependencias` (409), `rubro_con_filas` (409), `rubro_jerarquia_ciclica` (409),
+  `rubro_con_subitems` (409), y validaciones 400 como `tipo_sujeto_invalido`, `rubro_padre_invalido`,
+  `puestos_premiados_invalidos`, `tipo_rubro_invalido`, `nominados_requeridos`, `escala_invalida`, `modalidad_invalida`.
 - Los premios son independientes: no existe relación premio ↔ rubro (decisión del responsable del proyecto).
 - Esa independencia es una decisión de esquema de datos (sin tabla ni columna
   de vínculo); no implica que el reglamento carezca de reglas propias de
@@ -154,7 +169,7 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - Un nominado es un sujeto distinto: el mismo sujeto en J1 y en J3 cuenta una vez para el tope.
 - Los topes (`nominadosMaximos` por edición y `nominadosMaximosPorComparsa`) se aplican solo a
   las nominaciones manuales. La generación automática no se limita por topes.
-- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` de tipo `PERSONA` o `PAREJA` (evitando cruces entre figuras y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente solo rubros `NOMINATIVO` cuyo tipo de sujeto no es `PERSONA` ni `PAREJA`. El checklist tampoco exige esos cruces automáticos.
+- Solo se nomina manualmente en rubros `ALEATORIO` o en rubros `NOMINATIVO` o fijos (`tipoRubro: null`) de tipo `PERSONA` o `PAREJA` (evitando cruces entre figuras y rubros distintos); un sujeto debe ser del tipo del rubro. `POST .../planilla/generar` genera automáticamente los sub-rubros hoja evaluables `NOMINATIVO` o fijos (`tipoRubro: null`) cuyo tipo de sujeto no es `PERSONA` ni `PAREJA` (omitiendo rubros padre con hijos). El checklist tampoco exige esos cruces automáticos.
 - Las parejas se registran en el mismo panel de participantes: se eligen rubros de
   tipo `PAREJA` y se ingresan dos nombres. Se conserva un único sujeto evaluable
   con nombre conjunto y una fila por rubro/especialidad seleccionada; no se
@@ -166,17 +181,19 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
   `nominados_excedidos`, `nominados_comparsa_excedidos`, `fila_existente`, `rubro_no_aleatorio`,
   `solo_manual_se_borra` (409).
 - `GET /:edicionId/versiones/:versionId/checklist-publicacion` devuelve `publicable`, `bloqueantes`,
-  `advertencias` y `resumen`. Bloquea escala inexistente, rubros sin especialidad, filas
-  nominativas faltantes y noches de competencia sin orden. Advierte especialidades sin rubros
+  `advertencias` y `resumen`. Bloquea escala inexistente, rubros hoja sin especialidad, rubros padre
+  con especialidades directas (`rubro_padre_con_especialidades`), filas nominativas o fijas
+  faltantes y noches de competencia sin orden. Advierte especialidades sin rubros
   y comparsas activas sin noche de competencia.
-- `GET /:edicionId/versiones/:versionId/vista-previa` agrupa filas por especialidad y comparsa;
+- `GET /:edicionId/versiones/:versionId/vista-previa` agrupa filas por especialidad y comparsa (incluyendo `rubroPadre` cuando corresponde);
   no devuelve campos de puntaje.
 - `POST /:edicionId/versiones/:versionId/publicar` publica solo si no hay bloqueantes, cambia la
   versión activa anterior a `SUPERSEDIDA` y audita en la misma transacción. Errores: `409
   publicacion_con_bloqueantes` o `version_no_borrador`.
-- D24 (la fórmula general y los dos carros de mayor puntaje) está confirmada, pero el esquema
-  `regla_calculo_version`/`algoritmo_calculo` aún no está aplicado; este checklist no valida
-  parámetros de algoritmos.
+- Para 2027 configurar Carro Alegórico (`CARRO`) y Carroza de Reina
+  (`CARROZA_REINA`) como fijos generales separados. Registrar cada carro
+  como sujeto de la misma raíz, no como rubro adicional. El [motor](resultados-api.md)
+  aplica D24 al calcular; el checklist no valida parámetros del algoritmo.
 
 ## Planilla por noche y especialidad
 
@@ -198,7 +215,7 @@ también de las selecciones en borrador que la incluían.
 Para el panel de planillas por noche, dos rutas de lectura de apoyo:
 
 - `GET /api/admin/ediciones/:edicionId/versiones` devuelve `{ "items": [{ "id", "numero", "estado" }] }`, de la versión más nueva a la más antigua. Exige `ADMINISTRADOR`; una edición inexistente responde `404 edicion_inexistente`.
-- `GET /api/admin/ediciones/:edicionId/versiones/:versionId/noches/:nocheId/planilla/:especialidadId/candidatas` devuelve `{ "items": [{ "id", "rubroNombre", "comparsaNombre" }] }` en orden de desfile. Lista las filas elegibles aunque ya haya una selección guardada; el `GET` de la planilla por noche no cambia su contrato. Usa los mismos códigos de error que esa ruta (`noche_inexistente`, `version_inexistente`, `especialidad_inexistente`).
+- `GET /api/admin/ediciones/:edicionId/versiones/:versionId/noches/:nocheId/planilla/:especialidadId/candidatas` devuelve `{ "items": [{ "id", "rubroNombre", "rubroPadreNombre", "comparsaNombre" }] }` en orden de desfile. Lista las filas elegibles aunque ya haya una selección guardada; el `GET` de la planilla por noche no cambia su contrato. Usa los mismos códigos de error que esa ruta (`noche_inexistente`, `version_inexistente`, `especialidad_inexistente`).
 
 ## Apertura de noche
 

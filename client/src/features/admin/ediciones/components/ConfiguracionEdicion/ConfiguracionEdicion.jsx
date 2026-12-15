@@ -19,7 +19,7 @@ import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualiz
 
 const planillasPorDefecto = crearClientePlanillasNoche();
 
-const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoEdicion = { CONFIGURING: "En preparación", OPEN: "Abierta", CLOSED: "Cerrada" };
 const tipoNoche = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
@@ -148,7 +148,10 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
     && versionActiva.estado !== "BORRADOR"
     && typeof api.crearVersionDesdePublicada === "function";
-  const pasos = estadosDePasos({ estado: estadoActual, ...resumen });
+  const pasos = estadosDePasos({
+    estado: estadoActual, ...resumen,
+    exigirModalidad: edicion.anio === 2027 && versionActiva?.estado === "BORRADOR",
+  });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);
 

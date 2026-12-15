@@ -12,6 +12,7 @@ import styles from "./PanelJurado.module.css";
 function etiquetaEstadoNoche(estado) {
   if (estado === "OPEN") return { texto: "Abierta", clase: styles.badgeSuccess };
   if (estado === "CLOSED") return { texto: "Cerrada", clase: styles.badgeNeutral };
+  if (estado === "SUSPENDED") return { texto: "Suspendida (no computable)", clase: styles.badgeWarning };
   return { texto: "En preparación", clase: styles.badgeWarning };
 }
 

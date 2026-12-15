@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
 import { exigirEdicionCerrada, hidratarSnapshot } from "../resultados/resultados.js";
-import { construirContenidoActa, generarCsv, generarPdf } from "./acta-contenido.js";
+import { registrarAuditoria } from "../../shared/auditoria.js";
+import { construirContenidoActa, derivarPremiosDeSnapshot, generarCsv, generarPdf } from "./acta-contenido.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formatos = new Map([
@@ -107,13 +108,7 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       [edicionNorm],
     );
 
-    const { rows: [edicion] } = await client.query(
-      "SELECT id, nombre, anio, estado, cerrada_en, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
-      [edicionNorm],
-    );
-    if (!edicion || edicion.retirada_en) {
-      throw new ErrorActa("edicion_inexistente", "La edición no existe.", 404);
-    }
+    const edicion = await exigirEdicionCerrada(client, edicionNorm, { paraLectura: true });
 
     const existente = await leerActa(client, "a.operation_id = $1", [operationId]);
     if (existente) {
@@ -129,10 +124,6 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       }
       await client.query("COMMIT");
       return { repetida: true, acta: existente };
-    }
-
-    if (edicion.estado !== "CLOSED") {
-      throw new ErrorActa("edicion_no_cerrada", "Las actas solo se emiten tras el cierre total.", 409);
     }
 
     const { rows: [calculo] } = await client.query(
@@ -166,6 +157,7 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
         cerradaEn: edicion.cerrada_en?.toISOString() ?? null,
       },
       snapshot,
+      premios: derivarPremiosDeSnapshot(snapshot),
       penalizaciones,
       numero: siguiente,
       generadaEn: new Date().toISOString(),
@@ -243,6 +235,10 @@ async function leerRepresentacion(pool, { edicionId, actaId, formato }) {
 
 export async function descargarActa(pool, parametros) {
   const fila = await leerRepresentacion(pool, parametros);
+  await registrarAuditoria(pool, {
+    actorId: parametros.actorId, operacion: `acta_resultado_descargada_${fila.formato.toLowerCase()}`,
+    entidadTipo: "acta_resultado", entidadId: parametros.actaId.toLowerCase(), edicionId: parametros.edicionId,
+  });
   const configuracion = formatos.get(fila.formato);
   return {
     contenido: fila.contenido,

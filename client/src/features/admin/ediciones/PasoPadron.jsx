@@ -33,8 +33,8 @@ function filaDeComparsa(fila, comparsa) {
   return fila.comparsaId ? fila.comparsaId === comparsa.id : fila.comparsaNombre === comparsa.nombre;
 }
 
-// Cupo de un rubro por comparsa: solo los rubros de nominados tienen un máximo.
 function cupoDeRubro(rubro) {
+  if (rubro.trajeReina) return 1;
   return rubro.tipoRubro === "ALEATORIO" && rubro.nominadosMaximosPorComparsa ? rubro.nominadosMaximosPorComparsa : null;
 }
 
@@ -74,9 +74,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       || participanteAEditar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
+  const padres = new Set(todosLosRubros.map((r) => r.padreId).filter(Boolean));
+  const reina = todosLosRubros.find((r) => r.reinaInfantil);
   const rubrosFiguras = todosLosRubros
-    .filter((r) => ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
+    .filter((r) => !padres.has(r.id) && !r.reinaInfantil && ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
+    .map((r) => reina && r.padreId === reina.id ? { ...r, trajeReina: true, nombre: `${reina.nombre} · ${r.nombre}` } : r)
     .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+  const trajes = rubrosFiguras.filter((r) => r.trajeReina);
   const rubrosFigurasIds = new Set(rubrosFiguras.map((r) => r.id));
 
   // Rubros de persona o pareja agrupados por categoría; sin categoría, al final.
@@ -188,6 +192,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
   function nominadosEnRubro(integrantes, rubroId) {
     return integrantes.filter((persona) => (persona.rubros.get(rubroId) ?? []).length > 0).length;
+  }
+
+  function validarTrajes(comparsa, sujetoId, elegidos) {
+    if (!elegidos.some((r) => r.trajeReina)) return true;
+    const otraCandidata = integrantesDe(comparsa).some((p) =>
+      p.sujetoId !== sujetoId && trajes.some((t) => p.rubros.has(t.id)));
+    if (otraCandidata) {
+      avisar(comparsa.id, "Los dos trajes deben pertenecer a la misma candidata de Reina Infantil.", "error");
+      return false;
+    }
+    return true;
   }
 
   async function agregarComparsa(datos) {
@@ -341,6 +356,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     try {
       const existente = integrantesDe(comparsa).find((p) => p.tipoSujeto === tipoSujeto && normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
       let sujetoId = existente?.sujetoId;
+      if (!validarTrajes(comparsa, sujetoId, elegidos)) return false;
       let nombre = existente?.nombre ?? nombreCompleto;
       const rubrosANominar = existente
         ? elegidos.filter((rubro) => (rubro.especialidadIds ?? []).some((especialidadId) => !filasPlanilla.some(
@@ -433,7 +449,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     if (filaIds.length > 0) {
       setAsignacionAQuitar({ comparsaId: comparsa.id, nombre: persona.nombre, rubroNombre: rubro.nombre, filaIds });
     } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
-      setAsignacionAAgregar({ comparsa, persona, rubro });
+      if (validarTrajes(comparsa, persona.sujetoId, [rubro])) setAsignacionAAgregar({ comparsa, persona, rubro });
     }
   }
 
@@ -452,6 +468,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       const rubros = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id)
         && rubro.tipoSujeto === "PERSONA"
         && !(participante.rubros.get(rubro.id) ?? []).length);
+      if (!validarTrajes(comparsaActiva, participante.sujetoId, rubros)) return;
       if (nombreCompleto.trim() !== participante.nombre) {
         if (typeof api.actualizarParticipante !== "function") {
           avisar(comparsaActivaId, "No se puede editar el nombre del participante desde esta pantalla.", "error");
@@ -503,7 +520,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
             {comparsas.map((comparsa) => {
               const abierta = comparsa.id === comparsaActivaId;
               const integrantes = integrantesDe(comparsa);
-              const faltantes = rubrosFiguras.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
+              const faltaReina = trajes.length > 0 && trajes.every((r) => nominadosEnRubro(integrantes, r.id) === 0);
+              const faltantes = rubrosFiguras.filter((r) => !r.trajeReina && nominadosEnRubro(integrantes, r.id) === 0).length
+                + Number(faltaReina);
               return (
                 <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
                   <div className={styles.comparsaFila}>
@@ -945,15 +964,18 @@ function PanelComparsa({
 
 // Resumen de cobertura: cuántos integrantes tiene la comparsa en cada rubro de persona.
 function Cobertura({ gruposRubros, nominadosEnRubro }) {
+  const rubros = gruposRubros.flatMap((grupo) => grupo.rubros);
+  const hayReina = rubros.some((r) => r.trajeReina && nominadosEnRubro(r.id) > 0);
   return (
     <ul className={styles.cobertura} aria-label="Integrantes por rubro">
-      {gruposRubros.flatMap((grupo) => grupo.rubros).map((rubro) => {
+      {rubros.map((rubro) => {
         const cantidad = nominadosEnRubro(rubro.id);
         const cupo = cupoDeRubro(rubro);
+        const opcional = rubro.trajeReina && hayReina && cantidad === 0;
         return (
-          <li key={rubro.id} className={cantidad > 0 ? styles.coberturaOk : styles.coberturaFalta}>
+          <li key={rubro.id} className={cantidad > 0 || opcional ? styles.coberturaOk : styles.coberturaFalta}>
             <span>{rubro.nombre}</span>
-            <strong>{cantidad === 0 ? "Sin nadie" : cupo ? `${cantidad} de ${cupo}` : cantidad}</strong>
+            <strong>{opcional ? "Opcional" : cantidad === 0 ? "Sin nadie" : cupo ? `${cantidad} de ${cupo}` : cantidad}</strong>
           </li>
         );
       })}

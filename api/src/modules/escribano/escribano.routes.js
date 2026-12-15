@@ -3,7 +3,7 @@ import { requerirEscribano } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
 import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
-import { cerrarEdicion, cerrarNoche } from "./cierres.js";
+import { cerrarEdicion, cerrarNoche, suspenderNoche } from "./cierres.js";
 import {
   anularPenalizacion,
   listarPenalizaciones,
@@ -11,6 +11,7 @@ import {
   registrarPenalizacion,
 } from "./penalizaciones.js";
 import {
+  abrirEscrutinio,
   calcularResultadosEdicion,
   publicarResultadoEdicion,
   resolverEmpateResultado,
@@ -168,6 +169,18 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
     },
   );
 
+  router.post("/ediciones/:edicionId/escrutinio", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) {
+      return response.status(400).json({ error: "confirmacion_requerida", mensaje: "Confirmá la apertura del escrutinio." });
+    }
+    try {
+      response.json(await abrirEscrutinio(pool, { edicionId: request.params.edicionId, actorId: request.usuario.id }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post(
     "/ediciones/:edicionId/resultados/calcular",
     express.json({ limit: "2kb" }),
@@ -263,7 +276,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       const { rows } = await pool.query(
         `SELECT n.id, n.nombre, n.estado, e.id AS edicion_id, e.nombre AS edicion_nombre
            FROM noche n JOIN edicion e ON e.id = n.edicion_id
-          WHERE n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')
+          WHERE n.tipo = 'COMPETENCIA' AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))
           ORDER BY e.anio DESC, n.orden, n.id`,
       );
       response.set("Cache-Control", "no-store").json({ items: rows.map((n) => ({
@@ -374,6 +387,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
     response.set("Cache-Control", "no-store");
     try {
       const archivo = await descargarActaJornada(pool, {
+        actorId: request.usuario.id,
         edicionId: request.params.edicionId,
         nocheId: request.params.nocheId,
         actaId: request.params.actaId,
@@ -409,7 +423,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
         `SELECT n.id, n.cerrada_en, e.retirada_en, motivo_bloqueo_cierre_noche(n.id, n.estado) AS motivo
            FROM noche n JOIN edicion e ON e.id = n.edicion_id
           WHERE n.id = $1 AND n.edicion_id = $2 AND n.tipo = 'COMPETENCIA'
-            AND (e.retirada_en IS NULL OR n.estado = 'CLOSED')`,
+            AND (e.retirada_en IS NULL OR n.estado IN ('CLOSED', 'SUSPENDED'))`,
         [nocheId, edicionId],
       );
       response.set("Cache-Control", "no-store");
@@ -453,6 +467,54 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       next(error);
     }
   });
+
+  router.post(
+    "/ediciones/:edicionId/noches/:nocheId/suspender",
+    express.json({ limit: "4kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La suspensión requiere confirmación explícita.",
+        });
+      }
+      try {
+        const { edicionId, nocheId } = request.params;
+        const resultado = await suspenderNoche(pool, {
+          edicionId,
+          nocheId,
+          actorId: request.usuario.id,
+          motivo: request.body?.motivo,
+          referenciaActa: request.body?.referenciaActa,
+        });
+        if (resultado.estado === "campos_invalidos") {
+          return response.status(400).json({ error: "campos_invalidos", mensaje: resultado.mensaje });
+        }
+        if (resultado.estado === "inexistente") {
+          return response.status(404).json({ error: "noche_inexistente", mensaje: "La noche competitiva no existe en la edición." });
+        }
+        if (resultado.estado === "bloqueada") {
+          return response.status(409).json({ error: resultado.motivo });
+        }
+        return response.status(200).json({
+          nocheId: resultado.nocheId,
+          estado: "SUSPENDED",
+          suspendidaEn: resultado.suspendidaEn.toISOString(),
+          motivoSuspension: resultado.motivoSuspension,
+          referenciaActaSuspension: resultado.referenciaActaSuspension,
+        });
+      } catch (error) {
+        if (error.code === "23514" && error.message === "SUSPENSION_REQUIERE_ESCRIBANO") {
+          return response.status(403).json({ error: "sin_permiso" });
+        }
+        if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
+          return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
+        }
+        next(error);
+      }
+    },
+  );
 
   return router;
 }

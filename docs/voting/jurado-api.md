@@ -70,7 +70,7 @@ que no se traten como puntuaciones requeridas (D7).
       "orden": 1,
       "origen": "GENERADA",
       "evaluable": true,
-      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null },
+      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null, "padreCodigo": null, "padreNombre": null },
       "sujeto": {
         "id": "uuid",
         "tipo": "PERSONA",
@@ -141,7 +141,10 @@ la versión y las asignaciones activas en una instantánea. A partir de entonces
 la lectura usa la versión de esa instantánea. Para noches competitivas abiertas
 con la migración `0015`, devuelve solo las filas guardadas para esa noche y
 especialidad, en el orden configurado. Para noches abiertas previamente
-mantiene la lectura histórica.
+mantiene la lectura histórica. Si la noche fue declarada `SUSPENDED` (migración
+`0043`), `recepcionHabilitada` queda en `false` y cualquier intento de envío nuevo
+responde `409 planilla_no_receptiva`, conservando solo consulta de lectura y acuses
+históricos ya recibidos.
 
 `versionId` identifica el reglamento usado para resolver las filas, o es
 `null` si no hay versión. `recepcionHabilitada` distingue una noche abierta
