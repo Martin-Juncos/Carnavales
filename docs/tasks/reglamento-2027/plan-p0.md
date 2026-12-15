@@ -1,6 +1,6 @@
 # P0 · Cálculo y secreto del voto en 2027
 
-**Estado:** P0.1–P0.3 para casos definidos en la rama (`0045`–`0047`); pendientes D24 y ensayo presencial. Base inspeccionada: `24b349a` (14/12/2026).
+**Estado:** P0.1–P0.3 para casos definidos en la rama (`0045`–`0047`); D24 resuelto para carros el 15/12/2026. Pendientes otros fijos con varios sujetos y ensayo presencial. Base inspeccionada: `24b349a` (14/12/2026).
 **Objetivo:** demostrar que la ponderación correcta llega del reglamento al acta y que las notas permanecen bajo custodia hasta el escrutinio.
 
 Alcance: [auditoría del tramo aprobado](auditoria-proyecto-2027.md), §§40, 105–106 y 110–115. El título rojo «Procedimiento para la puntuación del jurado» y lo posterior siguen en borrador. Las [decisiones D6, D15, D22 y D24](../../voting/decision-questions.md) siguen siendo antecedentes operativos; registrar explícitamente qué cambia para 2027.
@@ -10,14 +10,14 @@ Alcance: [auditoría del tramo aprobado](auditoria-proyecto-2027.md), §§40, 10
 El 14/12/2026 el responsable confirmó [precisión, divisor, habilitación parcial y §417](../../voting/decision-questions.md).
 Se suman y comparan valores exactos; solo se redondea la presentación. Tres noches
 salvo suspensión, sin imputar notas faltantes. Reina Infantil usa el mejor promedio de
-uno o dos trajes de la misma candidata. Siguen pendientes la selección de D24 para
-carros con aporte y fijos con varios sujetos por comparsa y el ensayo físico de P0.3.
+uno o dos trajes de la misma candidata. El 15/12 se adoptó la opción A de D24:
+aporta el mejor carro acumulado por comparsa y la Carroza de Reina por separado.
 
 | Decisión | Responsable propuesto | Qué desbloquea |
 |---|---|---|
 | Definir precisión, momento y método de redondeo, y si los empates se comparan antes o después de redondear. Ejemplo: tres aportes de 10/3 dan 9,99 si se recortan a dos decimales por rubro y 10 si se suman primero. | COC | Persistencia, ranking, actas. Los resultados actuales usan `numeric(10,2)` en `0028`. |
 | Determinar divisor y elegibilidad si no hay tres noches computables o falta un sujeto en una de ellas. Distinguir cero explícito, fila ausente y noche suspendida. | COC | Cálculo de casos excepcionales. No completar con ceros o cincos por inferencia. |
-| Mapear cada raíz a una modalidad y confirmar cómo combina con la selección de sujetos de D24, incluida la excepción de Reina Infantil (§417). | Responsable funcional y COC | Configuración y aporte a comparsa. La regla de un solo carro del borrador no modifica D24. |
+| Mapear cada raíz a una modalidad y confirmar cómo combina con la selección de sujetos de D24, incluida la excepción de Reina Infantil (§417). | Responsable funcional y COC | La decisión del 15/12 para carros es independiente del §442, que sigue en borrador. |
 | Precisar qué acto inicia el escrutinio, quién puede ver el PDF para firmarlo y cómo se custodia y reimprime. Confirmar si se mantiene o sustituye la excepción D15/0039, incluida la impresión en lote. | COC y Escribano | Permisos, impresión, entrega y firma. No equiparar cierre total con apertura del escrutinio sin confirmación. |
 
 Registrar cada respuesta con fecha y referencia en el registro de decisiones. Se puede avanzar con las pruebas de tres noches completas y el relevamiento de accesos mientras se resuelven las excepciones. Ningún caso indefinido debe producir un resultado oficial por defecto.
@@ -43,8 +43,17 @@ ausencias, bloqueos y el ejemplo de Reina Infantil (13/3 frente a 11/3).
 `resultados.test.js` recorre tres noches con dos comparsas, comprueba 16 contra 14,
 publica, coteja el CSV y verifica el hash del PDF. También compara huellas de
 cálculos concurrentes. `suspension-noche.test.js` cubre la exclusión de notas y
-penalizaciones suspendidas. La prueba de tres noches usa un jurado; el ensayo
-integral con tres jurados del cierre del P0 sigue pendiente.
+penalizaciones suspendidas. La prueba de tres noches usa un jurado. El
+[ensayo con tres jurados y tres comparsas](ensayo-2027.md) contrasta nueve
+planillas con el cálculo independiente: 630 notas, 25 rubros y 75 resultados
+por rubro y comparsa, con publicación y actas. `motor-2027.test.js` comprueba
+el cambio de líder nocturno, empate, aporte único y rechazo de dos carrozas.
+
+Control del Excel histórico (15/12): las 648 notas generales de seis comparsas
+en tres noches, leídas de las celdas de cada estructura y especialidad en vez
+de las fórmulas cruzadas del resumen, dieron 507, 501, 444, 426, 423 y 420.
+Se conservó Puesta en Escena como rubro separado para este control. No incluye
+las premiaciones decimales del libro ni constituye un resultado oficial.
 
 1. Convertir la matriz de pruebas de abajo en regresiones del motor puro. Validar contra un cálculo manual independiente.
 2. En `api/src/modules/resultados/resultados.js`, incorporar la identidad de la noche y el conjunto de noches computables. Usar recepciones oficiales, respetar suplencias y excluir suspendidas. No usar el número de filas o jurados como divisor.

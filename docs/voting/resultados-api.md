@@ -28,7 +28,9 @@ Todas exigen sesión activa con rol `ESCRIBANO` (`401`/`403`) y cuerpo JSON con
 
 `POST /api/escribano/ediciones/:edicionId/resultados/calcular`
 
-Parámetros opcionales: `{ maxCarrosComparsa?: 1..20 (default 2), categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
+Parámetros opcionales: `{ maxCarrosComparsa?: 1..20, categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
+El límite histórico predeterminado es 2. Para 2027 se valida el rango de entrada
+y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
 - El servidor exige una sola versión `CONGELADA`. Para la edición de año
   2027 usa `GOYA_2027_V1`; las demás conservan `GOYA_2026_V1`. El cuerpo
@@ -57,9 +59,14 @@ Parámetros opcionales: `{ maxCarrosComparsa?: 1..20 (default 2), categoriasGene
   Solo aportan los fijos. Los hijos no producen puestos ni aportes separados.
   Para `reinaInfantil` se conserva la serie de cada traje y se elige el mayor
   promedio de la misma niña para el premio y la general. Ver [§417](decision-questions.md).
-- `409 seleccion_pendiente`: carros con aporte o varios sujetos en una raíz
-  fija de una comparsa. `maxCarrosComparsa` no habilita esos casos. No se
-  crea un snapshot parcial ni se recurre al motor anterior.
+- [D24](decision-questions.md): cada `CARRO` conserva su puesto y desglose.
+  Solo el mayor acumulado por comparsa aporta a `puntajeCarros`. En
+  `detalle.carrosComputados` se informa el puntaje y las unidades exactas;
+  si varios igualan el máximo, `sujetoId: null` y `candidatosIds` identifican
+  el empate sin multiplicar el aporte. `CARROZA_REINA` aporta aparte.
+- `409 seleccion_pendiente`: las estructuras con aporte requieren una raíz
+  `FIJO_GENERAL` por tipo y subrubros del mismo tipo. Solo `CARRO` admite
+  varios sujetos de la misma comparsa en un fijo. No se crea un snapshot parcial.
 - Los descuentos se aplican sobre puntajes consolidados. La clasificación y
   los empates usan unidades enteras de escala `100 × noches válidas`. Solo
   se redondea la presentación a dos decimales (mitades hacia arriba).

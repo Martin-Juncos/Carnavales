@@ -1,6 +1,6 @@
 # Reglamento 2027: reglas aprobadas y pendientes
 
-[Plan P0: cálculo y secreto del voto](plan-p0.md) · P0.1–P0.3 implementados para los casos definidos. Pendientes: selección D24 para carros y múltiples sujetos y ensayo de custodia en papel.
+[Plan P0: cálculo y secreto del voto](plan-p0.md) · P0.1–P0.3 implementados para los casos definidos, incluido D24 para carros. Pendientes: otros fijos con varios sujetos y ensayo de custodia en papel.
 
 **Estado al 2026-12-14:** el responsable confirmó la aprobación del texto anterior al encabezado rojo «PROCEDIMIENTO PARA LA PUNTUACION DEL JURADO». Ese encabezado y todo lo posterior siguen en borrador. Ver [auditoría del tramo aprobado](auditoria-proyecto-2027.md). La base v1 y las decisiones R1–R11 de abajo describen el antecedente de implementación, no la aprobación integral de las reglas 2027.
 
@@ -22,8 +22,8 @@
 | ID | Decisión | Fuentes en conflicto | Impacto / Estado |
 |---|---|---|---|
 | R1 | ¿Qué reglamento rige 2027? | Goya 2025/2026 vs proyecto 2027 | **Resuelto para v1 (2026-11-24):** motor de cálculo v1 sobre base Goya 2026 + reglas confirmadas, parametrizado por versión de reglamento; validar con el texto oficial 2027 cuando llegue |
-| R2 | Carros en nominativos: ¿cuenta uno o dos? | Proyecto: uno. Goya: dos | **Resuelto con D24 y R1 v1:** cuentan los dos carros de mayor puntaje por comparsa (`regla_calculo_version` parametrizable) |
-| R3 | Fórmula de puntaje de comparsa: qué rubros se suman | Resuelto con D24: sumar requisitos/rubros fijos que puntúan, el mejor nominativo por comparsa y solo los dos carros de mayor puntaje | `regla_calculo_version` (H16) |
+| R2 | Carros: ¿cuenta uno o dos? | Históricos: dos por defecto. 2027: uno | [D24 del 15/12](../../voting/decision-questions.md): mejor acumulado por comparsa y Carroza de Reina aparte. |
+| R3 | Fórmula de puntaje de comparsa: qué rubros se suman | En 2027 se acumulan generales y se promedian individuales; los aleatorios no aportan. | [Contrato de resultados](../../voting/resultados-api.md). Pendiente la selección para otros fijos con varios sujetos. |
 | R4 | Resuelto: los fijos son requisitos de presentación, no tipo de rubro. R4b resuelto por el responsable del proyecto: cada requisito puntúa o no, decidido por el administrador desde la app (`requisito_version.puede_puntuar`), en borrador | Proyecto (sección E y VII) | `requisito_version` (§5.15b) |
 | R5 | Escala: 1 a 5 o 1 a 10 | Goya (1 a 5, D22) vs proyecto (1 a 10) | **Resuelto por el responsable del proyecto: escala 1 a 5.** `escala_puntaje_version` (H13) |
 | R6 | Equidad: quitar puntaje de las demás comparsas o asignar 5 | Goya vs proyecto | **Acotado en v1 (2026-11-24):** `D23` y la política estricta de `D11` impiden planillas incompletas o faltantes en el flujo ordinario; no se implementa ajuste automático de equidad en v1 |

@@ -274,6 +274,7 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     const versionId = versiones[0].version_id;
     const noches = versiones.map((v) => v.id);
     const es2027 = edicion.anio === 2027;
+    if (es2027) parametros.maxCarrosComparsa = 1;
     const algoritmo = es2027 ? "GOYA_2027_V1" : "GOYA_2026_V1";
 
     const { rows: comparsas } = await client.query(

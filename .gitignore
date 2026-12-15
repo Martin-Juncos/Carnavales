@@ -4,6 +4,7 @@ node_modules/
 .env
 cookies.txt
 client/dist/
+api/dist/ensayo-2027/
 client/node_modules/
 .agents/
 .codex/

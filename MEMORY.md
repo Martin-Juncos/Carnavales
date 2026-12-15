@@ -7,7 +7,7 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 - P0.3 (`0047`): [D15 para 2027](docs/voting/decision-questions.md) exige noche cerrada para PDF de custodia y apertura expresa por Escribano después del cierre total para notas y resultados. Se audita cada descarga. Pendiente ensayo físico de firma, lacrado y traslado.
 
-- [P0.1 y P0.2](docs/tasks/reglamento-2027/plan-p0.md) (`0045`–`0046`): modalidades en raíces y cálculo `GOYA_2027_V1` por noches válidas, con comparación exacta. Reina Infantil usa el mejor promedio de los trajes de la misma candidata. Carros con aporte y fijos con varios sujetos por comparsa bloqueados hasta resolver D24. Históricos preservados.
+- [P0.1 y P0.2](docs/tasks/reglamento-2027/plan-p0.md) (`0045`–`0046`): modalidades en raíces y cálculo `GOYA_2027_V1` por noches válidas, con comparación exacta. Reina Infantil usa el mejor promedio de los trajes de la misma candidata. D24 (15/12/2026): aporta el mejor acumulado de Carro Alegórico por comparsa y la Carroza de Reina aparte. Otros fijos con varios sujetos siguen bloqueados. Históricos preservados.
 
 - Las ramas permanentes son `main` y `developer` de `Martin-Juncos/Carnavales`.
 - API: Node.js/Express, Better Auth 1.7.22 y PostgreSQL; migraciones SQL en

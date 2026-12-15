@@ -155,7 +155,7 @@ test("2027: tres noches, clasificación persistida, publicación y acta PDF/CSV"
     await conApp(pool, async (base) => {
       const pedir = (ruta) => fetch(`${base}/api/escribano/ediciones/${edicionId}/resultados/${ruta}`, {
         method: "POST", headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
-        body: JSON.stringify({ confirmar: true, algoritmo: "GOYA_2026_V1" }),
+        body: JSON.stringify({ confirmar: true, algoritmo: "GOYA_2026_V1", maxCarrosComparsa: 2 }),
       });
       const apertura = await fetch(`${base}/api/escribano/ediciones/${edicionId}/escrutinio`, {
         method: "POST", headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
@@ -166,6 +166,7 @@ test("2027: tres noches, clasificación persistida, publicación y acta PDF/CSV"
       assert.equal(res.status, 201);
       const snap = await res.json();
       assert.equal(snap.algoritmo, "GOYA_2027_V1");
+      assert.equal(snap.parametros.maxCarrosComparsa, 1);
       assert.deepEqual(snap.comparsas.map((c) => [c.comparsa.nombre, c.puntajeTotal]), [["Poramba", 16], ["Aymara", 14]]);
       assert.equal(snap.rubros[1].resultados[0].detalle.divisor, 3);
       const publicado = await pedir(`${snap.id}/publicar`);

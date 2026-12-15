@@ -190,9 +190,10 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - `POST /:edicionId/versiones/:versionId/publicar` publica solo si no hay bloqueantes, cambia la
   versión activa anterior a `SUPERSEDIDA` y audita en la misma transacción. Errores: `409
   publicacion_con_bloqueantes` o `version_no_borrador`.
-- D24 (la fórmula general y los dos carros de mayor puntaje) está confirmada, pero el esquema
-  `regla_calculo_version`/`algoritmo_calculo` aún no está aplicado; este checklist no valida
-  parámetros de algoritmos.
+- Para 2027 configurar Carro Alegórico (`CARRO`) y Carroza de Reina
+  (`CARROZA_REINA`) como fijos generales separados. Registrar cada carro
+  como sujeto de la misma raíz, no como rubro adicional. El [motor](resultados-api.md)
+  aplica D24 al calcular; el checklist no valida parámetros del algoritmo.
 
 ## Planilla por noche y especialidad
 

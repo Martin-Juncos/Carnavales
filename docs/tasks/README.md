@@ -8,7 +8,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 - [Reglamento 2027](reglamento-2027/spec.md): aprobación parcial. La
   [auditoría](reglamento-2027/auditoria-proyecto-2027.md) contrasta el tramo aprobado
   con `24b349a`. Desde «Procedimiento para la puntuación del jurado» sigue en borrador.
-  [Plan P0: cálculo y secreto del voto](reglamento-2027/plan-p0.md): modalidades, motor y apertura del escrutinio (`0045`–`0047`); pendientes D24 y ensayo físico de custodia.
+  [Plan P0: cálculo y secreto del voto](reglamento-2027/plan-p0.md): modalidades, motor y apertura del escrutinio (`0045`–`0047`); [ensayo con carros](reglamento-2027/ensayo-2027.md). Pendientes otros fijos con varios sujetos y ensayo físico de custodia.
 - [Decisiones funcionales](../voting/decision-questions.md): fuente de verdad para
   reglas abiertas y confirmadas.
 - La creación de una edición conserva un pendiente de verificación de extremo

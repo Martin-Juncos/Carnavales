@@ -92,7 +92,7 @@ function incompleto() {
 }
 
 function seleccionPendiente() {
-  throw new ErrorCalculo("seleccion_pendiente", "La COC debe definir el aporte de carros y rubros fijos con varios sujetos.");
+  throw new ErrorCalculo("seleccion_pendiente", "Revisá la configuración: solo el fijo general Carro Alegórico admite varias estructuras por comparsa. La Carroza de Reina se computa por separado.");
 }
 
 // Una unidad es 1/(100 * noches válidas) puntos. Notas, descuentos y promedios
@@ -104,6 +104,10 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
   const { rubroPorId, hijosPorPadre } = jerarquia(rubros);
   const sujetoPorId = new Map(sujetos.map((s) => [s.id, s]));
   const raices = rubros.filter((r) => !r.padreId);
+  const estructuras = new Set(["CARRO", "CARROZA_REINA"]);
+  for (const tipo of estructuras) {
+    if (raices.filter((r) => r.sumaAComparsa && r.tipoSujeto === tipo).length > 1) seleccionPendiente();
+  }
   const raizPorId = new Map();
   for (const rubro of rubros) {
     let raiz = rubro;
@@ -116,7 +120,8 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
     }
     if (!["FIJO_INDIVIDUAL", "FIJO_GENERAL", "ALEATORIO"].includes(raiz.modalidadCalculo)
         || raiz.sumaAComparsa !== (raiz.modalidadCalculo !== "ALEATORIO")) incompleto();
-    if (raiz.sumaAComparsa && ["CARRO", "CARROZA_REINA"].includes(rubro.tipoSujeto)) seleccionPendiente();
+    if (raiz.sumaAComparsa && (estructuras.has(raiz.tipoSujeto) || estructuras.has(rubro.tipoSujeto))
+        && (raiz.modalidadCalculo !== "FIJO_GENERAL" || rubro.tipoSujeto !== raiz.tipoSujeto)) seleccionPendiente();
     if (raiz.reinaInfantil && (raiz.modalidadCalculo !== "FIJO_INDIVIDUAL" || rubro.tipoSujeto !== "PERSONA"
         || !hijosPorPadre.has(raiz.id) || hijosPorPadre.get(raiz.id).length > 2
         || (rubro !== raiz && rubro.padreId !== raiz.id))) incompleto();
@@ -138,7 +143,9 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
     if (raiz.sumaAComparsa) {
       const clave = `${raiz.id}:${sujeto.comparsaId}`;
       if (raiz.reinaInfantil && (sujeto.tipoSujeto !== "PERSONA" || (fijos.has(clave) && fijos.get(clave) !== sujeto.id))) incompleto();
-      if (["CARRO", "CARROZA_REINA"].includes(sujeto.tipoSujeto) || (fijos.has(clave) && fijos.get(clave) !== sujeto.id)) seleccionPendiente();
+      if ((estructuras.has(raiz.tipoSujeto) || estructuras.has(sujeto.tipoSujeto))
+          && sujeto.tipoSujeto !== raiz.tipoSujeto) incompleto();
+      if (raiz.tipoSujeto !== "CARRO" && fijos.has(clave) && fijos.get(clave) !== sujeto.id) seleccionPendiente();
       fijos.set(clave, sujeto.id);
     }
     if (!filas.has(p.filaId)) filas.set(p.filaId, new Set());
@@ -177,7 +184,7 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
     ...p, puntosDescuento: Math.round(Number(p.puntosDescuento) * 100) * cantidad,
   }));
   const resultado = clasificar({ comparsas, rubros: raices, sujetoPorId, hijosPorPadre,
-    sujetosPorRubro, artistico, penalizaciones: descuentos, parametros });
+    sujetosPorRubro, artistico, penalizaciones: descuentos, parametros, soloMejorCarro: true });
 
   // Solo después de clasificar: redondeo de mitades hacia arriba para mostrar.
   const mostrar = (unidades) => Math.floor((2 * unidades + cantidad) / (2 * cantidad)) / 100;
@@ -188,7 +195,7 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
   for (const c of resultado.resultadosComparsa) {
     c.detalle.totalUnidades = c.puntajeTotal;
     c.detalle.escala = escala;
-    for (const aporte of c.detalle.rubros) {
+    for (const aporte of [...c.detalle.rubros, ...c.detalle.carrosComputados]) {
       aporte.unidades = aporte.puntaje;
       aporte.puntaje = mostrar(aporte.puntaje);
     }
@@ -200,7 +207,7 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
   return resultado;
 }
 
-function clasificar({ comparsas, rubros, sujetoPorId, hijosPorPadre, sujetosPorRubro, artistico, penalizaciones, parametros }) {
+function clasificar({ comparsas, rubros, sujetoPorId, hijosPorPadre, sujetosPorRubro, artistico, penalizaciones, parametros, soloMejorCarro = false }) {
   // 3. Penalizaciones activas agrupadas
   const descuentoBateria = new Map(); // `${comparsaId}:${rubroId}` -> number
   const descuentoGeneralPorComparsa = new Map();
@@ -338,7 +345,13 @@ function clasificar({ comparsas, rubros, sujetoPorId, hijosPorPadre, sujetosPorR
     const carrosOrdenados = [...carrosTotales.entries()]
       .map(([sujetoId, puntaje]) => ({ sujetoId, puntaje }))
       .sort((a, b) => (b.puntaje - a.puntaje) || a.sujetoId.localeCompare(b.sujetoId));
-    const carrosComputados = carrosOrdenados.slice(0, parametros.maxCarrosComparsa);
+    const carrosComputados = carrosOrdenados.slice(0, soloMejorCarro ? 1 : parametros.maxCarrosComparsa);
+    // En 2027 el máximo aporta una vez. El orden de UUID no adjudica un empate.
+    if (soloMejorCarro && carrosOrdenados.length > 1 && carrosOrdenados[0].puntaje === carrosOrdenados[1].puntaje) {
+      const { puntaje } = carrosOrdenados[0];
+      const candidatosIds = carrosOrdenados.filter((c) => c.puntaje === puntaje).map((c) => c.sujetoId);
+      carrosComputados[0] = { sujetoId: null, candidatosIds, puntaje };
+    }
     const puntajeCarros = round2(Math.max(0, carrosComputados.reduce((acc, c) => acc + c.puntaje, 0) - descuentoCarros));
 
     const descuentoGeneral = descuentoGeneralPorComparsa.get(comparsa.id) ?? 0;

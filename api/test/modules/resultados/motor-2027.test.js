@@ -87,7 +87,41 @@ test("descuentos por rubro y generales se restan sin perder tercios", () => {
   assert.deepEqual([c.detalle.totalUnidades, c.detalle.escala], [650, 300]);
 });
 
-test("bloquea carros con aporte y varios sujetos fijos de una misma comparsa", () => {
+test("D24: aporta el mejor carro acumulado, no el mejor de cada noche; la carroza suma aparte", () => {
+  const datos = escenario([
+    ["A", "carro", general, [5, 2, 5]], ["B", "carro", general, [4, 5, 4]],
+    ["C", "carro", general, [3, 3, 3]], ["R", "reina", general, [4, 4, 4]],
+  ]);
+  datos.comparsas = datos.comparsas.slice(0, 1);
+  datos.rubros[0].tipoSujeto = "CARRO";
+  datos.rubros[1].tipoSujeto = "CARROZA_REINA";
+  for (const s of datos.sujetos) {
+    s.comparsaId = "A";
+    s.tipoSujeto = s.id === "R" ? "CARROZA_REINA" : "CARRO";
+  }
+  const resultado = motor.calcularResultados2027(datos);
+  const [c] = resultado.resultadosComparsa;
+  assert.deepEqual([c.puntajeCarros, c.puntajeFijos, c.puntajeTotal], [13, 12, 25]);
+  assert.deepEqual(c.detalle.carrosComputados, [{ sujetoId: "B", puntaje: 13, unidades: 3900 }]);
+  assert.equal(resultado.resultadosRubroSujeto.length, 4);
+  assert.equal(motor.calcularResultadosV1(datos).resultadosComparsa[0].puntajeTotal, 37);
+
+  datos.puntajes[1].valor = 3;
+  const empate = motor.calcularResultados2027(datos);
+  assert.equal(empate.resultadosComparsa[0].puntajeTotal, 25);
+  assert.deepEqual(empate.resultadosComparsa[0].detalle.carrosComputados,
+    [{ sujetoId: null, candidatosIds: ["A", "B"], puntaje: 13, unidades: 3900 }]);
+  assert.deepEqual(empate.empates[0].candidatosIds.sort(), ["A", "B"]);
+});
+
+test("D24: no admite dos carrozas de reina de la misma comparsa", () => {
+  const datos = escenario([["A", "r", general, [3, 4, 5]], ["B", "r", general, [5, 4, 3]]]);
+  datos.rubros[0].tipoSujeto = "CARROZA_REINA";
+  for (const s of datos.sujetos) Object.assign(s, { comparsaId: "A", tipoSujeto: "CARROZA_REINA" });
+  assert.throws(() => motor.calcularResultados2027(datos), { codigo: "seleccion_pendiente" });
+});
+
+test("bloquea carros individuales y varios sujetos de otros fijos de una misma comparsa", () => {
   const datos = escenario([["A", "i", individual, [3, 4, 5]], ["B", "i", individual, [5, 4, 3]]]);
   datos.rubros[0].tipoSujeto = "CARRO";
   assert.throws(() => motor.calcularResultados2027(datos), { codigo: "seleccion_pendiente" });

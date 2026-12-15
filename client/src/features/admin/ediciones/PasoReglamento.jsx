@@ -544,7 +544,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
             </p>
             {edicion.anio === 2027 && (
               <p className={styles.campoAyuda}>
-                Las noches suspendidas no cuentan. Los carros con aporte y los fijos con varias personas por comparsa bloquean el cálculo.
+                Las noches suspendidas no cuentan. Se evalúan todos los carros alegóricos y solo suma el mejor acumulado de cada comparsa. La Carroza de Reina suma aparte. Los demás fijos con varios sujetos por comparsa bloquean el cálculo.
               </p>
             )}
           </div>
