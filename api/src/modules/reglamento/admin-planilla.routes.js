@@ -32,6 +32,7 @@ const estadosDeError = {
   padron_congelado: 409,
   version_no_borrador: 409,
   sujeto_no_corresponde: 409,
+  especialidad_no_corresponde: 409,
   nominados_excedidos: 409,
   nominados_comparsa_excedidos: 409,
   fila_existente: 409,

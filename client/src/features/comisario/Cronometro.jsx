@@ -15,7 +15,10 @@ const hora = new Intl.DateTimeFormat("es-AR", {
 function duracion(inicio, fin, ahora) {
   if (!inicio) return "—";
   const segundos = Math.floor(((fin ? Date.parse(fin) : ahora) - Date.parse(inicio)) / 1000);
-  if (segundos < 0) return "Revisá el reloj";
+  if (segundos < 0) {
+    if (!fin && segundos >= -5) return "00:00:00";
+    return "Revisá el reloj";
+  }
   return [Math.floor(segundos / 3600), Math.floor(segundos / 60) % 60, segundos % 60]
     .map(n => String(n).padStart(2, "0")).join(":");
 }

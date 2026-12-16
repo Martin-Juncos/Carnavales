@@ -411,3 +411,98 @@ test("marcar un rubro en la tarjeta de integrante pide confirmación en modal an
   fireEvent.click(within(screen.getByRole("dialog", { name: "Asignar rubro al participante" })).getByRole("button", { name: "Confirmar asignación" }));
   await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-porta", { sujetoId: "s-ana", especialidadId: "esp1" }));
 });
+
+test("los grupos se asocian por rubro con confirmación explícita, sin cruces ni UUIDs visibles, y respetan filas legadas", async () => {
+  let filas = [
+    {
+      id: "f-grupo-legada",
+      rubroId: "rg-pasistas",
+      sujetoId: "s-grupo",
+      sujetoNombre: "Escuadra Solar",
+      comparsaId: "c1",
+      comparsaNombre: "Poramba",
+      especialidadId: "esp1",
+      origen: "GENERADA",
+      excluida: false,
+    },
+  ];
+  const rubrosConGrupos = [
+    ...rubros,
+    { id: "rg-padre", nombre: "Escuadras", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", orden: 10 },
+    { id: "rg-frente", padreId: "rg-padre", nombre: "Comisión de Frente", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", orden: 11, especialidadIds: ["esp1", "esp2"] },
+    { id: "rg-pasistas", nombre: "Grupo de Pasistas", tipoSujeto: "GRUPO", tipoRubro: null, orden: 12, especialidadIds: ["esp1"] },
+  ];
+  const actualizarFilaPlanilla = vi.fn(async (_e, _v, filaId, cambios) => {
+    filas = filas.map((f) => (f.id === filaId ? { ...f, ...cambios } : f));
+    return { ok: true, cuerpo: filas.find((f) => f.id === filaId) };
+  });
+  const eliminarFilaPlanilla = vi.fn(async (_e, _v, filaId) => {
+    filas = filas.filter((f) => f.id !== filaId);
+    return { ok: true, cuerpo: null, status: 204 };
+  });
+  const nominarEnRubro = vi.fn(async (_e, _v, rubroId, { sujetoId, especialidadId }) => {
+    const fila = {
+      id: `f-${rubroId}-${especialidadId}`,
+      rubroId,
+      sujetoId,
+      sujetoNombre: "Escuadra Solar",
+      comparsaId: "c1",
+      comparsaNombre: "Poramba",
+      especialidadId,
+      origen: "MANUAL",
+      excluida: false,
+    };
+    filas = [...filas, fila];
+    return { ok: true, cuerpo: fila };
+  });
+
+  montar({
+    listarRubros: async () => ({ ok: true, cuerpo: { items: rubrosConGrupos } }),
+    listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filas } }),
+    listarSujetosComparsa: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "s-grupo", tipoSujeto: "GRUPO", participanteId: null, nombre: "Escuadra Solar", activo: true }] },
+    }),
+    nominarEnRubro,
+    actualizarFilaPlanilla,
+    eliminarFilaPlanilla,
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
+
+  const rubrosGrupoSec = within(await screen.findByRole("region", { name: "Rubros de Escuadra Solar" }));
+  const cbFrente = rubrosGrupoSec.getByRole("checkbox", { name: "Escuadras › Comisión de Frente" });
+  const cbPasistas = rubrosGrupoSec.getByRole("checkbox", { name: "Grupo de Pasistas" });
+  expect(cbFrente).not.toBeChecked();
+  expect(cbPasistas).toBeChecked();
+  expect(rubrosGrupoSec.queryByText("esp1")).toBeNull();
+
+  // Asociar a Comisión de Frente: cancelación no escribe, confirmación crea filas por cada especialidad.
+  fireEvent.click(cbFrente);
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asociar grupo al rubro" })).getByRole("button", { name: "Cancelar" }));
+  expect(nominarEnRubro).not.toHaveBeenCalled();
+
+  fireEvent.click(cbFrente);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Asociar grupo al rubro" })).getByRole("button", { name: "Confirmar asociación" }));
+
+  await waitFor(() => expect(nominarEnRubro).toHaveBeenCalledTimes(2));
+  expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "rg-frente", { sujetoId: "s-grupo", especialidadId: "esp1" });
+  expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "rg-frente", { sujetoId: "s-grupo", especialidadId: "esp2" });
+  await waitFor(() => expect(cbFrente).toBeChecked());
+
+  // Quitar la asociación manual elimina sus dos filas MANUAL tras confirmación.
+  fireEvent.click(cbFrente);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Quitar grupo del rubro" })).getByRole("button", { name: "Confirmar" }));
+  await waitFor(() => expect(eliminarFilaPlanilla).toHaveBeenCalledTimes(2));
+  expect(eliminarFilaPlanilla).toHaveBeenCalledWith("e1", "v1", "f-rg-frente-esp1");
+  expect(eliminarFilaPlanilla).toHaveBeenCalledWith("e1", "v1", "f-rg-frente-esp2");
+
+  // Quitar una fila legada GENERADA en borrador la excluye sin borrarla.
+  fireEvent.click(cbPasistas);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Quitar grupo del rubro" })).getByRole("button", { name: "Confirmar" }));
+  await waitFor(() => expect(actualizarFilaPlanilla).toHaveBeenCalledWith("e1", "v1", "f-grupo-legada", { excluida: true }));
+  expect(eliminarFilaPlanilla).toHaveBeenCalledTimes(2);
+});

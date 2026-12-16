@@ -152,7 +152,7 @@ export function PasoOrdenSalida({
           {!noche && (
             <label style={{ maxWidth: "24rem", marginBottom: "1rem" }}>
               Jornada
-              <select value={nocheId} onChange={(e) => { setNocheId(e.target.value); setAviso(""); }}>
+              <select name="jornadaOrdenId" value={nocheId} onChange={(e) => { setNocheId(e.target.value); setAviso(""); }}>
                 {nochesLista.map((n) => (
                   <option key={n.id} value={n.id}>
                     {n.orden}. {n.nombre}

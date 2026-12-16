@@ -34,10 +34,14 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
   router.get("/ediciones", async (_request, response, next) => {
     try {
       const { rows } = await pool.query(
-        `SELECT id, nombre, anio, estado, cerrada_en
-           FROM edicion
-          WHERE retirada_en IS NULL
-          ORDER BY anio DESC, id`,
+        `SELECT e.id, e.nombre, e.anio, e.estado, e.cerrada_en,
+                EXISTS (
+                  SELECT 1 FROM auditoria a
+                   WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
+                ) AS escrutinio_abierto
+           FROM edicion e
+          WHERE e.retirada_en IS NULL
+          ORDER BY e.anio DESC, e.id`,
       );
       response.set("Cache-Control", "no-store").json({
         items: rows.map((e) => ({
@@ -46,6 +50,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
           anio: e.anio,
           estado: e.estado,
           cerradaEn: e.cerrada_en ? e.cerrada_en.toISOString() : null,
+          escrutinioAbierto: Boolean(e.escrutinio_abierto),
         })),
       });
     } catch (error) {

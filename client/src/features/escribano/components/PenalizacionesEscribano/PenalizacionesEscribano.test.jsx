@@ -2,6 +2,121 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEscribano } from "../PanelEscribano/PanelEscribano.jsx";
+import { PenalizacionesEscribano } from "./PenalizacionesEscribano.jsx";
+
+async function abrirRegistro(estado = "OPEN") {
+  const edicion = { id: "e", estado };
+  const noche = { id: "n2", nombre: "Segunda noche" };
+  const comparsa = { id: "c2", pasadaId: "pasada", nombre: "Estrella" };
+  const incidente = { operacionId: "inc", version: 2, descripcion: "Exceso en show de batería: 4 minutos", campos: {}, ampliaciones: [] };
+  const informe = {
+    id: "d2", version: 2, nocheId: noche.id, nombre: noche.nombre, pendientes: [],
+    incidentesGenerales: [{ ...incidente, operacionId: "general", descripcion: "Incidente general" }],
+    pasadas: [{ pasada: { id: "pasada", comparsa: "Estrella" }, conteos: [], incidentes: [
+      incidente, { ...incidente, operacionId: "otro", version: 3, descripcion: "Posible demora de 5 o 6 minutos" },
+    ] }],
+  };
+  const anterior = {
+    id: "p", noche, comparsa, estado: "ANULADA", referenciaActa: "Acta previa", tipo: "RETRASO_SALIDA",
+    informeId: "d1", informeVersion: 1, incidenteId: "inc", minutos: 2, puntosDescuento: 1,
+  };
+  const contexto = {
+    edicion, noches: [{ id: "n1", nombre: "Primera", comparsas: [{ id: "c1", nombre: "Sol" }] },
+      { ...noche, comparsas: [comparsa] }],
+    rubros: [{ id: "r1", codigo: "G1", nombre: "Diseño" }, { id: "r7", codigo: "G7", nombre: "Batería" }],
+    informes: [informe, { ...informe, id: "d1", version: 1 }],
+  };
+  const registrarPenalizacion = vi.fn(async (_, datos) => ({ ok: true, cuerpo: {
+    ...datos, id: "nueva", noche, comparsa, estado: "ACTIVA", puntosDescuento: 2, informeVersion: 2,
+  } }));
+  const api = {
+    obtenerContextoPenalizaciones: async () => ({ ok: true, cuerpo: contexto }),
+    listarPenalizaciones: async () => ({ ok: true, cuerpo: { items: [anterior] } }),
+    registrarPenalizacion,
+  };
+  render(<PenalizacionesEscribano api={api} edicion={edicion} />);
+  fireEvent.click(await screen.findByText(/Segunda noche · Versión 2/));
+  return registrarPenalizacion;
+}
+
+const cambiar = (nombre, value) => fireEvent.change(screen.getByRole("combobox", { name: nombre }), { target: { value } });
+const completarActa = () => {
+  fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Exceso constatado" } });
+  fireEvent.change(screen.getByLabelText("Referencia de acta"), { target: { value: "Acta nueva" } });
+};
+
+test("batería exige elegir rubro, limpia minutos y confirma el destino del descuento", async () => {
+  const registrar = await abrirRegistro();
+  const minutos = screen.getByLabelText("Minutos");
+  fireEvent.change(minutos, { target: { value: "6" } });
+  cambiar("Tipo", "EXCESO_SHOW_BATERIA");
+  expect(minutos).toHaveValue(null);
+  const rubro = screen.getByRole("combobox", { name: "Rubro afectado" });
+  expect(rubro).toHaveValue("");
+  expect(rubro.options[1]).toHaveTextContent("G7 · Batería");
+  fireEvent.change(minutos, { target: { value: "4" } });
+  completarActa();
+  const guardar = screen.getByRole("button", { name: "Registrar penalización" });
+  fireEvent.click(guardar);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  cambiar("Rubro afectado", "r7");
+  fireEvent.click(guardar);
+  const modal = screen.getByRole("dialog");
+  expect(modal).toHaveTextContent("G7 · Batería");
+  expect(modal).toHaveTextContent("2,00 pts");
+  expect(registrar).not.toHaveBeenCalled();
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar penalización" }));
+  await screen.findByText("Acta nueva", { selector: "small" });
+  expect(minutos).toHaveValue(null);
+  expect(rubro).toHaveValue("");
+});
+
+test("la tabla conserva la versión histórica, número, descripción y UUID incluso tras el cierre", async () => {
+  await abrirRegistro("CLOSED");
+  const tabla = screen.getByRole("table");
+  expect(within(tabla).getByTitle("inc")).toHaveTextContent("Informe v1 · #2 · Exceso en show de batería: 4 minutos");
+  expect(screen.queryByRole("button", { name: /desde este incidente/ })).toBeNull();
+});
+
+test("cambiar de incidente descarta la sugerencia anterior", async () => {
+  await abrirRegistro();
+  fireEvent.click(screen.getAllByRole("button", { name: /desde este incidente/ })[0]);
+  cambiar("Rubro afectado", "r7");
+  cambiar(/Incidente del informe/, "d2:otro");
+  expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveValue("");
+  expect(screen.getByLabelText("Minutos")).toHaveValue(null);
+  cambiar("Tipo", "EXCESO_SHOW_BATERIA");
+  expect(screen.getByRole("combobox", { name: "Rubro afectado" })).toHaveValue("");
+});
+
+test("el acceso por pasada sugiere datos editables, advierte vínculos y exige acta y confirmación", async () => {
+  const registrar = await abrirRegistro();
+  const informe = screen.getByText(/Segunda noche · Versión 2/).closest("details");
+  const botones = within(informe).getAllByRole("button", { name: "Registrar penalización desde este incidente" });
+  expect(botones).toHaveLength(2);
+  fireEvent.click(botones[0]);
+  expect(screen.getByRole("combobox", { name: "Noche" })).toHaveValue("n2");
+  expect(screen.getByRole("combobox", { name: "Comparsa" })).toHaveValue("c2");
+  expect(screen.getByRole("combobox", { name: /Incidente del informe/ })).toHaveValue("d2:inc");
+  expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveValue("EXCESO_SHOW_BATERIA");
+  expect(screen.getByLabelText("Minutos")).toHaveValue(4);
+  expect(screen.getByText(/ya tiene penalizaciones vinculadas/i)).toHaveTextContent("Acta previa");
+  cambiar("Rubro afectado", "r7");
+  fireEvent.click(screen.getByRole("button", { name: "Registrar penalización" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  completarActa();
+  fireEvent.click(screen.getByRole("button", { name: "Registrar penalización" }));
+  expect(registrar).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmar penalización" }));
+  await screen.findByText("Acta nueva", { selector: "small" });
+  expect(registrar).toHaveBeenCalledExactlyOnceWith("e", expect.objectContaining({
+    nocheId: "n2", comparsaId: "c2", informeId: "d2", incidenteId: "inc", rubroVersionId: "r7",
+    tipo: "EXCESO_SHOW_BATERIA", minutos: 4, referenciaActa: "Acta nueva",
+  }));
+  fireEvent.click(within(informe).getAllByRole("button", { name: "Registrar penalización desde este incidente" })[1]);
+  expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveValue("");
+  expect(screen.getByLabelText("Minutos")).toHaveValue(null);
+});
 
 test("the penalizaciones client posts explicit JSON confirmations", async () => {
   const fetch = vi.fn(async () => Response.json({ id: "p1" }));

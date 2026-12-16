@@ -70,10 +70,10 @@ export function IdentidadPareja({ pareja, edicionId, api, soloLectura, alCambiar
                 <p>Escribí ambos nombres. Se conservarán los rubros asignados y la puntuación conjunta.</p>
                 <div className={styles.filaCampos}>
                   <label className={`${styles.campoNombre} ${styles.edicionCampo}`}>Primer integrante
-                    <input required value={primero} disabled={guardando} onChange={(e) => setPrimero(e.target.value)} autoComplete="off" />
+                    <input name="primerIntegrante" required value={primero} disabled={guardando} onChange={(e) => setPrimero(e.target.value)} autoComplete="off" />
                   </label>
                   <label className={`${styles.campoNombre} ${styles.edicionCampo}`}>Segundo integrante
-                    <input required value={segundo} disabled={guardando} onChange={(e) => setSegundo(e.target.value)} autoComplete="off" />
+                    <input name="segundoIntegrante" required value={segundo} disabled={guardando} onChange={(e) => setSegundo(e.target.value)} autoComplete="off" />
                   </label>
                 </div>
               </>

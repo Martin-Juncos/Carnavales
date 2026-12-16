@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
+import { claveCacheContextos, claveCachePlanilla } from "../../utils/planilla-local.js";
 
 const noche = { nombre: "Primera noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } };
 const especialidad = { nombre: "Vestuario" };
@@ -20,7 +21,7 @@ const planilla = {
   filas: [fila("1", "Traje"), fila("2", "Tocado"), fila("3", "Informativa", false)],
 };
 
-function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso) {
+function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso, contextoDevuelto = contexto) {
   let conectado = true;
   let usuario = "jurado-1";
   const registros = new Map();
@@ -43,7 +44,7 @@ function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.js
     const datos = {
       "/api/auth/get-session": { user: { id: usuario, name: "Jurado" } },
       "/api/mi-cuenta/roles": { roles: ["JURADO"] },
-      "/api/jurado/contextos": { items: [contexto] },
+      "/api/jurado/contextos": { items: [contextoDevuelto] },
       "/api/jurado/planillas/asignacion-1": planillaDevuelta,
     };
     return Response.json(datos[url] ?? {}, { status: url in datos ? 200 : 404 });
@@ -69,11 +70,69 @@ async function abrir() {
   fireEvent.click(await screen.findByRole("button", { name: /Primera noche.*Vestuario/ }));
 }
 
+test("el resumen distingue sujetos con el mismo rubro y navega a la fila concreta sin exponer puntajes", async () => {
+  const conDetalles = {
+    ...planilla,
+    filas: [
+      fila("1", "Realización"), fila("2", "Realización"),
+      fila("3", "Traje", true, "Comparsa", "Persona"),
+    ],
+  };
+  conDetalles.filas[0].sujeto = { nombre: "Carro 1: Templo del Sol", comparsa: { nombre: "Comparsa" },
+    integrantes: ["Ana", "Beto"], representacion: "Carro propio" };
+  conDetalles.filas[1].sujeto = { nombre: "Carro 2: Barcaza Dorada", comparsa: { nombre: "Comparsa" },
+    integrantes: [], representacion: null };
+  entorno(conDetalles).montar();
+  await abrir();
+
+  const barraResumen = await screen.findByRole("complementary", { name: "Navegación de comparsas" });
+  const botonCarro1 = within(barraResumen).getByRole("button", { name: /Realización \(Carro 1: Templo del Sol\)/ });
+  const botonCarro2 = within(barraResumen).getByRole("button", { name: /Realización \(Carro 2: Barcaza Dorada\)/ });
+  expect(botonCarro1).toBeVisible();
+  expect(botonCarro2).toBeVisible();
+  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+
+  fireEvent.click(botonCarro2);
+  expect(await buscarGrupo(/Realización/)).toHaveTextContent("Carro 2: Barcaza Dorada");
+  fireEvent.click(botonCarro1);
+
+  await puntuarEnGrupo(await buscarGrupo(/Realización/), 4);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  const resumen = screen.getByRole("button", { name: /^Realización \(Carro 1: Templo del Sol\)$/ });
+  expect(resumen).toBeVisible();
+  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Realización \(Carro 2: Barcaza Dorada\)$/ })).toBeVisible();
+  expect(screen.getAllByText("Sin puntuar")).toHaveLength(2);
+  fireEvent.click(resumen);
+  expect(screen.getByText("Evaluación")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeVisible();
+});
+
+test("una nota confirmada no se puede volver a puntuar", async () => {
+  const filas = [fila("1", "Traje"), fila("2", "Tocado")];
+  entorno({ ...planilla, filas }).montar();
+  await abrir();
+  const grupo = await buscarGrupo(/Traje/);
+  await puntuarEnGrupo(grupo, 5);
+  fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+  await puntuarEnGrupo(await buscarGrupo(/Tocado/), 3);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  expect(screen.getByRole("button", { name: /^Traje \(Persona\)$/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /^Traje \(Persona\)$/ }));
+  expect(within(await buscarGrupo(/Traje/)).queryByRole("button", { name: /^3$/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
+  const modal = await screen.findByRole("dialog");
+  expect(within(modal).getByRole("button", { name: "Seguir revisando" })).toBeVisible();
+});
+
 async function buscarGrupo(rubroRegex) {
   return screen.findByRole("group", { name: rubroRegex });
 }
 
-async function puntuarEnGrupo(grupo, valor) {
+async function puntuarEnGrupo(grupo, valor, nombre = null) {
   const etiqueta = valor === 0 ? /No se presentó/ : new RegExp(`^${valor}$`);
   fireEvent.click(within(grupo).getByRole("button", { name: etiqueta }));
   const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });
@@ -311,6 +370,71 @@ test("una asignación sin filas no se puede confirmar", async () => {
 
 const claveLocal = '["jurado-1","asignacion-1"]';
 const confirmada = { estado: "pendiente", versionId: "version-1", operationId: "op-1", puntajes: { 1: 5, 2: 0 } };
+
+const acuse = { estado: "RECIBIDA", asignacionId: contexto.asignacionId, operationId: "op-1", recibidaEn: "2026-11-20T15:00:00.000Z" };
+const recibida = { ...planilla, acuse, recepcionHabilitada: false };
+
+test("un contexto recibido impide abrir edición aunque el detalle sea anterior y no haya borrador", async () => {
+  const { montar, peticiones, registros } = entorno({ ...planilla, requiereDispositivo: true },
+    undefined, undefined, undefined, undefined, { ...contexto, acuse });
+  montar();
+  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  fireEvent(window, new Event("online"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(registros.size).toBe(0);
+  expect(peticiones.every(([, metodo]) => metodo === "GET")).toBe(true);
+});
+
+test("el acuse del detalle bloquea un borrador antiguo y actualiza la tarjeta al volver", async () => {
+  const { montar, registros, peticiones } = entorno(recibida);
+  const borrador = { ...confirmada, estado: "borrador" };
+  registros.set(claveLocal, borrador);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  expect(registros.get(claveLocal)).toEqual(borrador);
+  expect(peticiones.some(([url]) => url.endsWith("/avance"))).toBe(false);
+});
+
+test("el acuse remoto no reemplaza la verificación del contenido pendiente por POST", async () => {
+  const responder = vi.fn(() => Response.json(acuse));
+  const { montar, registros } = entorno(recibida, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  expect(responder).toHaveBeenCalledWith(expect.objectContaining({ operationId: "op-1" }));
+  expect(registros.get(claveLocal).estado).toBe("recibida");
+});
+
+test("conserva el acuse descubierto al volver durante la reconciliación", async () => {
+  const responder = vi.fn(() => new Promise(() => {}));
+  const { montar, registros, peticiones } = entorno(recibida, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByRole("button", {
+    name: /Recibida oficialmente.*Primera noche.*Vestuario.*Ver planilla/,
+  })).toBeVisible();
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+  expect(peticiones.some(([url]) => /\/(abrir-edicion|avance)$/.test(url))).toBe(false);
+});
+
+test("una recepción distinta conserva el envío pendiente en conflicto sin reenviarlo", async () => {
+  const { montar, registros, peticiones } = entorno({ ...recibida, acuse: { ...acuse, operationId: "otra" } });
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otra operación/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+  expect(peticiones.some(([, metodo]) => metodo === "POST")).toBe(false);
+});
 
 test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva el identificador", async () => {
   const recibidaEn = "2026-11-20T15:00:00.000Z";
@@ -903,4 +1027,62 @@ test("muestra contexto Padre › Sub-rubro y bloquea la puntuación cuando la no
   render(<PanelJurado api={apiSusp} juradoId="j-susp" guardar={guardar} />);
   fireEvent.click(await screen.findByRole("button", { name: /Noche suspendida.*Vestuario/ }));
   expect(await screen.findByText(/Jornada suspendida \(no computable\)/)).toBeVisible();
+});
+
+test("conserva detalles de sujeto en cacheOffline y tolera copias antiguas sin esos campos", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const planillaConGrupo = {
+    ...planilla,
+    filas: [{
+      id: "f-grupo",
+      evaluable: true,
+      rubro: { id: "r-grupo", nombre: "Comisión de Frente" },
+      sujeto: {
+        nombre: "Escuadra Solar",
+        comparsa: { nombre: "Comparsa" },
+        representacion: "Sol de Mayo",
+        integrantes: ["Ana", "Beto"],
+      },
+    }],
+  };
+  let desconectado = false;
+  const api = crearClienteApi(async (url) => {
+    if (desconectado) throw new TypeError("Offline");
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planillaConGrupo);
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  const primera = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  primera.unmount();
+
+  desconectado = true;
+  const offline = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  offline.unmount();
+
+  caches.set(JSON.stringify(claveCacheContextos("j-legacy")), { items: [contexto] });
+  caches.set(JSON.stringify(claveCachePlanilla("j-legacy", "asignacion-1")), {
+    planilla: { ...planilla, filas: [fila("1", "Traje")] },
+  });
+  const legacy = render(<PanelJurado api={api} juradoId="j-legacy" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  legacy.unmount();
 });

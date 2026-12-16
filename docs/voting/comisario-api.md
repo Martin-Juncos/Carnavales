@@ -6,7 +6,12 @@ La migración `0048` agrega `designacion_comisario` sin crear designaciones. Ver
 
 Sesión con `ADMINISTRADOR` obligatoria (`401` sin sesión, `403` sin rol).
 
-- `GET /api/admin/ediciones/comisarios/contexto`: devuelve `noches` de ediciones no retiradas, incluida premiación, con designación activa (nombre y ayudantes) o `null`, y `comisarios` con id, nombre y correo de las cuentas que tienen el rol.
+- `GET /api/admin/ediciones/comisarios/contexto`: devuelve `{ noches, comisarios }`.
+  Cada noche de una edición no retirada, incluida premiación, contiene
+  `{ id, nombre, tipo, edicionId, edicion, anio, designacion }`. `edicionId`
+  es el UUID y `edicion` es el nombre en texto, no un objeto anidado.
+  `designacion` es `{ nombre, ayudantes }` si está activa o `null`.
+  Cada cuenta de `comisarios` contiene `{ id, nombre, correo }`.
 - `POST /api/admin/ediciones/:edicionId/noches/:nocheId/comisario`: JSON con `confirmar: true`, `operationId` UUID, `usuarioId` de la cuenta y `ayudantes` como lista de al menos tres nombres no vacíos y distinguibles al normalizar espacios y mayúsculas. No se crean cuentas para ayudantes.
 - `201 { id }` al crear. El UUID identifica la designación y permite reenvío equivalente del mismo administrador (`200`) sin duplicar auditoría. El alta y `comisario_designado` se confirman en una transacción. `400` sin confirmación o datos inválidos, `404` jornada ajena, retirada o inexistente, `422` cuenta sin rol, `409` jornada ocupada o UUID en conflicto. No hay reemplazo implícito.
 

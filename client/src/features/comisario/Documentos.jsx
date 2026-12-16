@@ -287,6 +287,7 @@ export function Documentos({ api, jornada, pasada = null, cola = 0, volver }) {
             <label className={styles.campo}>
               Motivo de la rectificación (obligatorio)
               <textarea
+                name="motivoRectificacionInforme"
                 required
                 disabled={ocupado}
                 maxLength={2000}
@@ -325,6 +326,7 @@ export function Documentos({ api, jornada, pasada = null, cola = 0, volver }) {
             <label>
               Firmante
               <select
+                name="firmanteDocumento"
                 disabled={ocupado}
                 value={firma.firmante}
                 onChange={(evento) => prepararFirma({ ...firma, firmante: evento.target.value })}
@@ -337,6 +339,7 @@ export function Documentos({ api, jornada, pasada = null, cola = 0, volver }) {
             <label>
               Referencia del ejemplar firmado
               <input
+                name="referenciaFirmaDocumento"
                 disabled={ocupado}
                 required
                 maxLength={500}

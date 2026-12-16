@@ -116,7 +116,7 @@ export async function sincronizarPlanillaEdicion({
           ...new Set(
             (resRubros.cuerpo.items ?? [])
               .map((r) => r.tipoSujeto)
-              .filter((tipo) => tipo && tipo !== "PERSONA"),
+              .filter((tipo) => tipo && !["PERSONA", "PAREJA", "GRUPO"].includes(tipo)),
           ),
         ];
         const comparsasActivas = (resComparsas.cuerpo.items ?? []).filter((c) => c.activa !== false);

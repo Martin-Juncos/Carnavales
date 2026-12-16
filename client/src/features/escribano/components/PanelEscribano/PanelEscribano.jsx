@@ -274,6 +274,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               <label className={styles.eventoSelector}>
                 <span>Evento</span>
                 <select
+                  name="eventoEscribanoId"
                   value={evento?.id ?? ""}
                   onChange={(e) => { setEventoId(e.target.value); setNocheId(null); }}
                 >
@@ -437,7 +438,11 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
             )}
 
             {vista === "resultados" && tieneResultados && (
-              <SeccionResultadosEscribano api={api} edicion={evento} />
+              <SeccionResultadosEscribano
+                api={api}
+                edicion={evento}
+                onEscrutinioAbierto={() => setRevisionEdiciones((n) => n + 1)}
+              />
             )}
           </>
         )}

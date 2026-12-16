@@ -44,7 +44,7 @@ async function validarNoPresentado(client, puntajes) {
   }
 }
 
-function acuse(fila) {
+export function acuse(fila) {
   return {
     estado: "RECIBIDA",
     asignacionId: fila.asignacion_id,

@@ -202,3 +202,43 @@ test("sincronizarPlanillaNoche updates existing non-empty selections when parade
   expect(guardarSeleccion).toHaveBeenCalledTimes(1);
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n2", "esp1", ["f2", "f1"]);
 });
+
+test("sincronizarPlanillaEdicion does not auto-create GRUPO or PAREJA subjects", async () => {
+  const crearSujetoComparsa = vi.fn(async () => ({ ok: true, cuerpo: { id: "s-auto" } }));
+  const resultado = await sincronizarPlanillaEdicion({
+    edicionId: "e1",
+    versionActiva: { id: "v1", numero: 1, estado: "BORRADOR" },
+    noches: [],
+    especialidades: [],
+    api: {
+      obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+      guardarEscala: vi.fn(),
+      listarRubros: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "r1", nombre: "Comisión de Frente", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO" },
+            { id: "r2", nombre: "Cordoneras", tipoSujeto: "PAREJA", tipoRubro: "NOMINATIVO" },
+            { id: "r3", nombre: "Batería", tipoSujeto: "BATERIA", tipoRubro: "NOMINATIVO" },
+          ],
+        },
+      }),
+      listarComparsas: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "c1", nombre: "Aramí", categoria: "PRIMERA", activa: true }] },
+      }),
+      listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [] } }),
+      crearSujetoComparsa,
+      generarPlanillaVersion: async () => ({ ok: true, cuerpo: { creadas: 0 } }),
+    },
+    planillas: {
+      obtenerSeleccion: async () => ({ ok: true, cuerpo: { configurada: false, filaIds: [] } }),
+      listarCandidatas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      guardarSeleccion: vi.fn(),
+    },
+  });
+
+  expect(resultado.ok).toBe(true);
+  expect(crearSujetoComparsa).toHaveBeenCalledTimes(1);
+  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "BATERIA", nombre: "Aramí" });
+});

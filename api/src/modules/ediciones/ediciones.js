@@ -80,6 +80,10 @@ export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
 export async function listarEdiciones(pool, { retiradas = false } = {}) {
   const { rows } = await pool.query(
     `SELECT e.id, e.nombre, e.anio, e.estado, e.retirada_en, e.cerrada_en,
+            EXISTS (
+              SELECT 1 FROM auditoria a
+               WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
+            ) AS escrutinio_abierto,
             v.numero AS version_numero, v.estado AS version_estado
        FROM edicion e
        LEFT JOIN LATERAL (
@@ -97,6 +101,7 @@ export async function listarEdiciones(pool, { retiradas = false } = {}) {
     nombre: fila.nombre,
     anio: fila.anio,
     estado: fila.estado,
+    escrutinioAbierto: Boolean(fila.escrutinio_abierto),
     ...(fila.cerrada_en ? { cerradaEn: fila.cerrada_en.toISOString() } : {}),
     ...(retiradas ? { retiradaEn: fila.retirada_en.toISOString() } : {}),
     version: fila.version_numero === null ? null : { numero: fila.version_numero, estado: fila.version_estado },

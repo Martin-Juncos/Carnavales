@@ -13,6 +13,7 @@ export function crearRutasJurado({ pool, obtenerSesion }) {
 
   // GET /contextos — noches y especialidades con asignación activa del jurado.
   router.get("/contextos", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
     try {
       response.status(200).json(await listarContextosJurado(pool, { juradoId: request.usuario.id }));
     } catch (error) {
@@ -22,6 +23,7 @@ export function crearRutasJurado({ pool, obtenerSesion }) {
 
   // GET /planillas/:asignacionId — filas esperadas, sin puntajes numéricos.
   router.get("/planillas/:asignacionId", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
     try {
       const planilla = await obtenerPlanillaJurado(pool, {
         asignacionId: request.params.asignacionId,

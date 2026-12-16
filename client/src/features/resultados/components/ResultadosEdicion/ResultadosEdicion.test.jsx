@@ -228,6 +228,23 @@ test("el Escribano confirma la apertura antes de poder calcular", async () => {
   expect(api.abrirEscrutinio).toHaveBeenCalledWith("e1");
 });
 
+test("no consulta resultados antes de abrir el escrutinio cuando el contexto ya informa escrutinioAbierto en false", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED", escrutinioAbierto: false };
+  const api = {
+    abrirEscrutinio: vi.fn().mockResolvedValue({ ok: true }),
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({ ok: true, cuerpo: { edicion, snapshots: [], activo: null } }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir escrutinio" }));
+  expect(api.obtenerResultadosEdicion).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar apertura" }));
+  expect(await screen.findByText("Calcular resultados")).toBeVisible();
+  expect(api.abrirEscrutinio).toHaveBeenCalledWith("e1");
+  expect(api.obtenerResultadosEdicion).toHaveBeenCalledTimes(1);
+});
+
 test("el podio muestra Reina, princesas y comparsa ganadora según los rankings publicados", async () => {
   const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
   const snapshot = {

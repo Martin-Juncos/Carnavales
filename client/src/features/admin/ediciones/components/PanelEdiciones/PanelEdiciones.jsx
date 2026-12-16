@@ -362,6 +362,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
                   Buscar evento
                   <input
                     type="search"
+                    name="buscarEvento"
                     className={styles.control}
                     aria-label="Buscar evento"
                     placeholder="Buscar por nombre o año…"
@@ -372,6 +373,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
                 <label className={styles.filtro}>
                   Estado
                   <select
+                    name="filtroEstadoEdicion"
                     className={styles.control}
                     aria-label="Filtrar por estado"
                     value={filtroEstado}
@@ -437,12 +439,13 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
           <form onSubmit={crear} aria-busy={creando} className={styles.formulario}>
             <label className={styles.campo}>
               Nombre
-              <input className={styles.control} value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={creando} required />
+              <input name="nombreEdicion" className={styles.control} value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={creando} required />
             </label>
             <label className={styles.campo}>
               Año
               <input
                 className={styles.control}
+                name="anioEdicion"
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"

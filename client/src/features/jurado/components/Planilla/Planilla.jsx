@@ -43,6 +43,11 @@ function etiquetaRubro(rubro) {
   return rubro?.padreNombre ? `${rubro.padreNombre} › ${rubro.nombre}` : rubro?.nombre ?? "";
 }
 
+function etiquetaSujetoEnGrupo(fila, conteoPorRubro) {
+  return textoParticipante(fila.rubro.nombre, fila.sujeto.comparsa.nombre, fila.sujeto.nombre)
+    ?? (conteoPorRubro?.get(fila.rubro.id) > 1 ? (fila.sujeto.nombre?.trim() || null) : null);
+}
+
 export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
@@ -110,6 +115,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
     }
     document.addEventListener("visibilitychange", alVolver);
 
+    let acuseConocido = contexto.acuse;
     async function cargarDesdeCache() {
       try {
         const cache = typeof cacheOffline?.leer === "function"
@@ -121,7 +127,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         if (cache?.planilla?.asignacionId === asignacionId && Array.isArray(cache.planilla.filas)) {
           setModoOffline(true);
           setCarga({
-            planilla: cache.planilla,
+            planilla: { ...cache.planilla, acuse: acuseConocido ?? cache.planilla.acuse },
             local: local ?? borradorVacio,
             dispositivoId: dispositivoGuardado ?? cache.dispositivoId,
           });
@@ -147,11 +153,15 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
           return;
         }
+        acuseConocido = cuerpo.acuse ?? acuseConocido;
         const local = await guardar(clave, (actual) => actual);
         if (!vigente) return;
-        let planilla = cuerpo;
+        let planilla = { ...cuerpo, acuse: acuseConocido };
         let dispositivoId;
-        if (cuerpo.requiereDispositivo && cuerpo.noche.estado === "OPEN" && cuerpo.filas.length
+        if (acuseConocido && cuerpo.requiereDispositivo && local?.estado === "pendiente") {
+          dispositivoId = await guardar([...clave, "dispositivo"], actual => actual);
+          if (!vigente) return;
+        } else if (!acuseConocido && cuerpo.requiereDispositivo && cuerpo.noche.estado === "OPEN" && cuerpo.filas.length
           && local?.estado !== "recibida") {
           dispositivoId = await guardar([...clave, "dispositivo"], (actual) => actual ?? crypto.randomUUID());
           if (!vigente) return;
@@ -200,10 +210,14 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
       canal.current = null;
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [api, asignacionId, cacheOffline, guardar, juradoId]);
+  }, [api, asignacionId, cacheOffline, contexto.acuse, guardar, juradoId]);
 
+  const acuse = carga?.planilla.acuse;
+  const recibida = carga?.local.estado === "recibida" || (acuse && carga.local.estado === "borrador");
+  const conflicto = acuse && carga.local.estado === "pendiente" && acuse.operationId !== carga.local.operationId;
   const estadoBarra = !carga ? "Cargando…"
-    : carga.local.estado === "recibida" ? "Recibida oficialmente"
+    : conflicto ? "Conflicto de recepción"
+    : recibida ? "Recibida oficialmente"
     : esTraspaso(carga.local) ? "Traspaso en curso"
     : carga.local.estado === "pendiente" ? "Pendiente de recepción"
     : carga.planilla.noche.estado !== "OPEN" ? "Noche no abierta"
@@ -215,6 +229,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
 
   const puedeReportarAvance = Boolean(
     carga
+    && !acuse
     && carga.local.estado === "borrador"
     && carga.planilla.noche.estado === "OPEN"
     && carga.planilla.recepcionHabilitada
@@ -368,8 +383,20 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   const { planilla, local, dispositivoId } = carga;
 
   // Estado 1: Recibida oficialmente por el servidor
-  if (local.estado === "recibida") {
-    const fechaRegistro = formatearFechaSimple(local.recibidaEn);
+  if (conflicto) {
+    return (
+      <article className={styles.stateCard}>
+        <h2 id="titulo-planilla">Conflicto de recepción</h2>
+        <p role="alert">El servidor recibió otra operación. La copia pendiente sigue bloqueada en este dispositivo y no se enviará.</p>
+        <button type="button" className={styles.btnPrimary} onClick={() => onVolver(acuse)}>Volver a las asignaciones</button>
+      </article>
+    );
+  }
+  if (recibida) {
+    const comprobante = acuse ?? {
+      estado: "RECIBIDA", asignacionId, operationId: local.operationId, recibidaEn: local.recibidaEn,
+    };
+    const fechaRegistro = formatearFechaSimple(comprobante.recibidaEn);
     return (
       <div className={styles.receiptWrap}>
         <article className={styles.receiptCard}>
@@ -391,7 +418,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             </p>
           ) : null}
           <div className={styles.receiptActions}>
-            <button type="button" className={styles.btnPrimary} onClick={onVolver}>
+            <button type="button" className={styles.btnPrimary} onClick={() => onVolver(comprobante)}>
               Volver a las asignaciones
             </button>
           </div>
@@ -462,7 +489,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           local={local}
           setCarga={setCarga}
           dispositivoId={dispositivoId}
-          onVolver={onVolver}
+          onVolver={() => onVolver(acuse)}
           onReautenticar={onReautenticar}
         />
       </>
@@ -548,6 +575,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         logoDataUrl: comparsaCatalogada?.logoDataUrl ?? filaActual.sujeto.comparsa.logoDataUrl ?? null,
         colorPrimario: comparsaCatalogada?.colorPrimario ?? filaActual.sujeto.comparsa.colorPrimario ?? null,
         filas: [],
+        conteoPorRubro: new Map(),
         requeridas: 0,
         completadas: 0,
       };
@@ -556,6 +584,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
     }
     const grupo = comparsaMapa.get(nombreComparsa);
     grupo.filas.push(filaActual);
+    grupo.conteoPorRubro.set(filaActual.rubro.id, (grupo.conteoPorRubro.get(filaActual.rubro.id) ?? 0) + 1);
     if (requeridas.has(filaActual.id)) {
       grupo.requeridas += 1;
       const v = local.puntajes[filaActual.id];
@@ -756,12 +785,23 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                   const esHeredada = heredadas.has(f.id);
                   const esReq = requeridas.has(f.id);
                   const nombreRubro = etiquetaRubro(f.rubro);
-                  const participante = textoParticipante(f.rubro.nombre, f.sujeto.comparsa.nombre, f.sujeto.nombre);
+                  const participante = etiquetaSujetoEnGrupo(f, grupo.conteoPorRubro);
                   return (
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
-                        <div className={styles.reviewRowTitle}>{nombreRubro}</div>
-                        {participante ? <div className={styles.reviewRowParticipant}>{participante}</div> : null}
+                        <button type="button" className={styles.reviewRowTitle}
+                          onClick={() => irAFila(f.id, f.sujeto.comparsa.nombre)}>
+                          {nombreRubro}
+                          {participante ? ` (${participante})` : ""}
+                        </button>
+                        {f.sujeto.representacion ? (
+                          <div className={styles.reviewRowParticipant}>{f.sujeto.representacion}</div>
+                        ) : null}
+                        {f.sujeto.integrantes?.length ? (
+                          <div className={styles.reviewRowParticipant}>
+                            Integrantes: {f.sujeto.integrantes.join(", ")}
+                          </div>
+                        ) : null}
                       </div>
                       {esHeredada ? (
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado</span>
@@ -828,6 +868,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                     const esHeredada = heredadas.has(f.id);
                     const esReq = requeridas.has(f.id);
                     const esActiva = filaActual?.id === f.id;
+                    const sujetoEtiqueta = etiquetaSujetoEnGrupo(f, comparsaSeleccionada.conteoPorRubro);
                     return (
                       <li key={f.id}>
                         <button
@@ -839,7 +880,9 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                             {puntuada || esHeredada ? <IconoCheck size={16} /> : <IconoPendiente />}
                           </span>
                           <span className={styles.summaryItemLabel}>
-                            {etiquetaRubro(f.rubro)}{!esReq && !esHeredada ? " (Info)" : ""}
+                            {etiquetaRubro(f.rubro)}
+                            {sujetoEtiqueta ? ` (${sujetoEtiqueta})` : ""}
+                            {!esReq && !esHeredada ? " (Info)" : ""}
                           </span>
                           {puntuada ? <span className={styles.summaryStatusTag}>Votado</span> : null}
                         </button>
@@ -879,6 +922,10 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 const logoComparsa = comparsaCatalogo.get(sujeto.comparsa.id)?.logoDataUrl ?? sujeto.comparsa.logoDataUrl ?? null;
                 const nombreRubro = etiquetaRubro(rubro);
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
+                const detallesSujeto = [
+                  sujeto.representacion,
+                  sujeto.integrantes?.length ? `Integrantes: ${sujeto.integrantes.join(", ")}` : null,
+                ].filter(Boolean);
                 const hayAnterior = indiceFilaActual > 0;
                 const idxComparsa = comparsasOrdenadas.findIndex((g) => g.nombre === comparsaSeleccionada?.nombre);
                 const haySiguienteEnComparsa = indiceFilaActual < filasDeComparsa.length - 1;
@@ -900,6 +947,13 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                           </>
                         ) : null}
                       </div>
+                      {detallesSujeto.length > 0 ? (
+                        <div className={styles.subjectDetails}>
+                          {detallesSujeto.map((texto) => (
+                            <p key={texto} className={styles.subjectDetailLine}>{texto}</p>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -1170,7 +1224,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             </ul>
             <div className={styles.modalFooter}>
               <button type="button" className={styles.btnSecondary} disabled={escribiendo} onClick={() => setRevisar(false)}>
-                Volver a editar
+                Seguir revisando
               </button>
               <button
                 type="button"

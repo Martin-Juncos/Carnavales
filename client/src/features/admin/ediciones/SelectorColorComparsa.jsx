@@ -69,6 +69,7 @@ export function SelectorColorComparsa({
         <div className={styles.colorInputsFila}>
           <input
             type="color"
+            name="colorComparsaVisual"
             aria-label="Selector visual de color"
             className={styles.colorPicker}
             value={colorNormalizado || COLOR_BASE_SELECTOR}

@@ -134,7 +134,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
         <form onSubmit={agregar} aria-busy={guardando} className={styles.inlineActions}>
           <label>
             Persona
-            <select value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
+            <select name="participanteGrupoId" value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
               <option value="">Elegí una persona</option>
               {disponibles.map((p) => (
                 <option key={p.id} value={p.id}>{p.nombreCompleto}</option>
@@ -184,9 +184,62 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
   );
 }
 
+// Rubros de tipo GRUPO en los que compite el grupo (nominación explícita sin cruces).
+function RubrosDeGrupo({
+  sujeto,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
+  if (!rubrosGrupo.length) return null;
+  const filasDelGrupo = filasGrupo.filter((f) => f.sujetoId === sujeto.id);
+  return (
+    <section aria-label={`Rubros de ${sujeto.nombre}`} className={styles.subseccion}>
+      <p className={styles.itemMeta}>
+        {filasDelGrupo.length === 0
+          ? "Sin rubro asociado. Elegí en qué rubros compite este grupo para incluirlo en la planilla."
+          : "Rubros en los que compite este grupo:"}
+      </p>
+      <div className={styles.chipGroup} role="group" aria-label={`Rubros de ${sujeto.nombre}`}>
+        {rubrosGrupo.map((rubro) => {
+          const filasRubro = filasDelGrupo.filter((f) => f.rubroId === rubro.id);
+          const asociado = filasRubro.length > 0;
+          const bloqueadoGenerada = asociado && !editableBorrador && filasRubro.some((f) => f.origen === "GENERADA");
+          return (
+            <label key={rubro.id} className={styles.chipLabel}>
+              <input
+                type="checkbox"
+                name={`grupoRubro_${sujeto.id}_${rubro.id}`}
+                checked={asociado}
+                disabled={!puedeAsociarGrupo || guardandoAsociacion || !alAlternarRubroGrupo || bloqueadoGenerada}
+                onChange={() => alAlternarRubroGrupo(sujeto, rubro)}
+              />
+              <span>{rubro.nombre}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // Alta, renombrado y baja de los sujetos con nombre de una comparsa. Las personas se cargan
 // en la lista de integrantes; aquí solo aparecen los sujetos que no son personas.
-export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false }) {
+export function SujetosSinPersona({
+  edicion,
+  comparsa,
+  api,
+  soloLectura = false,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
   const idSeccion = useId();
   const [sujetos, setSujetos] = useState(null);
   const [error, setError] = useState("");
@@ -307,7 +360,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 >
                   <label>
                     Nuevo nombre
-                    <input value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
+                    <input name="nuevoNombreSujeto" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
                   </label>
                   <Button type="submit" variant="primary" disabled={guardando}>Guardar nombre</Button>
                   <Button variant="secondary" disabled={guardando} onClick={() => setEditandoId(null)}>Cancelar</Button>
@@ -357,7 +410,18 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 />
               )}
               {sujeto.tipoSujeto === "GRUPO" && editandoId !== sujeto.id && (
-                <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                <>
+                  <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                  <RubrosDeGrupo
+                    sujeto={sujeto}
+                    rubrosGrupo={rubrosGrupo}
+                    filasGrupo={filasGrupo}
+                    puedeAsociarGrupo={puedeAsociarGrupo}
+                    editableBorrador={editableBorrador}
+                    guardandoAsociacion={guardandoAsociacion}
+                    alAlternarRubroGrupo={alAlternarRubroGrupo}
+                  />
+                </>
               )}
             </li>
           ))}
@@ -368,7 +432,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
         <form onSubmit={agregar} aria-busy={guardando} className={styles.formIntegrante}>
           <label>
             Tipo
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
+            <select name="tipoSujeto" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
               {TIPOS_SIN_PERSONA.map((t) => (
                 <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
               ))}
@@ -376,7 +440,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
           </label>
           <label>
             Nombre
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
+            <input name="nombreSujeto" value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
           </label>
           <Button type="submit" variant="primary" disabled={guardando}>Agregar</Button>
         </form>

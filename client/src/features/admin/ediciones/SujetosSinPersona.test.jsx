@@ -137,3 +137,71 @@ test("un grupo muestra sus integrantes: se agregan personas de la edición y se 
 
   await waitFor(() => expect(api.quitarIntegranteGrupo).toHaveBeenCalledWith("e1", "s-grupo", "p1"));
 });
+
+test("un grupo muestra sus rubros disponibles, refleja filas asociadas y respeta bloqueos de filas legadas", async () => {
+  const alAlternarRubroGrupo = vi.fn();
+  const sujetoGrupo = { id: "s-grupo", tipoSujeto: "GRUPO", participanteId: null, nombre: "Gladiadores", activo: true };
+  const rubrosGrupo = [
+    { id: "rg-1", nombre: "Comisión de Frente" },
+    { id: "rg-2", nombre: "Grupo de Pasistas" },
+  ];
+  const api = {
+    listarSujetosComparsa: vi.fn(async () => ({ ok: true, cuerpo: { items: [sujetoGrupo] } })),
+  };
+
+  const { rerender } = render(
+    <SujetosSinPersona
+      edicion={edicion}
+      comparsa={comparsa}
+      api={api}
+      rubrosGrupo={rubrosGrupo}
+      filasGrupo={[]}
+      puedeAsociarGrupo
+      editableBorrador
+      alAlternarRubroGrupo={alAlternarRubroGrupo}
+    />,
+  );
+
+  const rubrosSec = within(await screen.findByRole("region", { name: "Rubros de Gladiadores" }));
+  expect(rubrosSec.getByText(/Sin rubro asociado/)).toBeVisible();
+  const cb1 = rubrosSec.getByRole("checkbox", { name: "Comisión de Frente" });
+  const cb2 = rubrosSec.getByRole("checkbox", { name: "Grupo de Pasistas" });
+  expect(cb1).not.toBeChecked();
+  expect(cb2).not.toBeChecked();
+
+  fireEvent.click(cb1);
+  expect(alAlternarRubroGrupo).toHaveBeenCalledWith(sujetoGrupo, rubrosGrupo[0]);
+
+  rerender(
+    <SujetosSinPersona
+      edicion={edicion}
+      comparsa={comparsa}
+      api={api}
+      rubrosGrupo={rubrosGrupo}
+      filasGrupo={[{ id: "f-legada", sujetoId: "s-grupo", rubroId: "rg-2", origen: "GENERADA", excluida: false }]}
+      puedeAsociarGrupo
+      editableBorrador={false}
+      alAlternarRubroGrupo={alAlternarRubroGrupo}
+    />,
+  );
+
+  expect(rubrosSec.getByText("Rubros en los que compite este grupo:")).toBeVisible();
+  expect(rubrosSec.getByRole("checkbox", { name: "Grupo de Pasistas" })).toBeChecked();
+  expect(rubrosSec.getByRole("checkbox", { name: "Grupo de Pasistas" })).toBeDisabled();
+  expect(rubrosSec.getByRole("checkbox", { name: "Comisión de Frente" })).toBeEnabled();
+
+  rerender(
+    <SujetosSinPersona
+      edicion={edicion}
+      comparsa={comparsa}
+      api={api}
+      rubrosGrupo={rubrosGrupo}
+      filasGrupo={[]}
+      puedeAsociarGrupo={false}
+      editableBorrador
+      alAlternarRubroGrupo={alAlternarRubroGrupo}
+    />,
+  );
+
+  expect(rubrosSec.getByRole("checkbox", { name: "Comisión de Frente" })).toBeDisabled();
+});

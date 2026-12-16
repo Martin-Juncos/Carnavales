@@ -3,16 +3,19 @@
 // una planilla (D15). La identidad del jurado sale de la sesión, no del cliente.
 
 import { ErrorAsignacion, uuidRequerido } from "./asignaciones.js";
+import { acuse } from "./recepcion-planillas.js";
 
 // Asignaciones activas del jurado. Una revocada no habilita ningún contexto.
 export async function listarContextosJurado(pool, { juradoId }) {
   const { rows } = await pool.query(
     `SELECT a.id AS asignacion_id,
+            pr.operation_id, pr.recibida_en,
             n.id AS noche_id, n.nombre AS noche_nombre, n.orden AS noche_orden,
             n.estado AS noche_estado,
             ed.id AS edicion_id, ed.nombre AS edicion_nombre, ed.anio AS edicion_anio,
             e.id AS especialidad_id, e.nombre AS especialidad_nombre, e.codigo AS especialidad_codigo
        FROM asignacion_jurado a
+       LEFT JOIN planilla_recibida pr ON pr.asignacion_id = a.id
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion ed ON ed.id = a.edicion_id
        JOIN especialidad e ON e.id = a.especialidad_id AND e.edicion_id = a.edicion_id
@@ -24,6 +27,7 @@ export async function listarContextosJurado(pool, { juradoId }) {
   return {
     items: rows.map((fila) => ({
       asignacionId: fila.asignacion_id,
+      acuse: fila.recibida_en ? acuse(fila) : null,
       noche: {
         id: fila.noche_id,
         nombre: fila.noche_nombre,
@@ -89,6 +93,10 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
       );
     }
     const asignacion = await asignacionVisible(client, { asignacionId: idAsignacion, juradoId }, dispositivoId !== undefined);
+    const { rows: [recibida] } = await client.query(
+      "SELECT asignacion_id, operation_id, recibida_en FROM planilla_recibida WHERE asignacion_id = $1",
+      [asignacion.id],
+    );
     const { rows: [suplencia] } = await client.query(
       "SELECT dispositivo_id FROM suplentes_asignacion_jurado WHERE asignacion_activa_id = $1", [asignacion.id],
     );
@@ -101,7 +109,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
     );
     const versionId = versiones[0]?.id;
     const configurada = versiones[0]?.filas_configuradas === true;
-    const receptiva = configurada && asignacion.noche_estado === "OPEN";
+    const receptiva = !recibida && configurada && asignacion.noche_estado === "OPEN";
     const filas = versionId
       ? await client.query(
           `SELECT f.id, ${configurada ? "seleccion.orden" : "f.orden"}, f.origen,
@@ -127,6 +135,21 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           [asignacion.edicion_id, versionId, asignacion.especialidad_id, ...(configurada ? [asignacion.noche_id] : [])],
         )
       : { rows: [] };
+    const sujetosConDetalle = [...new Set(filas.rows.map((f) => f.sujeto_id))];
+    const detalles = sujetosConDetalle.length
+      ? await client.query(
+          `SELECT s.id, s.representacion,
+                  COALESCE(
+                    (SELECT array_agg(p.nombre_completo ORDER BY p.nombre_completo)
+                       FROM integrante_grupo ig JOIN participante p ON p.id = ig.participante_id
+                      WHERE ig.sujeto_id = s.id),
+                    ARRAY[]::text[]
+                  ) AS integrantes
+             FROM sujeto_evaluable s WHERE s.id = ANY($1::uuid[])`,
+          [sujetosConDetalle],
+        )
+      : { rows: [] };
+    const detallePorSujeto = new Map(detalles.rows.map((d) => [d.id, d]));
     if (dispositivoId) {
       if (!suplencia || !receptiva || !filas.rowCount) {
         throw new ErrorAsignacion("planilla_no_receptiva", "La planilla no se puede abrir para editar.");
@@ -159,6 +182,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
 
     return {
       asignacionId: asignacion.id,
+      acuse: recibida ? acuse(recibida) : null,
       versionId: versionId ?? null,
       recepcionHabilitada: receptiva && (!suplencia || Boolean(dispositivoId)),
       ...(suplencia && { requiereDispositivo: true }),
@@ -198,6 +222,10 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           id: fila.sujeto_id,
           tipo: fila.tipo_sujeto,
           nombre: fila.sujeto_nombre ?? fila.participante_nombre,
+          representacion: detallePorSujeto.get(fila.sujeto_id)?.representacion ?? null,
+          integrantes: Array.isArray(detallePorSujeto.get(fila.sujeto_id)?.integrantes)
+            ? detallePorSujeto.get(fila.sujeto_id).integrantes
+            : [],
           comparsa: {
             id: fila.comparsa_id,
             nombre: fila.comparsa_nombre,

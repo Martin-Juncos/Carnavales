@@ -183,7 +183,7 @@ test("solo Administración elimina una edición tras confirmarla y no deja una c
       assert.equal((await borrar(jurado)).status, 403);
       assert.deepEqual(await borrar(admin), { status: 204, cuerpo: null });
       assert.equal((await borrar(admin)).status, 404);
-      assert.deepEqual((await pedir(base, { usuario: admin })).cuerpo.items, [b]);
+      assert.deepEqual((await pedir(base, { usuario: admin })).cuerpo.items, [{ ...b, escrutinioAbierto: false }]);
       assert.equal(await contar(pool, "version_reglamento"), 1);
       assert.equal(await pool.query(
         "SELECT 1 FROM auditoria WHERE operacion = 'edicion_eliminada'",

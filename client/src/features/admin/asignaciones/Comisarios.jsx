@@ -48,13 +48,13 @@ function Alta({ api, noche, comisarios, alGuardar, actualizar }) {
       <p>Los ayudantes se registran por nombre y no reciben acceso al sistema.</p>
       <form onSubmit={preparar}>
         <label>Comisario
-          <select value={usuarioId} onChange={e => seleccionar(e.target.value)} required>
+          <select name="comisarioUsuarioId" value={usuarioId} onChange={e => seleccionar(e.target.value)} required>
             <option value="">Elegí una cuenta</option>
             {comisarios.map(c => <option key={c.id} value={c.id}>{c.nombre} · {c.correo}</option>)}
           </select>
         </label>
         <label>Ayudantes (mínimo tres, uno por línea)
-          <textarea rows={4} value={texto} onChange={e => escribir(e.target.value)} required />
+          <textarea name="ayudantes" rows={4} value={texto} onChange={e => escribir(e.target.value)} required />
         </label>
         <Button type="submit" disabled={!usuario || ayudantes.length < 3 || repetidos}>Revisar designación</Button>
       </form>
@@ -112,7 +112,7 @@ export function Comisarios({ api }) {
       {contexto && !contexto.noches.length && <p>Todavía no hay jornadas disponibles.</p>}
       {contexto?.noches?.length > 0 && (
         <label>Jornada
-          <select value={nocheId} onChange={e => { elegir(e.target.value); avisar(""); }}>
+          <select name="jornadaComisarioId" value={nocheId} onChange={e => { elegir(e.target.value); avisar(""); }}>
             <option value="">Elegí el evento y la jornada</option>
             {contexto.noches.map(n => (
               <option key={n.id} value={n.id}>{etiqueta(n)} · {n.designacion?.nombre ?? "Sin designar"}</option>

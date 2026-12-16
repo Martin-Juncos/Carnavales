@@ -178,7 +178,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
         <>
           <div className={estilos.selectores}>
             <label>Versión del reglamento
-              <select value={versionId} onChange={(evento) => setVersionId(evento.target.value)}>
+              <select name="versionReglamentoId" value={versionId} onChange={(evento) => setVersionId(evento.target.value)}>
                 {versiones.map((version) => (
                   <option key={version.id} value={version.id}>
                     Versión {version.numero} · {estadoVersion[version.estado] ?? version.estado}
@@ -192,7 +192,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
             )}
             {competencias.length > 0 && (
               <label>Noche competitiva
-                <select value={nocheId} onChange={(evento) => setNocheId(evento.target.value)}>
+                <select name="nocheCompetitivaId" value={nocheId} onChange={(evento) => setNocheId(evento.target.value)}>
                   {competencias.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.nombre} · {estadoNoche[item.estado] ?? item.estado}
@@ -203,7 +203,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
             )}
             {activas.length > 0 && (
               <label>Especialidad
-                <select value={especialidadId} onChange={(evento) => setEspecialidadId(evento.target.value)}>
+                <select name="especialidadPlanillaId" value={especialidadId} onChange={(evento) => setEspecialidadId(evento.target.value)}>
                   {activas.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
                 </select>
               </label>
@@ -235,7 +235,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
                     <legend>Filas a evaluar ({seleccionValida.length} de {candidatas.length})</legend>
                     {candidatas.map((fila) => (
                       <label key={fila.id} className="admin-casilla">
-                        <input type="checkbox" checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
+                        <input type="checkbox" name={`filaPlanilla_${fila.id}`} checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
                         {fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ` : ""}{fila.rubroNombre} · {fila.comparsaNombre}
                       </label>
                     ))}

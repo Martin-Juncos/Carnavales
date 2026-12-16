@@ -216,6 +216,135 @@ test("las parejas se nominan por rubro sin cruces automáticos ni pérdida de fi
   });
 });
 
+test("generar filas no cruza grupos sin asociación manual, conserva legados/selecciones y nomina con validaciones", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { carro } = await padron(pool);
+    const { rows: [comparsaActiva] } = await pool.query(
+      "SELECT id FROM comparsa WHERE edicion_id = $1 ORDER BY nombre LIMIT 1",
+      [edicion],
+    );
+    const otraEdicion = "10000000-0000-0000-0000-000000000099";
+    await pool.query(
+      "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Otra', 2026, 'CONFIGURING', $2)",
+      [otraEdicion, admin],
+    );
+    const { rows: [comparsaAjena] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria, activa) VALUES ($1, 'Ajena', 'PRIMERA', true) RETURNING id",
+      [otraEdicion],
+    );
+    const { rows: [grupo] } = await pool.query(
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $2, 'GRUPO', 'Pasistas') RETURNING id`,
+      [edicion, comparsaActiva.id],
+    );
+    const { rows: [grupoAjeno] } = await pool.query(
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $2, 'GRUPO', 'Ajenos') RETURNING id`,
+      [otraEdicion, comparsaAjena.id],
+    );
+    const { rows: [noche] } = await pool.query(
+      "SELECT id FROM noche WHERE edicion_id = $1 LIMIT 1",
+      [edicion],
+    );
+    const { rows: rubrosGrupo } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo)
+       VALUES ($1, $2, 'GR1', 'Grupo Pasistas', 'GRUPO', 'NOMINATIVO', 10, 'FIJO_INDIVIDUAL'),
+              ($1, $2, 'GR2', 'Comisión de Frente', 'GRUPO', NULL, 11, 'FIJO_INDIVIDUAL') RETURNING id`,
+      [version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $3, $4), ($1, $5, $4), ($2, $3, $4)`,
+      [rubrosGrupo[0].id, rubrosGrupo[1].id, j1, edicion, j3],
+    );
+    // Legado: una fila GENERADA previa en GR2 (excluida) y una fila GENERADA previa en GR1 preservada en noche.
+    const { rows: [filaLegada] } = await pool.query(
+      `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden, excluida)
+       VALUES ($1, $2, $3, $4, 'GENERADA', 1, false),
+              ($1, $5, $3, $4, 'GENERADA', 1, true)
+       RETURNING id`,
+      [edicion, rubrosGrupo[0].id, grupo.id, j1, rubrosGrupo[1].id],
+    );
+    await pool.query(
+      `INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id)
+       VALUES ($1, $2, $3, $4)`,
+      [edicion, version, noche.id, j1],
+    );
+    await pool.query(
+      `INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden)
+       VALUES ($1, $2, $3, $4, $5, $6, 1)`,
+      [edicion, version, noche.id, j1, filaLegada.id, rubrosGrupo[0].id],
+    );
+
+    await conServidor(appPlanilla(pool), async (base) => {
+      const generar = await pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      assert.equal(generar.status, 200);
+      assert.equal(generar.cuerpo.insertadas, 0);
+
+      const rutaGr1 = `${base0}/rubros/${rubrosGrupo[0].id}/nominaciones`;
+      const rutaGr2 = `${base0}/rubros/${rubrosGrupo[1].id}/nominaciones`;
+
+      assert.equal((await pedir(base, rutaGr2, {
+        metodo: "POST", usuario: jurado, cuerpo: { sujetoId: grupo.id, especialidadId: j1 },
+      })).status, 403);
+
+      const uuidInvalido = await pedir(base, rutaGr2, {
+        metodo: "POST", cuerpo: { sujetoId: "no-es-uuid", especialidadId: j1 },
+      });
+      assert.equal(uuidInvalido.status, 400);
+      assert.equal(uuidInvalido.cuerpo.error, "nominacion_invalida");
+
+      const espInvalida = await pedir(base, rutaGr2, {
+        metodo: "POST", cuerpo: { sujetoId: grupo.id, especialidadId: j3 },
+      });
+      assert.equal(espInvalida.status, 409);
+      assert.equal(espInvalida.cuerpo.error, "especialidad_no_corresponde");
+
+      const sujetoAjeno = await pedir(base, rutaGr1, {
+        metodo: "POST", cuerpo: { sujetoId: grupoAjeno.id, especialidadId: j1 },
+      });
+      assert.equal(sujetoAjeno.status, 409);
+      assert.equal(sujetoAjeno.cuerpo.error, "sujeto_no_corresponde");
+
+      const tipoInvalido = await pedir(base, rutaGr1, {
+        metodo: "POST", cuerpo: { sujetoId: carro, especialidadId: j1 },
+      });
+      assert.equal(tipoInvalido.status, 409);
+      assert.equal(tipoInvalido.cuerpo.error, "sujeto_no_corresponde");
+
+      const nominar = await pedir(base, rutaGr1, {
+        metodo: "POST", cuerpo: { sujetoId: grupo.id, especialidadId: j3 },
+      });
+      assert.equal(nominar.status, 201, JSON.stringify(nominar.cuerpo));
+      assert.equal(nominar.cuerpo.origen, "MANUAL");
+
+      const { rows: [auditoria] } = await pool.query(
+        "SELECT operacion, entidad_id FROM auditoria WHERE entidad_id = $1 AND operacion = 'nominacion_creada'",
+        [nominar.cuerpo.id],
+      );
+      assert.equal(auditoria?.operacion, "nominacion_creada");
+
+      const final = await pedir(base, `${base0}/planilla`);
+      assert.equal(final.cuerpo.items.filter((f) => f.sujetoId === grupo.id).length, 3);
+      assert.equal(final.cuerpo.items.some((f) => f.rubroId === rubrosGrupo[1].id && f.excluida), true);
+
+      const { rows: selNoche } = await pool.query(
+        "SELECT fila_id FROM configuracion_planilla_noche_fila WHERE noche_id = $1 AND especialidad_id = $2",
+        [noche.id, j1],
+      );
+      assert.deepEqual(selNoche.map((s) => s.fila_id), [filaLegada.id]);
+
+      await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE edicion_id = $1", [edicion]);
+      const congelada = await pedir(base, rutaGr2, {
+        metodo: "POST", cuerpo: { sujetoId: grupo.id, especialidadId: j1 },
+      });
+      assert.equal(congelada.status, 409);
+      assert.equal(congelada.cuerpo.error, "padron_congelado");
+    });
+  });
+});
+
 test("generar filas crea cada combinación de nominativo, sin duplicar ni tocar las excluidas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

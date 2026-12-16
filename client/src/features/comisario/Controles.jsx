@@ -56,7 +56,7 @@ function Conteo({ limites, registrar }) {
             </span>
             {["declarado", "observado"].map(columna => {
               const id = `${clave}-${columna}`;
-              return <input key={id} aria-label={`${nombre} ${columna}`} required type="number" min="0" step="1"
+              return <input key={id} id={id} name={id} aria-label={`${nombre} ${columna}`} required type="number" min="0" step="1"
                 inputMode="numeric" value={valores[id] ?? ""}
                 onChange={e => cambiar({ ...valores, [id]: e.target.value })} />;
             })}

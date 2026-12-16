@@ -64,6 +64,7 @@ export function PasoOperacionEnVivo({
   const idTitulo = useId();
   const [confirmarEdicion, setConfirmarEdicion] = useState(false);
   const [nocheAAbrir, setNocheAAbrir] = useState(null);
+  const [confirmarSimultanea, setConfirmarSimultanea] = useState(false);
   const [nocheOrdenAbiertaId, setNocheOrdenAbiertaId] = useState(null);
   const [conteoOrdenPorNoche, setConteoOrdenPorNoche] = useState({});
   const [enviando, setEnviando] = useState(false);
@@ -206,11 +207,16 @@ export function PasoOperacionEnVivo({
     } finally {
       setEnviando(false);
       setNocheAAbrir(null);
+      setConfirmarSimultanea(false);
     }
   }
 
   const soloLectura = soloLecturaProp || estadoEdicionActual === "CLOSED";
   const hayNocheAbierta = noches.some((n) => n.estado !== "DRAFT");
+  const otrasCompetitivasAbiertas = nocheAAbrir && nocheAAbrir.tipo === "COMPETENCIA"
+    ? noches.filter((n) => n.id !== nocheAAbrir.id && n.tipo === "COMPETENCIA" && n.estado === "OPEN")
+    : [];
+  const requiereConfirmacionSimultanea = otrasCompetitivasAbiertas.length > 0;
 
   const descripcionOperacion = soloLectura
     ? "La edición cerró su votación. El orden de pasada de cada jornada queda disponible en solo lectura."
@@ -333,7 +339,7 @@ export function PasoOperacionEnVivo({
                             aria-label={`Abrir ${noche.nombre}`}
                             disabled={enviando || faltaOrden}
                             title={faltaOrden ? "Primero definí el orden de pasada de esta jornada." : undefined}
-                            onClick={() => setNocheAAbrir(noche)}
+                            onClick={() => { setConfirmarSimultanea(false); setNocheAAbrir(noche); }}
                           >
                             Abrir jornada
                           </button>
@@ -380,13 +386,33 @@ export function PasoOperacionEnVivo({
         <Modal
           title="Abrir jornada para votación"
           closeDisabled={enviando}
-          onClose={() => { if (!enviando) setNocheAAbrir(null); }}
+          onClose={() => { if (!enviando) { setNocheAAbrir(null); setConfirmarSimultanea(false); } }}
         >
           <p>
             Vas a abrir <strong>{nocheAAbrir.nombre}</strong>. Al confirmar se congela el reglamento, el padrón y el orden de pasada de esta jornada, y se habilitan las planillas de los jurados asignados.
           </p>
-          <button type="button" disabled={enviando} onClick={() => setNocheAAbrir(null)}>Cancelar</button>{" "}
-          <button type="button" disabled={enviando} onClick={confirmarAperturaNoche}>
+          {requiereConfirmacionSimultanea && (
+            <div className={styles.freezeBanner} role="alert" style={{ flexDirection: "column", alignItems: "flex-start" }}>
+              <p style={{ margin: 0 }}>
+                Atención: {otrasCompetitivasAbiertas.length === 1 ? "la jornada competitiva" : "las jornadas competitivas"}{" "}
+                <strong>{otrasCompetitivasAbiertas.map((n) => n.nombre).join(", ")}</strong>{" "}
+                {otrasCompetitivasAbiertas.length === 1 ? "permanece abierta" : "permanecen abiertas"}.
+              </p>
+              <label htmlFor={`${idTitulo}-confirmar-simultanea`} style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <input
+                  id={`${idTitulo}-confirmar-simultanea`}
+                  name="confirmarAperturaSimultanea"
+                  type="checkbox"
+                  checked={confirmarSimultanea}
+                  disabled={enviando}
+                  onChange={(e) => setConfirmarSimultanea(e.target.checked)}
+                />
+                <span>Confirmo abrir esta jornada mientras otra sigue abierta</span>
+              </label>
+            </div>
+          )}
+          <button type="button" disabled={enviando} onClick={() => { setNocheAAbrir(null); setConfirmarSimultanea(false); }}>Cancelar</button>{" "}
+          <button type="button" disabled={enviando || (requiereConfirmacionSimultanea && !confirmarSimultanea)} onClick={confirmarAperturaNoche}>
             {enviando ? "Abriendo…" : "Confirmar apertura de jornada"}
           </button>
         </Modal>

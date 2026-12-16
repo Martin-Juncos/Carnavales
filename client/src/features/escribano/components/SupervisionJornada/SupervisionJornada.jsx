@@ -527,6 +527,7 @@ export function SupervisionJornada({
               <label className={styles.nightSelector}>
                 <span>Jornada</span>
                 <select
+                  name="jornadaSupervisionId"
                   value={nocheActiva.id}
                   onChange={(e) => onSeleccionarNoche?.(e.target.value)}
                 >
@@ -1180,6 +1181,7 @@ export function SupervisionJornada({
               <span>Motivo de suspensión</span>
               <input
                 type="text"
+                name="motivoSuspensionNoche"
                 required
                 disabled={suspendiendo}
                 placeholder="Ej.: Suspensión climática por lluvia intensa"
@@ -1191,6 +1193,7 @@ export function SupervisionJornada({
               <span>Referencia de acta / resolución COC</span>
               <input
                 type="text"
+                name="referenciaSuspensionNoche"
                 required
                 disabled={suspendiendo}
                 placeholder="Ej.: Acta COC N.º 04/2027"

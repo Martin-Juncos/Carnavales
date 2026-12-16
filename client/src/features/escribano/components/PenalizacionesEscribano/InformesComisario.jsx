@@ -9,7 +9,7 @@ const formato = new Intl.DateTimeFormat("es-AR", {
 });
 const fecha = valor => valor ? formato.format(new Date(valor)) : "Sin registrar";
 
-function Constancias({ incidentes, penalizaciones }) {
+function Constancias({ incidentes, penalizaciones, registrar }) {
   return incidentes.map(incidente => (
     <article key={incidente.operacionId}>
       <strong>#{incidente.version} · {incidente.descripcion}</strong>
@@ -22,11 +22,16 @@ function Constancias({ incidentes, penalizaciones }) {
       ))}
       {penalizaciones.filter(p => p.incidenteId === incidente.operacionId).map(p =>
         <p key={p.id}>Penalización {p.estado.toLowerCase()} · {p.referenciaActa} · Informe v{p.informeVersion}</p>)}
+      {registrar && (
+        <button type="button" className={styles.btnPrimary} onClick={() => registrar(incidente)}>
+          Registrar penalización desde este incidente
+        </button>
+      )}
     </article>
   ));
 }
 
-export function InformesComisario({ informes, penalizaciones }) {
+export function InformesComisario({ informes, penalizaciones, registrarDesdePasada }) {
   if (!informes.length) return null;
   return (
     <section className={styles.informes} aria-label="Informes del Comisario">
@@ -53,7 +58,8 @@ export function InformesComisario({ informes, penalizaciones }) {
                 {" "}Ritmistas: {c.observado.ritmistas} (mayores de 11: {c.observado.mayores11}). {c.observaciones}
               </p>)}
               {!incidentes.length && <p>Sin incidentes registrados.</p>}
-              <Constancias incidentes={incidentes} penalizaciones={penalizaciones} />
+              <Constancias incidentes={incidentes} penalizaciones={penalizaciones}
+                registrar={registrarDesdePasada?.(informe, pasada.id)} />
             </section>
           ))}
           <small>SHA-256 del PDF: {informe.sha256}</small>

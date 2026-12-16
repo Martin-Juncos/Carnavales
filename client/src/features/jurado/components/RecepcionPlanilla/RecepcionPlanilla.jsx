@@ -54,7 +54,9 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
   const intentos = useRef(0);
   const detenido = useRef(false);
   const { asignacionId, recepcionHabilitada, versionId } = planilla;
-  const verificable = recepcionHabilitada && local.versionId && local.versionId === versionId;
+  // Solo el POST idempotente comprueba también el contenido tras perder el acuse.
+  const reconciliar = planilla.acuse && planilla.acuse.operationId === local.operationId;
+  const verificable = (recepcionHabilitada || reconciliar) && local.versionId && local.versionId === versionId;
 
   useEffect(() => {
     if (!verificable || local.conflicto || detenido.current) return;

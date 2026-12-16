@@ -90,7 +90,12 @@ async function preparar(api, acceso, anterior) {
 
 const denegado = status => [401, 403, 404].includes(status);
 
+// Solo contiene solicitudes que esta pestaña ya está cerrando.
+const liberaciones = new Map();
+
 export function abrirJornada(api, acceso, publicar, recuperar = false) {
+  const nombre = clave(acceso);
+  let solicitud;
   let copia, cerrado = false, enviando = false, intentos = 0, temporizador, liberar;
   let sinRed = recuperar || !navigator.onLine;
   const emitir = estado => {
@@ -177,12 +182,19 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     if ((!e.key || e.key === activa) && recuperarAcceso()?.usuarioId !== acceso.usuarioId) detener(401);
   };
   function cerrar() {
+    if (cerrado) return;
     cerrado = true;
     clearTimeout(temporizador);
     window.removeEventListener("online", conectar);
     window.removeEventListener("offline", desconectar);
     window.removeEventListener("storage", cambio);
     liberar?.();
+    if (solicitud) {
+      liberaciones.set(nombre, solicitud);
+      solicitud.then(() => {
+        if (liberaciones.get(nombre) === solicitud) liberaciones.delete(nombre);
+      });
+    }
   }
   async function iniciar() {
     let anterior;
@@ -208,15 +220,19 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     window.addEventListener("storage", cambio);
     if (navigator.onLine && (sinRed || copia.cola.length)) sincronizar();
   }
-  // Una sola pestaña escribe la instantánea y su cola.
-  if (navigator.locks) {
-    navigator.locks.request(clave(acceso), { ifAvailable: true }, async lock => {
+  async function adquirir() {
+    const anterior = liberaciones.get(nombre);
+    if (anterior) await anterior;
+    if (cerrado) return;
+    await navigator.locks.request(nombre, { ifAvailable: true }, async lock => {
       if (cerrado) return;
       if (!lock) return detener("ocupada");
       const fin = new Promise(resolve => { liberar = resolve; });
       await iniciar();
       await fin;
-    }).catch(() => detener("almacenamiento"));
-  } else iniciar();
+    });
+  }
+  if (navigator.locks) solicitud = adquirir().catch(() => detener("almacenamiento"));
+  else iniciar();
   return { cerrar, registrar, reintentar: conectar };
 }
