@@ -127,6 +127,102 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   siguiente orden automáticamente y asigna rubros a una categoría existente, sin editor de
   renombrado en esta primera versión.
 
+## Plantilla Goya (editable)
+
+`POST /api/admin/ediciones/:edicionId/versiones/:versionId/plantilla-goya` precarga
+en **una sola transacción** el catálogo de referencia tomado del reglamento de
+Goya (base provisional `D1`) y del Excel de premiaciones. Está montada dentro de
+`crearRutasAdminReglamento`: exige sesión de `ADMINISTRADOR`, valida los UUID de
+ruta y toma la identidad del actor de `request.usuario.id`, nunca del cuerpo.
+El cuerpo es `{}` y su contenido se ignora. Implementación:
+`api/src/modules/reglamento/plantilla-goya.js`.
+
+La plantilla es **editable**: carga datos en el borrador, no fija el reglamento
+2027 ni adjudica premios. Todo lo insertado se puede corregir con las rutas de
+rubros, categorías, escala y especialidades descritas más arriba.
+
+| Estado previo | Respuesta |
+| --- | --- |
+| `version_reglamento.estado <> 'BORRADOR'` | `409 { error: "version_no_borrador" }` |
+| `version_reglamento.fuente = 'GOYA_BASE_V1'` | `200 { aplicada: false, razon: "ya_aplicada", resumen }`; no escribe nada |
+| Primera aplicación con categorías o rubros existentes | `409 { error: "plantilla_no_vacia" }` |
+| Primera aplicación en borrador sin categorías ni rubros | `200 { aplicada: true, resumen }` |
+| Fallo durante la carga | Se revierte todo; error traducido con los códigos existentes (p. ej. `409 codigo_existente`), sin SQL ni stack traces |
+
+Ejemplo con las tres especialidades de referencia:
+
+```json
+{
+  "aplicada": true,
+  "resumen": {
+    "categorias": 3,
+    "rubrosGenerales": 8,
+    "subrubros": 23,
+    "premiaciones": 24,
+    "adicionales": 9,
+    "especialidades": 3
+  }
+}
+```
+
+`especialidades` cuenta las especialidades distintas vinculadas por la
+plantilla. La idempotencia se decide por la fuente de la versión, nunca por
+marcas de tiempo: un reenvío con la misma versión no duplica filas ni auditoría.
+La versión se bloquea durante la operación para serializar reintentos
+concurrentes.
+
+**Qué carga:**
+
+- Categorías: «Rubros generales» (orden 1), «Premiaciones individuales» (orden 2)
+  y «A revisar» (orden 3).
+- Ocho rubros generales raíz (`FIJO_GENERAL`, `sumaAComparsa: true`,
+  `permiteNoPresentado: true`, `puestosPremiados: 1`, `tipoRubro: null`):
+  Vestuario, Coreografía, Música, Carro Alegórico, Carroza de Reina, Tema
+  Inédito, Batería y Puesta en Escena. Salvo la última, tienen subrubros
+  (`padre_id`, sin modalidad propia; 23 en total, incluida Armonía). Los tipos
+  son `COMPARSA` salvo carro, carroza, batería y tema, cuyas raíces e hijos usan `CARRO`,
+  `CARROZA_REINA`, `BATERIA` y `TEMA_INEDITO`. Los códigos son slugs estables
+  en español y el orden es único y correlativo dentro de la versión.
+- Veintidós competencias individuales (24 puestos) de tipo `ALEATORIO` /
+  `tipoRubro: 'ALEATORIO'`, sin aporte a comparsa y con cupo de 1 por
+  comparsa; «Reina del carnaval» tiene `puestosPremiados: 3` y el resto `1`.
+- Nueve rubros del reglamento aportado que no figuran en el Excel, en la
+  categoría «A revisar», con valores provisionales `ALEATORIO` y cupo 4. No
+  adjudican nada automáticamente: el administrador debe decidir si son premios
+  derivados o competencias separadas antes de publicar.
+- Escala `1..5` (`D22`) solo si la versión no tenía escala; si ya existía, se
+  conserva.
+- Especialidades: se reutilizan las existentes de la edición. Solo si no hay
+  ninguna se crean «Coreografía», «Vestuario» y «Música» (R10 deja los nombres
+  oficiales 2027 pendientes). Solo las hojas reciben especialidades: 36 vínculos
+  generales según el Excel y 31 provisionales con Coreografía. Si falta una
+  especialidad por nombre, se usa la primera por orden y se deduplican los vínculos.
+
+Sin sesión responde `401` y con sesión sin el rol `ADMINISTRADOR`, `403`. La
+auditoría `plantilla_goya_aplicada` se registra en la misma transacción, con el
+actor de la sesión y sin secretos. No se crea auditoría en el reenvío
+idempotente. No se agregan migraciones: la operación usa solo tablas y columnas
+existentes.
+
+Para `GOYA_BASE_V1`, el checklist advierte sobre los valores provisionales
+(`plantilla_goya_configuracion`), los aleatorios sin nominaciones activas
+(`plantilla_goya_sin_nominados`) y los rubros que quedan en «A revisar»
+(`plantilla_goya_pendiente_revision`). Son advertencias no bloqueantes.
+Los valores provisionales y las decisiones técnicas están registrados en
+[la spec](../tasks/plantilla-goya/spec.md).
+
+## Participación en la planilla base
+
+`PUT /api/admin/ediciones/:edicionId/versiones/:versionId/participacion`
+requiere sesión de Administrador y versión en borrador. Recibe
+`{ "filaIds": ["<UUID>"], "excluida": true }` (`false` para reincorporar).
+La interfaz envía juntas las filas de la comparsa y el rubro raíz, incluidos
+subrubros y especialidades. La API valida el lote de 1 a 1000 UUID y el booleano
+(`400 participacion_invalida`); rechaza filas repetidas, inexistentes o de otra
+versión o edición (`409 filas_fuera_de_contexto`). Actualiza y audita cada cambio
+en una única transacción. Devuelve `200 { actualizadas }`, cero al repetirlo.
+Regenerar conserva las exclusiones de las filas existentes.
+
 ## Versión nueva desde una publicada
 
 `POST /api/admin/ediciones/:edicionId/versiones` con cuerpo

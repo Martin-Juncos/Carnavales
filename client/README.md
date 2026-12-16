@@ -71,6 +71,23 @@ Reina Infantil admite uno o dos subrubros de persona para sus trajes. Resultados
 muestra el desglose nocturno del servidor y los totales del snapshot publicado o calculado.
 Ver el [contrato de configuración](../docs/voting/configuracion-api.md).
 
+En la misma etapa, con un borrador sin categorías ni rubros, el botón **Aplicar plantilla Goya
+(base 2026)** carga las categorías, rubros, subrubros, premiaciones y
+especialidades de referencia tras confirmación en modal. La plantilla es
+editable hasta publicar; el resumen de la respuesta señala los 9 rubros «A
+revisar» como pendientes de decisión, sin adjudicar premios. Un `409` de
+`version_no_borrador` se muestra como error y no simula una aplicación
+correcta.
+
+En **Participación por comparsa** se marcan los rubros raíz en que compite cada
+comparsa —los subrubros se muestran agrupados bajo su padre— y se cargan los
+nombres de los nominados. Se reutiliza un sujeto evaluable de la comparsa o se
+crea uno nuevo (una PERSONA admite alta directa o selección del padrón) antes de nominarlo por
+rubro y especialidad. Sin filas, la casilla abre el formulario manual. Con filas
+existentes, permite excluirlas o reactivarlas en bloque tras confirmar. El
+cupo se valida en cliente, sin enviar roles ni permisos; la API autoriza y
+aplica los topes. Solo se quitan filas `MANUAL`, con confirmación.
+
 En **Comparsas y figuras**, personas y parejas comparten el panel de participantes
 y la selección explícita de rubros. Para una pareja, el alta pide dos nombres y
 confirmación; guarda un único sujeto con nombre conjunto. `IdentidadPareja`

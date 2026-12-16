@@ -226,7 +226,7 @@ buscar, filtrar por estado, crear, **Retirar del listado** (con confirmación en
 conservando datos para auditoría) o **Eliminar definitivamente** una edición completa.
 
 Al entrar en **Administrar evento** sobre una edición se abre un asistente no
-lineal en 4 etapas:
+lineal en 5 etapas:
 
 1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
    especialidades (código automático). Cada fila tiene **Editar**, que abre un
@@ -245,6 +245,19 @@ lineal en 4 etapas:
    publicar, también si copiaste un reglamento anterior. El asistente pide al
    menos un rubro, especialidades en cada hoja y modalidades en las raíces del
    borrador 2027. La escala `1–5` se aplica automáticamente.
+   Si el reglamento está en borrador y todavía no hay categorías ni rubros, podés pulsar
+   **Aplicar plantilla Goya (base 2026)** y confirmar en el modal. La plantilla
+   carga de una vez las categorías, rubros, subrubros, premiaciones y
+   especialidades de referencia, y muestra un resumen con esos conteos. **La
+   plantilla es editable**: podés corregir rubros, categorías, especialidades y
+   escala hasta publicar. Incluye 8 rubros generales, 23 subrubros y 22 competencias
+   individuales con 24 puestos: las princesas son los puestos 2 y 3 de Reina del
+   Carnaval. Revisá especialidades, modalidades y cupos. Si hay adicionales,
+   aparece un aviso visible de **9 rubros «A revisar» pendientes de decisión
+   antes de publicar**: son ítems a revisar, no adjudican premios ni definen
+   ganadores. Si la versión ya no está en borrador, la API responde
+   `version_no_borrador` y la pantalla muestra ese error sin simular éxito. Si
+   la plantilla ya estaba aplicada, podés reintentar y se recargan los datos.
    **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
    **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
    si se usa, «Traje 2». Asigná las especialidades a los trajes. En
@@ -260,7 +273,26 @@ lineal en 4 etapas:
     confirmación en modal), edición de participantes para corregir el nombre y
     sumar rubros omitidos, renombrado con confirmación y una representación
     textual opcional por sujeto (guardado con confirmación).
-4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
+4. **Participación por comparsa:** para cada comparsa se listan los rubros
+   raíz con la casilla **Participa / No compite**; los subrubros aparecen
+   agrupados debajo de su padre y no compiten por separado. Marcá los rubros en
+   que compite cada comparsa y cargá los **nominados** (sujetos evaluables):
+   elegí un sujeto existente de la comparsa o creá uno nuevo con el tipo que
+   evalúa el rubro. Para personas podés elegir del padrón o escribir el nombre
+   completo e indicar si es menor. Sin filas, marcar abre el formulario y
+   **Cargar nominado** guarda la nominación. Para carros, carrozas, batería y
+   tema inédito, agregá los nombres antes de generar la planilla. Con filas,
+   cambiar la casilla y confirmar excluye o reincorpora juntas las filas
+   existentes de ese rubro para la comparsa, en todas sus especialidades.
+   Si agregás nuevos sujetos, volvé a generar y revisá las filas nuevas.
+   El cupo de nominados
+   por comparsa se valida en cliente, pero la API es la autoridad. Podés quitar
+   solo nominaciones manuales, con confirmación en modal. **Generar planilla**
+   crea las filas automáticas de los rubros fijos y nominativos, conserva las
+   nominaciones manuales y muestra cuántas filas se agregaron; revisá los rubros
+   sin nominados antes de publicar. Con la versión congelada o cerrada, estas
+   acciones quedan deshabilitadas.
+5. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
     (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para
      **Ajustar excepciones por noche**, configuración del **Orden de pasada**
