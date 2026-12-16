@@ -6,9 +6,11 @@ import {
   actualizarFilaPlanilla,
   eliminarNominacion,
   generarPlanilla,
+  guardarParticipacion,
   listarPlanilla,
   listarVersiones,
   nominarSujeto,
+  registrarCandidatura,
 } from "./planilla.js";
 import {
   consultarPlanillaNoche,
@@ -22,6 +24,8 @@ const estadosDeError = {
   rubro_con_subitems: 409,
   edicion_inexistente: 404,
   version_inexistente: 404,
+  comparsa_inexistente: 404,
+  participante_inexistente: 404,
   rubro_inexistente: 404,
   fila_inexistente: 404,
   noche_inexistente: 404,
@@ -31,6 +35,10 @@ const estadosDeError = {
   referencia_inexistente: 404,
   padron_congelado: 409,
   version_no_borrador: 409,
+  candidatura_invalida: 400,
+  rubros_fuera_de_contexto: 409,
+  rubro_no_nominable: 409,
+  rubro_sin_especialidad: 409,
   sujeto_no_corresponde: 409,
   especialidad_no_corresponde: 409,
   nominados_excedidos: 409,
@@ -114,6 +122,18 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
 
   router.post(`${base}/planilla/generar`, json, ruta(async (request, response) => {
     response.status(200).json(await generarPlanilla(pool, parametros(request)));
+  }));
+
+  router.put(`${base}/participacion`, json, ruta(async (request, response) => {
+    response.json(await guardarParticipacion(pool, { ...parametros(request), datos: request.body }));
+  }));
+
+  router.post(`${base}/comparsas/:comparsaId/candidaturas`, json, ruta(async (request, response) => {
+    response.status(201).json(await registrarCandidatura(pool, {
+      ...parametros(request),
+      comparsaId: request.params.comparsaId,
+      datos: request.body,
+    }));
   }));
 
   router.post(`${base}/rubros/:rubroId/nominaciones`, json, ruta(async (request, response) => {

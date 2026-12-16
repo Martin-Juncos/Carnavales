@@ -154,6 +154,225 @@ async function pedir(base, ruta, { metodo = "GET", usuario = admin, cuerpo } = {
 
 const base0 = `/${edicion}/versiones/${version}`;
 
+test("una candidatura crea participante, sujeto y nominaciones múltiples en una transacción", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const rubroIds = [];
+    for (const [i, nombre] of ["Reina", "Anunciadora"].entries()) {
+      const { rows: [rubro] } = await pool.query(
+        `INSERT INTO rubro_version
+          (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, orden, suma_a_comparsa)
+         VALUES ($1,$2,$3,$4,'PERSONA','ALEATORIO',4,$5,false) RETURNING id`,
+        [version, edicion, `PREMIO_${i}`, nombre, i + 1],
+      );
+      rubroIds.push(rubro.id);
+      await pool.query(
+        "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1,$2,$3),($1,$4,$3)",
+        [rubro.id, j1, edicion, j3],
+      );
+    }
+    await conServidor(appPlanilla(pool), async base => {
+      const ruta = `${base0}/comparsas/${comparsa.id}/candidaturas`;
+      const cuerpo = {
+        actorId: jurado,
+        sujeto: {
+          tipoSujeto: "PERSONA",
+          nombreCompleto: "Macarena Perrotta",
+          esMenor: false,
+          representacion: "Anunciadora",
+        },
+        rubroIds,
+      };
+      assert.equal((await pedir(base, ruta, { metodo: "POST", usuario: null, cuerpo })).status, 401);
+      assert.equal((await pedir(base, ruta, { metodo: "POST", usuario: jurado, cuerpo })).status, 403);
+      assert.equal((await pool.query("SELECT 1 FROM participante WHERE edicion_id=$1", [edicion])).rowCount, 0);
+      const respuesta = await pedir(base, ruta, {
+        metodo: "POST",
+        cuerpo,
+      });
+      assert.equal(respuesta.status, 201);
+      assert.equal(respuesta.cuerpo.sujeto.participanteNombre, "Macarena Perrotta");
+      assert.equal(respuesta.cuerpo.nominaciones.length, 2);
+      assert.equal(respuesta.cuerpo.filasCreadas, 4);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM participante WHERE edicion_id=$1", [edicion])).rows[0].total, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM fila_planilla WHERE edicion_id=$1", [edicion])).rows[0].total, 4);
+      const auditoria = await pool.query(
+        `SELECT actor_id,operacion FROM auditoria
+          WHERE edicion_id=$1 AND entidad_tipo IN ('participante','sujeto_evaluable','fila_planilla')
+          ORDER BY operacion`,
+        [edicion],
+      );
+      assert.equal(auditoria.rowCount, 6);
+      assert.ok(auditoria.rows.every(fila => fila.actor_id === admin));
+      const sujetoId = respuesta.cuerpo.sujeto.id;
+      const agregar = rubroIds => pedir(base, ruta, { metodo: "POST", cuerpo: { sujeto: { sujetoId }, rubroIds } });
+      assert.equal((await agregar([])).status, 400);
+      assert.equal((await agregar([rubroIds[0], rubroIds[0]])).status, 400);
+      assert.equal((await agregar(rubroIds)).status, 409);
+      assert.equal((await agregar([version])).status, 409);
+    });
+  });
+});
+
+test("una candidatura inválida no deja participante, sujeto ni nominaciones parciales", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [rubro] } = await pool.query(
+      `INSERT INTO rubro_version
+        (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, orden, suma_a_comparsa)
+       VALUES ($1,$2,'PREMIO','Reina','PERSONA','ALEATORIO',4,1,false) RETURNING id`,
+      [version, edicion],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1,$2,$3)",
+      [rubro.id, j1, edicion],
+    );
+    await conServidor(appPlanilla(pool), async base => {
+      const respuesta = await pedir(base, `${base0}/comparsas/${comparsa.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "PERSONA", nombreCompleto: "Eva Ruiz" },
+          rubroIds: [rubro.id, version],
+        },
+      });
+      assert.equal(respuesta.status, 409);
+      assert.equal(respuesta.cuerpo.error, "rubros_fuera_de_contexto");
+      for (const tabla of ["participante", "sujeto_evaluable", "fila_planilla"]) {
+        assert.equal((await pool.query(`SELECT 1 FROM ${tabla} WHERE edicion_id=$1`, [edicion])).rowCount, 0);
+      }
+    });
+  });
+});
+
+test("si un tope rechaza una candidatura, revierte participante, sujeto, filas y auditoría", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [rubro] } = await pool.query(
+      `INSERT INTO rubro_version
+        (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos_por_comparsa, orden, suma_a_comparsa)
+       VALUES ($1,$2,'PREMIO','Reina','PERSONA','ALEATORIO',1,1,false) RETURNING id`,
+      [version, edicion],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1,$2,$3)",
+      [rubro.id, j1, edicion],
+    );
+    const { rows: [persona] } = await pool.query(
+      "INSERT INTO participante (edicion_id,nombre_completo) VALUES ($1,'Persona existente') RETURNING id",
+      [edicion],
+    );
+    const { rows: [sujeto] } = await pool.query(
+      `INSERT INTO sujeto_evaluable (edicion_id,comparsa_id,tipo_sujeto,participante_id)
+       VALUES ($1,$2,'PERSONA',$3) RETURNING id`,
+      [edicion, comparsa.id, persona.id],
+    );
+    await pool.query(
+      `INSERT INTO fila_planilla (edicion_id,rubro_version_id,sujeto_id,especialidad_id,origen,orden)
+       VALUES ($1,$2,$3,$4,'MANUAL',1)`,
+      [edicion, rubro.id, sujeto.id, j1],
+    );
+
+    await conServidor(appPlanilla(pool), async base => {
+      const respuesta = await pedir(base, `${base0}/comparsas/${comparsa.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "PERSONA", nombreCompleto: "Nueva candidata" },
+          rubroIds: [rubro.id],
+        },
+      });
+      assert.equal(respuesta.status, 409);
+      assert.equal(respuesta.cuerpo.error, "nominados_comparsa_excedidos");
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM participante WHERE edicion_id=$1", [edicion])).rows[0].total, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM sujeto_evaluable WHERE edicion_id=$1", [edicion])).rows[0].total, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM fila_planilla WHERE edicion_id=$1", [edicion])).rows[0].total, 1);
+      assert.equal((await pool.query(
+        "SELECT count(*)::int AS total FROM auditoria WHERE edicion_id=$1 AND entidad_tipo IN ('participante','sujeto_evaluable','fila_planilla')",
+        [edicion],
+      )).rows[0].total, 0);
+    });
+  });
+});
+
+test("una fila de grupo guarda sus integrantes y competencias en la misma transacción", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [rubro] } = await pool.query(
+      `INSERT INTO rubro_version
+        (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, nominados_maximos, orden, suma_a_comparsa)
+       VALUES ($1,$2,'GRUPO','Grupo coreográfico','GRUPO','NOMINATIVO',4,1,false) RETURNING id`,
+      [version, edicion],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1,$2,$3)",
+      [rubro.id, j1, edicion],
+    );
+    await conServidor(appPlanilla(pool), async base => {
+      const respuesta = await pedir(base, `${base0}/comparsas/${comparsa.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: {
+            tipoSujeto: "GRUPO",
+            nombre: "Cuerpo de baile",
+            representacion: "Comparsa Ita Vera",
+            integrantes: ["Ana Pérez", "Beto Ruiz"],
+          },
+          rubroIds: [rubro.id],
+        },
+      });
+      assert.equal(respuesta.status, 201);
+      assert.equal(respuesta.cuerpo.filasCreadas, 1);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM participante WHERE edicion_id=$1", [edicion])).rows[0].total, 2);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM integrante_grupo WHERE edicion_id=$1", [edicion])).rows[0].total, 2);
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM fila_planilla WHERE edicion_id=$1", [edicion])).rows[0].total, 1);
+    });
+  });
+});
+
+test("participación en bloque: rechaza filas ajenas sin cambios y conserva exclusiones al regenerar", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await padron(pool);
+    await rubros(pool);
+    await conServidor(appPlanilla(pool), async base => {
+      const generar = () => pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      await generar();
+      const listar = async () => (await pedir(base, `${base0}/planilla`)).cuerpo.items;
+      const ids = (await listar()).map(f => f.id);
+      assert.equal(ids.length, 2);
+      const guardar = (filaIds, usuario = admin, excluida = true) => pedir(base, `${base0}/participacion`, {
+        metodo: "PUT", usuario, cuerpo: { filaIds, excluida },
+      });
+      assert.equal((await guardar(ids, null)).status, 401);
+      assert.equal((await guardar(ids, jurado)).status, 403);
+      assert.equal((await guardar([])).status, 400);
+      assert.equal((await guardar([...ids, version])).status, 409);
+      assert.ok((await listar()).every(f => !f.excluida));
+      assert.equal((await guardar(ids)).cuerpo.actualizadas, 2);
+      assert.equal((await guardar(ids)).cuerpo.actualizadas, 0);
+      await generar();
+      assert.ok((await listar()).every(f => f.excluida));
+      assert.equal((await guardar(ids, admin, false)).cuerpo.actualizadas, 2);
+      assert.ok((await listar()).every(f => !f.excluida));
+    });
+  });
+});
+
 test("las parejas se nominan por rubro sin cruces automáticos ni pérdida de filas anteriores", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

@@ -1,0 +1,403 @@
+import { useEffect, useState } from "react";
+import { Modal } from "../../../components/Modal/Modal.jsx";
+import {
+  aceptaNominacion, claveParticipacion, cupoNominados, filasPorComparsaRubro, jerarquiaRubros, nombreSujeto,
+  participacionDesdePlanilla, sujetosDelTipo,
+} from "./participacion.js";
+import styles from "./PasoParticipacion.module.css";
+
+function resultado(res) {
+  if (!res.ok) {
+    const mensajes = {
+      nominados_comparsa_excedidos: "La comparsa alcanzó el máximo de nominados del rubro.",
+      nominados_excedidos: "El rubro alcanzó su máximo de nominados.",
+      fila_existente: "Ese sujeto ya está nominado en esta especialidad.",
+    };
+    throw new Error(mensajes[res.cuerpo?.error] ?? res.cuerpo?.mensaje ?? "No se pudo completar la operación.");
+  }
+  return res.cuerpo;
+}
+
+async function cargarDatos(api, id, version, comparsaId, signal) {
+  const [sujetos, participantes, rubros, filas] = await Promise.all([
+    api.listarSujetosComparsa(id, comparsaId, signal), api.listarParticipantes(id, signal),
+    api.listarRubros(id, version, signal), api.listarPlanillaVersion(id, version, signal),
+  ].map(async solicitud => resultado(await solicitud).items));
+  return { participantes, rubros, filas, sujetos: sujetos.filter(s => s.activo !== false && s.tipoSujeto !== "COMPARSA") };
+}
+
+export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, especialidades = [], comparsa, alActualizar, revision }) {
+  const id = edicion.id;
+  const version = versionActiva?.id;
+  const editable = !soloLectura && versionActiva?.estado === "BORRADOR";
+  const [datos, setDatos] = useState(null);
+  const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [recarga, setRecarga] = useState(0);
+  const [ocupado, setOcupado] = useState(true);
+  const [confirmacion, setConfirmacion] = useState(null);
+
+  useEffect(() => {
+    if (!version) return;
+    const control = new AbortController();
+    cargarDatos(api, id, version, comparsa.id, control.signal).then(nuevos => {
+      if (!control.signal.aborted) setDatos(nuevos);
+    }).catch(() => {
+      if (!control.signal.aborted) {
+        setDatos(null);
+        setError("No se pudo cargar la participación. Revisá la conexión.");
+      }
+    }).finally(() => {
+      if (!control.signal.aborted) setOcupado(false);
+    });
+    return () => control.abort();
+  }, [api, id, version, recarga, comparsa.id, revision]);
+
+  async function ejecutar(accion) {
+    if (!editable || ocupado) return false;
+    setOcupado(true);
+    setError("");
+    setMensaje("");
+    try {
+      setMensaje(await accion());
+      alActualizar?.();
+      return true;
+    } catch (e) {
+      setError(e.message || "Revisá la conexión y volvé a intentar.");
+      return false;
+    } finally {
+      setConfirmacion(null);
+      setRecarga(n => n + 1);
+    }
+  }
+
+  if (!version) return <p>La edición necesita una versión de reglamento.</p>;
+  const { participantes = [], rubros = [], filas = [], sujetos } = datos ?? {};
+  const { raices, hijosPorPadre } = jerarquiaRubros(rubros);
+  const porClave = filasPorComparsaRubro(filas);
+  const activas = participacionDesdePlanilla(filas);
+  const nombres = new Map(especialidades.map(e => [e.id, e.nombre]));
+
+  function alternar(propias, participa, nombre) {
+    if (propias.length) {
+      setConfirmacion({
+        titulo: "Cambiar participación",
+        detalle: `${comparsa.nombre} · ${nombre}: ¿${participa ? "excluir" : "incluir"} las ${propias.length} filas de la planilla base?`,
+        accion: async () => {
+          resultado(await api.guardarParticipacion(id, version, { filaIds: propias.map(f => f.id), excluida: participa }));
+          return "Participación actualizada.";
+        },
+      });
+      return;
+    }
+  }
+
+  function quitar(fila) {
+    setConfirmacion({
+      titulo: "Quitar nominado",
+      detalle: `¿Quitar a ${fila.sujetoNombre} de ${fila.rubroNombre} en ${fila.especialidadCodigo}?`,
+      accion: async () => {
+        resultado(await api.eliminarFilaPlanilla(id, version, fila.id));
+        return "Nominado quitado.";
+      },
+    });
+  }
+
+  async function guardarCandidatura(cuerpo) {
+    if (!editable || ocupado) return false;
+    setOcupado(true);
+    setError("");
+    setMensaje("");
+    try {
+      const res = await api.registrarCandidatura(id, version, comparsa.id, cuerpo);
+      if (!res.ok) {
+        const mensaje = {
+          nominados_comparsa_excedidos: "La comparsa alcanzó el cupo de esa competencia.",
+          nominados_excedidos: "La competencia alcanzó el cupo total.",
+          rubro_sin_especialidad: "Asigná una especialidad a la competencia en el paso de rubros.",
+        }[res.cuerpo?.error] ?? res.cuerpo?.mensaje ?? "No se pudo guardar la fila.";
+        throw new Error(mensaje);
+      }
+      setMensaje(`Fila guardada. Competencias: ${cuerpo.rubroIds.length}. Filas de planilla creadas: ${res.cuerpo.filasCreadas}.`);
+      alActualizar?.();
+      setRecarga(n => n + 1);
+      return true;
+    } catch (e) {
+      setError(e.message || "No se pudo guardar la fila. Revisá la conexión.");
+      setOcupado(false);
+      return false;
+    }
+  }
+
+  return (
+      <section className={styles.paso} aria-label="Participantes y competencias">
+      {error && <p className={styles.mensajeError} role="alert">{error}</p>}
+      {mensaje && <p className={styles.mensajeOk} role="status">{mensaje}</p>}
+      {!datos && (ocupado ? <p>Cargando participación…</p> :
+        <button type="button" onClick={() => { setOcupado(true); setError(""); setRecarga(n => n + 1); }}>Reintentar carga</button>)}
+      {datos && (
+        <div className={styles.comparsas}>
+          {!raices.length && <p>Cargá primero las categorías y los rubros.</p>}
+          {raices.length > 0 && (
+            <CargadorCandidaturas
+              rubros={rubros}
+              sujetos={sujetos}
+              participantes={participantes}
+              filas={filas}
+              comparsaId={comparsa.id}
+              comparsaNombre={comparsa.nombre}
+              editable={editable}
+              ocupado={ocupado}
+              nombresEspecialidades={nombres}
+              alGuardar={guardarCandidatura}
+            />
+          )}
+          <details className={styles.legado}>
+            <summary>Participación base y exclusiones</summary>
+            <p>Usá esta sección para revisar o excluir en bloque filas ya generadas.</p>
+          <div className={styles.comparsa} key={comparsa.id}>
+            {raices.map(rubro => {
+              const clave = claveParticipacion(comparsa.id, rubro.id);
+              const propias = porClave.get(clave) ?? [];
+              const hijos = hijosPorPadre.get(rubro.id) ?? [];
+              const hojas = hijos.length ? hijos : [rubro];
+              const manuales = hojas.filter(aceptaNominacion);
+              const participa = activas.has(clave);
+              const cantidad = new Set(propias.filter(f => !f.excluida).map(f => f.sujetoId)).size;
+              return (
+                <section key={clave} className={styles.rubro} aria-label={`${rubro.nombre} en ${comparsa.nombre}`}>
+                  <div className={styles.rubroCabecera}>
+                    <label className={styles.participacion}>
+                      <input type="checkbox" checked={participa}
+                        disabled={!editable || ocupado || !propias.length}
+                        onChange={() => alternar(propias, participa, rubro.nombre)} />
+                      Participa / No compite
+                    </label>
+                    <p className={styles.rubroNombre}>{rubro.nombre}</p>
+                    <p className={styles.meta}>
+                      {rubro.nominadosMaximosPorComparsa ? `${cantidad}/${rubro.nominadosMaximosPorComparsa} nominados` :
+                        `${propias.filter(f => !f.excluida).length} filas activas`}
+                      {!propias.length && !manuales.length && " · Pendiente de generación"}
+                    </p>
+                    {hijos.length > 0 && <p className={styles.subrubros}>Subrubros (se suman al padre): {hijos.map(h => h.nombre).join(", ")}</p>}
+                  </div>
+                  {participa && manuales.length > 0 && (
+                    <div className={styles.rubroDetalle}>
+                      {propias.length > 0 && <ul className={styles.nominados}>
+                        {propias.map(f => <li key={f.id}>
+                          <span>{f.sujetoNombre} · {f.rubroNombre} · {f.especialidadCodigo}{f.excluida && " (excluida)"}</span>
+                          {editable && f.origen === "MANUAL" &&
+                            <button type="button" aria-label={`Quitar a ${f.sujetoNombre} de ${f.rubroNombre}`} disabled={ocupado} onClick={() => quitar(f)}>Quitar</button>}
+                        </li>)}
+                      </ul>}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+          </details>
+        </div>
+      )}
+      {confirmacion && <Modal title={confirmacion.titulo} closeDisabled={ocupado} onClose={() => setConfirmacion(null)}>
+        <p>{confirmacion.detalle}</p>
+        <button type="button" disabled={ocupado} onClick={() => setConfirmacion(null)}>Cancelar</button>
+        <button type="button" disabled={ocupado || !editable} onClick={() => ejecutar(confirmacion.accion)}>{confirmacion.boton ?? "Confirmar"}</button>
+      </Modal>}
+    </section>
+  );
+}
+
+function CargadorCandidaturas({
+  rubros, sujetos, participantes, filas, comparsaId, comparsaNombre, editable,
+  ocupado, nombresEspecialidades, alGuardar,
+}) {
+  const padres = new Set(rubros.map(r => r.padreId).filter(Boolean));
+  const hojas = rubros.filter(r => !padres.has(r.id));
+  const tipos = [...new Set(hojas.map(r => r.tipoSujeto).filter(t => t && t !== "COMPARSA"))];
+  const [tipo, setTipo] = useState(tipos.includes("PERSONA") ? "PERSONA" : tipos[0]);
+  const [pendiente, setPendiente] = useState(null);
+  const porId = new Map(rubros.map(r => [r.id, r]));
+  const trajes = new Set(hojas.filter(r => porId.get(r.padreId)?.reinaInfantil).map(r => r.id));
+  const candidata = filas.find(f => f.comparsaId === comparsaId && !f.excluida && trajes.has(f.rubroId));
+  const [modo, setModo] = useState("nuevo");
+  const [sujetoExistente, setSujetoExistente] = useState("");
+  const [participanteExistente, setParticipanteExistente] = useState("");
+  const [error, setError] = useState("");
+  const sujetosDeTipo = sujetosDelTipo(sujetos, tipo);
+  const hojasDeTipo = hojas.filter(r => r.tipoSujeto === tipo);
+  const nominables = hojasDeTipo.filter(aceptaNominacion);
+  const automaticos = hojasDeTipo.filter(r => !aceptaNominacion(r));
+  const participantesUsados = new Set(sujetos.filter(s => s.participanteId).map(s => s.participanteId));
+  const participantesLibres = participantes.filter(p => p.activo !== false && !participantesUsados.has(p.id));
+  const filasPorSujeto = new Map();
+  for (const fila of filas.filter(f => f.comparsaId === comparsaId)) {
+    if (!filasPorSujeto.has(fila.sujetoId)) filasPorSujeto.set(fila.sujetoId, []);
+    filasPorSujeto.get(fila.sujetoId).push(fila);
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const form = evento.currentTarget;
+    const datos = new FormData(form);
+    const rubroIds = datos.getAll("rubroIds");
+    if (modo === "existente" && !sujetoExistente) return setError("Seleccioná un sujeto existente.");
+    if (modo === "existente" && !rubroIds.length) return setError("Marcá al menos una competencia nueva.");
+    if (modo === "nuevo" && !automaticos.length && !rubroIds.length) {
+      return setError("Marcá al menos una competencia para esta fila.");
+    }
+    if (tipo === "PERSONA" && modo === "nuevo" && !participanteExistente
+        && !String(datos.get("nombreCompleto") ?? "").trim()) return setError("Escribí el nombre de la persona.");
+    if (tipo === "GRUPO" && modo === "nuevo"
+        && !String(datos.get("integrantes") ?? "").trim()) return setError("Agregá al menos un integrante del grupo.");
+    if (tipo !== "PERSONA" && modo === "nuevo" && !String(datos.get("nombre") ?? "").trim()) {
+      return setError(tipo === "PAREJA" ? "Escribí los nombres de ambos integrantes." : "Escribí el nombre del sujeto.");
+    }
+
+    if (tipo === "PAREJA" && modo === "nuevo" && !datos.get("segundo")?.trim()) {
+      return setError("Escribí el nombre del segundo integrante.");
+    }
+    const sujeto = modo === "existente"
+      ? { sujetoId: sujetoExistente }
+      : tipo === "PERSONA"
+        ? participanteExistente
+          ? { tipoSujeto: tipo, participanteId: participanteExistente }
+          : { tipoSujeto: tipo, nombreCompleto: String(datos.get("nombreCompleto")).trim(), esMenor: datos.has("esMenor") }
+        : {
+          tipoSujeto: tipo,
+          nombre: tipo === "PAREJA" ? `${datos.get("nombre").trim()} y ${datos.get("segundo").trim()}` : datos.get("nombre").trim(),
+          representacion: String(datos.get("representacion") ?? "").trim() || null,
+          ...(tipo === "GRUPO" ? {
+            integrantes: String(datos.get("integrantes")).split(/\r?\n/).map(n => n.trim()).filter(Boolean),
+          } : {}),
+        };
+    if (tipo === "PERSONA" && datos.get("representacion")?.trim()) sujeto.representacion = datos.get("representacion").trim();
+    setError("");
+    if (modo === "existente") {
+      setPendiente({ form, sujeto, rubroIds });
+      return;
+    }
+    await guardar(form, sujeto, rubroIds);
+  }
+
+  async function guardar(form, sujeto, rubroIds) {
+    const guardada = await alGuardar({ sujeto, rubroIds });
+    setPendiente(null);
+    if (guardada) {
+      form.reset();
+      setModo("nuevo");
+      setSujetoExistente("");
+      setParticipanteExistente("");
+    }
+  }
+
+  return (
+    <section className={styles.carga} aria-label={`Carga de participantes de ${comparsaNombre}`}>
+      <h4>Cargar participantes y elementos</h4>
+      <p>Registrá cada persona, pareja, grupo o elemento una sola vez y marcá sus competencias. Las especialidades se asignan automáticamente desde los rubros.</p>
+      {!tipos.length && <p>Los rubros de comparsa se generan en Planilla y apertura. Configurá los demás tipos en Categorías y rubros.</p>}
+      {editable && tipo && <form key={`${tipo}:${modo}`} className={styles.formularioCandidatura} onSubmit={enviar} aria-busy={ocupado}>
+        <div className={styles.formCabecera}>
+          <label>Tipo
+            <select value={tipo} disabled={ocupado} onChange={e => { setTipo(e.target.value); setModo("nuevo"); setSujetoExistente(""); setParticipanteExistente(""); setError(""); }}>
+              {tipos.map(t => <option key={t} value={t}>{etiquetaTipo(t)}</option>)}
+            </select>
+          </label>
+          {sujetosDeTipo.length > 0 && nominables.length > 0 && <label>Fila
+            <select value={modo} disabled={!editable || ocupado} onChange={e => { setModo(e.target.value); setError(""); }}>
+              <option value="nuevo">Agregar nuevo</option>
+              <option value="existente">Agregar competencias a uno cargado</option>
+            </select>
+          </label>}
+        </div>
+        {modo === "existente" ? (
+          <label>Sujeto
+            <select value={sujetoExistente} disabled={ocupado} onChange={e => setSujetoExistente(e.target.value)}>
+              <option value="">Seleccionar…</option>
+              {sujetosDeTipo.map(s => <option key={s.id} value={s.id}>{nombreSujeto(s)}</option>)}
+            </select>
+          </label>
+        ) : tipo === "PERSONA" ? (
+          <>
+            <label>Persona ya cargada (opcional)
+              <select value={participanteExistente} disabled={ocupado} onChange={e => setParticipanteExistente(e.target.value)}>
+                <option value="">Escribir nombre nuevo</option>
+                {participantesLibres.map(p => <option key={p.id} value={p.id}>{p.nombreCompleto}</option>)}
+              </select>
+            </label>
+            {!participanteExistente && <>
+              <label>Nombre completo<input name="nombreCompleto" autoComplete="off" disabled={ocupado} /></label>
+              <label className={styles.casillaMenor}><input type="checkbox" name="esMenor" disabled={ocupado} /> Es menor</label>
+            </>}
+            <label>Representa / observaciones<input name="representacion" autoComplete="off" disabled={ocupado} /></label>
+          </>
+        ) : (
+          <>
+            <label>{tipo === "PAREJA" ? "Primer integrante" : "Nombre"}
+              <input name="nombre" autoComplete="off" disabled={ocupado} />
+            </label>
+            {tipo === "PAREJA" && <label>Segundo integrante<input name="segundo" disabled={ocupado} /></label>}
+            {tipo === "GRUPO" && <label>Integrantes (uno por línea)<textarea name="integrantes" rows={3} disabled={ocupado} /></label>}
+            <label>Representa / observaciones<input name="representacion" autoComplete="off" disabled={ocupado} /></label>
+          </>
+        )}
+        {nominables.length > 0 && <fieldset key={sujetoExistente} className={styles.competencias}>
+          <legend>Competencias nominativas</legend>
+          <p>Podés marcar más de una. Los cupos visibles son los configurados para esta edición.</p>
+          {nominables.map(r => {
+            const yaAsignado = modo === "existente" && (filasPorSujeto.get(sujetoExistente) ?? [])
+              .some(f => f.rubroId === r.id);
+            const completo = cupoNominados({ filas, comparsaId, rubroId: r.id, maximo: r.nominadosMaximosPorComparsa }).excedido;
+            const otra = trajes.has(r.id) && candidata && (modo !== "existente" || candidata.sujetoId !== sujetoExistente);
+            return <label key={r.id}>
+              <input type="checkbox" name="rubroIds" value={r.id}
+                disabled={ocupado || yaAsignado || completo || otra || !r.especialidadIds?.length} />
+              {r.padreId ? `${porId.get(r.padreId)?.nombre} › ` : ""}{r.nombre}
+              {r.nominadosMaximosPorComparsa ? ` · cupo ${r.nominadosMaximosPorComparsa} por comparsa` : ""}
+              {r.especialidadIds?.length
+                ? ` · ${r.especialidadIds.map(id => nombresEspecialidades.get(id) ?? "Especialidad").join(", ")}`
+                : " · falta asignar especialidad"}
+              {yaAsignado ? " · ya registrado" : otra ? ` · solo para ${candidata.sujetoNombre}` : completo ? " · cupo completo" : ""}
+            </label>;
+          })}
+        </fieldset>}
+        {automaticos.length > 0 && <p className={styles.automaticos}>
+          Se incluirá automáticamente en: {automaticos.map(r => r.nombre).join(", ")} al preparar las planillas.
+        </p>}
+        {error && <p role="alert" className={styles.mensajeError}>{error}</p>}
+        {editable && <button type="submit" disabled={ocupado}>Guardar fila</button>}
+      </form>}
+      {pendiente && <Modal title="Agregar competencias" closeDisabled={ocupado} onClose={() => setPendiente(null)}>
+        <p>{nombreSujeto(sujetosDeTipo.find(s => s.id === sujetoExistente))} · {pendiente.rubroIds.map(id => porId.get(id).nombre).join(", ")}</p>
+        <button disabled={ocupado} onClick={() => setPendiente(null)}>Cancelar</button>
+        <button disabled={ocupado} onClick={() => guardar(pendiente.form, pendiente.sujeto, pendiente.rubroIds)}>Confirmar</button>
+      </Modal>}
+      <div className={styles.tablaCandidaturas}>
+        <h4>Filas cargadas · {comparsaNombre}</h4>
+        {sujetos.length === 0 ? <p>Todavía no hay participantes ni elementos cargados.</p> : (
+          <ul>{sujetos.map(s => {
+            const nominaciones = (filasPorSujeto.get(s.id) ?? [])
+              .filter(f => !f.excluida).map(f => f.rubroNombre);
+            const fijos = hojas.filter(r => r.tipoSujeto === s.tipoSujeto && !aceptaNominacion(r)
+              && !filasPorSujeto.get(s.id)?.some(f => f.rubroId === r.id)).map(r => `${r.nombre} (pendiente de generación)`);
+            return <li key={s.id}>
+              <strong>{nombreSujeto(s)}</strong>
+              <span>{etiquetaTipo(s.tipoSujeto)}</span>
+              <span>{s.representacion || "Sin representación cargada"}</span>
+              <span>{[...new Set([...nominaciones, ...fijos])].join(", ") || "Sin competencia asociada todavía"}</span>
+            </li>;
+          })}</ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function etiquetaTipo(tipo) {
+  const etiquetas = {
+    PERSONA: "Persona", PAREJA: "Pareja", GRUPO: "Grupo", TRAJE: "Traje",
+    CARRO: "Carro alegórico", CARROZA_REINA: "Carroza de reina",
+    BATERIA: "Batería", BANDA_MUSICAL: "Grupo musical", TEMA_INEDITO: "Tema inédito",
+  };
+  return etiquetas[tipo] ?? tipo;
+}

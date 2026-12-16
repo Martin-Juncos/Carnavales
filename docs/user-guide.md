@@ -245,6 +245,23 @@ lineal en 4 etapas:
    publicar, también si copiaste un reglamento anterior. El asistente pide al
    menos un rubro, especialidades en cada hoja y modalidades en las raíces del
    borrador 2027. La escala `1–5` se aplica automáticamente.
+   Si el reglamento está en borrador y todavía no hay categorías ni rubros, podés pulsar
+   **Aplicar plantilla Goya (proyecto 2027)** y confirmar en el modal. La plantilla
+   carga de una vez las categorías, rubros, subrubros, premiaciones y
+   especialidades de referencia, y muestra un resumen con esos conteos. **La
+   plantilla es editable**: podés corregir rubros, categorías, especialidades y
+   escala hasta publicar. Incluye 7 fijos generales con 24 subrubros, 13 fijos
+   individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos
+   2 y 3 de Reina del Carnaval. Pulsá el título de cada categoría para plegarla.
+   **Antes de publicar**, elegí la modalidad de cada rubro infantil. Verificá
+   las especialidades fuera de los generales (Baile es provisional) y la doble
+   presencia de Comisión de Frente: fijo individual de grupo y subrubro de
+   Coreografía. Cada aleatorio admite hasta 3 nominaciones por comparsa;
+   controlá manualmente el máximo de 4 rubros aleatorios distintos por comparsa.
+   Las plantillas anteriores conservan su configuración.
+   Si la versión ya no está en borrador, la API responde
+   `version_no_borrador` y la pantalla muestra ese error sin simular éxito. Si
+   la plantilla ya estaba aplicada, podés reintentar y se recargan los datos.
    **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
    **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
    si se usa, «Traje 2». Asigná las especialidades a los trajes. En
@@ -252,14 +269,22 @@ lineal en 4 etapas:
    los trajes que usa. Incluí esas filas en cada noche puntuable. El
    mejor promedio de la niña cuenta una vez para el premio y la general.
    El espaldar fijo del carro no se califica como vestuario.
-3. **Comparsas y figuras:** alta de comparsas (`PRIMERA` / `AGRUPACION`, con logo
-   visual opcional PNG/JPEG/WebP de hasta 300 KB que se muestra en la planilla
-   del Jurado), figuras nominadas en un solo paso (para rubros individuales
-    como Reina, con confirmación en modal al asignar o quitar rubros), parejas en el
-     mismo panel de participantes y sujetos `GRUPO` con sus integrantes (altas y bajas con
-    confirmación en modal), edición de participantes para corregir el nombre y
-    sumar rubros omitidos, renombrado con confirmación y una representación
-    textual opcional por sujeto (guardado con confirmación).
+3. **Comparsas y figuras, participantes y competencias:** primero administrá
+    comparsas (`PRIMERA` / `AGRUPACION`, con logo visual opcional PNG/JPEG/WebP
+    de hasta 300 KB que se muestra en la planilla del Jurado). Abrí **Participantes**
+    en una comparsa y cargá cada persona, pareja, grupo o elemento como una fila:
+    escribí o seleccioná una persona del padrón, completá el nombre conjunto de
+    la pareja o el nombre del sujeto, y agregá integrantes si es un grupo.
+    Marcá una o más competencias nominativas y pulsá **Guardar fila**. La API
+    persiste participante, sujeto, integrantes, nominaciones, filas por
+    especialidad y auditoría en una sola transacción; si falla una validación,
+    no quedan datos parciales. La especialidad se toma del rubro, no se elige
+    por separado. Los sujetos existentes pueden recibir competencias que aún
+    no tengan asociadas. Las filas fijas se incluyen al preparar la planilla;
+    el resumen muestra las competencias asociadas. Los cupos editables se
+    aplican desde la API y la base de datos, no se infieren de los Excel
+    borradores. En **Participación base y exclusiones** se pueden revisar y
+    excluir/restaurar filas existentes en bloque, tras confirmar.
 4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
     (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
      guarda las selecciones por noche), vista previa, acceso opcional para
@@ -285,20 +310,16 @@ constancia nueva.
 
 1. En **Categorías y rubros**, el rubro debe tener **Qué se puntúa: Pareja** y
    las especialidades que lo evalúan.
-2. En **Comparsas y figuras**, abrí **Participantes** de la comparsa y pulsá
-   **Agregar participante**. Marcá el rubro, por ejemplo **Mejores Cordoneras del Carnaval**.
-3. Completá **Primer integrante** y **Segundo integrante**, pulsá **Guardar pareja**
-   y confirmá. Se muestra una ficha con ambos nombres y sus rubros; cada pareja
-   recibe una puntuación conjunta por especialidad.
-4. Usá las casillas de la ficha para agregar o quitar rubros, siempre con
-   confirmación. Una pareja no se asigna automáticamente a otros rubros de parejas.
-5. En **Planilla y apertura**, prepará y sincronizá las planillas para las jornadas.
+2. En **Comparsas y figuras, participantes y competencias**, elegí el tipo
+   **Pareja**, escribí los nombres de ambos integrantes y marcá el rubro, por
+   ejemplo **Mejores Cordoneras del Carnaval**. Pulsá **Guardar fila**.
+3. La pareja conserva un único sujeto con nombre conjunto y recibe una
+   puntuación por especialidad. Para asociarla a otro rubro, seleccioná el
+   sujeto existente, marcá la competencia que falta y guardá.
+4. En **Planilla y apertura**, prepará y sincronizá las planillas para las jornadas.
 
-Las parejas cargadas anteriormente aparecen en este panel, incluso sin un rubro.
-**Editar integrantes** permite reemplazar su nombre anterior por ambos nombres
-sin perder la identidad ni las asignaciones. Las filas generadas con el flujo
-anterior se conservan: revisá sus rubros y desmarcá los incorrectos mientras el
-reglamento esté en borrador. Al abrir la primera jornada se congela el padrón.
+Las parejas guardadas anteriormente aparecen como sujetos existentes. Al abrir
+la primera jornada se congela el padrón.
 
 ### Asignaciones y operación por rol
 

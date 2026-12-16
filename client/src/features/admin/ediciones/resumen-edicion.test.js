@@ -51,16 +51,26 @@ describe("estadosDePasos", () => {
   it("una edición con todo cargado queda lista para abrir, sin bloqueo", () => {
     const pasos = estadosDePasos({
       estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
-      rubros: 2, rubrosSinEspecialidad: 0,
+      planilla: 12,
     });
 
     expect(estados(pasos)).toEqual(["completo", "completo", "completo", "en_curso"]);
   });
 
+  it("la participación queda pendiente mientras la versión tenga la planilla vacía", () => {
+    const pasos = estadosDePasos({
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
+      planilla: 0,
+    });
+
+    expect(pasos[2].id).toBe("comparsas");
+    expect(pasos[2].estado).toBe("en_curso");
+    expect(pasos[3].estado).toBe("bloqueado");
+  });
+
   it("una edición abierta o cerrada tiene la planilla y apertura completa", () => {
     const pasos = estadosDePasos({
       estado: "OPEN", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
-      rubros: 2, rubrosSinEspecialidad: 0,
     });
 
     expect(progresoDeEdicion(pasos)).toEqual({ completos: 4, total: 4 });
@@ -76,7 +86,9 @@ describe("cargarResumenEdicion", () => {
 
     const resumen = await cargarResumenEdicion(api, "e1");
 
-    expect(resumen).toEqual({ noches: 2, especialidades: null, comparsas: null, rubros: null, rubrosSinEspecialidad: null });
+    expect(resumen).toEqual({
+      noches: 2, especialidades: null, comparsas: null, rubros: null, rubrosSinEspecialidad: null, planilla: null,
+    });
     expect(api.listarNochesEdicion).toHaveBeenCalledWith("e1", undefined);
   });
 

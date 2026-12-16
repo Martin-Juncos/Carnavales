@@ -46,7 +46,7 @@ test("sincronizarPlanillaEdicion automates scale 1-5, missing non-person subject
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp1", ["f1", "f2"]);
 });
 
-test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare sheets, publish, and open in one unified final stage", async () => {
+test("ConfiguracionEdicion renders 5 clear stages and lets the admin prepare sheets, publish, and open in one unified final stage", async () => {
   const guardarEscala = vi.fn(async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }));
   const generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { creadas: 1 } }));
   const guardarSeleccion = vi.fn(async () => ({ ok: true, cuerpo: { configurada: true, filaIds: ["f1"] } }));
@@ -105,18 +105,18 @@ test("ConfiguracionEdicion renders 4 clear stages and lets the admin prepare she
     }}
   />);
 
-  // Exactamente 4 etapas en el stepper
+  // La carga de participantes se integra con la configuración de comparsas.
   const stepper = within(screen.getByRole("navigation", { name: "Etapas de la edición" }));
   expect(stepper.getAllByRole("button")).toHaveLength(4);
   expect(stepper.getByRole("button", { name: /Noches y especialidades/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Categorías y rubros/ })).toBeVisible();
-  expect(stepper.getByRole("button", { name: /Comparsas y figuras/ })).toBeVisible();
+  expect(stepper.getByRole("button", { name: /Comparsas y figuras, participantes y competencias/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));
-  expect(await screen.findByText(/Agregá rubros, asigná a cada uno su especialidad/)).toBeVisible();
+  expect(await screen.findByText(/Aplicá la plantilla Goya o cargá los rubros/)).toBeVisible();
 
-  // Paso 4 unificado: preparar tras confirmación explícita y abrir sin botón separado de publicar
+  // Paso 4: preparar tras confirmación explícita y abrir sin botón separado de publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));
   const secFinal = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
   expect(secFinal.getByText("Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.")).toBeVisible();
@@ -220,6 +220,9 @@ test("sincronizarPlanillaEdicion does not auto-create GRUPO or PAREJA subjects",
             { id: "r1", nombre: "Comisión de Frente", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO" },
             { id: "r2", nombre: "Cordoneras", tipoSujeto: "PAREJA", tipoRubro: "NOMINATIVO" },
             { id: "r3", nombre: "Batería", tipoSujeto: "BATERIA", tipoRubro: "NOMINATIVO" },
+            { id: "r4", nombre: "Mejor traje", tipoSujeto: "TRAJE", tipoRubro: "ALEATORIO" },
+            { id: "r5", nombre: "Carro Alegórico", tipoSujeto: "CARRO" },
+            { id: "r6", nombre: "Impacto visual", tipoSujeto: "CARRO", padreId: "r5" },
           ],
         },
       }),

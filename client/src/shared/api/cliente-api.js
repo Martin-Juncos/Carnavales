@@ -121,6 +121,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         metodo: "DELETE",
       }),
     // Reglamento en borrador
+    // Aplica la plantilla Goya precargada sobre una versión en borrador. Idempotente: si ya estaba
+    // aplicada, la API responde aplicada: false con razon: "ya_aplicada" y no escribe nada.
+    aplicarPlantillaGoya: (edicionId, versionId) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/plantilla-goya`, {
+        cuerpo: {},
+      }),
     listarCategoriasRubro: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/categorias`, {
         metodo: "GET", cache: "no-store", signal,
@@ -223,6 +229,14 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         metodo: "PUT", cuerpo: { items },
       }),
     // Planilla base, checklist, vista previa y publicación
+    guardarParticipacion: (edicionId, versionId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/participacion`, {
+        metodo: "PUT", cuerpo,
+      }),
+    registrarCandidatura: (edicionId, versionId, comparsaId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/candidaturas`, {
+        metodo: "POST", cuerpo,
+      }),
     listarPlanillaVersion: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/planilla`, {
         metodo: "GET", cache: "no-store", signal,

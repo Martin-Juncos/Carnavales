@@ -5,6 +5,8 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 ## Estado del repositorio
 
+- [Plantilla Goya](docs/tasks/plantilla-goya/spec.md): en un borrador sin categorías ni rubros, el paso 2 precarga el catálogo editable. El paso 4 permite nominar y excluir o reactivar filas por comparsa; el 5 sincroniza y habilita. Revisar especialidades, cupos, modalidades y 9 adicionales antes de publicar.
+
 - P0.3 (`0047`): [D15 para 2027](docs/voting/decision-questions.md) exige noche cerrada para PDF de custodia y apertura expresa por Escribano después del cierre total para notas y resultados. Se audita cada descarga. Pendiente ensayo físico de firma, lacrado y traslado.
 
 - [P0.1 y P0.2](docs/tasks/reglamento-2027/plan-p0.md) (`0045`–`0046`): modalidades en raíces y cálculo `GOYA_2027_V1` por noches válidas, con comparación exacta. Reina Infantil usa el mejor promedio de los trajes de la misma candidata. D24 (15/12/2026): aporta el mejor acumulado de Carro Alegórico por comparsa y la Carroza de Reina aparte. Otros fijos con varios sujetos siguen bloqueados. Históricos preservados.
@@ -15,7 +17,7 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 - Cliente: React/Vite. Autenticación, OTP, invitaciones, recuperación y
   administración están implementados.
 - Votación implementada hasta P6D, actas por jornada y cierre estructural 2027 (migraciones `0001`–`0044`): recepción idempotente (`permite_no_presentado` validado en API y BD), suplencias (`0040` impide revocación directa tras apertura), jerarquía padre-hijo y rubros fijos (`tipo_rubro = null`), suspensión auditada de noches competitivas abiertas `OPEN -> SUSPENDED` exclusiva de `ESCRIBANO` (`0043`), puestos premiados multi-puesto `puestos_premiados` `1..10` por rubro raíz con premios poblados en actas PDF/CSV y bloque visual de firmas en PDF (`0044`), cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo versionado, resolución manual de empates y publicación de resultados (P6C), actas oficiales PDF/CSV con SHA-256 sobre resultados publicados (P6D), actas individuales PDF por jornada con SHA-256 y lote para firma manuscrita (`0039`), además de protección de edición retirada sobre `avance_planilla_jurado` (`0041`), logo/color opcional por comparsa, categorías de rubro (`0033`), integrantes de grupo/representación de sujeto (`0034`) y orden de pasada por noche (`0038`). En autenticación (`0042`): contraseña mínima de 10 caracteres, verificación de correo exigida, sesión única aplicada tras verificar OTP, validación de token vía `POST`, protección CSRF en rutas Express y rate limiting compatible con NAT en PostgreSQL. El cliente incluye PWA con precache de compilación (`sw.js`), cache offline de lectura (`carnavales-cache-offline`), timeouts HTTP y CI con `permissions: read`, `concurrency` y `npm audit --audit-level=high`. Consultar `docs/README.md` y los contratos vigentes.
-- Administración incluye hub de ediciones (con retiro y eliminación completa protegidos por modal), asistente de preparación en 4 etapas, planillas por noche y consulta de resultados post-cierre. Las aperturas y la eliminación completa usan la conexión principal `DATABASE_URL` (sin cuentas dedicadas).
+- Administración incluye hub de ediciones (con retiro y eliminación completa protegidos por modal), asistente de preparación en 5 etapas, planillas por noche y consulta de resultados post-cierre. Las aperturas y la eliminación completa usan la conexión principal `DATABASE_URL` (sin cuentas dedicadas).
 
 ## Comandos y seguridad
 

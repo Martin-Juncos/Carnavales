@@ -150,7 +150,7 @@ function IconoMas() {
   );
 }
 
-export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion }) {
+export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion, alCargarEspecialidades }) {
   const idRubros = useId();
   const idCategorias = useId();
   const [rubros, setRubros] = useState(null);
@@ -167,6 +167,11 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
   const [cambioEspecialidadPendiente, setCambioEspecialidadPendiente] = useState(null);
   const [cambioTipoPendiente, setCambioTipoPendiente] = useState(null);
+  // Plantilla Goya precargada: acción sensible sobre un borrador, con confirmación y resumen.
+  const [confirmarPlantilla, setConfirmarPlantilla] = useState(false);
+  const [aplicandoPlantilla, setAplicandoPlantilla] = useState(false);
+  const [resumenPlantilla, setResumenPlantilla] = useState(null);
+  const [permiteReintentarPlantilla, setPermiteReintentarPlantilla] = useState(false);
 
   const versionId = versionActiva?.id ?? null;
   const editable = !soloLectura && versionActiva?.estado === "BORRADOR";
@@ -174,6 +179,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const { pulso } = useActualizacionEnVivo({
     pausado:
       guardando
+      || confirmarPlantilla || aplicandoPlantilla
       || rubroAEliminar !== null
       || rubroAEditar !== null
       || categoriaAEliminar !== null
@@ -239,6 +245,44 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
 
   function avisar(grupo, texto, tipo = "ok") {
     setMensaje({ grupo, texto, tipo });
+  }
+
+  async function aplicarPlantilla() {
+    if (!editable || aplicandoPlantilla || guardando || typeof api.aplicarPlantillaGoya !== "function") return;
+    setAplicandoPlantilla(true);
+    setMensaje(null);
+    try {
+      const res = await api.aplicarPlantillaGoya(edicion.id, versionId);
+      if (!res.ok) {
+        const codigo = res.cuerpo?.error ?? res.cuerpo?.code;
+        const texto = codigo === "version_no_borrador"
+          ? "La versión ya no está en borrador; no se puede aplicar la plantilla."
+          : res.cuerpo?.mensaje ?? "No se pudo aplicar la plantilla Goya. Revisá la conexión y reintentá.";
+        avisar("plantilla", texto, "error");
+        return;
+      }
+      const cuerpo = res.cuerpo ?? {};
+      setResumenPlantilla(cuerpo.resumen ?? null);
+      setPermiteReintentarPlantilla(cuerpo.razon === "ya_aplicada");
+      avisar(
+        "plantilla",
+        cuerpo.razon === "ya_aplicada"
+          ? "La plantilla Goya ya estaba aplicada; se recargaron rubros, categorías y escala."
+          : "Plantilla Goya aplicada. Podés editar rubros y categorías hasta publicar.",
+      );
+      // Los effects existentes recargan rubros, categorías y escala al cambiar recarga.
+      setRecarga((n) => n + 1);
+      if (alCargarEspecialidades) {
+        const lista = await api.listarEspecialidadesEdicion(edicion.id).catch(() => null);
+        if (lista?.ok) alCargarEspecialidades(lista.cuerpo.items);
+        else setErrorCarga("La plantilla se guardó. Volvé al paso 1 para recargar las especialidades.");
+      }
+    } catch {
+      avisar("plantilla", "No se pudo aplicar la plantilla Goya. Revisá la conexión.", "error");
+    } finally {
+      setAplicandoPlantilla(false);
+      setConfirmarPlantilla(false);
+    }
   }
 
   const listaCategorias = categorias ?? [];
@@ -558,6 +602,53 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </div>
         )}
 
+        {mensaje?.grupo === "plantilla" && <Mensaje mensaje={mensaje} />}
+        {editable && typeof api.aplicarPlantillaGoya === "function"
+          && ((rubros?.length === 0 && categorias?.length === 0) || permiteReintentarPlantilla) && (
+          <section className={styles.plantilla} aria-label="Plantilla Goya">
+            <div>
+              <p className={styles.plantillaTitulo}>Plantilla Goya (proyecto 2027)</p>
+              <p className={styles.campoAyuda}>
+                Carga de una vez las categorías, rubros y especialidades de referencia. No es inmutable:
+                podés editarlos libremente hasta publicar el reglamento.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={styles.plantillaBoton}
+              disabled={aplicandoPlantilla || guardando}
+              onClick={() => setConfirmarPlantilla(true)}
+            >
+              {aplicandoPlantilla ? "Aplicando…" : "Aplicar plantilla Goya (proyecto 2027)"}
+            </button>
+          </section>
+        )}
+
+        {resumenPlantilla && (
+          <div className={styles.plantillaResumen} role="status">
+            <p className={styles.plantillaResumenTitulo}>Resumen de la plantilla aplicada</p>
+            <p className={styles.meta}>
+              {`Categorías: ${resumenPlantilla.categorias ?? 0} · Rubros generales: ${resumenPlantilla.rubrosGenerales ?? 0}`
+                + ` · Subrubros: ${resumenPlantilla.subrubros ?? 0} · Especialidades: ${resumenPlantilla.especialidades ?? 0}`}
+            </p>
+            {resumenPlantilla.infantiles > 0 && <>
+              <p className={styles.meta}>
+                Fijos individuales: {resumenPlantilla.individuales} · Aleatorios: {resumenPlantilla.aleatorios} · Infantiles: {resumenPlantilla.infantiles}
+              </p>
+              <p className={styles.resumenAlerta}>
+                Antes de publicar, elegí la modalidad de cálculo de los {resumenPlantilla.infantiles} rubros infantiles.
+                Revisá Comisión de Frente: figura como fijo individual y como parte de Coreografía.
+              </p>
+            </>}
+            {Number(resumenPlantilla.adicionales) > 0 && (
+              <p className={styles.resumenAlerta}>
+                Hay {resumenPlantilla.adicionales} rubros «A revisar» pendientes de decisión antes de publicar.
+                No adjudican premios ni definen ganadores.
+              </p>
+            )}
+          </div>
+        )}
+
         {puedeCrearCategorias && (
           <section aria-labelledby={idCategorias} className={styles.nuevaCategoria}>
             <h4 id={idCategorias} className={styles.tituloSecundario}>Nueva categoría</h4>
@@ -681,6 +772,28 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </button>
         </Modal>
       )}
+      {confirmarPlantilla && (
+        <Modal
+          title="Aplicar plantilla Goya"
+          closeDisabled={aplicandoPlantilla}
+          onClose={() => { if (!aplicandoPlantilla) setConfirmarPlantilla(false); }}
+        >
+          <p>
+            ¿Confirmás aplicar la plantilla Goya (proyecto 2027) sobre la versión {versionActiva?.numero}?
+            Se cargan categorías, rubros y especialidades de referencia. La plantilla es editable:
+            podés ajustarla hasta publicar el reglamento.
+          </p>
+          <p>Incluye 7 rubros fijos generales con 24 subrubros, 13 fijos individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos 2 y 3 de Reina del Carnaval.</p>
+          <p>Se completarán las especialidades faltantes de Baile, Vestuario y Batería. Fuera de los generales, la asignación a Baile es provisional.</p>
+          <p>Antes de publicar, definí las modalidades infantiles y revisá las especialidades y los cupos.</p>
+          <button type="button" disabled={aplicandoPlantilla} onClick={() => setConfirmarPlantilla(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={aplicandoPlantilla} onClick={aplicarPlantilla}>
+            {aplicandoPlantilla ? "Aplicando…" : "Aplicar plantilla"}
+          </button>
+        </Modal>
+      )}
       {rubroAEditar && (
         <EditarRubroModal
           es2027={edicion.anio === 2027}
@@ -717,6 +830,8 @@ function GrupoRubros({
   alEliminarRubro, alEditarRubro, alEliminarCategoria,
 }) {
   const idTitulo = useId();
+  const idContenido = useId();
+  const [abierto, setAbierto] = useState(true);
   const cantidad = grupo.rubros.length;
   const destino = grupo.categoria ? `en ${grupo.nombre}` : "sin categoría";
   const filasJerarquicas = ordenarJerarquicamente(grupo.rubros);
@@ -724,14 +839,18 @@ function GrupoRubros({
   return (
     <section aria-labelledby={idTitulo} className={styles.grupo}>
       <header className={styles.grupoCabecera}>
-        <div className={styles.grupoNombre}>
-          <h4 id={idTitulo} className={grupo.categoria ? styles.grupoTitulo : styles.grupoTituloNeutro}>
-            {grupo.nombre}
-          </h4>
-          <span className={styles.grupoCantidad}>
-            {cantidad} {cantidad === 1 ? "rubro" : "rubros"}
-          </span>
-        </div>
+        <h4 className={grupo.categoria ? styles.grupoTitulo : styles.grupoTituloNeutro}>
+          <button type="button" className={styles.grupoNombre} aria-expanded={abierto}
+            aria-controls={idContenido} aria-labelledby={idTitulo} onClick={() => setAbierto(valor => !valor)}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M5 2.5 10.5 8 5 13.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span id={idTitulo}>{grupo.nombre}</span>
+            <span className={styles.grupoCantidad}>
+              {cantidad} {cantidad === 1 ? "rubro" : "rubros"}
+            </span>
+          </button>
+        </h4>
         <div className={styles.grupoAcciones}>
           {grupo.categoria && cantidad === 0 && puedeEliminarCategoria && (
             <button
@@ -750,7 +869,7 @@ function GrupoRubros({
               className={styles.botonAgregar}
               disabled={guardando}
               aria-label={`Agregar rubro ${destino}`}
-              onClick={alAbrirFormulario}
+              onClick={() => { setAbierto(true); alAbrirFormulario(); }}
             >
               <IconoMas />
               Agregar rubro
@@ -761,6 +880,7 @@ function GrupoRubros({
 
       {mensaje && <Mensaje mensaje={mensaje} />}
 
+      <div id={idContenido} hidden={!abierto}>
       {cantidad === 0 && !formularioAbierto && (
         <p className={styles.vacio}>
           {grupo.categoria ? "Esta categoría todavía no tiene rubros." : "Todavía no hay rubros cargados."}
@@ -804,6 +924,7 @@ function GrupoRubros({
           alCerrar={alCerrarFormulario}
         />
       )}
+      </div>
     </section>
   );
 }

@@ -4,10 +4,11 @@
 
 import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { CATEGORIA_REVISION, CODIGO_ADVERTENCIA_REVISION, FUENTE_GOYA, FUENTE_GOYA_ANTERIOR } from "./plantilla-goya.js";
 
 async function exigirVersion(pool, edicionId, versionId) {
   const { rows: [version] } = await pool.query(
-    "SELECT id, estado FROM version_reglamento WHERE id = $1 AND edicion_id = $2",
+    "SELECT id, estado, fuente FROM version_reglamento WHERE id = $1 AND edicion_id = $2",
     [versionId, edicionId],
   );
   if (!version) {
@@ -191,6 +192,37 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       elementoId: comparsa.id,
       mensaje: `La comparsa activa «${comparsa.nombre}» no tiene una noche de competencia asignada.`,
       enlace: `/ediciones/${edicionId}/comparsas/${comparsa.id}`,
+    });
+  }
+
+  // Advertencia no bloqueante: la plantilla Goya deja rubros pendientes de decisión del
+  // administrador, que puede editarlos antes de publicar. No se autoriza ninguna adjudicación.
+  if ([FUENTE_GOYA, FUENTE_GOYA_ANTERIOR].includes(version.fuente)) {
+    const { rows: [pendientes] } = await pool.query(
+      `SELECT count(*) FILTER (WHERE c.nombre = $2)::int AS revision,
+              count(*) FILTER (WHERE rv.tipo_rubro='ALEATORIO' AND NOT EXISTS (
+                SELECT 1 FROM fila_planilla f WHERE f.rubro_version_id=rv.id AND NOT f.excluida
+              ))::int AS vacios
+         FROM rubro_version rv LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
+        WHERE rv.version_id = $1`, [versionId, CATEGORIA_REVISION],
+    );
+    const enlace = `/ediciones/${edicionId}/versiones/${versionId}/rubros`;
+    advertencias.push({
+      codigo: "plantilla_goya_configuracion",
+      mensaje: version.fuente === FUENTE_GOYA
+        ? "Verificá especialidades y cupos. Comisión de Frente figura como fijo individual y dentro de Coreografía. Revisá ambas evaluaciones antes de publicar."
+        : "Verificá especialidades, modalidades y cupos de la plantilla. Son provisionales; revisá especialmente Mejor grupo.",
+      enlace,
+    });
+    if (pendientes.vacios) advertencias.push({
+      codigo: "plantilla_goya_sin_nominados",
+      mensaje: `Rubros aleatorios sin nominaciones activas: ${pendientes.vacios}. Revisá Participantes y competencias.`,
+      enlace,
+    });
+    if (version.fuente === FUENTE_GOYA_ANTERIOR && pendientes.revision) advertencias.push({
+      codigo: CODIGO_ADVERTENCIA_REVISION,
+      mensaje: `Hay ${pendientes.revision} rubros de plantilla pendientes de revisión en «${CATEGORIA_REVISION}». Decidí si son premios derivados o competencias separadas. El punto 33 describe un límite, no un premio.`,
+      enlace,
     });
   }
 
