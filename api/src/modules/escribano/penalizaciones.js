@@ -1,4 +1,5 @@
 import { ErrorDominio } from "../../shared/errores.js";
+import { informesComisario } from "./informes-comisario.js";
 // Servicio de penalizaciones digitales (P6B / D14).
 // Las penalizaciones son evidencia separada de la evaluación artística del jurado:
 // solo el Escribano las registra o anula mientras la edición está OPEN, y quedan
@@ -37,6 +38,7 @@ function normalizarRegistro(datos) {
   }
   const motivo = textoRequerido(datos?.motivo, "El motivo es obligatorio.");
   const referenciaActa = textoRequerido(datos?.referenciaActa, "La referencia de acta es obligatoria.");
+  const vincular = datos.informeId != null || datos.incidenteId != null;
 
   let minutos = null;
   let rubroVersionId = null;
@@ -78,6 +80,8 @@ function normalizarRegistro(datos) {
 
   return {
     operationId,
+    informeId: vincular ? uuidValido(datos.informeId, "Identificá el informe.") : null,
+    incidenteId: vincular ? uuidValido(datos.incidenteId, "Identificá el incidente.") : null,
     nocheId,
     comparsaId,
     rubroVersionId,
@@ -108,6 +112,9 @@ function filaAPenalizacion(fila) {
     impidePremiosComparsa: fila.impide_premios_comparsa,
     motivo: fila.motivo,
     referenciaActa: fila.referencia_acta,
+    ...(fila.informe_id ? {
+      informeId: fila.informe_id, informeVersion: fila.informe_version, incidenteId: fila.incidente_id,
+    } : {}),
     estado: fila.estado,
     registradaEn: fila.registrada_en.toISOString(),
     anulacion: fila.estado === "ANULADA"
@@ -124,6 +131,7 @@ const consultaPenalizaciones = `
   SELECT p.id, p.operation_id, p.edicion_id, p.noche_id, p.comparsa_id, p.rubro_version_id,
          p.tipo, p.minutos, p.puntos_descuento, p.cedio_turno, p.impide_premios_comparsa,
          p.motivo, p.referencia_acta, p.estado, p.registrada_en,
+         p.informe_id, p.incidente_id, d.version AS informe_version,
          p.anulada_en, p.motivo_anulacion, p.referencia_acta_anulacion,
          n.nombre AS noche_nombre, n.orden AS noche_orden,
          c.nombre AS comparsa_nombre,
@@ -132,6 +140,7 @@ const consultaPenalizaciones = `
     JOIN noche n ON n.id = p.noche_id
     JOIN comparsa c ON c.id = p.comparsa_id
     LEFT JOIN rubro_version rv ON rv.id = p.rubro_version_id
+    LEFT JOIN documento_comisario d ON d.id = p.informe_id
 `;
 
 async function cargarPenalizacion(client, id) {
@@ -154,7 +163,7 @@ export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
     [edicionId],
   );
   const { rows: participaciones } = await pool.query(
-    `SELECT op.noche_id, c.id, c.nombre, c.categoria, op.orden_presentacion
+    `SELECT op.id AS pasada_id, op.noche_id, c.id, c.nombre, c.categoria, op.orden_presentacion
        FROM orden_presentacion op
        JOIN comparsa c ON c.id = op.comparsa_id AND c.edicion_id = op.edicion_id
        JOIN noche n ON n.id = op.noche_id AND n.edicion_id = op.edicion_id
@@ -167,6 +176,7 @@ export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
   for (const fila of participaciones) {
     if (!comparsasPorNoche.has(fila.noche_id)) comparsasPorNoche.set(fila.noche_id, []);
     comparsasPorNoche.get(fila.noche_id).push({
+      pasadaId: fila.pasada_id,
       id: fila.id,
       nombre: fila.nombre,
       categoria: fila.categoria,
@@ -178,13 +188,14 @@ export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
        FROM rubro_version rv
        JOIN version_reglamento v ON v.id = rv.version_id
       WHERE rv.edicion_id = $1 AND v.estado IN ('PUBLICADA', 'CONGELADA')
-        AND (rv.evaluable OR EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id = rv.id AND h.evaluable))
+        AND rv.evaluable
       ORDER BY rv.orden, rv.id`,
     [edicionId],
   );
 
   return {
     edicion,
+    informes: await informesComisario(pool, edicionId),
     noches: noches.map((n) => ({
       id: n.id,
       orden: n.orden,
@@ -217,8 +228,11 @@ export async function listarPenalizaciones(pool, { edicionId }) {
   return { items: rows.map(filaAPenalizacion) };
 }
 
-function coincideConPrevia(previa, edicionId, datos) {
+function coincideConPrevia(previa, edicionId, datos, actorId) {
   return previa.edicion_id === edicionId
+    && previa.registrada_por === actorId
+    && previa.informe_id === datos.informeId
+    && previa.incidente_id === datos.incidenteId
     && previa.noche_id === datos.nocheId
     && previa.comparsa_id === datos.comparsaId
     && (previa.rubro_version_id ?? null) === datos.rubroVersionId
@@ -246,7 +260,7 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
       [norm.operationId],
     );
     if (previa) {
-      if (coincideConPrevia(previa, edicionNormalizada, norm)) {
+      if (coincideConPrevia(previa, edicionNormalizada, norm, actorId)) {
         if (previa.edicion_retirada_en) {
           throw new ErrorPenalizacion("edicion_retirada", "La edición retirada es de solo lectura.");
         }
@@ -298,7 +312,7 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
       const { rowCount: rubroValido } = await client.query(
         `SELECT 1 FROM rubro_version rv JOIN version_reglamento v ON v.id = rv.version_id
           WHERE rv.id = $1 AND rv.edicion_id = $2 AND v.estado IN ('PUBLICADA', 'CONGELADA')
-            AND (rv.evaluable OR EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id = rv.id AND h.evaluable))`,
+            AND rv.evaluable`,
         [norm.rubroVersionId, edicionId],
       );
       if (!rubroValido) {
@@ -309,8 +323,9 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     const { rows: [creada] } = await client.query(
       `INSERT INTO penalizacion
          (operation_id, edicion_id, noche_id, comparsa_id, rubro_version_id, tipo, minutos,
-          puntos_descuento, cedio_turno, impide_premios_comparsa, motivo, referencia_acta, registrada_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          puntos_descuento, cedio_turno, impide_premios_comparsa, motivo, referencia_acta, registrada_por,
+          informe_id, incidente_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING id`,
       [
         norm.operationId,
@@ -326,6 +341,8 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
         norm.motivo,
         norm.referenciaActa,
         actorId,
+        norm.informeId,
+        norm.incidenteId,
       ],
     );
     const penalizacion = await cargarPenalizacion(client, creada.id);
@@ -333,6 +350,14 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     return { repetida: false, penalizacion };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error.constraint === "penalizacion_incidente_invalido") {
+      throw new ErrorPenalizacion("incidente_invalido",
+        "El incidente no corresponde a esa versión del informe, noche y comparsa.", 409);
+    }
+    if (error.constraint === "penalizacion_incidente_activa") {
+      throw new ErrorPenalizacion("incidente_ya_penalizado",
+        "Este incidente ya tiene una penalización activa de ese tipo.", 409);
+    }
     throw error;
   } finally {
     client.release();

@@ -107,7 +107,7 @@ main:has(> .admin-contenido) > .app-header .app-header-title {
   width: 100%;
 }
 
-.admin-area-trabajo :is(input, select, button) {
+.admin-area-trabajo :is(input, select, textarea, button) {
   max-width: 100%;
   min-height: 3rem;
   padding: 0.5rem 0.9rem;

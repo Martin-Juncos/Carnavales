@@ -17,8 +17,14 @@ rol `ESCRIBANO`. Devuelve `401` sin sesión, `403` sin ese rol y `404` si la
 edición no existe, está retirada o `:edicionId` no es un UUID válido. Todas las
 respuestas incluyen `Cache-Control: no-store`.
 
-La respuesta `200` contiene únicamente `edicionId`, `estado`, `puedeCerrar`,
-`motivo` y `cerradaEn`. `motivo` es `null` cuando se cumplen todos los
+La respuesta `200` contiene `edicionId`, `estado`, `puedeCerrar`, `motivo` y
+`cerradaEn`. Si hay avisos conocidos, agrega `avisosInformes` (lista de textos
+por noche): falta informe con designación activa, pendientes o referencias de
+firma faltantes en la última versión, o marcas o controles recibidos después
+de emitirla. La API no conoce las colas locales sin sincronizar. Estos avisos
+se muestran antes de confirmar y no modifican `puedeCerrar` ni `motivo`.
+
+`motivo` es `null` cuando se cumplen todos los
 requisitos; de lo contrario es:
 
 - `edicion_cerrada`
@@ -27,7 +33,7 @@ requisitos; de lo contrario es:
 - `noches_en_votacion`
 - `noches_puntuables_pendientes`
 
-No se devuelven puntajes ni conteos (`D15`).
+No se devuelven puntajes ni conteos de votación (`D15`).
 
 Condiciones verificadas (`D10` y migración `0043`): debe existir al menos una
 noche `COMPETENCIA` con `cuenta_para_puntaje = true` y estado `CLOSED`, todas

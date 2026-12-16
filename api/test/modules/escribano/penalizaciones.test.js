@@ -4,6 +4,7 @@ import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
+import { emitirDocumento } from "../../../src/modules/comisario/documentos.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
@@ -43,6 +44,7 @@ async function prepararEscenario(pool) {
   const sujetoId = randomUUID();
   const rubroBateria = randomUUID();
   const rubroNoEvaluable = randomUUID();
+  const rubroPadre = randomUUID();
   const filaId = randomUUID();
   const nocheUno = randomUUID();
   const nocheDraft = randomUUID();
@@ -78,6 +80,18 @@ async function prepararEscenario(pool) {
        ($1, $3, $4, 'BAT-SHOW', 'Show de batería', 'BATERIA', 'NOMINATIVO', 1, true, 'FIJO_GENERAL'),
        ($2, $3, $4, 'INFO', 'Informativo', 'BATERIA', 'NOMINATIVO', 2, false, 'FIJO_GENERAL')`,
     [rubroBateria, rubroNoEvaluable, edicionId, versionId],
+  );
+  await pool.query(
+    `INSERT INTO rubro_version
+       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo)
+     VALUES ($1,$2,$3,'PADRE','Rubro padre','BATERIA','NOMINATIVO',3,false,'FIJO_GENERAL')`,
+    [rubroPadre, edicionId, versionId],
+  );
+  await pool.query(
+    `INSERT INTO rubro_version
+       (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, padre_id)
+     VALUES ($1,$2,$3,'HIJO','Hijo evaluable','BATERIA','NOMINATIVO',4,true,$4)`,
+    [randomUUID(), edicionId, versionId, rubroPadre],
   );
   await pool.query(
     "INSERT INTO rubro_especialidad (edicion_id, rubro_version_id, especialidad_id) VALUES ($1, $2, $3)",
@@ -155,7 +169,7 @@ async function prepararEscenario(pool) {
 
   return {
     edicionId, versionId, especialidadId, comparsaId, comparsaNoProgramada,
-    rubroBateria, rubroNoEvaluable, nocheUno, nocheDraft, nochePremiacion,
+    rubroBateria, rubroNoEvaluable, rubroPadre, nocheUno, nocheDraft, nochePremiacion,
   };
 }
 
@@ -406,7 +420,8 @@ test("Escribano penalizaciones API enforces RBAC, D14 rules, idempotency, voidin
       assert.equal(cuerpoCtx.noches.length, 1);
       assert.equal(cuerpoCtx.noches[0].id, ctx.nocheUno);
       assert.deepEqual(cuerpoCtx.noches[0].comparsas.map((c) => c.id), [ctx.comparsaId]);
-      assert.deepEqual(cuerpoCtx.rubros.map((r) => r.id), [ctx.rubroBateria]);
+      assert.ok(cuerpoCtx.rubros.some((r) => r.id === ctx.rubroBateria));
+      assert.ok(!cuerpoCtx.rubros.some((r) => r.id === ctx.rubroPadre));
 
       // Missing confirmation rejected
       const sinConf = await pedir(rutaBase, {
@@ -604,9 +619,90 @@ test("Escribano penalizaciones API enforces RBAC, D14 rules, idempotency, voidin
   });
 });
 
+async function prepararInforme(pool, ctx) {
+  await pool.query(`INSERT INTO usuario (id,nombre,correo,correo_verificado)
+    VALUES ('com','Control','com@example.test',true);
+    INSERT INTO usuario_rol (usuario_id,rol_id,asignado_por)
+    SELECT 'com',id,'u-admin' FROM rol WHERE codigo='COMISARIO'`);
+  await pool.query(`INSERT INTO designacion_comisario (edicion_id,noche_id,usuario_id,ayudantes)
+    VALUES ($1,$2,'com',ARRAY['Ana','Luis','Eva'])`, [ctx.edicionId, ctx.nocheUno]);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const { cuerpo: anterior } = await emitirDocumento(pool, "com", { nocheId: ctx.nocheUno },
+    { operationId: randomUUID(), confirmar: true });
+  for (const [i, id] of ids.entries()) {
+    await pool.query(`INSERT INTO control_desfile
+      (operacion_id,edicion_id,noche_id,pasada_id,actor_id,version,tipo,observada_en,datos)
+      SELECT $1,edicion_id,noche_id,id,'com',$2,'INCIDENTE',now(),$3
+      FROM orden_presentacion WHERE noche_id=$4`, [id, i + 1, i === 0
+      ? { descripcion: "Falla técnica", resolucion: "Justificada", evidencia: "Video 1" }
+      : { descripcion: `Demora ${i}` }, ctx.nocheUno]);
+  }
+  const { cuerpo } = await emitirDocumento(pool, "com", { nocheId: ctx.nocheUno },
+    { operationId: randomUUID(), confirmar: true, reemplazaId: anterior.id, motivoRectificacion: "Nuevos incidentes" });
+  return { informeId: cuerpo.id, anteriorId: anterior.id, ids, rubroPadre: ctx.rubroPadre };
+}
+
+test("0052: constancia de la versión revisada, sin sanción automática ni doble cómputo", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    const ctx = await prepararEscenario(pool);
+    const { informeId, anteriorId, ids, rubroPadre } = await prepararInforme(pool, ctx);
+    await conApp(pool, async base => {
+      const pedir = (ruta, body, actor = escribano) => fetch(`${base}/api/escribano/ediciones/${ctx.edicionId}/${ruta}`, {
+        headers: { "x-usuario-prueba": actor, "content-type": "application/json" },
+        method: body ? "POST" : "GET", body: JSON.stringify(body),
+      });
+      const contexto = async () => (await pedir("penalizaciones/contexto")).json();
+      const { informes, rubros } = await contexto();
+      assert.ok(!rubros.some(r => r.id === rubroPadre));
+      assert.equal(informes[0].id, informeId);
+      assert.equal(informes[0].pasadas[0].incidentes[0].campos.resolucion, "Justificada");
+      assert.deepEqual((await (await pedir("penalizaciones")).json()).items, []);
+      const datos = { confirmar: true, operationId: randomUUID(), nocheId: ctx.nocheUno,
+        comparsaId: ctx.comparsaId, tipo: "RETRASO_SALIDA", minutos: 2, motivo: "Demora",
+        referenciaActa: "Acta 1", informeId, incidenteId: ids[1] };
+      const alta = cambios => pedir("penalizaciones", { ...datos, ...cambios });
+      assert.equal((await pedir("penalizaciones", datos, "com")).status, 403);
+      assert.equal((await pedir("penalizaciones/contexto", undefined, "com")).status, 403);
+      assert.equal((await alta({ incidenteId: null })).status, 400);
+      assert.equal((await alta({ informeId: anteriorId })).status, 409);
+      assert.equal((await alta({ informeId: randomUUID() })).status, 409);
+      assert.equal((await alta({ incidenteId: randomUUID() })).status, 409);
+      const rubroPadreRes = await alta({
+        operationId: randomUUID(), tipo: "EXCESO_SHOW_BATERIA", minutos: 1, rubroVersionId: rubroPadre,
+      });
+      assert.equal(rubroPadreRes.status, 409);
+      assert.equal((await rubroPadreRes.json()).error, "rubro_penalizacion_invalido");
+      const [a,b] = await Promise.all([alta(), alta()]);
+      assert.deepEqual([a.status,b.status].sort(), [200,201]);
+      const primera = await a.json();
+      assert.equal(primera.informeVersion, 2);
+      assert.equal((await alta({ incidenteId: ids[2] })).status, 409);
+      assert.equal((await alta({ operationId: randomUUID() })).status, 409);
+      assert.equal((await alta({ operationId: randomUUID(), incidenteId: ids[2] })).status, 201);
+      const anulada = await pedir(`penalizaciones/${primera.id}/anular`, {
+        confirmar: true, motivoAnulacion: "Rectificación", referenciaActaAnulacion: "Acta 2",
+      });
+      assert.equal((await anulada.json()).incidenteId, ids[1]);
+      const { items } = await (await pedir("penalizaciones")).json();
+      assert.equal(items.length, 2);
+      assert.equal(items.filter(p => p.estado === "ACTIVA").reduce((s,p) => s + p.puntosDescuento, 0), 1);
+      await pool.query("UPDATE noche SET estado='CLOSED', cerrada_por=$2 WHERE id=$1", [ctx.nocheUno, escribano]);
+      const cierre = await (await pedir("cierre")).json();
+      assert.equal(cierre.puedeCerrar, true);
+      assert.match(cierre.avisosInformes[0], /Primera noche/);
+      assert.equal((await pedir("cierre", { confirmar: true })).status, 200);
+      assert.equal((await contexto()).informes[0].id, informeId);
+      assert.equal((await alta()).status, 200);
+      await pool.query("SELECT eliminar_edicion_completa($1,$2)", [ctx.edicionId, admin]);
+      assert.equal((await pool.query("SELECT 1 FROM documento_comisario")).rowCount, 0);
+    });
+  });
+});
+
 test("concurrent penalizacion registration vs duplicate operationId and total closure never deadlocks", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const ctx = await prepararEscenario(pool);
+    const { informeId, ids } = await prepararInforme(pool, ctx);
     await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheUno, escribano]);
 
     await conApp(pool, async (base) => {
@@ -635,6 +731,7 @@ test("concurrent penalizacion registration vs duplicate operationId and total cl
 
       // 2. Race new penalty vs total closure (zero deadlocks, mutually consistent)
       const body2 = JSON.stringify({
+        informeId, incidenteId: ids[2],
         operationId: randomUUID(),
         nocheId: ctx.nocheUno,
         comparsaId: ctx.comparsaId,

@@ -32,6 +32,8 @@ anuladas (con detalle de anulación cuando corresponde).
   `0,50` pts/min.
 - `EXCESO_SHOW_BATERIA`: `minutos` entero `> 0` y `rubroVersionId` evaluable de
   la versión vigente → `0,50` pts/min descontados de ese rubro en P6C.
+  Un rubro padre con hijos evaluables no se ofrece ni se acepta: no recibe
+  puntuación manual y el descuento no se le aplica (`409 rubro_penalizacion_invalido`).
 - `MINIMO_INTEGRANTES`: sin `minutos` ni `rubroVersionId` → `puntosDescuento = 0`
   e `impidePremiosComparsa = true` (mantiene premios individuales).
 
@@ -64,3 +66,27 @@ Al cerrar la votación completa (`CLOSED`), tanto el registro nuevo como la
 anulación quedan bloqueados definitivamente (`409 edicion_cerrada`), mientras
 que el listado permanece en solo lectura y los reenvíos idempotentes exactos de
 un `operationId` ya registrado antes del cierre devuelven `200` sin mutar datos.
+
+## Informes del Comisario y vínculo con el acta (`0052`)
+
+El `GET` de contexto incluye `informes` de la edición por orden de noche y versión
+descendente, también después del cierre total. Cada entrada incluye `id`, `nocheId`,
+`nombre`, `version`, `generadoEn`, `autor`, `motivo`, `sha256`, `referencias`
+(firmantes con referencia), `pendientes`, `incidentesGenerales` y `pasadas`.
+Las pasadas incluyen marcas, conteos e incidentes con sus ampliaciones. La lista
+de comparsas del formulario agrega `pasadaId`. Los [informes](comisario-api.md)
+son muestras para consulta: su emisión no certifica recepción, firma ni infracción.
+
+En el `POST` de registro se pueden agregar **juntos** `informeId` e `incidenteId`
+(UUID de la versión revisada y `operacionId` del incidente). `referenciaActa`
+y `motivo` siguen siendo obligatorios. Los incidentes generales no identifican
+una comparsa y no se ofrecen para vincular. El servidor comprueba que ambos UUID
+sean válidos (`400 campos_invalidos`); PostgreSQL verifica el hecho original,
+su presencia en esa versión y la coincidencia de edición, noche y comparsa de
+la pasada programada (`409 incidente_invalido`).
+
+El reenvío exige idénticos actor, operación, vínculo y demás datos. Un segundo
+registro activo del mismo tipo para el mismo incidente, incluso desde otra
+versión, devuelve `409 incidente_ya_penalizado`. Dos incidentes distintos pueden
+tener igual tipo. Alta, listado y anulación devuelven `informeId`, `informeVersion`
+e `incidenteId` cuando hay vínculo. La anulación conserva el vínculo y el acta.

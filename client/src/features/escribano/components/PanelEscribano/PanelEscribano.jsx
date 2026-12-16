@@ -718,6 +718,15 @@ function AvancePlanillas({ avance }) {
   );
 }
 
+function AvisosInformes({ avisos }) {
+  if (!avisos?.length) return null;
+  return <div className={`${styles.statusBanner} ${styles.statusWarn}`}>
+    <strong>Revisá los informes del Comisario en Penalizaciones.</strong>
+    <ul>{avisos.map((aviso, i) => <li key={i}>{aviso}</li>)}</ul>
+    Estos avisos no bloquean el cierre. Después de cerrar no podrás registrar ni anular penalizaciones.
+  </div>;
+}
+
 function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
@@ -792,6 +801,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }
                 : "Consultando estado…"}
             </p>
           )}
+          <AvisosInformes avisos={estado?.avisosInformes} />
           <div className={styles.actionsRow}>
             <button
               type="button"
@@ -835,6 +845,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }
                 Vas a cerrar definitivamente la votación completa de <strong>{edicion.nombre} ({edicion.anio})</strong>.
                 Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio === 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
               </p>
+              <AvisosInformes avisos={estado?.avisosInformes} />
             </Modal>
           )}
         </>
