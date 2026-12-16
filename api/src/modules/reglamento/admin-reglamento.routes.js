@@ -18,6 +18,7 @@ import {
   listarElementos,
   reordenarRubros,
 } from "./reglamento-borrador.js";
+import { aplicarPlantillaGoya } from "./plantilla-goya.js";
 
 // Traduce los códigos del reglamento a estados HTTP. Los no listados responden 400.
 const estadosDeError = {
@@ -29,6 +30,7 @@ const estadosDeError = {
   categoria_inexistente: 404,
   referencia_inexistente: 404,
   version_no_borrador: 409,
+  plantilla_no_vacia: 409,
   codigo_existente: 409,
   nombre_existente: 409,
   orden_existente: 409,
@@ -154,6 +156,17 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
         versionId: request.params.versionId,
         actorId: request.usuario.id,
         datos: request.body,
+      }),
+    );
+  }));
+
+  // Plantilla editable Goya: precarga el catálogo en una versión en borrador. Idempotente por fuente.
+  router.post("/:edicionId/versiones/:versionId/plantilla-goya", json, ruta(async (request, response) => {
+    response.status(200).json(
+      await aplicarPlantillaGoya(pool, {
+        edicionId: request.params.edicionId,
+        versionId: request.params.versionId,
+        actorId: request.usuario.id,
       }),
     );
   }));

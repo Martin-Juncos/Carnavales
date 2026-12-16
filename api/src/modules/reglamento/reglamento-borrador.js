@@ -10,7 +10,7 @@ const tiposDeRubro = new Set(["NOMINATIVO", "ALEATORIO"]);
 const modalidadesDePremio = new Set(["INDIVIDUAL", "GRUPAL"]);
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function traducirErrorReglamento(error, { esBorrado = false } = {}) {
+export function traducirErrorReglamento(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514") {
     if (mensaje.includes("VERSION_NO_BORRADOR")) {
