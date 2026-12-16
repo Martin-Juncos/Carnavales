@@ -20,7 +20,7 @@ const planilla = {
   filas: [fila("1", "Traje"), fila("2", "Tocado"), fila("3", "Informativa", false)],
 };
 
-function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso) {
+function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso, contextoDevuelto = contexto) {
   let conectado = true;
   let usuario = "jurado-1";
   const registros = new Map();
@@ -43,7 +43,7 @@ function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.js
     const datos = {
       "/api/auth/get-session": { user: { id: usuario, name: "Jurado" } },
       "/api/mi-cuenta/roles": { roles: ["JURADO"] },
-      "/api/jurado/contextos": { items: [contexto] },
+      "/api/jurado/contextos": { items: [contextoDevuelto] },
       "/api/jurado/planillas/asignacion-1": planillaDevuelta,
     };
     return Response.json(datos[url] ?? {}, { status: url in datos ? 200 : 404 });
@@ -311,6 +311,71 @@ test("una asignación sin filas no se puede confirmar", async () => {
 
 const claveLocal = '["jurado-1","asignacion-1"]';
 const confirmada = { estado: "pendiente", versionId: "version-1", operationId: "op-1", puntajes: { 1: 5, 2: 0 } };
+
+const acuse = { estado: "RECIBIDA", asignacionId: contexto.asignacionId, operationId: "op-1", recibidaEn: "2026-11-20T15:00:00.000Z" };
+const recibida = { ...planilla, acuse, recepcionHabilitada: false };
+
+test("un contexto recibido impide abrir edición aunque el detalle sea anterior y no haya borrador", async () => {
+  const { montar, peticiones, registros } = entorno({ ...planilla, requiereDispositivo: true },
+    undefined, undefined, undefined, undefined, { ...contexto, acuse });
+  montar();
+  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  fireEvent(window, new Event("online"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(registros.size).toBe(0);
+  expect(peticiones.every(([, metodo]) => metodo === "GET")).toBe(true);
+});
+
+test("el acuse del detalle bloquea un borrador antiguo y actualiza la tarjeta al volver", async () => {
+  const { montar, registros, peticiones } = entorno(recibida);
+  const borrador = { ...confirmada, estado: "borrador" };
+  registros.set(claveLocal, borrador);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  expect(registros.get(claveLocal)).toEqual(borrador);
+  expect(peticiones.some(([url]) => url.endsWith("/avance"))).toBe(false);
+});
+
+test("el acuse remoto no reemplaza la verificación del contenido pendiente por POST", async () => {
+  const responder = vi.fn(() => Response.json(acuse));
+  const { montar, registros } = entorno(recibida, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  expect(responder).toHaveBeenCalledWith(expect.objectContaining({ operationId: "op-1" }));
+  expect(registros.get(claveLocal).estado).toBe("recibida");
+});
+
+test("conserva el acuse descubierto al volver durante la reconciliación", async () => {
+  const responder = vi.fn(() => new Promise(() => {}));
+  const { montar, registros, peticiones } = entorno(recibida, responder);
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByRole("button", {
+    name: /Recibida oficialmente.*Primera noche.*Vestuario.*Ver planilla/,
+  })).toBeVisible();
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+  expect(peticiones.some(([url]) => /\/(abrir-edicion|avance)$/.test(url))).toBe(false);
+});
+
+test("una recepción distinta conserva el envío pendiente en conflicto sin reenviarlo", async () => {
+  const { montar, registros, peticiones } = entorno({ ...recibida, acuse: { ...acuse, operationId: "otra" } });
+  registros.set(claveLocal, confirmada);
+  montar();
+  await abrir();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otra operación/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+  expect(peticiones.some(([, metodo]) => metodo === "POST")).toBe(false);
+});
 
 test("tras un fallo transitorio, un acuse válido se guarda y el envío conserva el identificador", async () => {
   const recibidaEn = "2026-11-20T15:00:00.000Z";

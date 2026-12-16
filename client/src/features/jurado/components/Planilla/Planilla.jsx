@@ -110,6 +110,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
     }
     document.addEventListener("visibilitychange", alVolver);
 
+    let acuseConocido = contexto.acuse;
     async function cargarDesdeCache() {
       try {
         const cache = typeof cacheOffline?.leer === "function"
@@ -121,7 +122,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         if (cache?.planilla?.asignacionId === asignacionId && Array.isArray(cache.planilla.filas)) {
           setModoOffline(true);
           setCarga({
-            planilla: cache.planilla,
+            planilla: { ...cache.planilla, acuse: acuseConocido ?? cache.planilla.acuse },
             local: local ?? borradorVacio,
             dispositivoId: dispositivoGuardado ?? cache.dispositivoId,
           });
@@ -147,11 +148,15 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
           return;
         }
+        acuseConocido = cuerpo.acuse ?? acuseConocido;
         const local = await guardar(clave, (actual) => actual);
         if (!vigente) return;
-        let planilla = cuerpo;
+        let planilla = { ...cuerpo, acuse: acuseConocido };
         let dispositivoId;
-        if (cuerpo.requiereDispositivo && cuerpo.noche.estado === "OPEN" && cuerpo.filas.length
+        if (acuseConocido && cuerpo.requiereDispositivo && local?.estado === "pendiente") {
+          dispositivoId = await guardar([...clave, "dispositivo"], actual => actual);
+          if (!vigente) return;
+        } else if (!acuseConocido && cuerpo.requiereDispositivo && cuerpo.noche.estado === "OPEN" && cuerpo.filas.length
           && local?.estado !== "recibida") {
           dispositivoId = await guardar([...clave, "dispositivo"], (actual) => actual ?? crypto.randomUUID());
           if (!vigente) return;
@@ -200,10 +205,14 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
       canal.current = null;
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [api, asignacionId, cacheOffline, guardar, juradoId]);
+  }, [api, asignacionId, cacheOffline, contexto.acuse, guardar, juradoId]);
 
+  const acuse = carga?.planilla.acuse;
+  const recibida = carga?.local.estado === "recibida" || (acuse && carga.local.estado === "borrador");
+  const conflicto = acuse && carga.local.estado === "pendiente" && acuse.operationId !== carga.local.operationId;
   const estadoBarra = !carga ? "Cargando…"
-    : carga.local.estado === "recibida" ? "Recibida oficialmente"
+    : conflicto ? "Conflicto de recepción"
+    : recibida ? "Recibida oficialmente"
     : esTraspaso(carga.local) ? "Traspaso en curso"
     : carga.local.estado === "pendiente" ? "Pendiente de recepción"
     : carga.planilla.noche.estado !== "OPEN" ? "Noche no abierta"
@@ -215,6 +224,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
 
   const puedeReportarAvance = Boolean(
     carga
+    && !acuse
     && carga.local.estado === "borrador"
     && carga.planilla.noche.estado === "OPEN"
     && carga.planilla.recepcionHabilitada
@@ -368,8 +378,20 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   const { planilla, local, dispositivoId } = carga;
 
   // Estado 1: Recibida oficialmente por el servidor
-  if (local.estado === "recibida") {
-    const fechaRegistro = formatearFechaSimple(local.recibidaEn);
+  if (conflicto) {
+    return (
+      <article className={styles.stateCard}>
+        <h2 id="titulo-planilla">Conflicto de recepción</h2>
+        <p role="alert">El servidor recibió otra operación. La copia pendiente sigue bloqueada en este dispositivo y no se enviará.</p>
+        <button type="button" className={styles.btnPrimary} onClick={() => onVolver(acuse)}>Volver a las asignaciones</button>
+      </article>
+    );
+  }
+  if (recibida) {
+    const comprobante = acuse ?? {
+      estado: "RECIBIDA", asignacionId, operationId: local.operationId, recibidaEn: local.recibidaEn,
+    };
+    const fechaRegistro = formatearFechaSimple(comprobante.recibidaEn);
     return (
       <div className={styles.receiptWrap}>
         <article className={styles.receiptCard}>
@@ -391,7 +413,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             </p>
           ) : null}
           <div className={styles.receiptActions}>
-            <button type="button" className={styles.btnPrimary} onClick={onVolver}>
+            <button type="button" className={styles.btnPrimary} onClick={() => onVolver(comprobante)}>
               Volver a las asignaciones
             </button>
           </div>
@@ -462,7 +484,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           local={local}
           setCarga={setCarga}
           dispositivoId={dispositivoId}
-          onVolver={onVolver}
+          onVolver={() => onVolver(acuse)}
           onReautenticar={onReautenticar}
         />
       </>

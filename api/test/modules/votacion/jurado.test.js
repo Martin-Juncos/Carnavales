@@ -1281,6 +1281,15 @@ test("recibir y reenviar simultáneamente devuelve el mismo acuse sin puntajes y
       assert.deepEqual(Object.keys(acuse).sort(), ["asignacionId", "estado", "operationId", "recibidaEn"]);
       assert.equal(acuse.estado, "RECIBIDA");
       assert.equal(acuse.operationId, operacion);
+      const contextos = await pedir(base, "/contextos", juradoUno);
+      const detalle = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      for (const respuesta of [contextos, detalle]) assert.equal(respuesta.status, 200);
+      const item = (await contextos.json()).items.find(c => c.asignacionId === asignacionActiva);
+      const planillaRecibida = await detalle.json();
+      assert.deepEqual(item.acuse, acuse);
+      assert.deepEqual(planillaRecibida.acuse, acuse);
+      assert.equal(planillaRecibida.recepcionHabilitada, false);
+      for (const respuesta of [contextos, detalle]) assert.equal(respuesta.headers.get("cache-control"), "no-store");
       for (const [cuerpo, error] of [
         [{ ...envio, puntajes: [{ ...puntajes[0], valor: 4 }, puntajes[1]] }, "operacion_conflictiva"],
         [{ ...envio, operationId: "b0000000-0000-4000-8000-000000000002" }, "planilla_ya_recibida"],
@@ -1370,6 +1379,7 @@ test("el jurado ve solo sus asignaciones activas", { skip }, async () => {
       const { items } = await respuesta.json();
       assert.deepEqual(items, [{
         asignacionId: asignacionActiva,
+        acuse: null,
         noche: { id: nocheUno, nombre: "Primera noche", orden: 1, estado: "DRAFT",
           edicion: { id: edicion, nombre: "Carnaval 2027", anio: 2027 } },
         especialidad: { id: especialidadJ1, nombre: "Vestuario", codigo: "J1" },

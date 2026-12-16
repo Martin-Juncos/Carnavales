@@ -94,9 +94,20 @@ export function PanelJurado({
     return () => { vigente = false; };
   }, [api, cacheOffline, intento, juradoId]);
 
-  function volverAlInicio() {
+  async function volverAlInicio(acuse) {
     setSeleccion(null);
     setEstadoPlanilla("");
+    if (acuse?.estado === "RECIBIDA" && acuse.asignacionId === seleccion?.asignacionId) {
+      const items = contextos.map(item => item.asignacionId === acuse.asignacionId ? { ...item, acuse } : item);
+      setContextos(items);
+      if (juradoId && cacheOffline?.escribir) {
+        try {
+          await cacheOffline.escribir(claveCacheContextos(juradoId), { items });
+        } catch {
+          // La copia local no condiciona la recepción oficial.
+        }
+      }
+    }
   }
 
   return (
@@ -175,12 +186,16 @@ export function PanelJurado({
                       >
                         <div className={styles.contextMetaRow}>
                           <span className={styles.contextEdition}>{contexto.noche.edicion.nombre}</span>
-                          <span className={`${styles.badge} ${badgeNoche.clase}`}>{badgeNoche.texto}</span>
+                          {contexto.acuse ? (
+                            <span className={`${styles.badge} ${styles.badgeSuccess}`}>Recibida oficialmente</span>
+                          ) : (
+                            <span className={`${styles.badge} ${badgeNoche.clase}`}>{badgeNoche.texto}</span>
+                          )}
                         </div>
                         <span className={styles.contextNight}>{contexto.noche.nombre}</span>
                         <span className={styles.contextSpec}>{contexto.especialidad.nombre}</span>
                         <span className={styles.contextCta}>
-                          {contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
+                          {!contexto.acuse && contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
                         </span>
                       </button>
                     </li>

@@ -29,11 +29,24 @@ Devuelve solo asignaciones con `estado = ACTIVA` del jurado de la sesión. Se
 incluye el estado de la noche para que la interfaz decida qué operaciones ofrece;
 esta ruta no implementa reglas de voto ni de apertura.
 
+Ambas lecturas (`contextos` y detalle de planilla) responden con
+`Cache-Control: no-store`. Cada asignación incluye `acuse: null` mientras no
+haya recepción oficial y, tras recibirla, el mismo objeto de metadatos que
+devuelve el POST: `{ estado: "RECIBIDA", asignacionId, operationId, recibidaEn }`.
+La PWA muestra «Recibida oficialmente» incluso sin borrador local. No abre
+edición, no registra avances y no expone las notas del servidor.
+
+Un acuse no prueba que el contenido de una operación local pendiente coincida.
+Si coincide el `operationId`, la PWA verifica el envío mediante el POST
+idempotente original, incluso con `recepcionHabilitada: false`. Si difiere,
+muestra «Conflicto de recepción», conserva la copia bloqueada y no la envía.
+
 ```json
 {
   "items": [
     {
       "asignacionId": "uuid",
+      "acuse": null,
       "noche": {
         "id": "uuid",
         "nombre": "Primera noche",
@@ -57,6 +70,7 @@ que no se traten como puntuaciones requeridas (D7).
 ```json
 {
   "asignacionId": "uuid",
+  "acuse": null,
   "versionId": "uuid",
   "recepcionHabilitada": false,
   "noche": { "id": "uuid", "nombre": "Primera noche", "orden": 1, "estado": "DRAFT" },
@@ -148,7 +162,8 @@ históricos ya recibidos.
 
 `versionId` identifica el reglamento usado para resolver las filas, o es
 `null` si no hay versión. `recepcionHabilitada` distingue una noche abierta
-con selección congelada de una vista previa o lectura histórica.
+con selección congelada de una vista previa o lectura histórica. Es `false`
+si ya existe una recepción oficial, incluso durante la noche abierta.
 
 La respuesta incluye la comparsa del sujeto, pero **no** comprueba que esa
 comparsa tenga `orden_presentacion` en la noche: validar el contexto para votar
