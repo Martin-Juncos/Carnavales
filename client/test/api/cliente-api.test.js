@@ -23,6 +23,39 @@ test("envía JSON con cookies del mismo origen y devuelve estado y cuerpo", asyn
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { twoFactorRedirect: true } });
 });
 
+test("aplicar plantilla Goya hace POST con cuerpo vacío a la ruta de la versión", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    return respuesta(200, {
+      aplicada: true,
+      resumen: { categorias: 3, rubrosGenerales: 8, subrubros: 2, premiaciones: 2, adicionales: 9, especialidades: 4 },
+    });
+  });
+
+  const resultado = await api.aplicarPlantillaGoya("e/1", "v 1");
+
+  assert.equal(llamadas[0].ruta, "/api/admin/ediciones/e%2F1/versiones/v%201/plantilla-goya");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), {});
+  assert.deepEqual(resultado, {
+    ok: true,
+    status: 200,
+    cuerpo: {
+      aplicada: true,
+      resumen: { categorias: 3, rubrosGenerales: 8, subrubros: 2, premiaciones: 2, adicionales: 9, especialidades: 4 },
+    },
+  });
+});
+
+test("aplicar plantilla Goya devuelve el conflicto de versión no borrador", async () => {
+  const api = crearClienteApi(async () => respuesta(409, { error: "version_no_borrador", mensaje: "La versión ya no está en borrador." }));
+  const resultado = await api.aplicarPlantillaGoya("e1", "v1");
+  assert.equal(resultado.ok, false);
+  assert.equal(resultado.status, 409);
+  assert.equal(resultado.cuerpo.error, "version_no_borrador");
+});
+
 test("un error del servidor devuelve ok false con su mensaje", async () => {
   const api = crearClienteApi(async () => respuesta(429, { message: "Esperá 30 segundos antes de pedir otro código." }));
   const resultado = await api.pedirCodigo();

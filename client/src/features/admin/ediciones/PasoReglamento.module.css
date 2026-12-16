@@ -76,6 +76,62 @@
   margin: 0;
 }
 
+/* Plantilla Goya precargada: acción sobre el borrador y resumen de lo que cargó la API. */
+.plantilla {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px dashed var(--color-jurado-accent-border);
+  border-radius: 0.875rem;
+}
+
+.plantillaTitulo,
+.plantillaResumenTitulo {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.plantilla .campoAyuda {
+  max-width: 62ch;
+  margin: 0.25rem 0 0;
+}
+
+.plantilla .mensajeOk,
+.plantilla .mensajeError {
+  margin-top: 0.5rem;
+  border-radius: 0.5rem;
+}
+
+.plantillaBoton {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border-color: var(--color-jurado-accent-border);
+  background: var(--color-jurado-surface);
+  color: var(--color-admin-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.plantillaResumen {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 0.75rem;
+  background: var(--color-jurado-surface-subtle);
+}
+
+.plantillaResumen p {
+  margin: 0;
+}
+
 .grupos {
   display: grid;
   gap: 1rem;

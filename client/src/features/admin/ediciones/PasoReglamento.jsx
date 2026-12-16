@@ -150,7 +150,7 @@ function IconoMas() {
   );
 }
 
-export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion }) {
+export function PasoReglamento({ edicion, versionActiva, especialidades, api, soloLectura, errorVersion, alCargarEspecialidades }) {
   const idRubros = useId();
   const idCategorias = useId();
   const [rubros, setRubros] = useState(null);
@@ -167,6 +167,11 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const [categoriaAEliminar, setCategoriaAEliminar] = useState(null);
   const [cambioEspecialidadPendiente, setCambioEspecialidadPendiente] = useState(null);
   const [cambioTipoPendiente, setCambioTipoPendiente] = useState(null);
+  // Plantilla Goya precargada: acción sensible sobre un borrador, con confirmación y resumen.
+  const [confirmarPlantilla, setConfirmarPlantilla] = useState(false);
+  const [aplicandoPlantilla, setAplicandoPlantilla] = useState(false);
+  const [resumenPlantilla, setResumenPlantilla] = useState(null);
+  const [permiteReintentarPlantilla, setPermiteReintentarPlantilla] = useState(false);
 
   const versionId = versionActiva?.id ?? null;
   const editable = !soloLectura && versionActiva?.estado === "BORRADOR";
@@ -174,6 +179,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const { pulso } = useActualizacionEnVivo({
     pausado:
       guardando
+      || confirmarPlantilla || aplicandoPlantilla
       || rubroAEliminar !== null
       || rubroAEditar !== null
       || categoriaAEliminar !== null
@@ -239,6 +245,44 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
 
   function avisar(grupo, texto, tipo = "ok") {
     setMensaje({ grupo, texto, tipo });
+  }
+
+  async function aplicarPlantilla() {
+    if (!editable || aplicandoPlantilla || guardando || typeof api.aplicarPlantillaGoya !== "function") return;
+    setAplicandoPlantilla(true);
+    setMensaje(null);
+    try {
+      const res = await api.aplicarPlantillaGoya(edicion.id, versionId);
+      if (!res.ok) {
+        const codigo = res.cuerpo?.error ?? res.cuerpo?.code;
+        const texto = codigo === "version_no_borrador"
+          ? "La versión ya no está en borrador; no se puede aplicar la plantilla."
+          : res.cuerpo?.mensaje ?? "No se pudo aplicar la plantilla Goya. Revisá la conexión y reintentá.";
+        avisar("plantilla", texto, "error");
+        return;
+      }
+      const cuerpo = res.cuerpo ?? {};
+      setResumenPlantilla(cuerpo.resumen ?? null);
+      setPermiteReintentarPlantilla(cuerpo.razon === "ya_aplicada");
+      avisar(
+        "plantilla",
+        cuerpo.razon === "ya_aplicada"
+          ? "La plantilla Goya ya estaba aplicada; se recargaron rubros, categorías y escala."
+          : "Plantilla Goya aplicada. Podés editar rubros y categorías hasta publicar.",
+      );
+      // Los effects existentes recargan rubros, categorías y escala al cambiar recarga.
+      setRecarga((n) => n + 1);
+      if (alCargarEspecialidades) {
+        const lista = await api.listarEspecialidadesEdicion(edicion.id).catch(() => null);
+        if (lista?.ok) alCargarEspecialidades(lista.cuerpo.items);
+        else setErrorCarga("La plantilla se guardó. Volvé al paso 1 para recargar las especialidades.");
+      }
+    } catch {
+      avisar("plantilla", "No se pudo aplicar la plantilla Goya. Revisá la conexión.", "error");
+    } finally {
+      setAplicandoPlantilla(false);
+      setConfirmarPlantilla(false);
+    }
   }
 
   const listaCategorias = categorias ?? [];
@@ -558,6 +602,45 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </div>
         )}
 
+        {mensaje?.grupo === "plantilla" && <Mensaje mensaje={mensaje} />}
+        {editable && typeof api.aplicarPlantillaGoya === "function"
+          && ((rubros?.length === 0 && categorias?.length === 0) || permiteReintentarPlantilla) && (
+          <section className={styles.plantilla} aria-label="Plantilla Goya">
+            <div>
+              <p className={styles.plantillaTitulo}>Plantilla Goya (base 2026)</p>
+              <p className={styles.campoAyuda}>
+                Carga de una vez las categorías, rubros y especialidades de referencia. No es inmutable:
+                podés editarlos libremente hasta publicar el reglamento.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={styles.plantillaBoton}
+              disabled={aplicandoPlantilla || guardando}
+              onClick={() => setConfirmarPlantilla(true)}
+            >
+              {aplicandoPlantilla ? "Aplicando…" : "Aplicar plantilla Goya (base 2026)"}
+            </button>
+          </section>
+        )}
+
+        {resumenPlantilla && (
+          <div className={styles.plantillaResumen} role="status">
+            <p className={styles.plantillaResumenTitulo}>Resumen de la plantilla aplicada</p>
+            <p className={styles.meta}>
+              {`Categorías: ${resumenPlantilla.categorias ?? 0} · Rubros generales: ${resumenPlantilla.rubrosGenerales ?? 0}`
+                + ` · Subrubros: ${resumenPlantilla.subrubros ?? 0} · Premiaciones: ${resumenPlantilla.premiaciones ?? 0}`
+                + ` · Adicionales: ${resumenPlantilla.adicionales ?? 0} · Especialidades: ${resumenPlantilla.especialidades ?? 0}`}
+            </p>
+            {Number(resumenPlantilla.adicionales) > 0 && (
+              <p className={styles.resumenAlerta}>
+                Hay {resumenPlantilla.adicionales} rubros «A revisar» pendientes de decisión antes de publicar.
+                No adjudican premios ni definen ganadores.
+              </p>
+            )}
+          </div>
+        )}
+
         {puedeCrearCategorias && (
           <section aria-labelledby={idCategorias} className={styles.nuevaCategoria}>
             <h4 id={idCategorias} className={styles.tituloSecundario}>Nueva categoría</h4>
@@ -678,6 +761,27 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </button>{" "}
           <button type="button" disabled={guardando} onClick={cambiarTipoSujeto}>
             {guardando ? "Guardando…" : "Confirmar cambio"}
+          </button>
+        </Modal>
+      )}
+      {confirmarPlantilla && (
+        <Modal
+          title="Aplicar plantilla Goya"
+          closeDisabled={aplicandoPlantilla}
+          onClose={() => { if (!aplicandoPlantilla) setConfirmarPlantilla(false); }}
+        >
+          <p>
+            ¿Confirmás aplicar la plantilla Goya (base 2026) sobre la versión {versionActiva?.numero}?
+            Se cargan categorías, rubros y especialidades de referencia. La plantilla es editable:
+            podés ajustarla hasta publicar el reglamento.
+          </p>
+          <p>Incluye 8 rubros generales, 23 subrubros y 24 puestos en 22 competencias. Las princesas son los puestos 2 y 3 de Reina del Carnaval.</p>
+          <p>Revisá los 9 adicionales, las especialidades y los cupos antes de publicar. Los valores iniciales son provisorios.</p>
+          <button type="button" disabled={aplicandoPlantilla} onClick={() => setConfirmarPlantilla(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={aplicandoPlantilla} onClick={aplicarPlantilla}>
+            {aplicandoPlantilla ? "Aplicando…" : "Aplicar plantilla"}
           </button>
         </Modal>
       )}
