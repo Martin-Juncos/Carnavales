@@ -15,7 +15,7 @@ export const PASOS_EDICION = [
     id: "evaluacion",
     numero: 2,
     etiqueta: "Categorías y rubros",
-    descripcion: "Agregá rubros, asigná a cada uno su especialidad y, si querés, agrupá rubros en categorías.",
+    descripcion: "Aplicá la plantilla Goya o cargá los rubros y sus especialidades a mano.",
   },
   {
     id: "comparsas",
@@ -24,8 +24,14 @@ export const PASOS_EDICION = [
     descripcion: "Cargá las comparsas y los participantes de los rubros nominativos.",
   },
   {
-    id: "habilitacion",
+    id: "participacion",
     numero: 4,
+    etiqueta: "Participación por comparsa",
+    descripcion: "Marcá en qué rubros compite cada comparsa y cargá los nominados de cada rubro.",
+  },
+  {
+    id: "habilitacion",
+    numero: 5,
     etiqueta: "Planilla y apertura",
     descripcion: "Sincronizá las planillas, definí el orden de pasada de cada jornada y abrí la votación.",
   },
@@ -43,16 +49,21 @@ const ULTIMO_PASO = PASOS_EDICION.length - 1;
 // Solo las hojas reciben especialidades; la modalidad se define en la raíz.
 export function estadosDePasos({
   estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad, rubrosSinModalidad, exigirModalidad,
+  planilla,
 }) {
   const conteosConocidos = [noches, especialidades, comparsas, rubros, rubrosSinEspecialidad]
     .every((n) => typeof n === "number");
   if (!conteosConocidos) return null;
 
   const abierta = estado === "OPEN" || estado === "CLOSED";
+  // La participación queda acreditada por la planilla de la versión (filas generadas y
+  // nominaciones). Si la edición ya está abierta, se da por cumplida aunque el conteo no llegue.
+  const participacionCumplida = abierta || (typeof planilla === "number" && planilla > 0);
   const cumplidos = [
     noches > 0 && especialidades > 0,
     rubros > 0 && rubrosSinEspecialidad === 0 && (!exigirModalidad || rubrosSinModalidad === 0),
     comparsas > 0,
+    participacionCumplida,
     abierta,
   ];
   const primerIncompleto = cumplidos.indexOf(false);
@@ -116,11 +127,12 @@ export function formatearFechaNoche(fecha) {
 }
 
 export async function cargarResumenEdicion(api, edicionId, signal, versionId) {
-  const [noches, especialidades, comparsas, rubrosResumen] = await Promise.all([
+  const [noches, especialidades, comparsas, rubrosResumen, planilla] = await Promise.all([
     contarItems(() => api.listarNochesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarEspecialidadesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarComparsas?.(edicionId, signal)),
     resumirRubros(api, edicionId, versionId, signal),
+    versionId ? contarItems(() => api.listarPlanillaVersion?.(edicionId, versionId, signal)) : null,
   ]);
-  return { noches, especialidades, comparsas, ...rubrosResumen };
+  return { noches, especialidades, comparsas, ...rubrosResumen, planilla };
 }

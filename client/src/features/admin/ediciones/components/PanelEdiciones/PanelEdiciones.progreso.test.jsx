@@ -32,10 +32,10 @@ test("cada evento muestra cuántos pasos de configuración están completos seg�
   render(<PanelEdiciones api={apiCon({ noches: 3, especialidades: 5, comparsas: 0 })} />);
 
   const tarjeta = within(await screen.findByRole("article"));
-  expect(await tarjeta.findByText("2 de 4 pasos")).toBeVisible();
+  expect(await tarjeta.findByText("2 de 5 pasos")).toBeVisible();
   expect(tarjeta.getByText("En preparación")).toBeVisible();
   expect(await screen.findByRole("region", { name: "Siguiente paso" })).toHaveTextContent(
-    "Falta terminar la configuración de Carnaval 2027: 2 de 4 pasos completos.",
+    "Falta terminar la configuración de Carnaval 2027: 2 de 5 pasos completos.",
   );
 });
 

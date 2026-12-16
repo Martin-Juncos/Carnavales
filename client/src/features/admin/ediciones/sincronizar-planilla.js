@@ -1,3 +1,5 @@
+import { aceptaNominacion, jerarquiaRubros } from "./participacion.js";
+
 // Orquesta la preparación automática de planillas contra la API existente:
 // 1) Asegura la escala 1–5 en borrador.
 // 2) Crea los sujetos no-PERSONA faltantes por comparsa activa según los rubros configurados
@@ -112,13 +114,13 @@ export async function sincronizarPlanillaEdicion({
         api.listarComparsas(edicionId),
       ]);
       if (resRubros.ok && resComparsas.ok) {
-        const tiposRequeridos = [
-          ...new Set(
-            (resRubros.cuerpo.items ?? [])
-              .map((r) => r.tipoSujeto)
-              .filter((tipo) => tipo && !["PERSONA", "PAREJA", "GRUPO"].includes(tipo)),
-          ),
-        ];
+        const rubros = resRubros.cuerpo.items ?? [];
+        const { hijosPorPadre } = jerarquiaRubros(rubros);
+        // Los objetos de rubros compuestos (p. ej. carros) se identifican en Participación.
+        const tiposRequeridos = [...new Set(rubros
+          .filter(r => !hijosPorPadre.has(r.id) && !aceptaNominacion(r))
+          .filter(r => !r.padreId || r.tipoSujeto === "COMPARSA")
+          .map(r => r.tipoSujeto).filter(Boolean))];
         const comparsasActivas = (resComparsas.cuerpo.items ?? []).filter((c) => c.activa !== false);
         for (const comparsa of comparsasActivas) {
           if (tiposRequeridos.length === 0) break;
@@ -146,7 +148,7 @@ export async function sincronizarPlanillaEdicion({
         if (!resGen.ok) {
           return { ok: false, mensaje: resGen.cuerpo?.mensaje ?? "No se pudieron generar las filas de planilla." };
         }
-        filasGeneradas = resGen.cuerpo?.creadas ?? 0;
+        filasGeneradas = resGen.cuerpo?.insertadas ?? resGen.cuerpo?.creadas ?? 0;
       }
     } else {
       avisos.push(
