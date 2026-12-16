@@ -43,6 +43,11 @@ function etiquetaRubro(rubro) {
   return rubro?.padreNombre ? `${rubro.padreNombre} › ${rubro.nombre}` : rubro?.nombre ?? "";
 }
 
+function etiquetaSujetoEnGrupo(fila, conteoPorRubro) {
+  return textoParticipante(fila.rubro.nombre, fila.sujeto.comparsa.nombre, fila.sujeto.nombre)
+    ?? (conteoPorRubro?.get(fila.rubro.id) > 1 ? (fila.sujeto.nombre?.trim() || null) : null);
+}
+
 export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
@@ -570,6 +575,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         logoDataUrl: comparsaCatalogada?.logoDataUrl ?? filaActual.sujeto.comparsa.logoDataUrl ?? null,
         colorPrimario: comparsaCatalogada?.colorPrimario ?? filaActual.sujeto.comparsa.colorPrimario ?? null,
         filas: [],
+        conteoPorRubro: new Map(),
         requeridas: 0,
         completadas: 0,
       };
@@ -578,6 +584,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
     }
     const grupo = comparsaMapa.get(nombreComparsa);
     grupo.filas.push(filaActual);
+    grupo.conteoPorRubro.set(filaActual.rubro.id, (grupo.conteoPorRubro.get(filaActual.rubro.id) ?? 0) + 1);
     if (requeridas.has(filaActual.id)) {
       grupo.requeridas += 1;
       const v = local.puntajes[filaActual.id];
@@ -778,7 +785,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                   const esHeredada = heredadas.has(f.id);
                   const esReq = requeridas.has(f.id);
                   const nombreRubro = etiquetaRubro(f.rubro);
-                  const participante = textoParticipante(f.rubro.nombre, f.sujeto.comparsa.nombre, f.sujeto.nombre);
+                  const participante = etiquetaSujetoEnGrupo(f, grupo.conteoPorRubro);
                   return (
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
@@ -861,6 +868,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                     const esHeredada = heredadas.has(f.id);
                     const esReq = requeridas.has(f.id);
                     const esActiva = filaActual?.id === f.id;
+                    const sujetoEtiqueta = etiquetaSujetoEnGrupo(f, comparsaSeleccionada.conteoPorRubro);
                     return (
                       <li key={f.id}>
                         <button
@@ -872,7 +880,9 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                             {puntuada || esHeredada ? <IconoCheck size={16} /> : <IconoPendiente />}
                           </span>
                           <span className={styles.summaryItemLabel}>
-                            {etiquetaRubro(f.rubro)}{!esReq && !esHeredada ? " (Info)" : ""}
+                            {etiquetaRubro(f.rubro)}
+                            {sujetoEtiqueta ? ` (${sujetoEtiqueta})` : ""}
+                            {!esReq && !esHeredada ? " (Info)" : ""}
                           </span>
                           {puntuada ? <span className={styles.summaryStatusTag}>Votado</span> : null}
                         </button>
@@ -936,10 +946,14 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                             <span className={styles.participantName}>{participante}</span>
                           </>
                         ) : null}
-                        {detallesSujeto.map((texto) => (
-                          <div key={texto} className={styles.reviewRowParticipant}>{texto}</div>
-                        ))}
                       </div>
+                      {detallesSujeto.length > 0 ? (
+                        <div className={styles.subjectDetails}>
+                          {detallesSujeto.map((texto) => (
+                            <p key={texto} className={styles.subjectDetailLine}>{texto}</p>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 );

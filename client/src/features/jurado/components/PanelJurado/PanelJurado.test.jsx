@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
+import { claveCacheContextos, claveCachePlanilla } from "../../utils/planilla-local.js";
 
 const noche = { nombre: "Primera noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } };
 const especialidad = { nombre: "Vestuario" };
@@ -83,6 +84,19 @@ test("el resumen distingue sujetos con el mismo rubro y navega a la fila concret
     integrantes: [], representacion: null };
   entorno(conDetalles).montar();
   await abrir();
+
+  const barraResumen = await screen.findByRole("complementary", { name: "Navegación de comparsas" });
+  const botonCarro1 = within(barraResumen).getByRole("button", { name: /Realización \(Carro 1: Templo del Sol\)/ });
+  const botonCarro2 = within(barraResumen).getByRole("button", { name: /Realización \(Carro 2: Barcaza Dorada\)/ });
+  expect(botonCarro1).toBeVisible();
+  expect(botonCarro2).toBeVisible();
+  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+
+  fireEvent.click(botonCarro2);
+  expect(await buscarGrupo(/Realización/)).toHaveTextContent("Carro 2: Barcaza Dorada");
+  fireEvent.click(botonCarro1);
+
   await puntuarEnGrupo(await buscarGrupo(/Realización/), 4);
   fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
   const resumen = screen.getByRole("button", { name: /^Realización \(Carro 1: Templo del Sol\)$/ });
@@ -1013,4 +1027,62 @@ test("muestra contexto Padre › Sub-rubro y bloquea la puntuación cuando la no
   render(<PanelJurado api={apiSusp} juradoId="j-susp" guardar={guardar} />);
   fireEvent.click(await screen.findByRole("button", { name: /Noche suspendida.*Vestuario/ }));
   expect(await screen.findByText(/Jornada suspendida \(no computable\)/)).toBeVisible();
+});
+
+test("conserva detalles de sujeto en cacheOffline y tolera copias antiguas sin esos campos", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const planillaConGrupo = {
+    ...planilla,
+    filas: [{
+      id: "f-grupo",
+      evaluable: true,
+      rubro: { id: "r-grupo", nombre: "Comisión de Frente" },
+      sujeto: {
+        nombre: "Escuadra Solar",
+        comparsa: { nombre: "Comparsa" },
+        representacion: "Sol de Mayo",
+        integrantes: ["Ana", "Beto"],
+      },
+    }],
+  };
+  let desconectado = false;
+  const api = crearClienteApi(async (url) => {
+    if (desconectado) throw new TypeError("Offline");
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planillaConGrupo);
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map();
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  const primera = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  primera.unmount();
+
+  desconectado = true;
+  const offline = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  offline.unmount();
+
+  caches.set(JSON.stringify(claveCacheContextos("j-legacy")), { items: [contexto] });
+  caches.set(JSON.stringify(claveCachePlanilla("j-legacy", "asignacion-1")), {
+    planilla: { ...planilla, filas: [fila("1", "Traje")] },
+  });
+  const legacy = render(<PanelJurado api={api} juradoId="j-legacy" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
+  legacy.unmount();
 });

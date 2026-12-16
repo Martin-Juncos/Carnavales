@@ -139,9 +139,12 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
     const detalles = sujetosConDetalle.length
       ? await client.query(
           `SELECT s.id, s.representacion,
-                  (SELECT string_agg(p.nombre_completo, ', ' ORDER BY p.nombre_completo)
-                     FROM integrante_grupo ig JOIN participante p ON p.id = ig.participante_id
-                    WHERE ig.sujeto_id = s.id) AS integrantes
+                  COALESCE(
+                    (SELECT array_agg(p.nombre_completo ORDER BY p.nombre_completo)
+                       FROM integrante_grupo ig JOIN participante p ON p.id = ig.participante_id
+                      WHERE ig.sujeto_id = s.id),
+                    ARRAY[]::text[]
+                  ) AS integrantes
              FROM sujeto_evaluable s WHERE s.id = ANY($1::uuid[])`,
           [sujetosConDetalle],
         )
@@ -220,7 +223,9 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           tipo: fila.tipo_sujeto,
           nombre: fila.sujeto_nombre ?? fila.participante_nombre,
           representacion: detallePorSujeto.get(fila.sujeto_id)?.representacion ?? null,
-          integrantes: (detallePorSujeto.get(fila.sujeto_id)?.integrantes ?? "").split(", ").filter(Boolean),
+          integrantes: Array.isArray(detallePorSujeto.get(fila.sujeto_id)?.integrantes)
+            ? detallePorSujeto.get(fila.sujeto_id).integrantes
+            : [],
           comparsa: {
             id: fila.comparsa_id,
             nombre: fila.comparsa_nombre,
