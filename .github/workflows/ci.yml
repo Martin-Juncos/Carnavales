@@ -36,7 +36,8 @@ jobs:
         working-directory: api
     services:
       postgres:
-        image: postgres:18
+        # Evita los límites de descarga de Docker Hub en runners compartidos.
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
