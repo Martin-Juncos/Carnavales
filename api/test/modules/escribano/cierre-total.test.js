@@ -402,7 +402,7 @@ test("Escribano total-closure API enforces RBAC, confirmation, idempotency, priv
       assert.equal(lista.status, 200);
       assert.equal(lista.headers.get("cache-control"), "no-store");
       assert.deepEqual(await lista.json(), {
-        items: [{ id: ctx.edicionId, nombre: "Carnaval 2027", anio: 2027, estado: "OPEN", cerradaEn: null }],
+        items: [{ id: ctx.edicionId, nombre: "Carnaval 2027", anio: 2027, estado: "OPEN", cerradaEn: null, escrutinioAbierto: false }],
       });
 
       // Invalid UUID & unknown edition (validarIdentificadores responds 404 edicion_inexistente)
@@ -482,10 +482,19 @@ test("Escribano total-closure API enforces RBAC, confirmation, idempotency, priv
         edicionId: ctx.edicionId, estado: "CLOSED", puedeCerrar: false, motivo: "edicion_cerrada", cerradaEn: cuerpoCierre.cerradaEn,
       });
 
-      // Admin list reflects CLOSED + cerradaEn
+      // Admin list reflects CLOSED + cerradaEn and escrutinioAbierto transitions from false to true
       const ediciones = await listarEdiciones(pool);
       assert.equal(ediciones[0].estado, "CLOSED");
       assert.equal(ediciones[0].cerradaEn, cuerpoCierre.cerradaEn);
+      assert.equal(ediciones[0].escrutinioAbierto, false);
+
+      const aperturaEscrutinio = await pedir(`/api/escribano/ediciones/${ctx.edicionId}/escrutinio`, {
+        actor: escribano, method: "POST", body: { confirmar: true },
+      });
+      assert.equal(aperturaEscrutinio.status, 200);
+      const listaPostApertura = await pedir(rutaLista, { actor: escribano });
+      assert.equal((await listaPostApertura.json()).items[0].escrutinioAbierto, true);
+      assert.equal((await listarEdiciones(pool))[0].escrutinioAbierto, true);
 
       // Operational routes reject mutations on CLOSED edition with 409 edicion_cerrada
       await assert.rejects(

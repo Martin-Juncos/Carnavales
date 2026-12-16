@@ -92,7 +92,7 @@ function puestoReina(bloque, activo, puesto) {
 }
 
 // Resultados del evento elegido en el panel del Escribano. Se habilitan con el cierre total.
-export function SeccionResultadosEscribano({ api, edicion }) {
+export function SeccionResultadosEscribano({ api, edicion, onEscrutinioAbierto }) {
   return (
     <section aria-labelledby="titulo-resultados-escribano" className={panelStyles.stageCard}>
       <div className={panelStyles.stageHeader}>
@@ -110,7 +110,7 @@ export function SeccionResultadosEscribano({ api, edicion }) {
           Cierra la votación completa de la edición para {edicion.anio === 2027 ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
         </p>
       ) : (
-        <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar />
+        <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar onEscrutinioAbierto={onEscrutinioAbierto} />
       )}
     </section>
   );
@@ -706,7 +706,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   );
 }
 
-export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVolver }) {
+export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVolver, onEscrutinioAbierto }) {
   const [datos, setDatos] = useState(null);
   const [calculoSeleccionado, setCalculoSeleccionado] = useState("");
   const [errorCarga, setErrorCarga] = useState("");
@@ -715,6 +715,8 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
 
   const [confirmarCalculo, setConfirmarCalculo] = useState(false);
   const [pendienteApertura, setPendienteApertura] = useState(false);
+  const [escrutinioLocalAbierto, setEscrutinioLocalAbierto] = useState(false);
+  const [forzarConsulta, setForzarConsulta] = useState(false);
   const [confirmarApertura, setConfirmarApertura] = useState(false);
   const [confirmarPublicar, setConfirmarPublicar] = useState(false);
   const [empateActivo, setEmpateActivo] = useState(null);
@@ -728,9 +730,13 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [cargandoPuntajes, setCargandoPuntajes] = useState(false);
   const [errorPuntajes, setErrorPuntajes] = useState("");
   const datosRef = useRef(null);
+  const esperaAperturaConocida = edicion.anio === 2027
+    && edicion.escrutinioAbierto === false
+    && !escrutinioLocalAbierto
+    && !forzarConsulta;
   const { pulso } = useActualizacionEnVivo({
     intervaloMs: 15_000,
-    pausado: confirmarApertura || confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando || datos?.activo?.estado === "PUBLICADO",
+    pausado: esperaAperturaConocida || confirmarApertura || confirmarCalculo || confirmarPublicar || empateActivo !== null || enviando || datos?.activo?.estado === "PUBLICADO",
   });
 
   useEffect(() => {
@@ -738,12 +744,22 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
     setDatos(null);
     setPuntajes(null);
     setPendienteApertura(false);
+    setEscrutinioLocalAbierto(false);
+    setForzarConsulta(false);
     setConfirmarApertura(false);
     setAvisoRefresco("");
   }, [edicion.id]);
 
   useEffect(() => {
     let vigente = true;
+    if (esperaAperturaConocida) {
+      datosRef.current = null;
+      setDatos(null);
+      setPuntajes(null);
+      setPendienteApertura(true);
+      setErrorCarga("La votación está cerrada. El Escribano debe abrir el escrutinio para habilitar las notas y los resultados.");
+      return undefined;
+    }
     api.obtenerResultadosEdicion(edicion.id, calculoSeleccionado || undefined).then(({ ok, cuerpo }) => {
       if (!vigente) return;
       setPendienteApertura(!ok && cuerpo?.error === "escrutinio_no_abierto");
@@ -773,7 +789,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
       }
     });
     return () => { vigente = false; };
-  }, [api, edicion.id, calculoSeleccionado, recarga, pulso]);
+  }, [api, edicion.id, calculoSeleccionado, recarga, pulso, esperaAperturaConocida]);
 
   const activo = datos?.activo ?? null;
   async function ejecutarApertura() {
@@ -786,10 +802,13 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
         setErrorModal(res.cuerpo?.mensaje ?? "No se pudo abrir el escrutinio.");
         return;
       }
+      setEscrutinioLocalAbierto(true);
+      setForzarConsulta(false);
       setConfirmarApertura(false);
       setPendienteApertura(false);
       setErrorCarga("");
       setRecarga((n) => n + 1);
+      onEscrutinioAbierto?.();
     } catch {
       setErrorModal("No se pudo confirmar la apertura. Revisá la conexión y reintentá.");
     } finally {
@@ -926,7 +945,18 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
           {pendienteApertura && puedeOperar && (
             <button type="button" onClick={() => { setErrorModal(""); setConfirmarApertura(true); }}>Abrir escrutinio</button>
           )}
-          <button type="button" onClick={() => setRecarga((n) => n + 1)}>{pendienteApertura ? "Actualizar estado" : "Reintentar"}</button>
+          <button
+            type="button"
+            onClick={() => {
+              if (pendienteApertura) {
+                setForzarConsulta(true);
+                onEscrutinioAbierto?.();
+              }
+              setRecarga((n) => n + 1);
+            }}
+          >
+            {pendienteApertura ? "Actualizar estado" : "Reintentar"}
+          </button>
         </>
       ) : !datos ? (
         <p role="status">Cargando resultados…</p>
