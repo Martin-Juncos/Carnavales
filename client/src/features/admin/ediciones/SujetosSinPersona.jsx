@@ -184,9 +184,61 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
   );
 }
 
+// Rubros de tipo GRUPO en los que compite el grupo (nominación explícita sin cruces).
+function RubrosDeGrupo({
+  sujeto,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
+  if (!rubrosGrupo.length) return null;
+  const filasDelGrupo = filasGrupo.filter((f) => f.sujetoId === sujeto.id);
+  return (
+    <section aria-label={`Rubros de ${sujeto.nombre}`} className={styles.subseccion}>
+      <p className={styles.itemMeta}>
+        {filasDelGrupo.length === 0
+          ? "Sin rubro asociado. Elegí en qué rubros compite este grupo para incluirlo en la planilla."
+          : "Rubros en los que compite este grupo:"}
+      </p>
+      <div className={styles.chipGroup} role="group" aria-label={`Rubros de ${sujeto.nombre}`}>
+        {rubrosGrupo.map((rubro) => {
+          const filasRubro = filasDelGrupo.filter((f) => f.rubroId === rubro.id);
+          const asociado = filasRubro.length > 0;
+          const bloqueadoGenerada = asociado && !editableBorrador && filasRubro.some((f) => f.origen === "GENERADA");
+          return (
+            <label key={rubro.id} className={styles.chipLabel}>
+              <input
+                type="checkbox"
+                checked={asociado}
+                disabled={!puedeAsociarGrupo || guardandoAsociacion || !alAlternarRubroGrupo || bloqueadoGenerada}
+                onChange={() => alAlternarRubroGrupo(sujeto, rubro)}
+              />
+              <span>{rubro.nombre}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // Alta, renombrado y baja de los sujetos con nombre de una comparsa. Las personas se cargan
 // en la lista de integrantes; aquí solo aparecen los sujetos que no son personas.
-export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false }) {
+export function SujetosSinPersona({
+  edicion,
+  comparsa,
+  api,
+  soloLectura = false,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
   const idSeccion = useId();
   const [sujetos, setSujetos] = useState(null);
   const [error, setError] = useState("");
@@ -357,7 +409,18 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 />
               )}
               {sujeto.tipoSujeto === "GRUPO" && editandoId !== sujeto.id && (
-                <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                <>
+                  <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                  <RubrosDeGrupo
+                    sujeto={sujeto}
+                    rubrosGrupo={rubrosGrupo}
+                    filasGrupo={filasGrupo}
+                    puedeAsociarGrupo={puedeAsociarGrupo}
+                    editableBorrador={editableBorrador}
+                    guardandoAsociacion={guardandoAsociacion}
+                    alAlternarRubroGrupo={alAlternarRubroGrupo}
+                  />
+                </>
               )}
             </li>
           ))}

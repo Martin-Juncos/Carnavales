@@ -75,13 +75,22 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
   const padres = new Set(todosLosRubros.map((r) => r.padreId).filter(Boolean));
+  const rubrosPorId = new Map(todosLosRubros.map((r) => [r.id, r]));
   const reina = todosLosRubros.find((r) => r.reinaInfantil);
   const rubrosFiguras = todosLosRubros
     .filter((r) => !padres.has(r.id) && !r.reinaInfantil && ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
     .map((r) => reina && r.padreId === reina.id ? { ...r, trajeReina: true, nombre: `${reina.nombre} · ${r.nombre}` } : r)
     .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+  const rubrosGrupo = todosLosRubros
+    .filter((r) => !padres.has(r.id) && r.tipoSujeto === "GRUPO")
+    .map((r) => {
+      const padre = r.padreId ? rubrosPorId.get(r.padreId) : null;
+      return padre ? { ...r, nombre: `${padre.nombre} › ${r.nombre}` } : r;
+    })
+    .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
   const trajes = rubrosFiguras.filter((r) => r.trajeReina);
   const rubrosFigurasIds = new Set(rubrosFiguras.map((r) => r.id));
+  const rubrosGrupoIds = new Set(rubrosGrupo.map((r) => r.id));
 
   // Rubros de persona o pareja agrupados por categoría; sin categoría, al final.
   const idsCategorias = new Set(categorias.map((c) => c.id));
@@ -192,6 +201,10 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
   function nominadosEnRubro(integrantes, rubroId) {
     return integrantes.filter((persona) => (persona.rubros.get(rubroId) ?? []).length > 0).length;
+  }
+
+  function filasGrupoDe(comparsa) {
+    return filasPlanilla.filter((f) => !f.excluida && rubrosGrupoIds.has(f.rubroId) && filaDeComparsa(f, comparsa));
   }
 
   function validarTrajes(comparsa, sujetoId, elegidos) {
@@ -325,16 +338,23 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setRecargaPlanilla((n) => n + 1);
   }
 
-  // Marca un rubro a una persona ya cargada en la comparsa.
-  async function nominarRubroAPersona(comparsa, persona, rubro) {
+  // Marca un rubro a una persona o grupo ya cargado en la comparsa.
+  async function nominarRubroAPersona(comparsa, persona, rubro, esGrupo = false) {
     if (!versionId || guardando || typeof api.nominarEnRubro !== "function") return;
     setGuardando(true);
     setMensaje(null);
     try {
       const resultado = await nominarEnRubros(comparsa, { sujetoId: persona.sujetoId, nombre: persona.nombre, rubros: [rubro] });
-      aplicarNominacion(comparsa, resultado, `«${persona.nombre}» ahora compite en ${rubro.nombre}.`);
+      const exito = esGrupo
+        ? `El grupo «${persona.nombre}» ahora compite en ${rubro.nombre}.`
+        : `«${persona.nombre}» ahora compite en ${rubro.nombre}.`;
+      aplicarNominacion(comparsa, resultado, exito);
     } catch {
-      avisar(comparsa.id, "No se pudo asignar el participante. Revisá la conexión.", "error");
+      avisar(
+        comparsa.id,
+        esGrupo ? "No se pudo asociar el grupo al rubro. Revisá la conexión." : "No se pudo asignar el participante. Revisá la conexión.",
+        "error",
+      );
     } finally {
       setGuardando(false);
     }
@@ -414,16 +434,24 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   }
 
   async function confirmarQuitarAsignacion() {
-    if (!asignacionAQuitar || !versionId || guardando || typeof api.eliminarFilaPlanilla !== "function") return;
-    const { comparsaId, filaIds, nombre, rubroNombre } = asignacionAQuitar;
+    if (!asignacionAQuitar || !versionId || guardando) return;
+    const { comparsaId, filaIds, nombre, rubroNombre, esGrupo } = asignacionAQuitar;
     setGuardando(true);
     setMensaje(null);
     try {
       for (const filaId of filaIds) {
         const fila = filasPlanilla.find((f) => f.id === filaId);
         const res = fila?.origen === "GENERADA"
-          ? await api.actualizarFilaPlanilla(edicion.id, versionId, filaId, { excluida: true })
-          : await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
+          ? (typeof api.actualizarFilaPlanilla === "function"
+              ? await api.actualizarFilaPlanilla(edicion.id, versionId, filaId, { excluida: true })
+              : null)
+          : (typeof api.eliminarFilaPlanilla === "function"
+              ? await api.eliminarFilaPlanilla(edicion.id, versionId, filaId)
+              : null);
+        if (!res) {
+          avisar(comparsaId, "No se puede quitar la asignación desde esta pantalla.", "error");
+          return;
+        }
         if (!res.ok) {
           avisar(comparsaId, res.cuerpo?.mensaje ?? "No se pudo quitar la asignación.", "error");
           return;
@@ -434,7 +462,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         if (!quitadas.has(f.id)) return [f];
         return f.origen === "GENERADA" ? [{ ...f, excluida: true }] : [];
       }));
-      avisar(comparsaId, `Se quitó a «${nombre}» de ${rubroNombre}.`);
+      avisar(comparsaId, esGrupo ? `Se quitó al grupo «${nombre}» de ${rubroNombre}.` : `Se quitó a «${nombre}» de ${rubroNombre}.`);
     } catch {
       avisar(comparsaId, "No se pudo quitar la asignación. Revisá la conexión.", "error");
     } finally {
@@ -453,10 +481,33 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     }
   }
 
+  function alternarRubroGrupo(comparsa, sujeto, rubro) {
+    const filasActivas = filasPlanilla.filter(
+      (f) => !f.excluida && f.sujetoId === sujeto.id && f.rubroId === rubro.id && filaDeComparsa(f, comparsa),
+    );
+    if (filasActivas.length > 0) {
+      if (!editableBorrador && filasActivas.some((f) => f.origen === "GENERADA")) return;
+      setAsignacionAQuitar({
+        comparsaId: comparsa.id,
+        nombre: sujeto.nombre,
+        rubroNombre: rubro.nombre,
+        filaIds: filasActivas.map((f) => f.id),
+        esGrupo: true,
+      });
+    } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
+      setAsignacionAAgregar({
+        comparsa,
+        persona: { sujetoId: sujeto.id, nombre: sujeto.nombre },
+        rubro,
+        esGrupo: true,
+      });
+    }
+  }
+
   async function confirmarAgregarAsignacion() {
     if (!asignacionAAgregar || guardando) return;
-    const { comparsa, persona, rubro } = asignacionAAgregar;
-    await nominarRubroAPersona(comparsa, persona, rubro);
+    const { comparsa, persona, rubro, esGrupo } = asignacionAAgregar;
+    await nominarRubroAPersona(comparsa, persona, rubro, Boolean(esGrupo));
     setAsignacionAAgregar(null);
   }
 
@@ -613,6 +664,10 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
                       alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
                       alEditarParticipante={(persona) => setParticipanteAEditar(persona)}
+                      rubrosGrupo={rubrosGrupo}
+                      filasGrupo={filasGrupoDe(comparsa)}
+                      puedeAsociarGrupo={!soloLectura && Boolean(versionId) && typeof api.nominarEnRubro === "function"}
+                      alAlternarRubroGrupo={(sujeto, rubro) => alternarRubroGrupo(comparsa, sujeto, rubro)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
                       alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
                       alCambiarPareja={(sujetoId, nombre) => {
@@ -679,12 +734,22 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
       {asignacionAQuitar && (
         <Modal
-          title="Quitar participante del rubro"
+          title={asignacionAQuitar.esGrupo ? "Quitar grupo del rubro" : "Quitar participante del rubro"}
           closeDisabled={guardando}
           onClose={() => { if (!guardando) setAsignacionAQuitar(null); }}
         >
           <p>
-            ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro <strong>{asignacionAQuitar.rubroNombre}</strong>?
+            {asignacionAQuitar.esGrupo ? (
+              <>
+                ¿Confirmás quitar al grupo <strong>{asignacionAQuitar.nombre}</strong> del rubro{" "}
+                <strong>{asignacionAQuitar.rubroNombre}</strong>?
+              </>
+            ) : (
+              <>
+                ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro{" "}
+                <strong>{asignacionAQuitar.rubroNombre}</strong>?
+              </>
+            )}
           </p>
           <button type="button" disabled={guardando} onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarQuitarAsignacion}>Confirmar</button>
@@ -693,17 +758,31 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
 
       {asignacionAAgregar && (
         <Modal
-          title="Asignar rubro al participante"
+          title={asignacionAAgregar.esGrupo ? "Asociar grupo al rubro" : "Asignar rubro al participante"}
           closeDisabled={guardando}
           onClose={() => { if (!guardando) setAsignacionAAgregar(null); }}
         >
-          <p>
-            ¿Confirmás nominar a <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
-            <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
-          </p>
+          {asignacionAAgregar.esGrupo ? (
+            <>
+              <p>
+                ¿Confirmás asociar al grupo <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+                <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+              </p>
+              <p>
+                Se creará una fila manual por especialidad del rubro. No se modificarán otras filas ni planillas ya congeladas.
+              </p>
+            </>
+          ) : (
+            <p>
+              ¿Confirmás nominar a <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+              <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+            </p>
+          )}
           <button type="button" disabled={guardando} onClick={() => setAsignacionAAgregar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarAgregarAsignacion}>
-            {guardando ? "Asignando…" : "Confirmar asignación"}
+            {guardando
+              ? (asignacionAAgregar.esGrupo ? "Asociando…" : "Asignando…")
+              : (asignacionAAgregar.esGrupo ? "Confirmar asociación" : "Confirmar asignación")}
           </button>
         </Modal>
       )}
@@ -828,7 +907,7 @@ function EditarParticipanteModal({ participante, gruposRubros, integrantes, guar
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
   representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
-  alEditarParticipante,
+  alEditarParticipante, rubrosGrupo, filasGrupo, puedeAsociarGrupo, alAlternarRubroGrupo,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
@@ -956,6 +1035,12 @@ function PanelComparsa({
           comparsa={comparsa}
           api={api}
           soloLectura={soloLectura || !editableBorrador}
+          rubrosGrupo={rubrosGrupo}
+          filasGrupo={filasGrupo}
+          puedeAsociarGrupo={puedeAsociarGrupo}
+          editableBorrador={editableBorrador}
+          guardandoAsociacion={guardando}
+          alAlternarRubroGrupo={alAlternarRubroGrupo}
         />
       </div>
     </section>

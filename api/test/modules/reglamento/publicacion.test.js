@@ -118,6 +118,41 @@ async function configurarRubro(pool, modalidad = "FIJO_GENERAL") {
   );
 }
 
+test("un grupo nominado manualmente no bloquea la publicación", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [grupo] } = await pool.query(
+      `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ('60000000-0000-0000-0000-000000000099', $1, $2, 'GRUPO', 'Pasistas') RETURNING id`,
+      [edicion, comparsa],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, orden, modalidad_calculo)
+       VALUES ('70000000-0000-0000-0000-000000000099', $1, $2, 'GR', 'Pasistas', 'GRUPO', 1, 'FIJO_INDIVIDUAL')`,
+      [version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ('70000000-0000-0000-0000-000000000099', $1, $2)`,
+      [especialidad, edicion],
+    );
+    await pool.query(
+      `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+       VALUES ($1, '70000000-0000-0000-0000-000000000099', $2, $3, 'MANUAL', 1)`,
+      [edicion, grupo.id, especialidad],
+    );
+    await conServidor(appPublicacion(pool), async (base) => {
+      const resultado = await pedir(base, `${prefijo}/checklist-publicacion`);
+      assert.equal(resultado.status, 200);
+      assert.equal(
+        resultado.cuerpo.bloqueantes.some((b) => b.codigo === "fila_nominativa_faltante"),
+        false,
+        JSON.stringify(resultado.cuerpo.bloqueantes),
+      );
+    });
+  });
+});
+
 test("el checklist identifica escala faltante y especialidades vacías; no publica", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

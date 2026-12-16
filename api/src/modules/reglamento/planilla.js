@@ -5,6 +5,8 @@
 import { ErrorConfiguracion, exigirEdicion, normalizarBooleano } from "../ediciones/configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
+const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function traducirErrorPlanilla(error) {
   const mensaje = error.message ?? "";
   if (error.code === "23514") {
@@ -162,7 +164,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
-           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA')
+           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
             SELECT 1 FROM fila_planilla o
@@ -189,14 +191,35 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
   if (sujetoId === "" || especialidadId === "") {
     throw new ErrorConfiguracion("nominacion_invalida", "La nominación necesita un sujeto y una especialidad.");
   }
+  if (!patronUuid.test(sujetoId) || !patronUuid.test(especialidadId)) {
+    throw new ErrorConfiguracion("nominacion_invalida", "La nominación necesita un sujeto y una especialidad válidos.");
+  }
 
   return transaccion(pool, async (client) => {
     await exigirVersion(client, edicionId, versionId);
     const rubro = await exigirRubroDeVersion(client, { edicionId, versionId, rubroId });
     const admiteNominacion = rubro.tipo_rubro === "ALEATORIO"
-       || ((rubro.tipo_rubro === "NOMINATIVO" || rubro.tipo_rubro === null) && ["PERSONA", "PAREJA"].includes(rubro.tipo_sujeto));
+       || ((rubro.tipo_rubro === "NOMINATIVO" || rubro.tipo_rubro === null)
+         && ["PERSONA", "PAREJA", "GRUPO"].includes(rubro.tipo_sujeto));
     if (!admiteNominacion) {
-      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona o pareja.");
+      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona, pareja o grupo.");
+    }
+    const { rows: [sujeto] } = await client.query(
+      `SELECT s.id FROM sujeto_evaluable s JOIN comparsa c ON c.id = s.comparsa_id
+        WHERE s.id = $1 AND s.edicion_id = $2 AND s.activo AND c.activa`,
+      [sujetoId, edicionId],
+    );
+    if (!sujeto) {
+      throw new ErrorConfiguracion("sujeto_no_corresponde", "El sujeto no pertenece a una comparsa activa de la edición.");
+    }
+    const { rowCount: especialidadValida } = await client.query(
+      `SELECT 1 FROM especialidad e
+         JOIN rubro_especialidad re ON re.especialidad_id = e.id AND re.rubro_version_id = $2
+        WHERE e.id = $1 AND e.edicion_id = $3`,
+      [especialidadId, rubroId, edicionId],
+    );
+    if (!especialidadValida) {
+      throw new ErrorConfiguracion("especialidad_no_corresponde", "La especialidad no corresponde al rubro de la edición.");
     }
     const { rows: [fila] } = await client.query(
       `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
