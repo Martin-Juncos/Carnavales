@@ -25,6 +25,38 @@ async function abrir(api, contexto = acceso) {
 
 beforeEach(() => localStorage.clear());
 
+test("un remontaje espera la liberación local sin ignorar otra pestaña", async () => {
+  let ocupado = false;
+  const locks = {
+    async request(nombre, opciones, ejecutar) {
+      if (ocupado && opciones.ifAvailable) return ejecutar(null);
+      ocupado = true;
+      await Promise.resolve();
+      try { await ejecutar({ name: nombre }); }
+      finally { ocupado = false; }
+    },
+  };
+  vi.stubGlobal("navigator", { onLine: true, locks });
+  const api = servidor();
+  const obsoleto = vi.fn();
+  let actual;
+  try {
+    abrirJornada(api, acceso, obsoleto).cerrar();
+    actual = await abrir(api);
+    expect(obsoleto).not.toHaveBeenCalled();
+    expect(api.obtenerSesion).toHaveBeenCalledOnce();
+    const otra = vi.fn();
+    abrirJornada(api, acceso, otra);
+    await vi.waitFor(() => expect(otra).toHaveBeenCalledWith(expect.objectContaining({ status: "ocupada" })));
+    actual.cerrar();
+    actual = await abrir(api);
+    expect(actual.leer().copia.jornada.id).toBe("n");
+  } finally {
+    actual?.cerrar();
+    vi.unstubAllGlobals();
+  }
+});
+
 test.each([["sesión expirada", null], ["cambio de cuenta", { user: { id: "bea" } }]])(
   "%s: no se envía ni se vuelve a mostrar el pendiente a otro usuario", async (_, sesion) => {
     const api = servidor();
