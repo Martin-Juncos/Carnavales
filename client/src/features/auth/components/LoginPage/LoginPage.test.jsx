@@ -73,6 +73,10 @@ describe('LoginPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Código de acceso' });
     const cells = within(dialog).getAllByRole('textbox');
     expect(cells).toHaveLength(6);
+    cells.forEach((cell, idx) => {
+      expect(cell.getAttribute('id')).toBeTruthy();
+      expect(cell).toHaveAttribute('name', `codigoDigito${idx + 1}`);
+    });
 
     await user.click(cells[0]);
     await user.paste('123456');

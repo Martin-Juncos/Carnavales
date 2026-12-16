@@ -133,7 +133,7 @@ function SelectorSnapshot({ snapshots, activo, onChange }) {
   return (
     <label className={styles.selectorSnapshot}>
       Snapshot
-      <select value={activo?.id ?? ""} onChange={(e) => onChange(e.target.value)}>
+      <select name="snapshotCalculoId" value={activo?.id ?? ""} onChange={(e) => onChange(e.target.value)}>
         {snapshots.map((s) => (
           <option key={s.id} value={s.id}>
             #{s.numero} · {s.estado === "PUBLICADO" ? "Publicado" : "Calculado"}
@@ -1055,17 +1055,17 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
             <p>Registrá la resolución oficial del empate sin modificar los puntajes ni votos originales.</p>
             <label>
               Ganador oficial
-              <select value={ganadorId} onChange={(e) => setGanadorId(e.target.value)} disabled={enviando}>
+              <select name="ganadorEmpateId" value={ganadorId} onChange={(e) => setGanadorId(e.target.value)} disabled={enviando}>
                 {empateActivo.candidatos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select>
             </label>
             <label>
               Motivo de resolución
-              <input value={motivoResolucion} onChange={(e) => setMotivoResolucion(e.target.value)} required disabled={enviando} />
+              <input name="motivoResolucionEmpate" value={motivoResolucion} onChange={(e) => setMotivoResolucion(e.target.value)} required disabled={enviando} />
             </label>
             <label>
               Referencia de acta
-              <input value={referenciaActa} onChange={(e) => setReferenciaActa(e.target.value)} required disabled={enviando} />
+              <input name="referenciaActaEmpate" value={referenciaActa} onChange={(e) => setReferenciaActa(e.target.value)} required disabled={enviando} />
             </label>
             {errorModal && <p role="alert">{errorModal}</p>}
             <div className={styles.modalAcciones}>

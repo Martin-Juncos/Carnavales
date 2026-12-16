@@ -160,6 +160,7 @@ export function PanelInvitaciones({ api, activo = true }) {
             Correo
             <input
               type="email"
+              name="nuevoCorreoInvitacion"
               placeholder="nombre@ejemplo.com"
               value={nuevoCorreo}
               onChange={(e) => setNuevoCorreo(e.target.value)}
@@ -168,7 +169,7 @@ export function PanelInvitaciones({ api, activo = true }) {
           </label>
           <label className={styles.campoFijo}>
             Rol inicial
-            <select value={nuevoRol} onChange={(e) => setNuevoRol(e.target.value)}>
+            <select name="nuevoRolInvitacion" value={nuevoRol} onChange={(e) => setNuevoRol(e.target.value)}>
               {roles.map((rol) => (
                 <option key={rol.codigo} value={rol.codigo}>{rol.etiqueta}</option>
               ))}
@@ -181,7 +182,7 @@ export function PanelInvitaciones({ api, activo = true }) {
       <form className={styles.formBarra} onSubmit={filtrar}>
         <label className={styles.campoFijo}>
           Estado
-          <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <select name="filtroEstadoInvitacion" value={estado} onChange={(e) => setEstado(e.target.value)}>
             {estados.map((opcion) => (
               <option key={opcion.valor || "todos"} value={opcion.valor}>{opcion.etiqueta}</option>
             ))}
@@ -190,6 +191,7 @@ export function PanelInvitaciones({ api, activo = true }) {
         <label className={styles.campoCrece}>
           Correo
           <input
+            name="filtroCorreoInvitacion"
             placeholder="Filtrar por dirección de correo"
             value={correo}
             onChange={(e) => setCorreo(e.target.value)}

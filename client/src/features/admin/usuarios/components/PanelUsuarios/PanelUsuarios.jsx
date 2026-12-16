@@ -140,6 +140,7 @@ export function PanelUsuarios({ api, alCambiarJurados, activo = true }) {
         <label className={styles.campoCrece}>
           Buscar por nombre o correo
           <input
+            name="buscarUsuario"
             placeholder="Ej: Lucía o correo@ejemplo.com"
             value={buscar}
             onChange={(e) => setBuscar(e.target.value)}
@@ -212,6 +213,7 @@ export function PanelUsuarios({ api, alCambiarJurados, activo = true }) {
                             {disponibles.length > 0 ? (
                               <div className={styles.grupoAsignar}>
                                 <select
+                                  name={`rolUsuario_${usuario.id}`}
                                   className={styles.selectCompacto}
                                   aria-label={`Rol para ${usuario.nombre}`}
                                   value={rolElegido[usuario.id] ?? disponibles[0].codigo}

@@ -302,14 +302,14 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
         <form onSubmit={prepararRegistro} className={styles.formGrid}>
           <label>
             Noche
-            <select value={nocheActual?.id ?? ""} onChange={(e) => cambiarNoche(e.target.value)} disabled={enviando}>
+            <select name="penalizacionNocheId" value={nocheActual?.id ?? ""} onChange={(e) => cambiarNoche(e.target.value)} disabled={enviando}>
               {!nocheActual && <option value="">Seleccionar noche...</option>}
               {noches.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
             </select>
           </label>
           <label>
             Comparsa
-            <select value={comparsa?.id ?? ""} onChange={(e) => { setComparsaId(e.target.value); cambiarOrigen(""); }} disabled={enviando}>
+            <select name="penalizacionComparsaId" value={comparsa?.id ?? ""} onChange={(e) => { setComparsaId(e.target.value); cambiarOrigen(""); }} disabled={enviando}>
               {!comparsa && <option value="">Seleccionar comparsa...</option>}
               {comparsas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
@@ -317,7 +317,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           {!!opciones.length && (
             <label className={styles.formFull}>
               Incidente del informe (opcional)
-              <select value={origen} onChange={e => cambiarOrigen(e.target.value)} disabled={enviando}>
+              <select name="penalizacionIncidenteOrigen" value={origen} onChange={e => cambiarOrigen(e.target.value)} disabled={enviando}>
                 <option value="">Solo referencia de acta</option>
                 {opciones.map(o => <option key={o.clave} value={o.clave}>{o.texto}</option>)}
               </select>
@@ -331,7 +331,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           )}
           <label>
             Tipo
-            <select ref={selectorTipo} value={tipo} required onChange={(e) => cambiarTipo(e.target.value)} disabled={enviando}>
+            <select name="penalizacionTipo" ref={selectorTipo} value={tipo} required onChange={(e) => cambiarTipo(e.target.value)} disabled={enviando}>
               <option value="">Seleccionar tipo...</option>
               {Object.entries(etiquetasTipo).map(([codigo, nombre]) => (
                 <option key={codigo} value={codigo}>{nombre}</option>
@@ -341,13 +341,13 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           {tipo !== "MINIMO_INTEGRANTES" && (
             <label>
               Minutos
-              <input type="number" min="1" max="9999" step="1" value={minutos} onChange={(e) => setMinutos(e.target.value)} required disabled={enviando} />
+              <input name="penalizacionMinutos" type="number" min="1" max="9999" step="1" value={minutos} onChange={(e) => setMinutos(e.target.value)} required disabled={enviando} />
             </label>
           )}
           {tipo === "EXCESO_SHOW_BATERIA" && (
             <label>
               Rubro afectado
-              <select value={rubro?.id ?? ""} required onChange={(e) => setRubroVersionId(e.target.value)} disabled={enviando}>
+              <select name="penalizacionRubroVersionId" value={rubro?.id ?? ""} required onChange={(e) => setRubroVersionId(e.target.value)} disabled={enviando}>
                 <option value="">Seleccionar rubro afectado...</option>
                 {rubros.map((r) => <option key={r.id} value={r.id}>{r.codigo} · {r.nombre}</option>)}
               </select>
@@ -356,11 +356,11 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           <p className={`${styles.formFull} ${styles.statusBanner} ${styles.statusWarn}`}>{describirEfecto(tipo, minutos)}</p>
           <label>
             Motivo
-            <input value={motivo} onChange={(e) => setMotivo(e.target.value)} required disabled={enviando} />
+            <input name="penalizacionMotivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} required disabled={enviando} />
           </label>
           <label>
             Referencia de acta
-            <input value={referenciaActa} onChange={(e) => setReferenciaActa(e.target.value)} required disabled={enviando} />
+            <input name="penalizacionReferenciaActa" value={referenciaActa} onChange={(e) => setReferenciaActa(e.target.value)} required disabled={enviando} />
           </label>
           {errorForm && <p role="alert" className={`${styles.formFull} ${styles.statusBanner} ${styles.statusDanger}`}>{errorForm}</p>}
           <div className={styles.formFull}>
@@ -457,11 +457,11 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           <p>La penalización original se conservará en el historial auditado como anulada.</p>
           <label>
             Motivo de anulación
-            <input value={motivoAnulacion} onChange={(e) => setMotivoAnulacion(e.target.value)} required disabled={enviando} />
+            <input name="motivoAnulacionPenalizacion" value={motivoAnulacion} onChange={(e) => setMotivoAnulacion(e.target.value)} required disabled={enviando} />
           </label>
           <label>
             Referencia de acta de anulación
-            <input value={actaAnulacion} onChange={(e) => setActaAnulacion(e.target.value)} required disabled={enviando} />
+            <input name="referenciaActaAnulacion" value={actaAnulacion} onChange={(e) => setActaAnulacion(e.target.value)} required disabled={enviando} />
           </label>
           {errorAnulacion && <p role="alert">{errorAnulacion}</p>}
           <button type="button" disabled={enviando} onClick={() => void confirmarAnulacion()}>Confirmar anulación</button>{" "}

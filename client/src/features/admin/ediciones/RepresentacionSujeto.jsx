@@ -54,6 +54,7 @@ export function RepresentacionSujeto({ api, edicionId, sujetoId, nombre, valor, 
           <label>
             Representa
             <textarea
+              name="representacionSujeto"
               value={texto}
               maxLength={LARGO_MAXIMO_REPRESENTACION}
               rows={3}

@@ -58,6 +58,7 @@ function ModalidadCalculo({ datos, actualizar, guardando }) {
         <label className={styles.edicionCampo}>
           Modalidad de cálculo
           <select
+            name="modalidadCalculoRubro"
             aria-label="Modalidad de cálculo"
             aria-describedby={id}
             value={datos.modalidadFija}
@@ -75,7 +76,7 @@ function ModalidadCalculo({ datos, actualizar, guardando }) {
       </p>
       {modalidadCalculo === "FIJO_INDIVIDUAL" && datos.tipoSujeto === "PERSONA" && (
         <label>
-          <input type="checkbox" checked={!!datos.reinaInfantil} disabled={guardando}
+          <input name="reinaInfantil" type="checkbox" checked={!!datos.reinaInfantil} disabled={guardando}
             onChange={(evento) => actualizar("reinaInfantil", evento.target.checked)} />
           Reina Infantil: usar el mejor promedio de uno o dos trajes
         </label>
@@ -850,6 +851,7 @@ function FilaRubro({
           <label className={styles.tipoEnLinea}>
             <span>Puntúa</span>
             <select
+              name={`tipoSujeto_${rubro.id}`}
               value={rubro.tipoSujeto}
               disabled={guardando}
               aria-label={`Puntúa ${rubro.nombre}`}
@@ -882,6 +884,7 @@ function FilaRubro({
             <label key={esp.id} className={controles.chip}>
               <input
                 type="checkbox"
+                name={`especialidadRubro_${rubro.id}_${esp.id}`}
                 checked={marcadas.includes(esp.id)}
                 disabled={!editable || guardando || (tieneHijos && !marcadas.includes(esp.id))}
                 onChange={() => alAlternarEspecialidad(rubro, esp.id)}
@@ -986,6 +989,7 @@ function EditarRubroModal({
           Nombre del rubro
           <input
             ref={nombreRef}
+            name="nombreRubroEdicion"
             value={datos.nombre}
             required
             autoComplete="off"
@@ -998,6 +1002,7 @@ function EditarRubroModal({
           <label className={styles.edicionCampo}>
             Qué se puntúa
             <select
+              name="tipoSujetoEdicion"
               aria-label="Qué se puntúa"
               aria-describedby={idAyudaTipo}
               value={datos.tipoSujeto}
@@ -1012,6 +1017,7 @@ function EditarRubroModal({
           <label className={styles.edicionCampo}>
             Categoría
             <select
+              name="categoriaRubroEdicion"
               value={datos.categoriaId}
               disabled={guardando}
               onChange={(evento) => actualizar("categoriaId", evento.target.value)}
@@ -1025,6 +1031,7 @@ function EditarRubroModal({
           <label className={`${styles.edicionCampo} ${styles.edicionAyudaAncho}`}>
             Rubro padre (opcional)
             <select
+              name="padreRubroEdicion"
               value={datos.padreId}
               disabled={guardando}
               onChange={(evento) => actualizar("padreId", evento.target.value)}
@@ -1089,6 +1096,7 @@ function EditarRubroModal({
             Máximo de nominados por comparsa
             <input
               type="number"
+              name="nominadosMaximosPorComparsaEdicion"
               min="1"
               step="1"
               inputMode="numeric"
@@ -1105,6 +1113,7 @@ function EditarRubroModal({
             Puestos premiados
             <input
               type="number"
+              name="puestosPremiadosEdicion"
               min="1"
               max="10"
               step="1"
@@ -1139,6 +1148,7 @@ function EditarRubroModal({
                     <label key={especialidad.id} className={controles.chip}>
                       <input
                         type="checkbox"
+                        name={`especialidadEdicion_${especialidad.id}`}
                         checked={datos.especialidadIds.includes(especialidad.id)}
                         onChange={() => alternarEspecialidad(especialidad.id)}
                       />
@@ -1364,6 +1374,7 @@ function FormularioRubro({ es2027, destino, todosLosRubros = [], especialidades,
               <label key={esp.id} className={controles.chip}>
                 <input
                   type="checkbox"
+                  name={`especialidadNuevoRubro_${esp.id}`}
                   checked={datos.especialidadIds.includes(esp.id)}
                   onChange={() => alternarEspecialidad(esp.id)}
                 />

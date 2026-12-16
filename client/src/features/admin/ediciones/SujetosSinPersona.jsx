@@ -134,7 +134,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
         <form onSubmit={agregar} aria-busy={guardando} className={styles.inlineActions}>
           <label>
             Persona
-            <select value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
+            <select name="participanteGrupoId" value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
               <option value="">Elegí una persona</option>
               {disponibles.map((p) => (
                 <option key={p.id} value={p.id}>{p.nombreCompleto}</option>
@@ -212,6 +212,7 @@ function RubrosDeGrupo({
             <label key={rubro.id} className={styles.chipLabel}>
               <input
                 type="checkbox"
+                name={`grupoRubro_${sujeto.id}_${rubro.id}`}
                 checked={asociado}
                 disabled={!puedeAsociarGrupo || guardandoAsociacion || !alAlternarRubroGrupo || bloqueadoGenerada}
                 onChange={() => alAlternarRubroGrupo(sujeto, rubro)}
@@ -359,7 +360,7 @@ export function SujetosSinPersona({
                 >
                   <label>
                     Nuevo nombre
-                    <input value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
+                    <input name="nuevoNombreSujeto" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
                   </label>
                   <Button type="submit" variant="primary" disabled={guardando}>Guardar nombre</Button>
                   <Button variant="secondary" disabled={guardando} onClick={() => setEditandoId(null)}>Cancelar</Button>
@@ -431,7 +432,7 @@ export function SujetosSinPersona({
         <form onSubmit={agregar} aria-busy={guardando} className={styles.formIntegrante}>
           <label>
             Tipo
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
+            <select name="tipoSujeto" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
               {TIPOS_SIN_PERSONA.map((t) => (
                 <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
               ))}
@@ -439,7 +440,7 @@ export function SujetosSinPersona({
           </label>
           <label>
             Nombre
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
+            <input name="nombreSujeto" value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
           </label>
           <Button type="submit" variant="primary" disabled={guardando}>Agregar</Button>
         </form>

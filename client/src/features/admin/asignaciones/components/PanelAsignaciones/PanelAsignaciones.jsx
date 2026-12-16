@@ -35,7 +35,7 @@ function Selector({ etiqueta, valor, onChange, opciones, placeholder }) {
   return (
     <label className={styles.campo}>
       {etiqueta}
-      <select className={styles.select} value={valor} onChange={(evento) => onChange(evento.target.value)}>
+      <select name={etiqueta} className={styles.select} value={valor} onChange={(evento) => onChange(evento.target.value)}>
         {placeholder && <option value="">{placeholder}</option>}
         {opciones.map((opcion) => (
           <option key={opcion.value} value={opcion.value}>
@@ -277,7 +277,7 @@ export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
           <div className="admin-filtros">
             <label>
               Evento
-              <select value={edicionEnVista} onChange={(evento) => cambiarEdicion(evento.target.value)}>
+              <select name="eventoFiltro" value={edicionEnVista} onChange={(evento) => cambiarEdicion(evento.target.value)}>
                 {ediciones.map((edicion) => (
                   <option key={edicion.id} value={edicion.id}>
                     {etiquetaEdicion(edicion)}
@@ -287,7 +287,7 @@ export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
             </label>
             <label>
               Noche en vista
-              <select value={nocheEnVista} onChange={(evento) => setNocheSeleccionada(evento.target.value)}>
+              <select name="nocheFiltro" value={nocheEnVista} onChange={(evento) => setNocheSeleccionada(evento.target.value)}>
                 <option value="">Todas</option>
                 {opcionesNoche.map((opcion) => (
                   <option key={opcion.value} value={opcion.value}>

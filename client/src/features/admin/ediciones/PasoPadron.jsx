@@ -865,6 +865,7 @@ function EditarParticipanteModal({ participante, gruposRubros, integrantes, guar
           Nombre del participante
           <input
             ref={nombreRef}
+            name="nombreParticipante"
             required
             autoComplete="off"
             value={nombre}
@@ -887,6 +888,7 @@ function EditarParticipanteModal({ participante, gruposRubros, integrantes, guar
                     <label key={rubro.id} className={controles.chip}>
                       <input
                         type="checkbox"
+                        name={`agregarRubro_${rubro.id}`}
                         checked={yaAsignado || rubrosIds.includes(rubro.id)}
                         disabled={yaAsignado || completo}
                         onChange={() => alternar(rubro.id)}
@@ -999,6 +1001,7 @@ function PanelComparsa({
                               <label key={rubro.id} className={controles.chip}>
                                 <input
                                   type="checkbox"
+                                  name={`asignacion_${persona.sujetoId}_${rubro.id}`}
                                   checked={(persona.rubros.get(rubro.id) ?? []).length > 0}
                                   disabled={soloLectura || guardando}
                                   onChange={() => alAlternarRubro(persona, rubro)}
@@ -1144,6 +1147,7 @@ function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEn
                   <label key={rubro.id} className={controles.chip}>
                     <input
                       type="checkbox"
+                      name={`rubroNuevoIntegrante_${rubro.id}`}
                       checked={yaAsignado || datos.rubroIds.includes(rubro.id)}
                       disabled={yaAsignado || completo || Boolean(tipoElegido && rubro.tipoSujeto !== tipoElegido)}
                       onChange={() => alternar(rubro.id)}
@@ -1330,6 +1334,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
             Nombre de la comparsa
             <input
               ref={nombreRef}
+              name="nombreComparsa"
               value={nombre}
               required
               autoComplete="off"
@@ -1339,7 +1344,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
           </label>
           <label className={styles.edicionCampo}>
             Categoría de la comparsa
-            <select value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
+            <select name="categoriaComparsa" value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
               <option value="PRIMERA">Primera</option>
               <option value="AGRUPACION">Agrupación</option>
             </select>
@@ -1349,6 +1354,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
         <label className={styles.edicionEstado}>
           <input
             type="checkbox"
+            name="comparsaActiva"
             checked={activa}
             disabled={guardando}
             onChange={(evento) => setActiva(evento.target.checked)}
@@ -1375,6 +1381,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
               <input
                 ref={archivoRef}
                 type="file"
+                name="logoComparsa"
                 accept="image/png,image/jpeg,image/webp"
                 aria-describedby={idAyudaLogo}
                 disabled={guardando}
