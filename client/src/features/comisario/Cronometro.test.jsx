@@ -59,3 +59,24 @@ test("al volver de suspensión recupera los minutos reales y advierte si perdió
     reloj.mockRestore();
   }
 });
+
+test("tolera desfase leve de hasta 5 segundos en marca activa sin mostrar error transitorio", async () => {
+  const reloj = vi.spyOn(Date, "now").mockReturnValue(Date.parse(hora(0)) - 3_000);
+  try {
+    await abrir([{ tipo: "INGRESO", observadaEn: hora(0), version: 1 }]);
+    expect(await screen.findByText("00:00:00")).toBeVisible();
+    expect(screen.queryByText("Revisá el reloj")).toBeNull();
+  } finally {
+    reloj.mockRestore();
+  }
+});
+
+test("muestra Revisá el reloj cuando el desfase supera 5 segundos o la salida antecede al ingreso", async () => {
+  const reloj = vi.spyOn(Date, "now").mockReturnValue(Date.parse(hora(0)) - 10_000);
+  try {
+    await abrir([{ tipo: "INGRESO", observadaEn: hora(0), version: 1 }]);
+    expect(await screen.findByText("Revisá el reloj")).toBeVisible();
+  } finally {
+    reloj.mockRestore();
+  }
+});

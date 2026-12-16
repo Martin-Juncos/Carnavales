@@ -112,3 +112,47 @@ test("Opening an edition keeps the draft editable; publication happens when open
   expect(publicarVersion).toHaveBeenCalledWith("e1", "v1");
   expect(abrirNoche).toHaveBeenCalledWith("e1", "n1", expect.stringMatching(uuidRe));
 });
+
+test("Advierte y exige confirmación adicional al abrir una jornada competitiva mientras otra sigue abierta", async () => {
+  const abrirNoche = vi.fn(async () => ({ ok: true, cuerpo: { nocheId: "n2", estado: "OPEN" } }));
+
+  render(<ConfiguracionEdicion
+    edicion={{
+      id: "e1",
+      nombre: "Carnaval",
+      anio: 2027,
+      estado: "OPEN",
+      version: { id: "v1", numero: 1, estado: "CONGELADA" },
+    }}
+    alVolver={() => {}}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "n1", orden: 1, nombre: "Primera noche", tipo: "COMPETENCIA", estado: "OPEN" },
+            { id: "n2", orden: 2, nombre: "Segunda noche", tipo: "COMPETENCIA", estado: "DRAFT" },
+          ],
+        },
+      }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      abrirNoche,
+    }}
+  />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Planilla y apertura/ }));
+  const secVivo = within(await screen.findByRole("region", { name: "Operación en vivo" }));
+  fireEvent.click(secVivo.getByRole("button", { name: "Abrir Segunda noche" }));
+
+  const modalNoche = within(screen.getByRole("dialog", { name: "Abrir jornada para votación" }));
+  expect(modalNoche.getByRole("alert")).toHaveTextContent(/Primera noche/);
+  const btnConfirmar = modalNoche.getByRole("button", { name: "Confirmar apertura de jornada" });
+  expect(btnConfirmar).toBeDisabled();
+
+  fireEvent.click(modalNoche.getByRole("checkbox", { name: /Confirmo abrir esta jornada mientras otra sigue abierta/ }));
+  expect(btnConfirmar).toBeEnabled();
+  fireEvent.click(btnConfirmar);
+
+  await secVivo.findByText(/Jornada «Segunda noche» abierta para votación/);
+  expect(abrirNoche).toHaveBeenCalledWith("e1", "n2", expect.stringMatching(uuidRe));
+});
