@@ -89,6 +89,8 @@ que no se traten como puntuaciones requeridas (D7).
         "id": "uuid",
         "tipo": "PERSONA",
         "nombre": "Persona Uno",
+        "representacion": null,
+        "integrantes": [],
         "comparsa": { "id": "uuid", "nombre": "Comparsa Uno", "colorPrimario": "#1a73e8" }
       }
     }
@@ -168,6 +170,14 @@ si ya existe una recepción oficial, incluso durante la noche abierta.
 La respuesta incluye la comparsa del sujeto, pero **no** comprueba que esa
 comparsa tenga `orden_presentacion` en la noche: validar el contexto para votar
 pertenece a la recepción de planillas, no a esta lectura.
+
+`sujeto.representacion` es texto o `null`. `sujeto.integrantes` es una lista
+ordenada de nombres, vacía para los sujetos que no son grupos. Se entregan con
+la planilla para que la PWA los conserve sin conexión. No son puntajes y no
+modifican el cálculo. El resumen de la planilla distingue por nombre a los
+sujetos que comparten rubro y comparsa, y permite navegar hasta cada fila.
+Cada voto confirmado sigue siendo inmutable, incluso en el borrador local;
+«Seguir revisando» solo cierra el diálogo de cierre.
 
 `fila_planilla` sigue siendo un catálogo compartido por edición, versión y
 especialidad. La selección por noche limita ese catálogo después de la

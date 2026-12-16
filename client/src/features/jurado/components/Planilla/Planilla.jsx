@@ -782,8 +782,19 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                   return (
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
-                        <div className={styles.reviewRowTitle}>{nombreRubro}</div>
-                        {participante ? <div className={styles.reviewRowParticipant}>{participante}</div> : null}
+                        <button type="button" className={styles.reviewRowTitle}
+                          onClick={() => irAFila(f.id, f.sujeto.comparsa.nombre)}>
+                          {nombreRubro}
+                          {participante ? ` (${participante})` : ""}
+                        </button>
+                        {f.sujeto.representacion ? (
+                          <div className={styles.reviewRowParticipant}>{f.sujeto.representacion}</div>
+                        ) : null}
+                        {f.sujeto.integrantes?.length ? (
+                          <div className={styles.reviewRowParticipant}>
+                            Integrantes: {f.sujeto.integrantes.join(", ")}
+                          </div>
+                        ) : null}
                       </div>
                       {esHeredada ? (
                         <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado</span>
@@ -901,6 +912,10 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 const logoComparsa = comparsaCatalogo.get(sujeto.comparsa.id)?.logoDataUrl ?? sujeto.comparsa.logoDataUrl ?? null;
                 const nombreRubro = etiquetaRubro(rubro);
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
+                const detallesSujeto = [
+                  sujeto.representacion,
+                  sujeto.integrantes?.length ? `Integrantes: ${sujeto.integrantes.join(", ")}` : null,
+                ].filter(Boolean);
                 const hayAnterior = indiceFilaActual > 0;
                 const idxComparsa = comparsasOrdenadas.findIndex((g) => g.nombre === comparsaSeleccionada?.nombre);
                 const haySiguienteEnComparsa = indiceFilaActual < filasDeComparsa.length - 1;
@@ -921,6 +936,9 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                             <span className={styles.participantName}>{participante}</span>
                           </>
                         ) : null}
+                        {detallesSujeto.map((texto) => (
+                          <div key={texto} className={styles.reviewRowParticipant}>{texto}</div>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -1192,7 +1210,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             </ul>
             <div className={styles.modalFooter}>
               <button type="button" className={styles.btnSecondary} disabled={escribiendo} onClick={() => setRevisar(false)}>
-                Volver a editar
+                Seguir revisando
               </button>
               <button
                 type="button"

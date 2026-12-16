@@ -69,11 +69,56 @@ async function abrir() {
   fireEvent.click(await screen.findByRole("button", { name: /Primera noche.*Vestuario/ }));
 }
 
+test("el resumen distingue sujetos con el mismo rubro y navega a la fila concreta sin exponer puntajes", async () => {
+  const conDetalles = {
+    ...planilla,
+    filas: [
+      fila("1", "Realización"), fila("2", "Realización"),
+      fila("3", "Traje", true, "Comparsa", "Persona"),
+    ],
+  };
+  conDetalles.filas[0].sujeto = { nombre: "Carro 1: Templo del Sol", comparsa: { nombre: "Comparsa" },
+    integrantes: ["Ana", "Beto"], representacion: "Carro propio" };
+  conDetalles.filas[1].sujeto = { nombre: "Carro 2: Barcaza Dorada", comparsa: { nombre: "Comparsa" },
+    integrantes: [], representacion: null };
+  entorno(conDetalles).montar();
+  await abrir();
+  await puntuarEnGrupo(await buscarGrupo(/Realización/), 4);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  const resumen = screen.getByRole("button", { name: /^Realización \(Carro 1: Templo del Sol\)$/ });
+  expect(resumen).toBeVisible();
+  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Realización \(Carro 2: Barcaza Dorada\)$/ })).toBeVisible();
+  expect(screen.getAllByText("Sin puntuar")).toHaveLength(2);
+  fireEvent.click(resumen);
+  expect(screen.getByText("Evaluación")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeVisible();
+});
+
+test("una nota confirmada no se puede volver a puntuar", async () => {
+  const filas = [fila("1", "Traje"), fila("2", "Tocado")];
+  entorno({ ...planilla, filas }).montar();
+  await abrir();
+  const grupo = await buscarGrupo(/Traje/);
+  await puntuarEnGrupo(grupo, 5);
+  fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+  await puntuarEnGrupo(await buscarGrupo(/Tocado/), 3);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  expect(screen.getByRole("button", { name: /^Traje \(Persona\)$/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /^Traje \(Persona\)$/ }));
+  expect(within(await buscarGrupo(/Traje/)).queryByRole("button", { name: /^3$/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
+  const modal = await screen.findByRole("dialog");
+  expect(within(modal).getByRole("button", { name: "Seguir revisando" })).toBeVisible();
+});
+
 async function buscarGrupo(rubroRegex) {
   return screen.findByRole("group", { name: rubroRegex });
 }
 
-async function puntuarEnGrupo(grupo, valor) {
+async function puntuarEnGrupo(grupo, valor, nombre = null) {
   const etiqueta = valor === 0 ? /No se presentó/ : new RegExp(`^${valor}$`);
   fireEvent.click(within(grupo).getByRole("button", { name: etiqueta }));
   const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });

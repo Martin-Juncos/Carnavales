@@ -135,6 +135,18 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           [asignacion.edicion_id, versionId, asignacion.especialidad_id, ...(configurada ? [asignacion.noche_id] : [])],
         )
       : { rows: [] };
+    const sujetosConDetalle = [...new Set(filas.rows.map((f) => f.sujeto_id))];
+    const detalles = sujetosConDetalle.length
+      ? await client.query(
+          `SELECT s.id, s.representacion,
+                  (SELECT string_agg(p.nombre_completo, ', ' ORDER BY p.nombre_completo)
+                     FROM integrante_grupo ig JOIN participante p ON p.id = ig.participante_id
+                    WHERE ig.sujeto_id = s.id) AS integrantes
+             FROM sujeto_evaluable s WHERE s.id = ANY($1::uuid[])`,
+          [sujetosConDetalle],
+        )
+      : { rows: [] };
+    const detallePorSujeto = new Map(detalles.rows.map((d) => [d.id, d]));
     if (dispositivoId) {
       if (!suplencia || !receptiva || !filas.rowCount) {
         throw new ErrorAsignacion("planilla_no_receptiva", "La planilla no se puede abrir para editar.");
@@ -207,6 +219,8 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           id: fila.sujeto_id,
           tipo: fila.tipo_sujeto,
           nombre: fila.sujeto_nombre ?? fila.participante_nombre,
+          representacion: detallePorSujeto.get(fila.sujeto_id)?.representacion ?? null,
+          integrantes: (detallePorSujeto.get(fila.sujeto_id)?.integrantes ?? "").split(", ").filter(Boolean),
           comparsa: {
             id: fila.comparsa_id,
             nombre: fila.comparsa_nombre,

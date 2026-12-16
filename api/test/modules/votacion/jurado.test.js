@@ -1264,6 +1264,23 @@ test("named activation and first device claim have exactly one winner", { skip }
   });
 });
 
+test("la planilla expone representación e integrantes del sujeto sin votos", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await abrirParaRecepcion(pool);
+    await conServidor(pool, async (base) => {
+      const detalle = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(detalle.status, 200);
+      const filas = (await detalle.json()).filas;
+      for (const fila of filas) {
+        assert.equal(fila.sujeto.representacion, null);
+        assert.deepEqual(fila.sujeto.integrantes, []);
+        assert.equal(Object.hasOwn(fila, "puntaje"), false);
+      }
+    });
+  });
+});
+
 test("recibir y reenviar simultáneamente devuelve el mismo acuse sin puntajes y no duplica el voto", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

@@ -961,6 +961,12 @@
 }
 
 .reviewRowTitle {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  text-align: left;
   font-size: var(--font-size-xs);
   font-weight: 700;
   color: var(--color-admin-muted);
