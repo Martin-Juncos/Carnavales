@@ -32,8 +32,11 @@ anuladas (con detalle de anulación cuando corresponde).
   `0,50` pts/min.
 - `EXCESO_SHOW_BATERIA`: `minutos` entero `> 0` y `rubroVersionId` evaluable de
   la versión vigente → `0,50` pts/min descontados de ese rubro en P6C.
-  Un rubro padre con hijos evaluables no se ofrece ni se acepta: no recibe
-  puntuación manual y el descuento no se le aplica (`409 rubro_penalizacion_invalido`).
+  Un padre evaluable, como Batería, puede recibir el descuento aunque su
+  puntaje se calcule a partir de sus hijos. Esto no habilita puntuación manual
+  del padre. La API rechaza rubros no evaluables o ajenos a la versión vigente
+  (`409 rubro_penalizacion_invalido`). La interfaz prioriza Batería sin
+  preseleccionarla; exige elegir el rubro y lo identifica en la confirmación.
 - `MINIMO_INTEGRANTES`: sin `minutos` ni `rubroVersionId` → `puntosDescuento = 0`
   e `impidePremiosComparsa = true` (mantiene premios individuales).
 
@@ -90,3 +93,12 @@ registro activo del mismo tipo para el mismo incidente, incluso desde otra
 versión, devuelve `409 incidente_ya_penalizado`. Dos incidentes distintos pueden
 tener igual tipo. Alta, listado y anulación devuelven `informeId`, `informeVersion`
 e `incidenteId` cuando hay vínculo. La anulación conserva el vínculo y el acta.
+
+En una edición abierta, «Registrar penalización desde este incidente» prepara
+el formulario para la noche, comparsa, versión e incidente de una pasada
+programada. No registra una sanción. Los informes no contienen tipo ni minutos
+estructurados: solo se sugieren valores editables para descripciones explícitas
+como «Retraso de ingreso de 6 minutos» o «Exceso en show de batería: 4 minutos».
+Ante ambigüedad, el Escribano los completa. El formulario advierte sobre
+vínculos previos, incluso de otras versiones. La tabla identifica la versión
+original, el número y la descripción; el UUID se conserva como detalle técnico.

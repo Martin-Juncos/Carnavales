@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "../../PanelEscribano.module.css";
@@ -15,7 +15,23 @@ function formatearPuntos(valor) {
   return `${Number(valor).toFixed(2).replace(".", ",")} pts`;
 }
 
+// Solo sugerir si toda la descripción coincide con un tipo y una duración explícitos.
+function sugerencia(descripcion) {
+  const texto = descripcion.trim().replace(/\s+/g, " ").toLowerCase();
+  if (texto === etiquetasTipo.MINIMO_INTEGRANTES.toLowerCase()) return { tipo: "MINIMO_INTEGRANTES" };
+  const partes = texto.match(/^(.+?)(?: de |: )([1-9]\d{0,3}) (?:minutos?|min)\.?$/);
+  if (!partes) return null;
+  const tipo = Object.keys(etiquetasTipo).find(codigo =>
+    codigo !== "MINIMO_INTEGRANTES" && etiquetasTipo[codigo].toLowerCase() === partes[1]);
+  return tipo ? { tipo, minutos: partes[2] } : null;
+}
+
+function esBateria(rubro) {
+  return /^(?:show de )?bater[ií]a$/i.test(rubro.nombre.trim());
+}
+
 function describirEfecto(tipo, minutosTexto) {
+  if (!tipo) return "Seleccioná el tipo de penalización para calcular el efecto.";
   if (tipo === "MINIMO_INTEGRANTES") {
     return "Sin descuento numérico · Impide premios de comparsa (mantiene individuales).";
   }
@@ -72,6 +88,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const [nocheId, setNocheId] = useState("");
   const [comparsaId, setComparsaId] = useState("");
   const [origen, setOrigen] = useState("");
+  const selectorTipo = useRef(null);
   const [tipo, setTipo] = useState("RETRASO_INGRESO");
   const [minutos, setMinutos] = useState("1");
   const [rubroVersionId, setRubroVersionId] = useState("");
@@ -104,7 +121,6 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       const primeraNoche = resCtx.cuerpo.noches[0];
       setNocheId((actual) => actual || primeraNoche?.id || "");
       setComparsaId((actual) => actual || primeraNoche?.comparsas[0]?.id || "");
-      setRubroVersionId((actual) => actual || resCtx.cuerpo.rubros[0]?.id || "");
     }).catch(() => {
       if (vigente) setErrorCarga("No se pudieron consultar las penalizaciones de la edición.");
     });
@@ -115,22 +131,55 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const cerrada = estadoEdicion === "CLOSED";
   const abierta = estadoEdicion === "OPEN";
   const noches = contexto?.noches ?? [];
-  const rubros = contexto?.rubros ?? [];
-  const nocheActual = noches.find((n) => n.id === nocheId) ?? noches[0];
+  const rubros = [...(contexto?.rubros ?? [])].sort((a, b) => Number(esBateria(b)) - Number(esBateria(a)));
+  const rubro = rubros.find(r => r.id === rubroVersionId);
+  const nocheActual = noches.find((n) => n.id === nocheId);
   const comparsas = nocheActual?.comparsas ?? [];
   const informes = contexto?.informes ?? [];
-  const pasadaId = comparsas.find(c => c.id === comparsaId)?.pasadaId;
-  const opciones = informes.filter(i => i.nocheId === nocheId).flatMap(informe => {
-    const detalle = informe.pasadas.find(p => p.pasada.id === pasadaId);
-    return (detalle?.incidentes ?? []).map(i => ({
+  const comparsa = comparsas.find(c => c.id === comparsaId);
+  const incidentes = informes.flatMap(informe => informe.pasadas.flatMap(({ pasada, incidentes }) =>
+    incidentes.map(i => ({
+      nocheId: informe.nocheId, pasadaId: pasada.id,
       clave: `${informe.id}:${i.operacionId}`, informeId: informe.id, incidenteId: i.operacionId,
       texto: `Informe v${informe.version} · #${i.version} · ${i.descripcion}`,
-    }));
-  });
+    }))));
+  const referencias = new Map(incidentes.map(i => [i.clave, i.texto]));
+  const opciones = incidentes.filter(i => i.nocheId === nocheId && i.pasadaId === comparsa?.pasadaId);
   const seleccion = opciones.find(o => o.clave === origen);
+  const vinculadas = seleccion ? items.filter(p => p.incidenteId === seleccion.incidenteId) : [];
+  const destinoInvalido = !comparsa || (origen && !seleccion) || (tipo === "EXCESO_SHOW_BATERIA" && !rubro);
+
+  function cambiarTipo(nuevoTipo) {
+    setTipo(nuevoTipo);
+    setMinutos("");
+    setRubroVersionId("");
+    setErrorForm("");
+  }
+
+  function registrarDesdePasada(informe, pasadaId) {
+    const noche = noches.find(n => n.id === informe.nocheId);
+    const destino = noche?.comparsas.find(c => c.pasadaId === pasadaId);
+    if (!destino) return null;
+    return incidente => {
+      const propuesta = sugerencia(incidente.descripcion);
+      setNocheId(noche.id);
+      setComparsaId(destino.id);
+      setOrigen(`${informe.id}:${incidente.operacionId}`);
+      cambiarTipo(propuesta?.tipo ?? "");
+      setMinutos(propuesta?.minutos ?? "");
+      setMotivo("");
+      setReferenciaActa("");
+      selectorTipo.current?.focus();
+    };
+  }
+
+  function cambiarOrigen(nuevoOrigen) {
+    if (origen) cambiarTipo("");
+    setOrigen(nuevoOrigen);
+  }
 
   function cambiarNoche(nuevoId) {
-    setOrigen("");
+    cambiarOrigen("");
     setNocheId(nuevoId);
     const encontrada = noches.find((n) => n.id === nuevoId);
     setComparsaId(encontrada?.comparsas[0]?.id ?? "");
@@ -145,8 +194,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setErrorForm("Revisá el incidente seleccionado antes de continuar.");
       return;
     }
-    if (!nocheId || !comparsaId || !motivoLimpio || !actaLimpia) {
-      setErrorForm("Completá noche, comparsa, motivo y referencia de acta.");
+    if (!comparsa || !tipo || !motivoLimpio || !actaLimpia) {
+      setErrorForm("Completá noche, comparsa, tipo, motivo y referencia de acta.");
       return;
     }
     const payload = {
@@ -164,7 +213,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setErrorForm("Los minutos deben ser un número entero entre 1 y 9999.");
       return;
     }
-    if (tipo === "EXCESO_SHOW_BATERIA" && !rubroVersionId) {
+    if (tipo === "EXCESO_SHOW_BATERIA" && !rubro) {
       setErrorForm("Seleccioná el rubro correspondiente al show de batería.");
       return;
     }
@@ -173,7 +222,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   }
 
   async function confirmarRegistro() {
-    if (enviando || !pendienteRegistro) return;
+    if (enviando || !pendienteRegistro || destinoInvalido) return;
     setEnviando(true);
     setErrorModalRegistro("");
     try {
@@ -185,6 +234,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setItems((prev) => [res.cuerpo, ...(prev ?? []).filter((x) => x.id !== res.cuerpo.id)]);
       setPendienteRegistro(null);
       setErrorModalRegistro("");
+      setMinutos("");
+      setRubroVersionId("");
       setMotivo("");
       setReferenciaActa("");
       setOrigen("");
@@ -240,7 +291,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
 
   return (
     <div className={styles.stageBody}>
-      <InformesComisario informes={informes} penalizaciones={items} />
+      <InformesComisario informes={informes} penalizaciones={items}
+        registrarDesdePasada={abierta && !enviando ? registrarDesdePasada : undefined} />
       {cerrada && <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Las penalizaciones quedaron congeladas por el cierre total.</p>}
       {!cerrada && !abierta && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>La edición todavía no está abierta para registrar penalizaciones.</p>}
 
@@ -250,28 +302,37 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
         <form onSubmit={prepararRegistro} className={styles.formGrid}>
           <label>
             Noche
-            <select value={nocheId} onChange={(e) => cambiarNoche(e.target.value)} disabled={enviando}>
+            <select value={nocheActual?.id ?? ""} onChange={(e) => cambiarNoche(e.target.value)} disabled={enviando}>
+              {!nocheActual && <option value="">Seleccionar noche...</option>}
               {noches.map((n) => <option key={n.id} value={n.id}>{n.nombre}</option>)}
             </select>
           </label>
           <label>
             Comparsa
-            <select value={comparsaId} onChange={(e) => { setComparsaId(e.target.value); setOrigen(""); }} disabled={enviando}>
+            <select value={comparsa?.id ?? ""} onChange={(e) => { setComparsaId(e.target.value); cambiarOrigen(""); }} disabled={enviando}>
+              {!comparsa && <option value="">Seleccionar comparsa...</option>}
               {comparsas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
           </label>
           {!!opciones.length && (
             <label className={styles.formFull}>
               Incidente del informe (opcional)
-              <select value={origen} onChange={e => setOrigen(e.target.value)} disabled={enviando}>
+              <select value={origen} onChange={e => cambiarOrigen(e.target.value)} disabled={enviando}>
                 <option value="">Solo referencia de acta</option>
                 {opciones.map(o => <option key={o.clave} value={o.clave}>{o.texto}</option>)}
               </select>
             </label>
           )}
+          {vinculadas.length > 0 && (
+            <p role="status" className={`${styles.formFull} ${styles.statusBanner} ${styles.statusWarn}`}>
+              Este incidente ya tiene penalizaciones vinculadas: {vinculadas.map(p =>
+                `${p.referenciaActa} (${p.estado.toLowerCase()})`).join(", ")}.
+            </p>
+          )}
           <label>
             Tipo
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={enviando}>
+            <select ref={selectorTipo} value={tipo} required onChange={(e) => cambiarTipo(e.target.value)} disabled={enviando}>
+              <option value="">Seleccionar tipo...</option>
               {Object.entries(etiquetasTipo).map(([codigo, nombre]) => (
                 <option key={codigo} value={codigo}>{nombre}</option>
               ))}
@@ -286,7 +347,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           {tipo === "EXCESO_SHOW_BATERIA" && (
             <label>
               Rubro afectado
-              <select value={rubroVersionId} onChange={(e) => setRubroVersionId(e.target.value)} disabled={enviando}>
+              <select value={rubro?.id ?? ""} required onChange={(e) => setRubroVersionId(e.target.value)} disabled={enviando}>
+                <option value="">Seleccionar rubro afectado...</option>
                 {rubros.map((r) => <option key={r.id} value={r.id}>{r.codigo} · {r.nombre}</option>)}
               </select>
             </label>
@@ -333,7 +395,9 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
                   <td>
                     <div>{item.motivo}</div>
                     <small>{item.referenciaActa}</small>
-                    {item.informeId && <div><small>Informe v{item.informeVersion} · Incidente {item.incidenteId}</small></div>}
+                    {item.informeId && <div><small title={item.incidenteId}>
+                      {referencias.get(`${item.informeId}:${item.incidenteId}`) ?? `Informe v${item.informeVersion} · Incidente no disponible`}
+                    </small></div>}
                     {item.anulacion && (
                       <div><small>Anulación: {item.anulacion.motivo} ({item.anulacion.referenciaActa})</small></div>
                     )}
@@ -376,11 +440,14 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
             <strong>{comparsas.find((c) => c.id === pendienteRegistro.comparsaId)?.nombre}</strong>{" "}
             en <strong>{nocheActual?.nombre}</strong>.
           </p>
+          {pendienteRegistro.minutos && <p>Minutos: <strong>{pendienteRegistro.minutos}</strong></p>}
+          {pendienteRegistro.rubroVersionId && rubro && <p>Rubro afectado: <strong>{rubro.codigo} · {rubro.nombre}</strong></p>}
           <p>{describirEfecto(pendienteRegistro.tipo, pendienteRegistro.minutos)}</p>
           <p>Acta: <strong>{pendienteRegistro.referenciaActa}</strong></p>
           {seleccion && <p>{seleccion.texto}</p>}
           {errorModalRegistro && <p role="alert">{errorModalRegistro}</p>}
-          <button type="button" disabled={enviando} onClick={() => void confirmarRegistro()}>Confirmar penalización</button>{" "}
+          {destinoInvalido && <p role="alert">El destino cambió. Cancelá y revisá la penalización.</p>}
+          <button type="button" disabled={enviando || Boolean(destinoInvalido)} onClick={() => void confirmarRegistro()}>Confirmar penalización</button>{" "}
           <button type="button" disabled={enviando} onClick={() => { setErrorModalRegistro(""); setPendienteRegistro(null); }}>Cancelar</button>
         </Modal>
       )}
