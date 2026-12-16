@@ -154,6 +154,35 @@ async function pedir(base, ruta, { metodo = "GET", usuario = admin, cuerpo } = {
 
 const base0 = `/${edicion}/versiones/${version}`;
 
+test("participación en bloque: rechaza filas ajenas sin cambios y conserva exclusiones al regenerar", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await padron(pool);
+    await rubros(pool);
+    await conServidor(appPlanilla(pool), async base => {
+      const generar = () => pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      await generar();
+      const listar = async () => (await pedir(base, `${base0}/planilla`)).cuerpo.items;
+      const ids = (await listar()).map(f => f.id);
+      assert.equal(ids.length, 2);
+      const guardar = (filaIds, usuario = admin, excluida = true) => pedir(base, `${base0}/participacion`, {
+        metodo: "PUT", usuario, cuerpo: { filaIds, excluida },
+      });
+      assert.equal((await guardar(ids, null)).status, 401);
+      assert.equal((await guardar(ids, jurado)).status, 403);
+      assert.equal((await guardar([])).status, 400);
+      assert.equal((await guardar([...ids, version])).status, 409);
+      assert.ok((await listar()).every(f => !f.excluida));
+      assert.equal((await guardar(ids)).cuerpo.actualizadas, 2);
+      assert.equal((await guardar(ids)).cuerpo.actualizadas, 0);
+      await generar();
+      assert.ok((await listar()).every(f => f.excluida));
+      assert.equal((await guardar(ids, admin, false)).cuerpo.actualizadas, 2);
+      assert.ok((await listar()).every(f => !f.excluida));
+    });
+  });
+});
+
 test("las parejas se nominan por rubro sin cruces automáticos ni pérdida de filas anteriores", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

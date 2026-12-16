@@ -6,6 +6,7 @@ import {
   actualizarFilaPlanilla,
   eliminarNominacion,
   generarPlanilla,
+  guardarParticipacion,
   listarPlanilla,
   listarVersiones,
   nominarSujeto,
@@ -114,6 +115,10 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
 
   router.post(`${base}/planilla/generar`, json, ruta(async (request, response) => {
     response.status(200).json(await generarPlanilla(pool, parametros(request)));
+  }));
+
+  router.put(`${base}/participacion`, json, ruta(async (request, response) => {
+    response.json(await guardarParticipacion(pool, { ...parametros(request), datos: request.body }));
   }));
 
   router.post(`${base}/rubros/:rubroId/nominaciones`, json, ruta(async (request, response) => {

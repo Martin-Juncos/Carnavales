@@ -251,6 +251,38 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
   });
 }
 
+// Una casilla puede abarcar varios subrubros y especialidades. Se guardan juntos.
+export async function guardarParticipacion(pool, { edicionId, versionId, actorId, datos }) {
+  const { filaIds, excluida } = datos ?? {};
+  if (!Array.isArray(filaIds) || !filaIds.length || filaIds.length > 1000
+      || filaIds.some(id => typeof id !== "string" || !patronUuid.test(id))
+      || typeof excluida !== "boolean") {
+    throw new ErrorConfiguracion("participacion_invalida", "Indicá filas válidas y si deben excluirse.");
+  }
+  return transaccion(pool, async client => {
+    await client.query("SELECT id FROM version_reglamento WHERE id=$1 AND edicion_id=$2 FOR UPDATE", [versionId, edicionId]);
+    await exigirVersionBorrador(client, edicionId, versionId);
+    const { rows } = await client.query(
+      `SELECT f.id FROM fila_planilla f JOIN rubro_version r ON r.id=f.rubro_version_id
+        WHERE r.version_id=$1 AND f.edicion_id=$2 AND f.id=ANY($3::uuid[])
+        ORDER BY f.id FOR UPDATE OF f`, [versionId, edicionId, filaIds],
+    );
+    if (rows.length !== filaIds.length) {
+      throw new ErrorConfiguracion("filas_fuera_de_contexto", "La planilla cambió. Volvé a cargar la participación.");
+    }
+    const cambios = await client.query(
+      `UPDATE fila_planilla SET excluida=$1 WHERE id=ANY($2::uuid[]) AND excluida<>$1 RETURNING id`,
+      [excluida, filaIds],
+    );
+    for (const fila of cambios.rows) {
+      await registrarAuditoria(client, {
+        actorId, edicionId, operacion: "fila_planilla_actualizada", entidadTipo: "fila_planilla", entidadId: fila.id,
+      });
+    }
+    return { actualizadas: cambios.rowCount };
+  });
+}
+
 // Nunca se borra una fila generada: se excluye. La condición evaluable se hereda del rubro.
 export async function actualizarFilaPlanilla(pool, { edicionId, versionId, filaId, actorId, datos }) {
   const cambios = {};
