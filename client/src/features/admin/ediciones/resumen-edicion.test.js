@@ -21,8 +21,8 @@ describe("estadosDePasos", () => {
       rubros: 2, rubrosSinEspecialidad: 0,
     });
 
-    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "pendiente", "bloqueado"]);
-    expect(progresoDeEdicion(pasos)).toEqual({ completos: 2, total: 5 });
+    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "bloqueado"]);
+    expect(progresoDeEdicion(pasos)).toEqual({ completos: 2, total: 4 });
   });
 
   it("el paso de reglamento queda completo antes de publicarlo si sus rubros están configurados", () => {
@@ -31,7 +31,7 @@ describe("estadosDePasos", () => {
       rubros: 2, rubrosSinEspecialidad: 0,
     });
 
-    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "pendiente", "bloqueado"]);
+    expect(estados(pasos)).toEqual(["completo", "completo", "en_curso", "bloqueado"]);
   });
 
   it("no completa la configuración del reglamento si falta una especialidad o no hay rubros", () => {
@@ -54,7 +54,7 @@ describe("estadosDePasos", () => {
       planilla: 12,
     });
 
-    expect(estados(pasos)).toEqual(["completo", "completo", "completo", "completo", "en_curso"]);
+    expect(estados(pasos)).toEqual(["completo", "completo", "completo", "en_curso"]);
   });
 
   it("la participación queda pendiente mientras la versión tenga la planilla vacía", () => {
@@ -63,9 +63,9 @@ describe("estadosDePasos", () => {
       planilla: 0,
     });
 
-    expect(pasos[3].id).toBe("participacion");
-    expect(pasos[3].estado).toBe("en_curso");
-    expect(pasos[4].estado).toBe("bloqueado");
+    expect(pasos[2].id).toBe("comparsas");
+    expect(pasos[2].estado).toBe("en_curso");
+    expect(pasos[3].estado).toBe("bloqueado");
   });
 
   it("una edición abierta o cerrada tiene la planilla y apertura completa", () => {
@@ -73,7 +73,7 @@ describe("estadosDePasos", () => {
       estado: "OPEN", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
     });
 
-    expect(progresoDeEdicion(pasos)).toEqual({ completos: 5, total: 5 });
+    expect(progresoDeEdicion(pasos)).toEqual({ completos: 4, total: 4 });
   });
 });
 

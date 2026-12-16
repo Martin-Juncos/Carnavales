@@ -2,7 +2,12 @@
 // los controla la migración 0012; este módulo traduce esos errores y registra auditoría.
 // Las filas se editan aunque la versión esté publicada, hasta la apertura de la primera noche (H11).
 
-import { ErrorConfiguracion, exigirEdicion, normalizarBooleano } from "../ediciones/configuracion-edicion.js";
+import {
+  ErrorConfiguracion,
+  exigirEdicion,
+  normalizarBooleano,
+  normalizarNombre,
+} from "../ediciones/configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -248,6 +253,239 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
       [fila.id],
     );
     return filaAPlanilla(creada);
+  });
+}
+
+function normalizarCandidatura(datos) {
+  if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
+    throw new ErrorConfiguracion("candidatura_invalida", "La fila de candidatura no tiene un formato válido.");
+  }
+  const rubroIds = datos.rubroIds;
+  if (!Array.isArray(rubroIds) || rubroIds.length > 100
+      || rubroIds.some(id => typeof id !== "string" || !patronUuid.test(id))
+      || new Set(rubroIds.map(id => id.toLowerCase())).size !== rubroIds.length) {
+    throw new ErrorConfiguracion("candidatura_invalida", "Las competencias deben ser una lista válida y sin repetidos.");
+  }
+  const sujeto = datos?.sujeto;
+  const tipos = new Set([
+    "PERSONA", "PAREJA", "GRUPO", "TRAJE", "CARRO", "CARROZA_REINA",
+    "BATERIA", "BANDA_MUSICAL", "TEMA_INEDITO",
+  ]);
+  if (sujeto?.sujetoId !== undefined) {
+    if (typeof sujeto.sujetoId !== "string" || !patronUuid.test(sujeto.sujetoId)
+        || Object.keys(sujeto).length !== 1 || !rubroIds.length) {
+      throw new ErrorConfiguracion("candidatura_invalida", "La selección del sujeto existente no es válida.");
+    }
+    return {
+      sujetoId: sujeto.sujetoId,
+      sujetoTipo: null,
+      persona: null,
+      nombre: null,
+      representacion: null,
+      integrantes: [],
+      rubroIds,
+    };
+  }
+  if (!sujeto || !tipos.has(sujeto.tipoSujeto)) {
+    throw new ErrorConfiguracion("candidatura_invalida", "Indicá un tipo de participante válido.");
+  }
+  const representacion = sujeto.representacion == null ? null
+    : typeof sujeto.representacion === "string" ? sujeto.representacion.trim() || null : undefined;
+  if (representacion === undefined || (representacion && representacion.length > 1000)) {
+    throw new ErrorConfiguracion("candidatura_invalida", "La representación debe ser texto de hasta 1000 caracteres.");
+  }
+  let persona = null;
+  let nombre = null;
+  if (sujeto.tipoSujeto === "PERSONA") {
+    if (sujeto.participanteId !== undefined) {
+      if (typeof sujeto.participanteId !== "string" || !patronUuid.test(sujeto.participanteId)) {
+        throw new ErrorConfiguracion("candidatura_invalida", "Seleccioná una persona válida del padrón.");
+      }
+      persona = { id: sujeto.participanteId };
+    } else {
+      persona = {
+        nombreCompleto: normalizarNombre(sujeto.nombreCompleto),
+        esMenor: sujeto.esMenor === undefined ? false : normalizarBooleano(sujeto.esMenor, "candidatura_invalida"),
+      };
+    }
+  } else {
+    nombre = normalizarNombre(sujeto.nombre);
+  }
+  let integrantes = [];
+  if (sujeto.tipoSujeto === "GRUPO") {
+    if (!Array.isArray(sujeto.integrantes) || !sujeto.integrantes.length || sujeto.integrantes.length > 100) {
+      throw new ErrorConfiguracion("candidatura_invalida", "Los integrantes del grupo deben ser una lista de hasta 100 nombres.");
+    }
+    integrantes = sujeto.integrantes.map(normalizarNombre);
+    if (integrantes.some(nombreIntegrante => !nombreIntegrante)
+        || new Set(integrantes.map(n => n.toLocaleLowerCase("es"))).size !== integrantes.length) {
+      throw new ErrorConfiguracion("candidatura_invalida", "Revisá los nombres de los integrantes: deben estar completos y sin repetidos.");
+    }
+  }
+  return { sujetoTipo: sujeto.tipoSujeto, persona, nombre, representacion, integrantes, rubroIds };
+}
+
+// Registra una fila del formulario tipo planilla de forma atómica:
+// persona/sujeto, integrantes de grupo y nominaciones a varias competencias.
+export async function registrarCandidatura(pool, { edicionId, versionId, comparsaId, actorId, datos }) {
+  const candidatura = normalizarCandidatura(datos);
+  return transaccion(pool, async client => {
+    await exigirEdicion(client, edicionId, { proteger: true });
+    await client.query(
+      "SELECT id FROM version_reglamento WHERE id=$1 AND edicion_id=$2 FOR UPDATE",
+      [versionId, edicionId],
+    );
+    await exigirVersionBorrador(client, edicionId, versionId);
+    const { rows: [comparsa] } = await client.query(
+      "SELECT id FROM comparsa WHERE id=$1 AND edicion_id=$2 AND activa FOR UPDATE",
+      [comparsaId, edicionId],
+    );
+    if (!comparsa) throw new ErrorConfiguracion("comparsa_inexistente", "La comparsa no existe o está inactiva.");
+
+    let sujetoExistente = null;
+    if (candidatura.sujetoId) {
+      const { rows: [existente] } = await client.query(
+        `SELECT id,tipo_sujeto,participante_id,nombre,representacion
+           FROM sujeto_evaluable
+          WHERE id=$1 AND edicion_id=$2 AND comparsa_id=$3 AND activo FOR UPDATE`,
+        [candidatura.sujetoId, edicionId, comparsaId],
+      );
+      if (!existente) {
+        throw new ErrorConfiguracion("sujeto_no_corresponde", "El sujeto no pertenece a la comparsa seleccionada.");
+      }
+      sujetoExistente = existente;
+      candidatura.sujetoTipo = existente.tipo_sujeto;
+    }
+    let rubros = [];
+    if (!candidatura.rubroIds.length && !candidatura.sujetoId) {
+      const { rowCount } = await client.query(
+        `SELECT 1 FROM rubro_version rv
+          WHERE rv.version_id=$1 AND rv.edicion_id=$2 AND rv.tipo_sujeto=$3
+            AND (rv.tipo_rubro='NOMINATIVO' OR rv.tipo_rubro IS NULL)
+            AND rv.tipo_sujeto NOT IN ('PERSONA','PAREJA','GRUPO')
+            AND NOT EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id=rv.id)
+          LIMIT 1`,
+        [versionId, edicionId, candidatura.sujetoTipo],
+      );
+      if (!rowCount) {
+        throw new ErrorConfiguracion("candidatura_invalida", "Seleccioná al menos una competencia para esta fila.");
+      }
+    }
+    if (candidatura.rubroIds.length) {
+      const { rows } = await client.query(
+        `SELECT rv.id, rv.tipo_sujeto, rv.tipo_rubro,
+                array_remove(array_agg(DISTINCT re.especialidad_id), NULL) AS especialidad_ids,
+                EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id=rv.id) AS tiene_hijos
+           FROM rubro_version rv
+           LEFT JOIN rubro_especialidad re ON re.rubro_version_id=rv.id
+          WHERE rv.id=ANY($1::uuid[]) AND rv.version_id=$2 AND rv.edicion_id=$3
+          GROUP BY rv.id ORDER BY rv.orden`,
+        [candidatura.rubroIds, versionId, edicionId],
+      );
+      if (rows.length !== candidatura.rubroIds.length) {
+        throw new ErrorConfiguracion("rubros_fuera_de_contexto", "Una o más competencias no pertenecen al borrador actual.");
+      }
+      rubros = rows;
+      const admiteNominacion = candidatura.sujetoTipo === "PERSONA"
+        || candidatura.sujetoTipo === "PAREJA" || candidatura.sujetoTipo === "GRUPO";
+      for (const rubro of rows) {
+        if (rubro.tipo_sujeto !== candidatura.sujetoTipo || rubro.tiene_hijos
+            || !(rubro.tipo_rubro === "ALEATORIO"
+              || (admiteNominacion && ["NOMINATIVO", null].includes(rubro.tipo_rubro)))) {
+          throw new ErrorConfiguracion("rubro_no_nominable", "Una competencia seleccionada no admite este tipo de nominación.");
+        }
+        if (!rubro.especialidad_ids.length) {
+          throw new ErrorConfiguracion("rubro_sin_especialidad", "Asigná una especialidad a cada competencia antes de cargar participantes.");
+        }
+      }
+    }
+
+    let participanteId = sujetoExistente?.participante_id ?? candidatura.persona?.id ?? null;
+    if (candidatura.persona && !participanteId) {
+      const { rows: [participante] } = await client.query(
+        `INSERT INTO participante (edicion_id,nombre_completo,es_menor)
+         VALUES ($1,$2,$3) RETURNING id`,
+        [edicionId, candidatura.persona.nombreCompleto, candidatura.persona.esMenor],
+      );
+      participanteId = participante.id;
+      await registrarAuditoria(client, {
+        actorId, edicionId, operacion: "participante_creado",
+        entidadTipo: "participante", entidadId: participanteId,
+      });
+    } else if (participanteId) {
+      const { rowCount } = await client.query(
+        "SELECT 1 FROM participante WHERE id=$1 AND edicion_id=$2 AND activo FOR SHARE",
+        [participanteId, edicionId],
+      );
+      if (!rowCount) throw new ErrorConfiguracion("participante_inexistente", "La persona seleccionada no está activa en el padrón.");
+    }
+
+    const sujeto = sujetoExistente ?? (await client.query(
+      `INSERT INTO sujeto_evaluable
+        (edicion_id,comparsa_id,tipo_sujeto,participante_id,nombre,representacion)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING id,tipo_sujeto,participante_id,nombre,representacion`,
+      [edicionId, comparsaId, candidatura.sujetoTipo, participanteId, candidatura.nombre, candidatura.representacion],
+    )).rows[0];
+    let participanteNombre = null;
+    if (participanteId) {
+      const { rows: [participante] } = await client.query(
+        "SELECT nombre_completo FROM participante WHERE id=$1 AND edicion_id=$2",
+        [participanteId, edicionId],
+      );
+      participanteNombre = participante.nombre_completo;
+    }
+    if (!sujetoExistente) {
+      await registrarAuditoria(client, {
+        actorId, edicionId, operacion: "sujeto_creado",
+        entidadTipo: "sujeto_evaluable", entidadId: sujeto.id,
+      });
+    }
+    for (const nombreIntegrante of candidatura.integrantes) {
+      const { rows: [integrante] } = await client.query(
+        `INSERT INTO participante (edicion_id,nombre_completo) VALUES ($1,$2) RETURNING id`,
+        [edicionId, nombreIntegrante],
+      );
+      await client.query(
+        "INSERT INTO integrante_grupo (edicion_id,sujeto_id,participante_id) VALUES ($1,$2,$3)",
+        [edicionId, sujeto.id, integrante.id],
+      );
+      await registrarAuditoria(client, {
+        actorId, edicionId, operacion: "participante_creado",
+        entidadTipo: "participante", entidadId: integrante.id,
+      });
+      await registrarAuditoria(client, {
+        actorId, edicionId, operacion: "integrante_grupo_agregado",
+        entidadTipo: "sujeto_evaluable", entidadId: sujeto.id,
+      });
+    }
+
+    let filasCreadas = 0;
+    for (const rubro of rubros) {
+      for (const especialidadId of rubro.especialidad_ids) {
+        const { rows: [fila] } = await client.query(
+          `INSERT INTO fila_planilla (edicion_id,rubro_version_id,sujeto_id,especialidad_id,origen,orden)
+           VALUES ($1,$2,$3,$4,'MANUAL',
+             COALESCE((SELECT max(orden) FROM fila_planilla WHERE rubro_version_id=$2 AND especialidad_id=$4),0)+1)
+           RETURNING id`,
+          [edicionId, rubro.id, sujeto.id, especialidadId],
+        );
+        await registrarAuditoria(client, {
+          actorId, edicionId, operacion: "nominacion_creada",
+          entidadTipo: "fila_planilla", entidadId: fila.id,
+        });
+        filasCreadas += 1;
+      }
+    }
+    return {
+      sujeto: {
+        id: sujeto.id, tipoSujeto: sujeto.tipo_sujeto,
+        participanteId: sujeto.participante_id, participanteNombre, nombre: sujeto.nombre,
+        representacion: sujeto.representacion,
+      },
+      nominaciones: rubros.map(r => r.id),
+      filasCreadas,
+    };
   });
 }
 

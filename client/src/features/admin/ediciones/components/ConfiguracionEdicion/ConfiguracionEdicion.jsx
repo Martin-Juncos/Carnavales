@@ -3,7 +3,6 @@ import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import { Button } from "../../../../../components/Button/Button.jsx";
 import { PasoReglamento } from "../../PasoReglamento.jsx";
 import { PasoPadron } from "../../PasoPadron.jsx";
-import { PasoParticipacion } from "../../PasoParticipacion.jsx";
 import { PasoPlanillaYHabilitacion } from "../../PasoPlanillaYHabilitacion.jsx";
 import { crearClientePlanillasNoche } from "../../api/planillas-noche-api.js";
 import {
@@ -172,7 +171,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             {soloLectura
               ? "La votación completa está cerrada; la configuración queda en solo lectura."
               : congelado
-                ? "El reglamento y las comparsas están congelados; gestioná las jornadas pendientes desde el paso 5."
+                ? "El reglamento y las comparsas están congelados; gestioná las jornadas pendientes desde el paso 4."
                 : estadoActual === "OPEN"
                   ? "La operación está habilitada. Completá el reglamento y las planillas antes de abrir la primera jornada."
                   : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
@@ -327,23 +326,8 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       )}
 
       {pasoActivo === "comparsas" && (
-        <PasoPadron
-          edicion={edicion}
-          versionActiva={versionActiva}
-          api={api}
-          soloLectura={soloLectura || congelado}
-        />
-      )}
-
-      {pasoActivo === "participacion" && (
-        <PasoParticipacion
-          key={versionActiva?.id}
-          especialidades={especialidades}
-          edicion={edicion}
-          versionActiva={versionActiva}
-          api={api}
-          soloLectura={soloLectura || congelado}
-        />
+        <PasoPadron key={versionActiva?.id} edicion={edicion} versionActiva={versionActiva}
+          api={api} especialidades={especialidades} soloLectura={soloLectura || congelado} />
       )}
 
       {pasoActivo === "habilitacion" && (

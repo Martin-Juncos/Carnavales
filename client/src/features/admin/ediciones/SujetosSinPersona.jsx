@@ -229,6 +229,7 @@ function RubrosDeGrupo({
 // Alta, renombrado y baja de los sujetos con nombre de una comparsa. Las personas se cargan
 // en la lista de integrantes; aquí solo aparecen los sujetos que no son personas.
 export function SujetosSinPersona({
+  permitirAlta = true,
   edicion,
   comparsa,
   api,
@@ -428,7 +429,7 @@ export function SujetosSinPersona({
         </ul>
       )}
 
-      {!soloLectura && (
+      {permitirAlta && !soloLectura && (
         <form onSubmit={agregar} aria-busy={guardando} className={styles.formIntegrante}>
           <label>
             Tipo

@@ -20,18 +20,12 @@ export const PASOS_EDICION = [
   {
     id: "comparsas",
     numero: 3,
-    etiqueta: "Comparsas y figuras",
-    descripcion: "Cargá las comparsas y los participantes de los rubros nominativos.",
-  },
-  {
-    id: "participacion",
-    numero: 4,
-    etiqueta: "Participación por comparsa",
-    descripcion: "Marcá en qué rubros compite cada comparsa y cargá los nominados de cada rubro.",
+    etiqueta: "Comparsas y figuras, participantes y competencias",
+    descripcion: "Elegí una comparsa y cargá sus participantes, grupos y elementos con sus competencias.",
   },
   {
     id: "habilitacion",
-    numero: 5,
+    numero: 4,
     etiqueta: "Planilla y apertura",
     descripcion: "Sincronizá las planillas, definí el orden de pasada de cada jornada y abrí la votación.",
   },
@@ -62,8 +56,7 @@ export function estadosDePasos({
   const cumplidos = [
     noches > 0 && especialidades > 0,
     rubros > 0 && rubrosSinEspecialidad === 0 && (!exigirModalidad || rubrosSinModalidad === 0),
-    comparsas > 0,
-    participacionCumplida,
+    comparsas > 0 && participacionCumplida,
     abierta,
   ];
   const primerIncompleto = cumplidos.indexOf(false);

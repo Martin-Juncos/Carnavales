@@ -233,6 +233,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/participacion`, {
         metodo: "PUT", cuerpo,
       }),
+    registrarCandidatura: (edicionId, versionId, comparsaId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/candidaturas`, {
+        metodo: "POST", cuerpo,
+      }),
     listarPlanillaVersion: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/planilla`, {
         metodo: "GET", cache: "no-store", signal,

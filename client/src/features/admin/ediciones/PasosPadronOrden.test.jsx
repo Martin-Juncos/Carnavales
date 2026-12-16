@@ -65,6 +65,8 @@ test("Etapa 3 (Comparsas y figuras) creates a comparsa and assigns a participant
         },
       }),
       listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filasPlanilla } }),
+      listarParticipantes: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [] } }),
       crearComparsa,
       actualizarComparsa,
       crearParticipante,
@@ -95,21 +97,11 @@ test("Etapa 3 (Comparsas y figuras) creates a comparsa and assigns a participant
     nombre: "Aramí del Sur", categoria: "AGRUPACION", activa: false,
   }));
 
-  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Aramí del Sur" }));
-  const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Aramí del Sur" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Aramí del Sur" }));
-  // Solo aparecen los rubros que evalúan a una persona (Reina de Comparsa), no Batería.
-  const rubrosDeSofia = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
-  expect(rubrosDeSofia.queryByRole("checkbox", { name: "Batería" })).toBeNull();
-
-  fireEvent.change(secParticipantes.getByLabelText("Nombre del integrante"), { target: { value: "Sofía Pérez" } });
-  fireEvent.click(rubrosDeSofia.getByRole("checkbox", { name: "Reina de Comparsa" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Guardar integrante" }));
-
-  expect(await secParticipantes.findByText("Sofía Pérez")).toBeVisible();
-  expect(crearParticipante).toHaveBeenCalledWith("e1", { nombreCompleto: "Sofía Pérez", esMenor: false, activo: true });
-  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "PERSONA", participanteId: "p1" });
-  expect(nominarEnRubro).toHaveBeenCalledWith("e1", "v1", "r-reina", { sujetoId: "s1", especialidadId: "esp1" });
+  expect(secComparsas.queryByRole("button", { name: /Participantes de/ })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Carga de participantes de Aramí del Sur" })).toBeNull();
+  expect(crearParticipante).not.toHaveBeenCalled();
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
+  expect(nominarEnRubro).not.toHaveBeenCalled();
 });
 
 test("Etapa 4 (Operación en vivo) permite ordenar comparsas de una jornada DRAFT inline y guarda tras confirmar en modal", async () => {
@@ -332,6 +324,8 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
         },
       }),
       listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarParticipantes: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [] } }),
       actualizarRubro,
       crearParticipante: vi.fn(),
       crearSujetoComparsa: vi.fn(),
@@ -340,19 +334,15 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
   />);
 
   fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
-  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
-  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Ita Vera" }));
-
-  const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Ita Vera" }));
-  expect(await secParticipantes.findByText(/Primero configurá un rubro de tipo Persona o Pareja/)).toBeVisible();
-  // El reglamento ya no se edita desde este paso: no hay casillas para cambiar el tipo de los rubros.
-  expect(secParticipantes.queryByRole("group", { name: "Rubros que requieren nombre de participante" })).toBeNull();
-  expect(secParticipantes.queryByRole("button", { name: "Agregar integrante a Ita Vera" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Ita Vera" }));
+  const carga = within(await screen.findByRole("region", { name: "Carga de participantes de Ita Vera" }));
+  expect(carga.getByRole("heading", { name: "Cargar participantes y elementos" })).toBeVisible();
+  expect(carga.queryByRole("option", { name: "Persona" })).toBeNull();
   expect(actualizarRubro).not.toHaveBeenCalled();
 });
 
-test("Etapa 3 allows assigning the same participant to multiple rubros without creating duplicates", async () => {
-  let filasPlanilla = [];
+test("el alta unificada no usa operaciones parciales de participante y nominación", async () => {
+  const filasPlanilla = [];
   const crearParticipante = vi.fn(async (_e, cuerpo) => ({
     ok: true,
     cuerpo: { ...cuerpo, id: "p-ana", activo: true },
@@ -398,6 +388,8 @@ test("Etapa 3 allows assigning the same participant to multiple rubros without c
         },
       }),
       listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: filasPlanilla } }),
+      listarParticipantes: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [] } }),
       crearParticipante,
       crearSujetoComparsa,
       nominarEnRubro,
@@ -405,30 +397,12 @@ test("Etapa 3 allows assigning the same participant to multiple rubros without c
   />);
 
   fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
-  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
-  fireEvent.click(secComparsas.getByRole("button", { name: "Participantes de Poramba" }));
-
-  const secParticipantes = within(await screen.findByRole("region", { name: "Participantes de Poramba" }));
-  // Un solo nombre; los tres rubros se marcan en el mismo alta.
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Agregar integrante a Poramba" }));
-  fireEvent.change(secParticipantes.getByLabelText("Nombre del integrante"), { target: { value: "Ana Gómez" } });
-  const rubrosDeAna = within(secParticipantes.getByRole("group", { name: "Rubros en los que está nominado" }));
-  fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Reina de Comparsas" }));
-  fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Reina del Carnaval" }));
-  fireEvent.click(rubrosDeAna.getByRole("checkbox", { name: "Mejor Traje Femenino" }));
-  fireEvent.click(secParticipantes.getByRole("button", { name: "Guardar integrante" }));
-
-  const grupoAna = within(await secParticipantes.findByRole("group", { name: "Rubros de Ana Gómez" }));
-  expect(grupoAna.getByRole("checkbox", { name: "Reina de Comparsas" })).toBeChecked();
-  expect(grupoAna.getByRole("checkbox", { name: "Reina del Carnaval" })).toBeChecked();
-  expect(grupoAna.getByRole("checkbox", { name: "Mejor Traje Femenino" })).toBeChecked();
-
-  expect(crearParticipante).toHaveBeenCalledTimes(1);
-  expect(crearSujetoComparsa).toHaveBeenCalledTimes(1);
-  expect(nominarEnRubro).toHaveBeenCalledTimes(3);
-  expect(nominarEnRubro).toHaveBeenNthCalledWith(1, "e1", "v1", "r1", { sujetoId: "s-ana", especialidadId: "esp1" });
-  expect(nominarEnRubro).toHaveBeenNthCalledWith(2, "e1", "v1", "r2", { sujetoId: "s-ana", especialidadId: "esp1" });
-  expect(nominarEnRubro).toHaveBeenNthCalledWith(3, "e1", "v1", "r3", { sujetoId: "s-ana", especialidadId: "esp1" });
+  fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
+  const carga = within(await screen.findByRole("region", { name: "Carga de participantes de Poramba" }));
+  expect(carga.getByRole("heading", { name: "Cargar participantes y elementos" })).toBeVisible();
+  expect(crearParticipante).not.toHaveBeenCalled();
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
+  expect(nominarEnRubro).not.toHaveBeenCalled();
 });
 
 test("Etapa 3 permite elegir y actualizar el colorPrimario de una comparsa", async () => {

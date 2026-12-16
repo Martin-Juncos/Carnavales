@@ -3,6 +3,7 @@ import { Modal } from "../../../components/Modal/Modal.jsx";
 import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
+import { PasoParticipacion } from "./PasoParticipacion.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 import { IdentidadPareja } from "./IdentidadPareja.jsx";
 import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
@@ -39,7 +40,7 @@ function cupoDeRubro(rubro) {
 }
 
 // Personas y parejas comparten la asignación explícita de rubros.
-export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
+export function PasoPadron({ edicion, versionActiva, api, soloLectura, especialidades = [] }) {
   const idComparsas = useId();
 
   const [comparsas, setComparsas] = useState(null);
@@ -232,7 +233,8 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       });
       if (res.ok) {
         setComparsas((prev) => [...(prev ?? []), res.cuerpo]);
-        avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» agregada. Abrila para cargar sus integrantes.`);
+        setComparsaActivaId(res.cuerpo.id);
+        avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» agregada. Cargá sus participantes y competencias en esta etapa.`);
         return true;
       }
       avisar("comparsas", res.cuerpo?.mensaje ?? "No se pudo crear la comparsa.", "error");
@@ -569,7 +571,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         ) : (
           <ul className={styles.comparsas}>
             {comparsas.map((comparsa) => {
-              const abierta = comparsa.id === comparsaActivaId;
+              const abierta = comparsa.activa !== false && comparsa.id === comparsaActivaId;
               const integrantes = integrantesDe(comparsa);
               const faltaReina = trajes.length > 0 && trajes.every((r) => nominadosEnRubro(integrantes, r.id) === 0);
               const faltantes = rubrosFiguras.filter((r) => !r.trajeReina && nominadosEnRubro(integrantes, r.id) === 0).length
@@ -633,7 +635,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                           Eliminar
                         </button>
                       )}
-                      <button
+                      {comparsa.activa !== false && <button
                         type="button"
                         className={abierta ? styles.botonAbierto : styles.botonAbrir}
                         aria-label={`Participantes de ${comparsa.nombre}`}
@@ -644,12 +646,19 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                         <svg className={styles.chevron} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                           <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
-                      </button>
+                      </button>}
                     </div>
                   </div>
 
-                  {abierta && (
+                  {abierta && <>
+                    <PasoParticipacion edicion={edicion} comparsa={comparsa} api={api}
+                      revision={recargaPlanilla}
+                      versionActiva={versionActiva} especialidades={especialidades} soloLectura={soloLectura}
+                      alActualizar={() => setRecargaPlanilla(n => n + 1)} />
+                    <details>
+                    <summary>Corregir nombres, representaciones e integrantes</summary>
                     <PanelComparsa
+                      key={recargaPlanilla}
                       edicion={edicion}
                       comparsa={comparsa}
                       api={api}
@@ -662,14 +671,16 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       representaciones={representaciones}
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
-                      alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
                       alEditarParticipante={(persona) => setParticipanteAEditar(persona)}
                       rubrosGrupo={rubrosGrupo}
                       filasGrupo={filasGrupoDe(comparsa)}
                       puedeAsociarGrupo={!soloLectura && Boolean(versionId) && typeof api.nominarEnRubro === "function"}
                       alAlternarRubroGrupo={(sujeto, rubro) => alternarRubroGrupo(comparsa, sujeto, rubro)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
-                      alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
+                      alGuardarRepresentacion={(sujetoId, texto) => {
+                        setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }));
+                        setRecargaPlanilla(n => n + 1);
+                      }}
                       alCambiarPareja={(sujetoId, nombre) => {
                         setSujetosPorComparsa((previos) => ({
                           ...previos,
@@ -679,7 +690,8 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                         setRecargaPlanilla((n) => n + 1);
                       }}
                     />
-                  )}
+                    </details>
+                  </>}
                 </li>
               );
             })}
@@ -916,7 +928,7 @@ function PanelComparsa({
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const hayParejas = gruposRubros.some((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PAREJA"))
     || integrantes.some((p) => p.tipoSujeto === "PAREJA");
-  const puedeAgregar = !soloLectura && typeof api.crearParticipante === "function" && typeof api.nominarEnRubro === "function";
+  const puedeAgregar = Boolean(alAgregarIntegrante);
 
   return (
     <section aria-labelledby={idTitulo} className={styles.panel}>
@@ -1034,6 +1046,7 @@ function PanelComparsa({
 
       <div className={styles.bloque}>
         <SujetosSinPersona
+          permitirAlta={false}
           edicion={edicion}
           comparsa={comparsa}
           api={api}

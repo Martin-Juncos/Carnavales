@@ -23,6 +23,25 @@ test("envía JSON con cookies del mismo origen y devuelve estado y cuerpo", asyn
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { twoFactorRedirect: true } });
 });
 
+test("registra una candidatura por fila con POST al contexto de edición, versión y comparsa", async () => {
+  const llamadas = [];
+  const api = crearClienteApi(async (ruta, opciones) => {
+    llamadas.push({ ruta, opciones });
+    return respuesta(201, { filasCreadas: 2 });
+  });
+  const cuerpo = {
+    sujeto: { tipoSujeto: "PERSONA", nombreCompleto: "Ana Pérez", esMenor: false },
+    rubroIds: ["r1", "r2"],
+  };
+
+  const resultado = await api.registrarCandidatura("e/1", "v 2", "c#3", cuerpo);
+
+  assert.equal(llamadas[0].ruta, "/api/admin/ediciones/e%2F1/versiones/v%202/comparsas/c%233/candidaturas");
+  assert.equal(llamadas[0].opciones.method, "POST");
+  assert.deepEqual(JSON.parse(llamadas[0].opciones.body), cuerpo);
+  assert.deepEqual(resultado, { ok: true, status: 201, cuerpo: { filasCreadas: 2 } });
+});
+
 test("aplicar plantilla Goya hace POST con cuerpo vacío a la ruta de la versión", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {

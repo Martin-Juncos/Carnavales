@@ -105,19 +105,18 @@ test("ConfiguracionEdicion renders 5 clear stages and lets the admin prepare she
     }}
   />);
 
-  // Exactamente 5 etapas en el stepper
+  // La carga de participantes se integra con la configuración de comparsas.
   const stepper = within(screen.getByRole("navigation", { name: "Etapas de la edición" }));
-  expect(stepper.getAllByRole("button")).toHaveLength(5);
+  expect(stepper.getAllByRole("button")).toHaveLength(4);
   expect(stepper.getByRole("button", { name: /Noches y especialidades/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Categorías y rubros/ })).toBeVisible();
-  expect(stepper.getByRole("button", { name: /Comparsas y figuras/ })).toBeVisible();
-  expect(stepper.getByRole("button", { name: /Participación por comparsa/ })).toBeVisible();
+  expect(stepper.getByRole("button", { name: /Comparsas y figuras, participantes y competencias/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));
   expect(await screen.findByText(/Aplicá la plantilla Goya o cargá los rubros/)).toBeVisible();
 
-  // Paso 5 unificado: preparar tras confirmación explícita y abrir sin botón separado de publicar
+  // Paso 4: preparar tras confirmación explícita y abrir sin botón separado de publicar
   fireEvent.click(stepper.getByRole("button", { name: /Planilla y apertura/ }));
   const secFinal = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
   expect(secFinal.getByText("Prepará las planillas, revisá qué falta y abrí la votación cuando esté todo listo.")).toBeVisible();
