@@ -130,8 +130,8 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 ## Plantilla Goya (editable)
 
 `POST /api/admin/ediciones/:edicionId/versiones/:versionId/plantilla-goya` precarga
-en **una sola transacción** el catálogo de referencia tomado del reglamento de
-Goya (base provisional `D1`) y del Excel de premiaciones. Está montada dentro de
+en **una sola transacción** el catálogo de referencia del proyecto de reglamento
+Goya 2027 (`GOYA_PROYECTO_2027_V1`). Está montada dentro de
 `crearRutasAdminReglamento`: exige sesión de `ADMINISTRADOR`, valida los UUID de
 ruta y toma la identidad del actor de `request.usuario.id`, nunca del cuerpo.
 El cuerpo es `{}` y su contenido se ignora. Implementación:
@@ -144,7 +144,7 @@ rubros, categorías, escala y especialidades descritas más arriba.
 | Estado previo | Respuesta |
 | --- | --- |
 | `version_reglamento.estado <> 'BORRADOR'` | `409 { error: "version_no_borrador" }` |
-| `version_reglamento.fuente = 'GOYA_BASE_V1'` | `200 { aplicada: false, razon: "ya_aplicada", resumen }`; no escribe nada |
+| Fuente `GOYA_PROYECTO_2027_V1` o `GOYA_BASE_V1` | `200 { aplicada: false, razon: "ya_aplicada", resumen }`; conserva el catálogo y el formato del resumen de su versión |
 | Primera aplicación con categorías o rubros existentes | `409 { error: "plantilla_no_vacia" }` |
 | Primera aplicación en borrador sin categorías ni rubros | `200 { aplicada: true, resumen }` |
 | Fallo durante la carga | Se revierte todo; error traducido con los códigos existentes (p. ej. `409 codigo_existente`), sin SQL ni stack traces |
@@ -155,11 +155,14 @@ Ejemplo con las tres especialidades de referencia:
 {
   "aplicada": true,
   "resumen": {
-    "categorias": 3,
-    "rubrosGenerales": 8,
-    "subrubros": 23,
-    "premiaciones": 24,
-    "adicionales": 9,
+    "categorias": 4,
+    "rubrosGenerales": 7,
+    "subrubros": 24,
+    "individuales": 13,
+    "aleatorios": 8,
+    "infantiles": 9,
+    "premiaciones": 32,
+    "adicionales": 0,
     "especialidades": 3
   }
 }
@@ -173,30 +176,26 @@ concurrentes.
 
 **Qué carga:**
 
-- Categorías: «Rubros generales» (orden 1), «Premiaciones individuales» (orden 2)
-  y «A revisar» (orden 3).
-- Ocho rubros generales raíz (`FIJO_GENERAL`, `sumaAComparsa: true`,
-  `permiteNoPresentado: true`, `puestosPremiados: 1`, `tipoRubro: null`):
-  Vestuario, Coreografía, Música, Carro Alegórico, Carroza de Reina, Tema
-  Inédito, Batería y Puesta en Escena. Salvo la última, tienen subrubros
-  (`padre_id`, sin modalidad propia; 23 en total, incluida Armonía). Los tipos
-  son `COMPARSA` salvo carro, carroza, batería y tema, cuyas raíces e hijos usan `CARRO`,
-  `CARROZA_REINA`, `BATERIA` y `TEMA_INEDITO`. Los códigos son slugs estables
-  en español y el orden es único y correlativo dentro de la versión.
-- Veintidós competencias individuales (24 puestos) de tipo `ALEATORIO` /
-  `tipoRubro: 'ALEATORIO'`, sin aporte a comparsa y con cupo de 1 por
-  comparsa; «Reina del carnaval» tiene `puestosPremiados: 3` y el resto `1`.
-- Nueve rubros del reglamento aportado que no figuran en el Excel, en la
-  categoría «A revisar», con valores provisionales `ALEATORIO` y cupo 4. No
-  adjudican nada automáticamente: el administrador debe decidir si son premios
-  derivados o competencias separadas antes de publicar.
+- «Rubros fijos generales»: Diseño e Interpretación, Carro Alegórico, Carroza
+  de Reina, Coreografía, Grupo Musical, Tema Inédito y Batería. Las siete
+  raíces `FIJO_GENERAL` suman a comparsa. Sus 24 hojas tienen 36 vínculos
+  según las tablas del proyecto, 12 por especialidad. Puesta en escena es
+  parte de Coreografía; Grupo Musical se evalúa sobre `BANDA_MUSICAL`.
+- «Rubros fijos individuales»: 13 `FIJO_INDIVIDUAL` nominativos con aporte
+  a comparsa. Comisión de Frente (`GRUPO`) también aparece en Coreografía
+  (`COMPARSA`); el checklist advierte que se revisen ambas evaluaciones.
+- «Rubros aleatorios»: 8 `ALEATORIO` sin aporte a comparsa y con tope de 3
+  por rubro y comparsa. Reina del Carnaval tiene 3 puestos. El tope de cuatro
+  rubros distintos por comparsa no se valida mediante este campo.
+- «Categoría infantil»: 9 raíces con modalidad nula. En 2027 cada una bloquea
+  la publicación hasta que se defina su modalidad. `premiaciones` cuenta los
+  puestos fuera de generales, sin adjudicar resultados.
 - Escala `1..5` (`D22`) solo si la versión no tenía escala; si ya existía, se
   conserva.
-- Especialidades: se reutilizan las existentes de la edición. Solo si no hay
-  ninguna se crean «Coreografía», «Vestuario» y «Música» (R10 deja los nombres
-  oficiales 2027 pendientes). Solo las hojas reciben especialidades: 36 vínculos
-  generales según el Excel y 31 provisionales con Coreografía. Si falta una
-  especialidad por nombre, se usa la primera por orden y se deduplican los vínculos.
+- Especialidades: reutiliza las activas por nombre y completa las faltantes
+  de Baile, Vestuario y Batería. Reconoce Coreografía y Música como equivalentes
+  de Baile y Batería. Las 30 hojas fuera de generales se asocian provisionalmente
+  a Baile para revisión administrativa.
 
 Sin sesión responde `401` y con sesión sin el rol `ADMINISTRADOR`, `403`. La
 auditoría `plantilla_goya_aplicada` se registra en la misma transacción, con el
@@ -254,6 +253,7 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 | --- | --- | --- |
 | `GET` | `/:edicionId/versiones/:versionId/planilla` | Lista las filas con nombres de rubro, comparsa y especialidad. |
 | `POST` | `/:edicionId/versiones/:versionId/planilla/generar` | Crea las filas `GENERADA` de los rubros nominativos. No toca lo existente. |
+| `POST` | `/:edicionId/versiones/:versionId/comparsas/:comparsaId/candidaturas` | Registra sujeto y nominaciones de una fila en una transacción. |
 | `POST` | `/:edicionId/versiones/:versionId/rubros/:rubroId/nominaciones` | Nomina un sujeto en un rubro aleatorio (`{ "sujetoId", "especialidadId" }`). Fila `MANUAL`. |
 | `PATCH` | `/:edicionId/versiones/:versionId/planilla/:filaId` | Cambia `excluida`. Enviar `evaluable` devuelve `400 evaluable_por_rubro`; se configura en el rubro. |
 | `DELETE` | `/:edicionId/versiones/:versionId/planilla/:filaId` | Borra una nominación `MANUAL`. Las generadas se excluyen, no se borran. |
@@ -261,6 +261,20 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - Con la versión publicada, solo se nominan y modifican las filas `MANUAL` (H11); generar o
   excluir filas generadas responde `409 version_no_borrador`.
 - El orden de las filas generadas continúa después de las existentes al regenerar.
+- El alta de candidaturas recibe `{ "sujeto": ..., "rubroIds": [...] }`. Para una
+  persona nueva, `sujeto` contiene `{ "tipoSujeto": "PERSONA", "nombreCompleto",
+  "esMenor" }`; para una existente, `{ "tipoSujeto": "PERSONA",
+  "participanteId" }`. Parejas y otros sujetos con nombre usan
+  `{ "tipoSujeto", "nombre", "representacion" }`; la representación es opcional
+  también para personas. Los grupos nuevos requieren `integrantes: ["Nombre 1", ...]`
+  (entre 1 y 100 nombres distintos por solicitud). Se puede usar `{ "sujetoId" }` para sumar
+  competencias a un sujeto existente de esa comparsa. `rubroIds` es una lista
+  sin duplicados, vacía solo para un elemento nuevo con rubros automáticos.
+  Cada rubro indicado debe ser hoja, coincidir con el tipo de sujeto y
+  tener especialidades configuradas. Se crean filas manuales para sus
+  especialidades asociadas. Los topes y la integridad de las referencias siguen
+  validados por PostgreSQL. Errores de contexto, tipo, cupo o duplicación
+  revierten también los sujetos, participantes y auditoría de esa operación.
 - Un identificador de ruta que no es UUID responde `404` con el código de su recurso.
 - Un nominado es un sujeto distinto: el mismo sujeto en J1 y en J3 cuenta una vez para el tope.
 - Los topes (`nominadosMaximos` por edición y `nominadosMaximosPorComparsa`) se aplican solo a
@@ -277,6 +291,12 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - Códigos nuevos: `fila_inexistente` (404), `padron_congelado`, `sujeto_no_corresponde`,
   `especialidad_no_corresponde`, `nominados_excedidos`, `nominados_comparsa_excedidos`,
   `fila_existente`, `rubro_no_aleatorio`, `solo_manual_se_borra` (409).
+- El alta por fila responde `400 candidatura_invalida`; los conflictos de
+  contexto, sujeto/tipo, rubro, especialidad, cupo o nominación duplicada
+  responden `409` con `rubros_fuera_de_contexto`, `sujeto_no_corresponde`,
+  `rubro_no_nominable`, `rubro_sin_especialidad`, los códigos de cupo o
+  `fila_existente`. Si falla cualquier inserción, la transacción también revierte
+  el participante, sujeto, integrantes y auditoría.
 - `GET /:edicionId/versiones/:versionId/checklist-publicacion` devuelve `publicable`, `bloqueantes`,
   `advertencias` y `resumen`. Bloquea escala inexistente, rubros hoja sin especialidad, rubros padre
   con especialidades directas (`rubro_padre_con_especialidades`), filas nominativas o fijas

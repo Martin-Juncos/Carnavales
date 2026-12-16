@@ -157,16 +157,39 @@
   border-bottom: 1px solid var(--color-jurado-border);
 }
 
-.grupoNombre {
+.grupo button.grupoNombre {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.25rem 0.625rem;
-  min-width: 0;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.grupoNombre[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.grupoNombre:hover span:first-of-type {
+  text-decoration: underline;
+}
+
+.grupoNombre:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 
 .grupo .grupoTitulo,
 .grupo .grupoTituloNeutro {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
@@ -182,6 +205,7 @@
 }
 
 .grupoCantidad {
+  font-weight: 400;
   color: var(--color-admin-muted);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;

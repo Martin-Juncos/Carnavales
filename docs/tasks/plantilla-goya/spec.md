@@ -6,6 +6,17 @@ y flujo visible descrito en la [guía de uso](../../user-guide.md). Este documen
 registra el alcance y las decisiones técnicas tomadas, no aprueba reglas
 reglamentarias.
 
+## Vigente: proyecto Goya 2027
+
+La [precarga 2027](issues/03-proyecto-2027.md) sustituye el catálogo inicial
+para nuevas aplicaciones. Los borradores anteriores se conservan. La guía y el
+contrato enlazados arriba describen el flujo vigente.
+
+---
+
+**Historial de la primera versión (`GOYA_BASE_V1`).** Lo que sigue documenta
+el catálogo anterior, no los valores de la nueva precarga.
+
 ## Problema
 
 La versión de reglamento de una edición 2027 nace vacía. Cargar a mano las
@@ -80,10 +91,11 @@ reglamentaria aprobada:
 - «SIN nota manual» en los subrubros se interpretó como «sin modalidad de
   cálculo propia»: los subrubros son hojas evaluables y se suman al padre,
   según la regla confirmada de ítems padre/hijo.
-- Las especialidades provisionales son Coreografía, Vestuario y Música. Si la
+- Las especialidades provisionales son Coreografía, Vestuario y Batería. Si la
   edición ya tiene especialidades con otros nombres, se reutiliza la primera
-  por `orden` para las que no coincidan por nombre; siempre se puede cambiar
-  después desde la API.
+  por `orden` para las que no coincidan por nombre; los nombres existentes
+  «Música» y «Batería» se consideran equivalentes para mantener la asociación
+  evaluativa. Siempre se puede cambiar después desde la API.
 - En el resumen, `especialidades` es la cantidad de especialidades distintas
   vinculadas. Con las tres de referencia hay 36 vínculos generales según el
   Excel y 31 provisionales en premiaciones y adicionales, solo en hojas.
@@ -102,14 +114,16 @@ reglamentaria aprobada:
 
 `PasoReglamento` ofrece «Aplicar plantilla Goya (base 2026)» solo en borrador,
 con confirmación explícita, recarga de rubros/categorías/escala y aviso de los
-nueve rubros «A revisar». El asistente incorpora el paso «Participación por
-comparsa»: por comparsa se marca en qué rubros compite y se cargan los nombres
-de los nominados (sujetos evaluables), reutilizando las rutas existentes de
-nominaciones y planilla. La casilla «Participa / No compite» se registra
-excluyendo o reactivando en bloque las filas correspondientes tras confirmar.
-Sin filas, la casilla abre la carga manual; para rubros automáticos se debe
-generar primero la planilla. La API sigue siendo la autoridad de
-topes y filas.
+nueve rubros «A revisar». El paso «Comparsas y figuras, participantes y
+competencias» combina la administración de comparsas con una carga tipo
+planilla: por fila se registra o reutiliza el sujeto y se asocian una o más
+competencias mediante `POST .../comparsas/:comparsaId/candidaturas`. La API
+guarda participante, sujeto, integrantes de grupo, nominaciones, filas por
+especialidad y auditoría en una sola transacción. La asignación de especialidad
+se deriva de cada rubro. La planilla de jurado se prepara después desde las
+asignaciones por noche y especialidad. La sección de participación base y
+exclusiones queda disponible para revisar y excluir/restaurar filas existentes.
+Los cupos no se derivan de Excel y los valida la base de datos.
 
 ## Pruebas
 
@@ -117,12 +131,13 @@ topes y filas.
 aplicación y resumen, estructura del catálogo, idempotencia, versión no
 borrador, rollback ante un fallo de inserción, reutilización de especialidades
 y la advertencia del checklist. Usa únicamente `TEST_DATABASE_URL`.
+`api/test/modules/reglamento/planilla.test.js` cubre el guardado transaccional
+de candidaturas, varias competencias y rollback ante una violación de cupo.
 
-En el cliente, `PasoParticipacion.test.jsx` y `PasoReglamentoPlantilla.test.jsx`
-cubren la carga de nominados con la forma real de la API, el cupo, la
-confirmación para generar y quitar filas, la exclusión de filas al marcar
-«No compite» y el botón de plantilla; `client/test/api/cliente-api.test.js`
-verifica el envoltorio HTTP.
+En el cliente, `PasoParticipacion.test.jsx`, `PasoPadronIntegrantes.test.jsx` y
+`PasoReglamentoPlantilla.test.jsx` cubren la carga unificada y la llamada
+transaccional, más la exclusión de filas al marcar «No compite» y el botón de
+plantilla; `client/test/api/cliente-api.test.js` verifica el envoltorio HTTP.
 
 ## Fuera de alcance
 

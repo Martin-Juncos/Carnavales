@@ -92,11 +92,14 @@ async function pedir(base, destino, { metodo = "GET", usuario = admin, cuerpo } 
 }
 
 const resumenEsperado = {
-  categorias: 3,
-  rubrosGenerales: 8,
-  subrubros: 23,
-  premiaciones: 24,
-  adicionales: 9,
+  categorias: 4,
+  rubrosGenerales: 7,
+  subrubros: 24,
+  individuales: 13,
+  aleatorios: 8,
+  infantiles: 9,
+  premiaciones: 32,
+  adicionales: 0,
   especialidades: 3,
 };
 
@@ -122,11 +125,18 @@ test("un ADMINISTRADOR aplica la plantilla y recibe el resumen del catálogo", {
              WHERE operacion = 'plantilla_goya_aplicada' AND entidad_id = $2::text) AS auditorias`,
         [version, version],
       );
-      assert.equal(datos.fuente, "GOYA_BASE_V1");
-      assert.equal(datos.categorias, 3);
-      assert.equal(datos.rubros, 62);
-      assert.equal(datos.subrubros, 23);
-      assert.equal(datos.asociaciones, 36 + 22 + 9);
+      assert.equal(datos.fuente, "GOYA_PROYECTO_2027_V1");
+      assert.equal(datos.categorias, 4);
+      assert.equal(datos.rubros, 61);
+      assert.equal(datos.subrubros, 24);
+      assert.equal(datos.asociaciones, 36 + 30);
+      const { rows } = await pool.query(
+        `SELECT e.nombre, count(*)::int AS votos FROM rubro_version r
+         JOIN rubro_especialidad re ON re.rubro_version_id=r.id
+         JOIN especialidad e ON e.id=re.especialidad_id
+         WHERE r.version_id=$1 AND r.padre_id IS NOT NULL GROUP BY e.nombre`, [version],
+      );
+      assert.deepEqual(Object.fromEntries(rows.map(r => [r.nombre, r.votos])), { Baile: 12, Vestuario: 12, Batería: 12 });
       assert.equal(datos.auditorias, 1);
 
       const { rows: [escala] } = await pool.query(
@@ -159,13 +169,13 @@ test("la plantilla respeta las categorías, los tipos y los puestos del catálog
       const porCodigo = new Map(rows.map((fila) => [fila.codigo, fila]));
       assert.deepEqual(
         [...new Set(rows.map((fila) => fila.categoria))].sort(),
-        ["A revisar", "Premiaciones individuales", "Rubros generales"],
+        ["Categoría infantil", "Rubros aleatorios", "Rubros fijos generales", "Rubros fijos individuales"],
       );
 
-      assert.equal(porCodigo.get("vestuario").modalidad_calculo, "FIJO_GENERAL");
-      assert.equal(porCodigo.get("vestuario").suma_a_comparsa, true);
-      assert.equal(porCodigo.get("vestuario").tipo_sujeto, "COMPARSA");
-      assert.equal(porCodigo.get("vestuario_diseno_general").modalidad_calculo, null);
+      assert.equal(porCodigo.get("diseno_interpretacion").modalidad_calculo, "FIJO_GENERAL");
+      assert.equal(porCodigo.get("comision_de_frente").modalidad_calculo, "FIJO_INDIVIDUAL");
+      assert.equal(porCodigo.get("comision_de_frente").tipo_sujeto, "GRUPO");
+      assert.equal(porCodigo.get("grupo_musical").tipo_sujeto, "BANDA_MUSICAL");
       assert.equal(porCodigo.get("carro_alegorico").tipo_sujeto, "CARRO");
       assert.equal(porCodigo.get("bateria_armonia").tipo_sujeto, "BATERIA");
       assert.equal(rows.some(r => /princesa/i.test(r.nombre)), false);
@@ -173,19 +183,19 @@ test("la plantilla respeta las categorías, los tipos y los puestos del catálog
       assert.equal(porCodigo.get("carroza_reina_impacto_visual").tipo_sujeto, "CARROZA_REINA");
       assert.equal(porCodigo.get("bateria_ecualizacion").tipo_sujeto, "BATERIA");
       assert.equal(porCodigo.get("tema_inedito_letra").tipo_sujeto, "TEMA_INEDITO");
-      assert.equal(porCodigo.get("puesta_en_escena").modalidad_calculo, "FIJO_GENERAL");
+      assert.equal(porCodigo.get("puesta_en_escena").modalidad_calculo, null);
 
       const reina = porCodigo.get("reina_del_carnaval");
       assert.equal(reina.modalidad_calculo, "ALEATORIO");
       assert.equal(reina.tipo_rubro, "ALEATORIO");
       assert.equal(reina.suma_a_comparsa, false);
-      assert.equal(reina.nominados_maximos_por_comparsa, 1);
+      assert.equal(reina.nominados_maximos_por_comparsa, 3);
       assert.equal(reina.puestos_premiados, 3);
       assert.equal(porCodigo.get("pareja_de_baile").tipo_sujeto, "PAREJA");
       assert.equal(porCodigo.get("mejor_traje_femenino").tipo_sujeto, "TRAJE");
       assert.equal(porCodigo.get("mejor_grupo").tipo_sujeto, "GRUPO");
-      assert.equal(porCodigo.get("rubro_aleatorio").nominados_maximos, 4);
-      assert.equal(porCodigo.get("rubro_aleatorio").categoria, "A revisar");
+      assert.equal(porCodigo.has("rubro_aleatorio"), false);
+      assert.equal(rows.filter(r => r.categoria === "Categoría infantil" && r.modalidad_calculo === null).length, 9);
     });
   });
 });
@@ -208,7 +218,7 @@ test("un segundo POST no duplica la plantilla y devuelve ya_aplicada", { skip },
                   WHERE operacion = 'plantilla_goya_aplicada' AND entidad_id = $2::text) AS auditorias`,
         [version, version],
       );
-      assert.equal(datos.rubros, 62);
+      assert.equal(datos.rubros, 61);
       assert.equal(datos.auditorias, 1);
     });
   });
@@ -228,7 +238,7 @@ test("un visitante anónimo y un jurado no pueden aplicar la plantilla", { skip 
         "SELECT fuente FROM version_reglamento WHERE id = $1",
         [version],
       );
-      assert.notEqual(datos.fuente, "GOYA_BASE_V1");
+      assert.equal(datos.fuente, "Borrador de prueba");
     });
   });
 });
@@ -292,6 +302,36 @@ test("un fallo de inserción posterior a las categorías revierte toda la carga"
   });
 });
 
+test("una plantilla anterior se reconoce sin actualizarla ni escribir auditoría", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    await pool.query("UPDATE version_reglamento SET fuente='GOYA_BASE_V1' WHERE id=$1", [version]);
+    await conServidor(appReglamento(pool), async base => {
+      const respuesta = await pedir(base, ruta, { metodo: "POST", cuerpo: {} });
+      assert.equal(respuesta.cuerpo.razon, "ya_aplicada");
+      assert.equal(respuesta.cuerpo.resumen.adicionales, 9);
+      assert.equal((await pool.query("SELECT 1 FROM rubro_version WHERE version_id=$1", [version])).rowCount, 0);
+      assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE edicion_id=$1", [edicion])).rowCount, 0);
+    });
+  });
+});
+
+test("una edición con solo Vestuario completa Baile y Batería sin desviar sus notas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await preparar(pool);
+    await pool.query("INSERT INTO especialidad (edicion_id,nombre,codigo,orden) VALUES ($1,'Vestuario','J1',1)", [edicion]);
+    await conServidor(appReglamento(pool), async base => {
+      const respuesta = await pedir(base, ruta, { metodo: "POST", cuerpo: {} });
+      assert.equal(respuesta.cuerpo.resumen.especialidades, 3);
+      const { rows } = await pool.query(
+        `SELECT r.codigo, e.nombre FROM rubro_version r JOIN rubro_especialidad re ON r.id=re.rubro_version_id
+         JOIN especialidad e ON e.id=re.especialidad_id WHERE r.version_id=$1
+         AND r.codigo IN ('bateria_armonia','coreografia_general') ORDER BY r.codigo`, [version]);
+      assert.deepEqual(rows.map(r => r.nombre), ["Batería", "Baile"]);
+    });
+  });
+});
+
 test("la plantilla reutiliza especialidades existentes de la edición", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -320,7 +360,7 @@ test("la plantilla reutiliza especialidades existentes de la edición", { skip }
   });
 });
 
-test("el checklist advierte sobre los rubros a revisar sin bloquear la publicación", { skip }, async () => {
+test("el checklist pide decidir las modalidades infantiles en 2027 sin los nueve adicionales anteriores", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appReglamento(pool), async (base) => {
@@ -329,14 +369,12 @@ test("el checklist advierte sobre los rubros a revisar sin bloquear la publicaci
 
       const checklist = await pedir(base, checklistRuta);
       assert.equal(checklist.status, 200);
-      assert.deepEqual(checklist.cuerpo.bloqueantes.map(item => item.codigo), []);
+      assert.deepEqual(checklist.cuerpo.bloqueantes.map(item => item.codigo), Array(9).fill("rubro_sin_modalidad_calculo"));
       assert.ok(checklist.cuerpo.advertencias.some(item => item.codigo === "plantilla_goya_sin_nominados"));
       const advertencia = checklist.cuerpo.advertencias.find(
         (item) => item.codigo === "plantilla_goya_pendiente_revision",
       );
-      assert.ok(advertencia, "debe existir la advertencia de rubros pendientes");
-      assert.match(advertencia.mensaje, /9 rubros/);
-      assert.match(advertencia.mensaje, /premios derivados|competencias separadas/);
+      assert.equal(advertencia, undefined);
       assert.ok(
         checklist.cuerpo.bloqueantes.every(
           (item) => item.codigo !== "plantilla_goya_pendiente_revision",
