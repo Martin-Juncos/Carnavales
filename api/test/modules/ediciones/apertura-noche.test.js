@@ -128,7 +128,8 @@ test("una apertura válida conserva su prioridad sobre el alta simultánea de ot
     const pausada = new Promise((resolve) => { notificar = resolve; });
     const conPausa = { connect: async () => ({
       query: async (sql, parametros) => {
-        if (sql.startsWith("SELECT id, estado FROM version_reglamento WHERE id")) {
+        // Pausar la lectura del checklist independientemente de las columnas solicitadas.
+        if (/^SELECT\b.*\bFROM version_reglamento WHERE id\b/i.test(sql)) {
           notificar();
           await pausa;
         }
@@ -152,10 +153,11 @@ test("una apertura válida conserva su prioridad sobre el alta simultánea de ot
       }
     } finally {
       continuar();
-      const [abierta, creada] = await Promise.all([apertura, alta]);
-      assert.equal(abierta.estado, "OPEN");
-      assert.equal(creada.estado, "DRAFT");
+      await Promise.allSettled([apertura, alta]);
     }
+    const [abierta, creada] = await Promise.all([apertura, alta]);
+    assert.equal(abierta.estado, "OPEN");
+    assert.equal(creada.estado, "DRAFT");
   });
 });
 
