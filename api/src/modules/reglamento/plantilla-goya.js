@@ -22,22 +22,26 @@ export const ESPECIALIDADES_POR_DEFECTO = [
 
 const hijo = (codigo, nombre, tipoSujeto) => ({ codigo, nombre, tipoSujeto });
 
-// Tablas por subrubro del proyecto 2027. Las demás hojas usan la especialidad del bloque.
+// Tablas por subrubro del proyecto 2027; fuera de generales, Baile y Vestuario (y Batería en Reina/Rey del Carnaval y Presentador).
 const todas = ESPECIALIDADES_POR_DEFECTO.map(e => e.nombre);
+const baileYVestuario = ["Baile", "Vestuario"];
 const especialidadesPorHoja = {
   vestuario_coherencia_tematica: todas,
-  coreografia_comision_de_frente: ["Baile", "Vestuario"],
-  puesta_en_escena: ["Baile", "Vestuario"],
+  coreografia_comision_de_frente: baileYVestuario,
+  puesta_en_escena: baileYVestuario,
   animacion: todas,
   carro_alegorico_diseno_creatividad: ["Vestuario"],
-  carro_alegorico_realizacion_acabados: ["Baile", "Vestuario"],
+  carro_alegorico_realizacion_acabados: baileYVestuario,
   carro_alegorico_impacto_visual: ["Baile", "Batería"],
   carroza_reina_diseno_creatividad: ["Vestuario"],
-  carroza_reina_realizacion_acabados: ["Baile", "Vestuario"],
+  carroza_reina_realizacion_acabados: baileYVestuario,
   carroza_reina_impacto_visual: ["Baile", "Batería"],
   tema_inedito_letra: todas,
   bateria_vestuario: ["Vestuario"],
   bateria_formacion_y_desplazamiento: ["Baile"],
+  presentador: todas,
+  reina_del_carnaval: todas,
+  rey_del_carnaval: todas,
 };
 export const CATALOGO_GOYA = {
   categorias: [
@@ -197,8 +201,10 @@ function filasDeRubros(categorias) {
       nominadosMaximos: opciones.nominadosMaximos ?? null,
       nominadosMaximosPorComparsa: opciones.nominadosMaximosPorComparsa ?? null,
       puestosPremiados: opciones.puestosPremiados ?? 1,
-      especialidades: rubro.subrubros?.length ? [] : especialidadesPorHoja[rubro.codigo]
-        ?? [rubro.especialidad ?? "Baile"],
+      especialidades: rubro.subrubros?.length
+        ? []
+        : especialidadesPorHoja[rubro.codigo]
+          ?? (rubro.especialidad ? [rubro.especialidad] : baileYVestuario),
     });
   };
 

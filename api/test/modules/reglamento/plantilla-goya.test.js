@@ -129,7 +129,7 @@ test("un ADMINISTRADOR aplica la plantilla y recibe el resumen del catálogo", {
       assert.equal(datos.categorias, 4);
       assert.equal(datos.rubros, 61);
       assert.equal(datos.subrubros, 24);
-      assert.equal(datos.asociaciones, 36 + 30);
+      assert.equal(datos.asociaciones, 36 + 63);
       const { rows } = await pool.query(
         `SELECT e.nombre, count(*)::int AS votos FROM rubro_version r
          JOIN rubro_especialidad re ON re.rubro_version_id=r.id
@@ -137,6 +137,41 @@ test("un ADMINISTRADOR aplica la plantilla y recibe el resumen del catálogo", {
          WHERE r.version_id=$1 AND r.padre_id IS NOT NULL GROUP BY e.nombre`, [version],
       );
       assert.deepEqual(Object.fromEntries(rows.map(r => [r.nombre, r.votos])), { Baile: 12, Vestuario: 12, Batería: 12 });
+
+      const { rows: fueraDeGenerales } = await pool.query(
+        `SELECT e.nombre, count(*)::int AS votos FROM rubro_version r
+         JOIN rubro_especialidad re ON re.rubro_version_id = r.id
+         JOIN especialidad e ON e.id = re.especialidad_id
+         WHERE r.version_id = $1 AND r.padre_id IS NULL
+         GROUP BY e.nombre`,
+        [version],
+      );
+      assert.deepEqual(
+        Object.fromEntries(fueraDeGenerales.map(r => [r.nombre, r.votos])),
+        { Baile: 30, Vestuario: 30, Batería: 3 },
+      );
+
+      const { rows: detalleFueraDeGenerales } = await pool.query(
+        `SELECT r.codigo, array_agg(e.nombre ORDER BY e.orden) AS especialidades
+           FROM rubro_version r
+           JOIN rubro_especialidad re ON re.rubro_version_id = r.id
+           JOIN especialidad e ON e.id = re.especialidad_id
+          WHERE r.version_id = $1 AND r.padre_id IS NULL
+          GROUP BY r.codigo
+          ORDER BY r.codigo`,
+        [version],
+      );
+      assert.equal(detalleFueraDeGenerales.length, 30);
+      const conBateria = detalleFueraDeGenerales
+        .filter(r => r.especialidades.includes("Batería"))
+        .map(r => r.codigo);
+      assert.deepEqual(conBateria, ["presentador", "reina_del_carnaval", "rey_del_carnaval"]);
+      for (const fila of detalleFueraDeGenerales) {
+        const esperadas = conBateria.includes(fila.codigo)
+          ? ["Baile", "Vestuario", "Batería"]
+          : ["Baile", "Vestuario"];
+        assert.deepEqual(fila.especialidades, esperadas);
+      }
       assert.equal(datos.auditorias, 1);
 
       const { rows: [escala] } = await pool.query(

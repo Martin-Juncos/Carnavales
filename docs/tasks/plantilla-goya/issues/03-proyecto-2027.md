@@ -10,7 +10,9 @@ Es una referencia para el borrador, no una aprobación del reglamento.
 - Usar las celdas de las tablas de generales: 12 notas por especialidad. En
   Coreografía son 6 notas (30 puntos), pese a los 25 indicados en la prosa.
 - Mantener las dos apariciones de Comisión de Frente en el borrador y avisar
-  para que se revise su alcance. Fuera de los generales, Baile es provisional.
+  para que se revise su alcance. Fuera de los generales, asociar Baile y
+  Vestuario en individuales, aleatorios e infantiles, más Batería en Reina del
+  Carnaval, Rey del Carnaval y Mejor Presentador/a.
 - Dejar pendientes las modalidades infantiles por decisión del usuario.
   No activar automáticamente la excepción de cálculo de Reina Infantil.
 - Precargar 3 nominaciones por comparsa y rubro aleatorio. El máximo transversal

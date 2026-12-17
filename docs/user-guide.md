@@ -254,8 +254,9 @@ lineal en 4 etapas:
    individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos
    2 y 3 de Reina del Carnaval. Pulsá el título de cada categoría para plegarla.
    **Antes de publicar**, elegí la modalidad de cada rubro infantil. Verificá
-   las especialidades fuera de los generales (Baile es provisional) y la doble
-   presencia de Comisión de Frente: fijo individual de grupo y subrubro de
+   las especialidades fuera de los generales (precargadas con Baile y Vestuario,
+   más Batería en Reina del Carnaval, Rey del Carnaval y Mejor Presentador/a) y
+   la doble presencia de Comisión de Frente: fijo individual de grupo y subrubro de
    Coreografía. Cada aleatorio admite hasta 3 nominaciones por comparsa;
    controlá manualmente el máximo de 4 rubros aleatorios distintos por comparsa.
    Las plantillas anteriores conservan su configuración.
