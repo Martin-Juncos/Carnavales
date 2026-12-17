@@ -1,410 +1,240 @@
-/*
- * Paso «Participación por comparsa»: una tarjeta por comparsa con sus rubros raíz y los
- * nominados cargados. Consume solo tokens de styles/tokens.css.
- */
+.titulo {
+  display: block;
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.titulo::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--comparsa, var(--color-admin-accent));
+}
+
+.titulo small, .paso small {
+  display: block;
+  margin-top: 2px;
+  color: color-mix(in srgb, var(--color-ink) 28%, #8296b4);
+  font-size: .75rem;
+  font-weight: 400;
+}
 
 .paso {
-  padding-block: 1.25rem 0.5rem;
-  border-top: 1px solid var(--color-admin-border);
+  --linea: color-mix(in srgb, var(--color-surface) 67%, #9bb5dc);
+  --muted: color-mix(in srgb, var(--color-ink) 55%, #8197b9);
+  --rosa: color-mix(in srgb, var(--color-admin-accent) 94%, black);
+  --margen: clamp(1rem, 3vw, 1.5rem);
+  --pie: calc(4.75rem + env(safe-area-inset-bottom));
+  padding: var(--margen);
+  font-size: .875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  accent-color: var(--rosa);
 }
 
-.encabezado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
+.paso:has(.acciones) {
+  box-sizing: border-box;
+  height: calc(100% - var(--pie));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--linea) transparent;
 }
 
-.titulo {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.ayuda,
-.campoAyuda {
-  max-width: 70ch;
-  margin: 0.5rem 0 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
-}
-
-.botonGenerar {
-  min-height: 2.5rem;
-  padding: 0.375rem 0.875rem;
-  border-color: var(--color-jurado-accent-border);
-  background: var(--color-jurado-surface);
-  color: var(--color-admin-accent);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.mensajeOk,
-.mensajeError {
-  margin: 0.75rem 0 0;
-  padding: 0.625rem 1rem;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.mensajeOk {
-  background: var(--color-jurado-success-bg);
-  color: var(--color-jurado-success);
-}
-
-.mensajeError {
-  background: var(--color-danger-soft);
-  color: var(--color-danger-echo);
-}
-
-.comparsas {
+.paso :is(button, summary, select, input[type="checkbox"]) { cursor: pointer; }
+.paso :disabled { cursor: not-allowed; opacity: .6; }
+.paso :focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
+.comparsas, .carga, .formularioCandidatura, .tablaCandidaturas ul {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 1.25rem;
+  gap: 1.25rem;
 }
 
-.comparsa {
-  overflow: hidden;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.875rem;
-  background: var(--color-jurado-surface);
-}
-
-.comparsas > label {
-  display: grid;
-  max-width: 32rem;
-  gap: 0.375rem;
-  font-weight: 600;
-}
-
-.rubro {
-  display: grid;
-  gap: 0.625rem;
-  padding: 0.875rem 1rem;
-}
-
-.rubro + .rubro {
-  border-top: 1px solid var(--color-jurado-border);
-}
-
-.rubroCabecera {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-}
-
-.participacion {
-  grid-row: span 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--color-ink);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.participacion input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-  accent-color: var(--color-admin-accent);
-}
-
-.rubroNombre {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: var(--font-size-md);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.meta {
-  margin: 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-sm);
-}
-
-.subrubros {
-  grid-column: 2;
-  margin: 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-xs);
-}
-
-.rubroDetalle {
-  display: grid;
-  gap: 0.625rem;
-  padding-left: 2rem;
-}
-
-.nominados {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nominados li {
+.formularioCandidatura { gap: .75rem; }
+.formularioCandidatura h4 {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.5rem;
-  background: var(--color-surface-subtle);
-  color: var(--color-ink);
-  font-size: var(--font-size-sm);
+  gap: .5rem;
+  margin: 0;
+  font-size: .875rem;
 }
-
-.nominados button {
-  min-height: 2rem;
-  padding: 0.2rem 0.5rem;
-  color: var(--color-danger);
-  font-size: var(--font-size-xs);
-}
-
-.formulario {
+.formularioCandidatura h4:not(:first-child) { margin-top: 1.25rem; }
+.formularioCandidatura h4 span {
   display: grid;
-  gap: 0.625rem;
-  max-width: 40rem;
-  padding: 0.75rem;
-  border: 1px dashed var(--color-jurado-accent-border);
-  border-radius: 0.75rem;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  color: var(--color-surface);
+  background: var(--color-ink);
+  font-size: .75rem;
 }
-
-.formCabecera {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.625rem;
+.formularioCandidatura h4 b {
+  padding: .125rem .5rem;
+  border-radius: 1rem;
+  font-size: .75rem;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--rosa));
+  color: color-mix(in srgb, var(--rosa) 80%, var(--color-ink));
 }
+.formularioCandidatura h4 small { margin: 0 0 0 auto; }
 
-.formulario label {
+.formCabecera, .datosPersona {
   display: grid;
-  gap: 0.3rem;
-  color: var(--color-ink);
-  font-size: var(--font-size-xs);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.datosPersona { grid-column: 1 / -1; }
+.formCabecera:has(> .datosPersona) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.datosPersona:has(.casillaMenor) { grid-template-columns: 1fr 1fr auto; }
+.formCabecera label {
+  min-width: 0;
+  color: var(--muted);
+  font-size: .75rem;
   font-weight: 600;
 }
-
-.comparsas select,
-.formulario input:not([type="checkbox"]) {
-  min-width: 0;
-  width: 100%;
-  min-height: 2.5rem;
+.formCabecera label span::after { content: " *"; color: var(--rosa); }
+.formularioCandidatura :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
   box-sizing: border-box;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius-field);
+  margin-top: .375rem;
+  width: 100%;
+  min-height: 2.625rem;
+  padding: .55rem .875rem;
+  border: 1px solid color-mix(in srgb, var(--linea) 86%, #6b85a9);
+  border-radius: .75rem;
   background: var(--color-surface);
   color: var(--color-ink);
   font: inherit;
-  font-size: var(--font-size-sm);
+  font-size: .875rem;
+  font-weight: 400;
 }
-
-.formulario button {
-  min-height: 2.5rem;
-  padding: 0.35rem 0.875rem;
-  border-color: var(--color-jurado-accent-border);
-  background: var(--color-jurado-surface);
-  color: var(--color-admin-accent);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.formulario label:has(input[type="checkbox"]) {
+.paso input::placeholder { color: color-mix(in srgb, var(--color-ink) 25%, #8296b4); }
+.paso input[type="checkbox"] { flex: none; width: 1rem; height: 1rem; margin: 0; }
+.datosPersona .casillaMenor {
   display: flex;
   align-items: center;
-}
-
-.carga {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-  padding: 1rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.875rem;
-  background: var(--color-jurado-surface);
-}
-
-.carga h4,
-.tablaCandidaturas h4 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: var(--font-size-md);
-}
-
-.carga > p,
-.tablaCandidaturas > p {
-  max-width: 75ch;
-  margin: 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-sm);
-  line-height: 1.5;
-}
-
-.formularioCandidatura {
-  display: grid;
-  gap: 0.75rem;
-  max-width: 54rem;
-  padding: 0.875rem;
-  border: 1px solid var(--color-jurado-accent-border);
-  border-radius: 0.75rem;
+  gap: .5rem;
+  min-height: 2.375rem;
+  padding: 0 1.5rem 0 .75rem;
+  border-radius: .75rem;
+  border: 1px solid var(--linea);
   background: var(--color-surface);
-}
-
-.formularioCandidatura label {
-  display: grid;
-  min-width: 0;
-  gap: 0.3rem;
-  color: var(--color-ink);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-
-.formularioCandidatura input:not([type="checkbox"]),
-.formularioCandidatura select,
-.formularioCandidatura textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.5rem;
-  box-sizing: border-box;
-  padding: 0.4rem 0.65rem;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius-field);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
-  font-size: var(--font-size-sm);
-}
-
-.formularioCandidatura textarea {
-  resize: vertical;
-}
-
-.casillaMenor {
-  display: flex !important;
-  align-items: center;
-  gap: 0.5rem !important;
-}
-
-.competencias {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.625rem;
-}
-
-.competencias legend {
-  padding-inline: 0.3rem;
-  color: var(--color-ink);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
-.competencias p {
-  margin: 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-xs);
-}
-
-.competencias label {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.45rem;
-  border-radius: 0.4rem;
-  background: var(--color-surface-subtle);
+  font-size: .875rem;
   font-weight: 500;
 }
-
-.competencias input {
-  flex: 0 0 auto;
-  margin-top: 0.1rem;
-  accent-color: var(--color-admin-accent);
-}
-
-.automaticos {
-  margin: 0;
-  padding: 0.65rem 0.75rem;
-  border-left: 3px solid var(--color-jurado-accent-border);
-  background: var(--color-surface-subtle);
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-xs);
-}
-
-.formularioCandidatura > button {
-  justify-self: start;
+.filtros, .filtros div, .acciones { display: flex; align-items: center; gap: .75rem; }
+.filtros label { flex: 1; position: relative; }
+.filtros svg { position: absolute; left: .875rem; top: .625rem; color: var(--muted); }
+.filtros input[type="search"] { margin: 0; padding-left: 2.5rem; min-height: 2.375rem; }
+.filtros div { gap: .375rem; }
+.paso .filtros button {
+  white-space: nowrap;
+  flex: 1 0 auto;
   min-height: 2.5rem;
-  padding: 0.35rem 0.875rem;
-  border-color: var(--color-jurado-accent-border);
-  background: var(--color-jurado-surface);
-  color: var(--color-admin-accent);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
-.tablaCandidaturas {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-}
-
-.tablaCandidaturas ul {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tablaCandidaturas li {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(6rem, 0.65fr) minmax(9rem, 1fr) minmax(12rem, 1.5fr);
-  align-items: start;
-  gap: 0.5rem 0.75rem;
-  padding: 0.65rem 0.75rem;
+  padding: 0 .875rem;
   border: 1px solid var(--color-jurado-border);
-  border-radius: 0.5rem;
+  border-radius: .5rem;
+  background: var(--color-surface);
   color: var(--color-ink);
-  font-size: var(--font-size-xs);
-}
-
-.tablaCandidaturas li span {
-  overflow-wrap: anywhere;
-}
-
-.legado {
-  margin-top: 0.5rem;
-  border-top: 1px solid var(--color-jurado-border);
-}
-
-.legado summary {
-  padding: 0.75rem 0;
-  color: var(--color-admin-muted);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
+  font: inherit;
+  font-size: .75rem;
   font-weight: 600;
 }
+.paso .filtros button:hover {
+  border-color: var(--color-admin-accent);
+  background: var(--color-admin-accent-surface);
+}
+.paso .filtros button[aria-pressed="true"] {
+  border-color: var(--color-admin-accent);
+  background: var(--color-admin-accent);
+  color: var(--color-white);
+}
+.competencias {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  margin-top: .25rem;
+}
+.competencias label, .comparsas details {
+  border: 1px solid var(--linea);
+  border-radius: .75rem;
+  background: var(--color-surface);
+}
+.competencias label {
+  display: flex;
+  gap: .625rem;
+  padding: .75rem;
+  cursor: pointer;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.competencias input[type="checkbox"] { margin-top: 2px; }
+.competencias small { font-size: .6875rem; }
+.competencias label:has(:disabled) { color: var(--muted); cursor: not-allowed; }
+.competencias label:hover:has(:enabled), .competencias label:has(:checked) { border-color: var(--rosa); }
+.competencias label:has(:checked) { background: color-mix(in srgb, var(--color-surface) 94%, var(--rosa)); }
+.comparsas summary { padding: .75rem 1.25rem; font-weight: 600; color: var(--muted); }
+.comparsas summary::marker { color: var(--muted); font-size: .75rem; }
+.comparsas details > p, .tablaCandidaturas ul { margin: 0 1rem 1rem; padding: 0; }
+.tablaCandidaturas ul { gap: .5rem; }
+.tablaCandidaturas li, .rubro, .nominados li {
+  display: grid;
+  gap: .5rem;
+  padding: .875rem;
+  border-top: 1px solid var(--linea);
+}
+.tablaCandidaturas li { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.rubroCabecera, .participacion { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
+.rubroNombre { font-weight: 700; }
+.rubro p, .nominados { margin: 0; }
+.nominados { padding: 0; }
+.nominados li { grid-template-columns: 1fr auto; align-items: center; }
+.meta, .subrubros, .tablaCandidaturas li, .automaticos { color: var(--muted); font-size: .8125rem; }
 
-@media (max-width: 40rem) {
-  .formCabecera, .rubroCabecera, .rubro, .tablaCandidaturas li {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.acciones {
+  position: absolute;
+  overflow-wrap: normal;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  height: var(--pie);
+  padding: 0 var(--margen) env(safe-area-inset-bottom);
+  border-top: 1px solid var(--linea);
+  background: var(--color-surface);
+}
+.limpiar {
+  margin-right: auto;
+  padding: .5rem;
+  min-height: 2.75rem;
+  border: none;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.limpiar:enabled:hover { background: var(--color-admin-accent-surface); text-decoration: underline; }
+.mensajeOk, .mensajeError { margin: 0 0 1rem; padding: .75rem; font-weight: 600; }
+.mensajeOk { background: var(--color-jurado-success-bg); color: var(--color-jurado-success); }
+.mensajeError { background: var(--color-danger-soft); color: var(--color-danger-echo); }
+.acciones .mensajeError { position: absolute; inset: auto 0 100%; margin: 0; }
 
-  .subrubros { grid-column: 1; }
-
-  .rubroDetalle {
-    padding-left: 0;
-  }
+@media (max-width: 48rem) {
+  .competencias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .formularioCandidatura h4 small { width: 100%; }
+}
+@media (max-width: 38rem) {
+  .formCabecera:has(> .datosPersona), .datosPersona:has(.casillaMenor), .competencias { grid-template-columns: minmax(0, 1fr); }
+  .filtros { flex-direction: column; align-items: stretch; }
+  .paso .filtros button { min-height: 2.25rem; padding-inline: .375rem; }
+  .acciones { gap: .75rem; padding-inline: .75rem; }
+  .acciones button:not([type="submit"]) { flex-shrink: 0; }
+  .paso .acciones button { min-height: 2.75rem; padding-inline: .5rem; font-size: var(--font-size-sm); }
+  .paso .acciones .limpiar { padding-inline: 0; }
+  .paso .formularioCandidatura :is(input:not([type="checkbox"]), select, textarea) { font-size: 1rem; }
 }

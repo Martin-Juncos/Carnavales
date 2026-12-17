@@ -41,7 +41,7 @@ function cupoDeRubro(rubro) {
 
 // Personas y parejas comparten la asignación explícita de rubros.
 export function PasoPadron({ edicion, versionActiva, api, soloLectura, especialidades = [] }) {
-  const idComparsas = useId();
+  const [menu, setMenu] = useState(null);
 
   const [comparsas, setComparsas] = useState(null);
   const [todosLosRubros, setTodosLosRubros] = useState([]);
@@ -233,7 +233,6 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       });
       if (res.ok) {
         setComparsas((prev) => [...(prev ?? []), res.cuerpo]);
-        setComparsaActivaId(res.cuerpo.id);
         avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» agregada. Cargá sus participantes y competencias en esta etapa.`);
         return true;
       }
@@ -557,10 +556,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
 
   return (
     <>
-      <section aria-labelledby={idComparsas} className={styles.paso}>
-        <div className={styles.encabezado}>
-          <h3 id={idComparsas} className={styles.titulo}>Comparsas</h3>
-        </div>
+      <section aria-label="Comparsas" className={styles.paso}>
 
         {mensaje?.ambito === "comparsas" && <Mensaje mensaje={mensaje} />}
 
@@ -577,13 +573,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
               const faltantes = rubrosFiguras.filter((r) => !r.trajeReina && nominadosEnRubro(integrantes, r.id) === 0).length
                 + Number(faltaReina);
               return (
-                <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
+                <li key={comparsa.id} className={styles.comparsa} style={{ "--comparsa": comparsa.colorPrimario || "var(--color-admin-accent)" }}>
                   <div className={styles.comparsaFila}>
                     <div className={styles.comparsaIdentidad}>
                       {esLogoDataUrlSeguro(comparsa.logoDataUrl) ? (
                         <img src={comparsa.logoDataUrl} alt={`Logo de ${comparsa.nombre}`} className={styles.logo} />
                       ) : (
-                        <span className={styles.logoVacio} aria-hidden="true">{comparsa.nombre.charAt(0)}</span>
+                        <span className={styles.logoVacio} aria-hidden="true">{iniciales(comparsa.nombre)}</span>
                       )}
                       <div className={styles.comparsaTexto}>
                         <p className={styles.comparsaNombre}>
@@ -605,7 +601,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                               {" · "}{integrantes.length} {integrantes.length === 1 ? "participación" : "participaciones"}
                               {faltantes > 0 && (
                                 <span className={styles.metaAlerta}>
-                                  {" · "}{faltantes} {faltantes === 1 ? "rubro sin nadie" : "rubros sin nadie"}
+                                  {" · "}{faltantes} {faltantes === 1 ? "rubro sin cubrir" : "rubros sin cubrir"}
                                 </span>
                               )}
                             </>
@@ -614,6 +610,18 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                       </div>
                     </div>
                     <div className={styles.comparsaAcciones}>
+                      {comparsa.activa !== false && <button type="button" className={styles.botonAbrir}
+                        aria-label={`Participantes de ${comparsa.nombre}`} aria-haspopup="dialog"
+                        onClick={() => { setMensaje(null); setComparsaActivaId(comparsa.id); }}>
+                        Participantes <span aria-hidden="true">→</span>
+                      </button>}
+                      {!soloLectura && (api.actualizarComparsa || api.eliminarComparsa) && (
+                      <div className={styles.opciones}
+                        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
+                        onKeyDown={e => { if (e.key === "Escape") { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}>
+                        <button type="button" aria-label={`Opciones de ${comparsa.nombre}`} aria-expanded={menu === comparsa.id}
+                          onClick={() => setMenu(menu === comparsa.id ? null : comparsa.id)}>⋮</button>
+                        {menu === comparsa.id && <div className={styles.menu} onClick={() => setMenu(null)}>
                       {!soloLectura && typeof api.actualizarComparsa === "function" && (
                         <button
                           type="button"
@@ -635,26 +643,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                           Eliminar
                         </button>
                       )}
-                      {comparsa.activa !== false && <button
-                        type="button"
-                        className={abierta ? styles.botonAbierto : styles.botonAbrir}
-                        aria-label={`Participantes de ${comparsa.nombre}`}
-                        aria-expanded={abierta}
-                        onClick={() => { setMensaje(null); setComparsaActivaId(abierta ? null : comparsa.id); }}
-                      >
-                        {abierta ? "Cerrar" : "Participantes"}
-                        <svg className={styles.chevron} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>}
+                        </div>}
+                      </div>)}
                     </div>
                   </div>
 
-                  {abierta && <>
+                  {abierta && (
                     <PasoParticipacion edicion={edicion} comparsa={comparsa} api={api}
+                      categorias={categorias} guardando={guardando} alCerrar={() => setComparsaActivaId(null)}
                       revision={recargaPlanilla}
                       versionActiva={versionActiva} especialidades={especialidades} soloLectura={soloLectura}
-                      alActualizar={() => setRecargaPlanilla(n => n + 1)} />
+                      alActualizar={() => setRecargaPlanilla(n => n + 1)}>
                     <details>
                     <summary>Corregir nombres, representaciones e integrantes</summary>
                     <PanelComparsa
@@ -691,7 +690,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                       }}
                     />
                     </details>
-                  </>}
+                    </PasoParticipacion>)}
                 </li>
               );
             })}
@@ -811,6 +810,11 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       )}
     </>
   );
+}
+
+function iniciales(nombre) {
+  const palabras = nombre.trim().split(/\s+/);
+  return (palabras.length > 1 ? palabras[0][0] + palabras[1][0] : nombre.slice(0, 2)).toUpperCase();
 }
 
 function IconoMas() {

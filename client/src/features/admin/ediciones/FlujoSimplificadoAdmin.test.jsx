@@ -110,7 +110,7 @@ test("ConfiguracionEdicion renders 5 clear stages and lets the admin prepare she
   expect(stepper.getAllByRole("button")).toHaveLength(4);
   expect(stepper.getByRole("button", { name: /Noches y especialidades/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Categorías y rubros/ })).toBeVisible();
-  expect(stepper.getByRole("button", { name: /Comparsas y figuras, participantes y competencias/ })).toBeVisible();
+  expect(stepper.getByRole("button", { name: /Comparsas y participantes/ })).toBeVisible();
   expect(stepper.getByRole("button", { name: /Planilla y apertura/ })).toBeVisible();
 
   fireEvent.click(stepper.getByRole("button", { name: /Categorías y rubros/ }));

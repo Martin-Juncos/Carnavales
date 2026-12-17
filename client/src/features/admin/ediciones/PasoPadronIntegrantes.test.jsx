@@ -35,12 +35,14 @@ test("el paso unificado gestiona comparsas y guarda participantes con varias com
     registrarCandidatura,
   }} />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras, participantes y competencias/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
   const comparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(comparsas.getByRole("button", { name: "Nueva comparsa" }));
   fireEvent.change(comparsas.getByLabelText("Nombre de la comparsa"), { target: { value: "Poramba" } });
   fireEvent.click(comparsas.getByRole("button", { name: "Agregar comparsa" }));
   expect(await comparsas.findByText("Poramba")).toBeVisible();
+  fireEvent.click(comparsas.getByRole("button", { name: "Participantes de Poramba" }));
+  expect(screen.getByRole("dialog", { name: "Poramba — Cargar participante" })).toBeVisible();
 
   const carga = within(await screen.findByRole("region", { name: "Carga de participantes de Poramba" }));
   fireEvent.change(carga.getByLabelText("Tipo"), { target: { value: "PERSONA" } });
@@ -48,7 +50,7 @@ test("el paso unificado gestiona comparsas y guarda participantes con varias com
   fireEvent.change(carga.getByLabelText(/Representa/), { target: { value: "La primavera" } });
   fireEvent.click(carga.getByRole("checkbox", { name: /Reina/ }));
   fireEvent.click(carga.getByRole("checkbox", { name: /Anunciadora/ }));
-  fireEvent.click(carga.getByRole("button", { name: "Guardar fila" }));
+  fireEvent.click(carga.getByRole("button", { name: "Guardar participante" }));
 
   await waitFor(() => expect(registrarCandidatura).toHaveBeenCalledWith("e1", "v1", "c1", {
     sujeto: { tipoSujeto: "PERSONA", nombreCompleto: "Ana Gómez", esMenor: false, representacion: "La primavera" },

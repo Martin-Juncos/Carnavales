@@ -47,6 +47,20 @@ function montar({ sujetos = [], registrar, soloLectura = false } = {}) {
   return api;
 }
 
+test("buscar y filtrar conserva las competencias marcadas hasta limpiar", async () => {
+  montar();
+  const buscar = await screen.findByRole("searchbox");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Reina/ }));
+  fireEvent.change(buscar, { target: { value: "anun" } });
+  expect(screen.queryByRole("checkbox", { name: /Reina/ })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Anunciadora/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Infantiles" }));
+  expect(screen.getByText("2 seleccionadas")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar" }));
+  expect(screen.getByRole("checkbox", { name: /Reina/ })).not.toBeChecked();
+  expect(buscar).toHaveValue("");
+});
+
 test("guarda una persona y varias competencias en una única operación transaccional", async () => {
   const api = montar();
   const formulario = within(await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" }));
@@ -54,7 +68,8 @@ test("guarda una persona y varias competencias en una única operación transacc
   fireEvent.change(formulario.getByLabelText("Nombre completo"), { target: { value: "Ana Pérez" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: /Reina/ }));
   fireEvent.click(formulario.getByRole("checkbox", { name: /Anunciadora/ }));
-  fireEvent.click(formulario.getByRole("button", { name: "Guardar fila" }));
+  fireEvent.change(formulario.getByRole("searchbox"), { target: { value: "reina" } });
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
 
   await waitFor(() => expect(api.registrarCandidatura).toHaveBeenCalledTimes(1));
   expect(api.registrarCandidatura).toHaveBeenCalledWith("e1", "v1", "c1", {
@@ -74,7 +89,7 @@ test("permite cargar grupos con sus integrantes en la misma fila", async () => {
   fireEvent.change(formulario.getByLabelText("Nombre"), { target: { value: "Cuerpo de baile" } });
   fireEvent.change(formulario.getByLabelText("Integrantes (uno por línea)"), { target: { value: "Ana Pérez\nBeto Ruiz" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: /Grupo coreográfico/ }));
-  fireEvent.click(formulario.getByRole("button", { name: "Guardar fila" }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
 
   await waitFor(() => expect(api.registrarCandidatura).toHaveBeenCalledWith("e1", "v1", "c1", {
     sujeto: { tipoSujeto: "GRUPO", nombre: "Cuerpo de baile", representacion: null, integrantes: ["Ana Pérez", "Beto Ruiz"] },
@@ -92,7 +107,7 @@ test("un sujeto existente puede recibir una competencia adicional sin volver a c
   fireEvent.change(formulario.getByLabelText("Fila"), { target: { value: "existente" } });
   fireEvent.change(formulario.getByLabelText("Sujeto"), { target: { value: "s1" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: /Anunciadora/ }));
-  fireEvent.click(formulario.getByRole("button", { name: "Guardar fila" }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
   expect(api.registrarCandidatura).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
@@ -109,7 +124,7 @@ test("informa el rechazo del servidor y no presenta la fila como guardada", asyn
   fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "PERSONA" } });
   fireEvent.change(formulario.getByLabelText("Nombre completo"), { target: { value: "Ana Pérez" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: /Reina/ }));
-  fireEvent.click(formulario.getByRole("button", { name: "Guardar fila" }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/alcanzó el cupo/);
   expect(screen.queryByRole("status")).toBeNull();
@@ -118,6 +133,6 @@ test("informa el rechazo del servidor y no presenta la fila como guardada", asyn
 test("solo lectura oculta el guardado de candidaturas", async () => {
   const api = montar({ soloLectura: true });
   await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" });
-  expect(screen.queryByRole("button", { name: "Guardar fila" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Guardar participante" })).toBeNull();
   expect(api.registrarCandidatura).not.toHaveBeenCalled();
 });

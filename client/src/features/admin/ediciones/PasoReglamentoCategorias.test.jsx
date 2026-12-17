@@ -52,7 +52,7 @@ test("explica cuándo elegir persona, pareja o grupo y dónde cargar sus nombres
   expect(formulario.getByText(/Para una figura individual/)).toBeVisible();
 
   fireEvent.change(tipo, { target: { value: "PAREJA" } });
-  expect(formulario.getByText(/Agregar participante.*cargá los dos nombres/)).toBeVisible();
+  expect(formulario.getByText(/abrí «Participantes».*cargá los dos nombres/)).toBeVisible();
 
   fireEvent.change(tipo, { target: { value: "GRUPO" } });
   expect(formulario.getByText(/tres o más personas.*cargá sus integrantes/)).toBeVisible();

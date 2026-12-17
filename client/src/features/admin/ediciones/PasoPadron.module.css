@@ -1,6 +1,5 @@
 /*
- * Paso «Comparsas y orden de salida», bloque de comparsas: lista desplegable donde cada comparsa
- * abre en el lugar su panel de integrantes. Consume exclusivamente tokens de styles/tokens.css y
+ * Lista de comparsas y edición de integrantes. Consume tokens de styles/tokens.css y
  * agrega especificidad donde debe ganar a las reglas genéricas de administracion.css.
  */
 
@@ -9,17 +8,6 @@
   gap: 1rem;
 }
 
-.encabezado {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.paso .titulo {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.0625rem;
-  font-weight: 700;
-}
 
 .ayuda,
 .ayudaBloque {
@@ -54,27 +42,21 @@
   color: var(--color-danger-echo);
 }
 
-/* Lista de comparsas: cada una es una fila; la abierta crece en el lugar con su panel. */
 .comparsas {
   display: grid;
-  gap: 0.625rem;
+  gap: 1rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.comparsa,
-.comparsaAbierta {
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 0.875rem;
+.comparsa {
+  border: 1px solid color-mix(in srgb, var(--color-surface) 67%, #9bb5dc);
+  border-radius: 1rem;
   background: var(--color-jurado-surface);
   transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
 }
 
-.comparsaAbierta {
-  border-color: var(--color-jurado-accent-border);
-  box-shadow: 0 6px 18px -10px var(--color-jurado-shadow);
-}
 
 .comparsaFila {
   display: flex;
@@ -82,13 +64,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.625rem 1rem;
-  padding: 0.75rem 0.75rem 0.75rem 1rem;
-}
-
-.comparsaAbierta .comparsaFila {
-  border-bottom: 1px solid var(--color-jurado-border);
-  background: var(--color-jurado-surface-subtle);
-  border-radius: 0.875rem 0.875rem 0 0;
+  padding: clamp(.875rem, 2vw, 1.25rem);
 }
 
 .comparsaIdentidad {
@@ -101,8 +77,8 @@
 .logo,
 .logoVacio {
   flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border: 1px solid var(--color-jurado-border);
   border-radius: 999px;
   background: var(--color-jurado-surface-subtle);
@@ -112,9 +88,11 @@
 .logoVacio {
   display: inline-grid;
   place-items: center;
-  background: var(--color-jurado-rose-soft);
-  color: var(--color-admin-accent);
-  font-weight: 800;
+  background: color-mix(in srgb, var(--comparsa) 8%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--comparsa) 44%, var(--color-surface));
+  color: color-mix(in srgb, var(--comparsa) 60%, var(--color-ink));
+  font-size: .875rem;
+  font-weight: 700;
 }
 
 .comparsaTexto {
@@ -133,35 +111,33 @@
 
 .comparsaColorMuestra {
   flex: none;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.625rem;
+  height: 0.625rem;
   border-radius: 999px;
-  border: 1px solid var(--color-jurado-border);
+  background: var(--comparsa);
 }
 
-.comparsaMeta {
+.comparsaTexto .comparsaMeta {
   margin: 0.1rem 0 0;
-  color: var(--color-admin-muted);
+  color: color-mix(in srgb, var(--color-ink) 30%, #8296b4);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .metaAlerta {
   color: var(--color-ink);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .comparsaAcciones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
   margin-left: auto;
 }
 
-/* Botones locales: abrir es secundario, eliminar terciario; ninguno compite con el guardado. */
 .paso button.botonAbrir,
-.paso button.botonAbierto,
 .paso button.botonAgregar,
 .paso button.botonNuevo,
 .paso button.botonSecundario {
@@ -177,22 +153,44 @@
   font-size: var(--font-size-sm);
 }
 
-.paso button.botonAbierto {
+.paso button.botonAbrir:not(:disabled) {
   border-color: var(--color-admin-accent);
-  background: var(--color-admin-accent-surface);
+  background: var(--color-admin-accent);
+  color: var(--color-white);
 }
+.paso button.botonAbrir:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.opciones { position: relative; }
+.paso .opciones > button {
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  font-size: 1.125rem;
+}
+.paso .opciones > button[aria-expanded="true"] {
+  background: var(--color-admin-accent-surface);
+  border-color: var(--color-admin-accent);
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + .25rem);
+  z-index: 2;
+  display: grid;
+  padding: .375rem;
+  border-radius: .75rem;
+  border: 1px solid var(--color-jurado-border);
+  background: var(--color-surface);
+  box-shadow: 0 .5rem 1.5rem var(--color-modal-shadow);
+}
+.paso .menu button { border: 0; padding-inline: 1rem; }
 
 .paso button.botonNuevo {
-  justify-self: start;
+  width: 100%;
+  min-height: 3rem;
   border-style: dashed;
-}
-
-.chevron {
-  transition: transform 180ms ease-out;
-}
-
-.botonAbierto .chevron {
-  transform: rotate(180deg);
 }
 
 .icono {
@@ -1048,9 +1046,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .comparsa,
-  .comparsaAbierta,
-  .chevron {
+  .comparsa {
     transition: none;
   }
 }
