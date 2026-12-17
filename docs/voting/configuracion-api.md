@@ -194,8 +194,9 @@ concurrentes.
   conserva.
 - Especialidades: reutiliza las activas por nombre y completa las faltantes
   de Baile, Vestuario y Batería. Reconoce Coreografía y Música como equivalentes
-  de Baile y Batería. Las 30 hojas fuera de generales se asocian provisionalmente
-  a Baile para revisión administrativa.
+  de Baile y Batería. Las 30 hojas fuera de generales se asocian a Baile y
+  Vestuario, más Batería en Reina del Carnaval, Rey del Carnaval y Mejor
+  Presentador/a de Comparsa (editables antes de publicar).
 
 Sin sesión responde `401` y con sesión sin el rol `ADMINISTRADOR`, `403`. La
 auditoría `plantilla_goya_aplicada` se registra en la misma transacción, con el
