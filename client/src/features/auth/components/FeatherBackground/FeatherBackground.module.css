@@ -1,30 +1,38 @@
 /*
- * Capa absoluta que recorta las plumas en los bordes de la pantalla.
- * Cada pluma usa el WebP oficial del tema como imagen de fondo, conservando
- * proporciones, transparencia y color original.
- * Depende de tokens.css solo para el recorte y las variables inline del componente.
+- Estilos del contenedor padre y sus capas decorativas para `FeatherBackground`.
+- Qué contiene cada bloque:
+  - `.layer`: contenedor padre fijo (`position: fixed`, `inset: 0`) detrás del contenido (`z-index: 0`) que ajusta la imagen de plumas a toda la pantalla sin interferir con clics (`pointer-events: none`).
+  - `.lightLayer::after`: pseudocapa hija sobre el fondo claro con un leve tinte rosa (`--color-rose`) para suavizar el contraste y lograr una diferencia tonal delicada.
+  - `.darkLayer::after`: pseudocapa hija sobre el fondo oscuro con un velo negro sutil (`--color-black`) para mantener el contraste discreto sin restar protagonismo a la tarjeta.
+- Depende de `tokens.css`.
  */
+
+/* Contenedor padre de pantalla completa con la imagen de fondo centrada y cubierta. */
 .layer {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  overflow: hidden;
+  z-index: 0;
   pointer-events: none;
+  background-image: var(--feather-bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
-.feather {
+/* Capa de ajuste tonal para el modo claro: suaviza el contraste de las plumas. */
+.lightLayer::after {
+  content: "";
   position: absolute;
-  left: var(--feather-left);
-  top: var(--feather-top);
-  width: var(--feather-size);
-  aspect-ratio: 1;
-  background-image: var(--feather-image);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  opacity: var(--feather-opacity);
-  transform:
-    translate(-50%, -50%)
-    rotate(var(--feather-rotation))
-    scaleX(var(--feather-flip));
-  transform-origin: center;
+  inset: 0;
+  background: var(--color-rose);
+  opacity: 0.22;
+}
+
+/* Capa de ajuste tonal para el modo oscuro: conserva la sutileza sobre fondo negro. */
+.darkLayer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-black);
+  opacity: 0.15;
 }

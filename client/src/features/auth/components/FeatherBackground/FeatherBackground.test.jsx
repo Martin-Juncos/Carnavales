@@ -4,32 +4,33 @@ import { ThemeProvider } from "../../../../shared/theme/ThemeProvider.jsx";
 import { TEMA_CLARO, TEMA_OSCURO } from "../../../../shared/theme/tema.js";
 import { FeatherBackground } from "./FeatherBackground.jsx";
 
-function primerPluma(container) {
-  return container.querySelector('[style*="--feather-image"]');
+function capaFondo(container) {
+  return container.querySelector('[style*="--feather-bg-image"]');
 }
 
 describe("FeatherBackground", () => {
-  it("renderiza todas las plumas con el recurso rojo salmón en modo claro", () => {
+  it("renderiza la textura de plumas clara cuando el tema es claro", () => {
     const { container } = render(
       <ThemeProvider temaInicial={TEMA_CLARO}>
         <FeatherBackground />
       </ThemeProvider>,
     );
 
-    const pluma = primerPluma(container);
-    expect(container.querySelectorAll('[style*="--feather-image"]')).toHaveLength(30);
-    expect(pluma.style.getPropertyValue("--feather-image")).toContain("pluma_rojo_salmon_ff5252");
+    const capa = capaFondo(container);
+    expect(capa).not.toBeNull();
+    expect(capa.style.getPropertyValue("--feather-bg-image")).toContain("fondo-plumas-claro");
   });
 
-  it("cambia al recurso de fondo oscuro sin recolorear cuando el tema es oscuro", () => {
+  it("cambia a la textura de fondo oscuro cuando el tema es oscuro", () => {
     const { container } = render(
       <ThemeProvider temaInicial={TEMA_OSCURO}>
         <FeatherBackground />
       </ThemeProvider>,
     );
 
-    const pluma = primerPluma(container);
-    expect(pluma.style.getPropertyValue("--feather-image")).toContain("plumaFondoOscuro");
-    expect(pluma.style.getPropertyValue("--feather-image")).not.toContain("pluma_rojo_salmon");
+    const capa = capaFondo(container);
+    expect(capa).not.toBeNull();
+    expect(capa.style.getPropertyValue("--feather-bg-image")).toContain("fondo-plumas-oscuro");
+    expect(capa.style.getPropertyValue("--feather-bg-image")).not.toContain("fondo-plumas-claro");
   });
 });

@@ -3,7 +3,6 @@
  * contraseña, código OTP y sesión. Depende de LoginCard, AccessCodeModal, ErrorModal y lib/auth.js.
  */
 import { useMemo, useState } from 'react';
-import patronPlumas from '../../../../assets/icons/pluma_magenta_fondo_patron.webp';
 import { ThemeToggle } from '../../../../components/ThemeToggle/ThemeToggle.jsx';
 import { BrandPanel } from '../BrandPanel/BrandPanel.jsx';
 import { FeatherBackground } from '../FeatherBackground/FeatherBackground.jsx';
@@ -38,11 +37,9 @@ export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
   return (
     <main
       className={styles.page}
-      style={{ '--login-patron-plumas': `url("${patronPlumas}")` }}
     >
       <FeatherBackground />
-      <ThemeToggle variante="circular" className={styles.themeToggle} />
-
+      <ThemeToggle variante="soloPildora" className={styles.themeToggle} />
       <div className={styles.content}>
         <BrandPanel>
           <LoginCard
