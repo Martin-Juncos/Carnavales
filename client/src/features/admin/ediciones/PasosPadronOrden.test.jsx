@@ -75,7 +75,7 @@ test("Etapa 3 (Comparsas y figuras) creates a comparsa and assigns a participant
     }}
   />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
 
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
@@ -83,6 +83,7 @@ test("Etapa 3 (Comparsas y figuras) creates a comparsa and assigns a participant
   fireEvent.change(secComparsas.getByLabelText("Categoría de la comparsa"), { target: { value: "PRIMERA" } });
   fireEvent.click(secComparsas.getByRole("button", { name: "Agregar comparsa" }));
   expect(await secComparsas.findByText("Aramí")).toBeVisible();
+  fireEvent.click(secComparsas.getByRole("button", { name: "Opciones de Aramí" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Editar comparsa Aramí" }));
   const edicion = within(screen.getByRole("dialog", { name: "Editar comparsa" }));
   expect(edicion.getByRole("button", { name: "Cerrar" })).toBeVisible();
@@ -286,7 +287,7 @@ test("Etapa 3 allows attaching an optional PNG logo when creating a comparsa and
     }}
   />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
   fireEvent.change(secComparsas.getByLabelText("Nombre de la comparsa"), { target: { value: "Itá Verá" } });
@@ -333,10 +334,10 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
     }}
   />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Participantes de Ita Vera" }));
   const carga = within(await screen.findByRole("region", { name: "Carga de participantes de Ita Vera" }));
-  expect(carga.getByRole("heading", { name: "Cargar participantes y elementos" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: /Ita Vera/ })).toBeVisible();
   expect(carga.queryByRole("option", { name: "Persona" })).toBeNull();
   expect(actualizarRubro).not.toHaveBeenCalled();
 });
@@ -396,10 +397,12 @@ test("el alta unificada no usa operaciones parciales de participante y nominaci�
     }}
   />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Participantes de Poramba" }));
-  const carga = within(await screen.findByRole("region", { name: "Carga de participantes de Poramba" }));
-  expect(carga.getByRole("heading", { name: "Cargar participantes y elementos" })).toBeVisible();
+  await screen.findByRole("region", { name: "Carga de participantes de Poramba" });
+  expect(screen.getByRole("dialog", { name: /Poramba/ })).toBeVisible();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: /Poramba/ })).toBeNull();
   expect(crearParticipante).not.toHaveBeenCalled();
   expect(crearSujetoComparsa).not.toHaveBeenCalled();
   expect(nominarEnRubro).not.toHaveBeenCalled();
@@ -432,7 +435,7 @@ test("Etapa 3 permite elegir y actualizar el colorPrimario de una comparsa", asy
     }}
   />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Comparsas y figuras/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
   const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
 
   fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
@@ -446,6 +449,7 @@ test("Etapa 3 permite elegir y actualizar el colorPrimario de una comparsa", asy
     colorPrimario: "#1a73e8",
   }));
 
+  fireEvent.click(secComparsas.getByRole("button", { name: "Opciones de Poramba" }));
   fireEvent.click(secComparsas.getByRole("button", { name: "Editar comparsa Poramba" }));
   const dialogo = await screen.findByRole("dialog", { name: "Editar comparsa" });
   fireEvent.change(within(dialogo).getByLabelText("Color de la comparsa"), { target: { value: "#ff5722" } });

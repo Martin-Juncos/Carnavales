@@ -266,17 +266,19 @@ lineal en 4 etapas:
    **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
    **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
    si se usa, «Traje 2». Asigná las especialidades a los trajes. En
-   Comparsas y figuras registrá una sola candidata por comparsa y marcá
+   Comparsas y participantes registrá una sola candidata por comparsa y marcá
    los trajes que usa. Incluí esas filas en cada noche puntuable. El
    mejor promedio de la niña cuenta una vez para el premio y la general.
    El espaldar fijo del carro no se califica como vestuario.
-3. **Comparsas y figuras, participantes y competencias:** primero administrá
+3. **Comparsas y participantes:** primero administrá
     comparsas (`PRIMERA` / `AGRUPACION`, con logo visual opcional PNG/JPEG/WebP
     de hasta 300 KB que se muestra en la planilla del Jurado). Abrí **Participantes**
-    en una comparsa y cargá cada persona, pareja, grupo o elemento como una fila:
+    en una comparsa. En el panel lateral, cargá cada persona, pareja, grupo o elemento:
     escribí o seleccioná una persona del padrón, completá el nombre conjunto de
     la pareja o el nombre del sujeto, y agregá integrantes si es un grupo.
-    Marcá una o más competencias nominativas y pulsá **Guardar fila**. La API
+    Marcá una o más competencias nominativas y pulsá **Guardar participante**.
+    Buscar y filtrar por **Mayores** o **Infantiles** conserva las selecciones.
+    Para editar o eliminar una comparsa, usá el menú de tres puntos. La API
     persiste participante, sujeto, integrantes, nominaciones, filas por
     especialidad y auditoría en una sola transacción; si falla una validación,
     no quedan datos parciales. La especialidad se toma del rubro, no se elige
@@ -311,9 +313,9 @@ constancia nueva.
 
 1. En **Categorías y rubros**, el rubro debe tener **Qué se puntúa: Pareja** y
    las especialidades que lo evalúan.
-2. En **Comparsas y figuras, participantes y competencias**, elegí el tipo
+2. En **Comparsas y participantes**, abrí **Participantes** y elegí el tipo
    **Pareja**, escribí los nombres de ambos integrantes y marcá el rubro, por
-   ejemplo **Mejores Cordoneras del Carnaval**. Pulsá **Guardar fila**.
+   ejemplo **Mejores Cordoneras del Carnaval**. Pulsá **Guardar participante**.
 3. La pareja conserva un único sujeto con nombre conjunto y recibe una
    puntuación por especialidad. Para asociarla a otro rubro, seleccioná el
    sujeto existente, marcá la competencia que falta y guardá.

@@ -20,8 +20,8 @@ export const PASOS_EDICION = [
   {
     id: "comparsas",
     numero: 3,
-    etiqueta: "Comparsas y figuras, participantes y competencias",
-    descripcion: "Elegí una comparsa y cargá sus participantes, grupos y elementos con sus competencias.",
+    etiqueta: "Comparsas y participantes",
+    descripcion: "Elegí una comparsa para cargar sus participantes, grupos y elementos con sus competencias.",
   },
   {
     id: "habilitacion",

@@ -9,7 +9,7 @@ import { Button } from '../Button/Button.jsx';
 import styles from './Modal.module.css';
 
 const FOCUSABLE_SELECTOR = [
-  'a[href]',
+  'a[href]', 'summary',
   'button:not([disabled])',
   'input:not([disabled])',
   'select:not([disabled])',
@@ -19,7 +19,8 @@ const FOCUSABLE_SELECTOR = [
 
 function getFocusable(dialog) {
   if (!dialog) return [];
-  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR));
+  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter(element =>
+    !element.closest('[hidden], details:not([open]) > :not(summary)'));
 }
 
 // Trazos de los íconos del encabezado; el color lo define el tono del diálogo.
@@ -85,11 +86,12 @@ export function Modal({
       }
     }
 
-    const focusTarget = initialFocusRef?.current ?? getFocusable(dialog)[0] ?? dialog;
+    const focusTarget = initialFocusRef?.current ?? (size === 'drawer' ? dialog : getFocusable(dialog)[0]) ?? dialog;
     focusTarget.focus();
 
     // Escape cierra y Tab/Shift+Tab ciclan dentro del diálogo.
     function handleKeyDown(event) {
+      if (backdrop.hasAttribute('inert')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (!closeDisabledRef.current) onCloseRef.current?.();
@@ -130,10 +132,10 @@ export function Modal({
       }
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-  }, [initialFocusRef]);
+  }, [initialFocusRef, size]);
 
   return createPortal(
-    <div ref={backdropRef} className={styles.backdrop}>
+    <div ref={backdropRef} className={`${styles.backdrop} ${size === 'drawer' ? styles.drawer : ''}`}>
       <div
         ref={dialogRef}
         className={`${styles.modal} ${size === 'wide' ? styles.wide : ''}`}
