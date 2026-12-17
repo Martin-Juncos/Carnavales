@@ -55,10 +55,11 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
   estar en todas ellas. Un cero explícito cuenta. Una fila faltante, duplicada
   o inconsistente o una versión sin clasificar bloquea con `409 filas_incompletas`.
 - Por raíz, sujeto y noche se suman especialidades e hijos. El fijo general
-  acumula noches, el individual y el aleatorio promedian por noches válidas.
-  Solo aportan los fijos. Los hijos no producen puestos ni aportes separados.
-  Para `reinaInfantil` se conserva la serie de cada traje y se elige el mayor
-  promedio de la misma niña para el premio y la general. Ver [§417](decision-questions.md).
+  acumula noches; el individual y el aleatorio promedian por noches válidas.
+  Los hijos no producen puestos ni aportes separados. Los fijos individuales
+  pueden ser premios propios sin aportar al total general de comparsa.
+  `reinaInfantil` conserva la serie de cada traje y elige el mayor promedio de
+  la misma niña para el premio; no aporta al puntaje general de comparsa.
 - [D24](decision-questions.md): cada `CARRO` conserva su puesto y desglose.
   Solo el mayor acumulado por comparsa aporta a `puntajeCarros`. En
   `detalle.carrosComputados` se informa el puntaje y las unidades exactas;

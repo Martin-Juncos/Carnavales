@@ -234,7 +234,11 @@ function filasDeRubros(categorias) {
     });
   }
   for (const infantil of CATALOGO_GOYA.infantiles) {
-    agregar(infantil, CATEGORIA_INFANTIL, null, { sumaAComparsa: false });
+    agregar(infantil, CATEGORIA_INFANTIL, null, {
+      modalidadCalculo: "FIJO_INDIVIDUAL",
+      tipoRubro: "NOMINATIVO",
+      sumaAComparsa: false,
+    });
   }
   return filas;
 }

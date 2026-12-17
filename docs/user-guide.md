@@ -253,8 +253,8 @@ lineal en 4 etapas:
    escala hasta publicar. Incluye 7 fijos generales con 24 subrubros, 13 fijos
    individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos
    2 y 3 de Reina del Carnaval. Pulsá el título de cada categoría para plegarla.
-   **Antes de publicar**, elegí la modalidad de cada rubro infantil. Verificá
-   las especialidades fuera de los generales (precargadas con Baile y Vestuario,
+   **Antes de publicar**, verificá las especialidades fuera de los generales
+   (precargadas con Baile y Vestuario,
    más Batería en Reina del Carnaval, Rey del Carnaval y Mejor Presentador/a) y
    la doble presencia de Comisión de Frente: fijo individual de grupo y subrubro de
    Coreografía. Cada aleatorio admite hasta 3 nominaciones por comparsa;
@@ -265,10 +265,11 @@ lineal en 4 etapas:
    la plantilla ya estaba aplicada, podés reintentar y se recargan los datos.
    **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
    **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
-   si se usa, «Traje 2». Asigná las especialidades a los trajes. En
+   si se usa, «Traje 2». Es un premio propio de la Categoría Infantil y no
+   suma al puntaje general de comparsa. Asigná las especialidades a los trajes. En
    Comparsas y participantes registrá una sola candidata por comparsa y marcá
    los trajes que usa. Incluí esas filas en cada noche puntuable. El
-   mejor promedio de la niña cuenta una vez para el premio y la general.
+   mejor promedio de la niña cuenta para el premio.
    El espaldar fijo del carro no se califica como vestuario.
 3. **Comparsas y participantes:** primero administrá
     comparsas (`PRIMERA` / `AGRUPACION`, con logo visual opcional PNG/JPEG/WebP

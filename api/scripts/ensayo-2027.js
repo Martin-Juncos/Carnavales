@@ -163,7 +163,8 @@ const referencia = nombres
   .map((nombre, c) => {
     const total = (modo) => suma(rubros.filter((r) => r.modo === modo).map((r) => r.brutos[c]));
     const general = total("FIJO_GENERAL");
-    const individual = total("FIJO_INDIVIDUAL");
+    const individual = suma(rubros.filter((r) => r.modo === "FIJO_INDIVIDUAL" && !r.reina)
+      .map((r) => r.brutos[c]));
     return { nombre, general, individual, final: decimal(general + individual / 3) };
   })
   .sort((a, b) => b.final - a.final);
@@ -250,7 +251,7 @@ async function ensayo(pool) {
         aleatorio ? "ALEATORIO" : r.modo === "FIJO_GENERAL" ? null : "NOMINATIVO",
         orden,
         padre ? null : r.modo,
-        !aleatorio,
+         !aleatorio && !r.reina,
         aleatorio ? 3 : null,
         padre,
         !!r.reina && !padre,
@@ -443,7 +444,7 @@ const informe = [
   "",
   "## Control por rubro",
   "",
-  "Cada celda muestra noche 1 + noche 2 + noche 3 → resultado. En Reina Infantil se muestran ambos trajes y cuenta únicamente el mejor promedio de la misma candidata. El redondeo es solo de presentación.",
+  "Cada celda muestra noche 1 + noche 2 + noche 3 → resultado. En Reina Infantil se muestran ambos trajes y cuenta únicamente el mejor promedio de la misma candidata para su premio propio, sin aportar a la general. El redondeo es solo de presentación.",
 ];
 for (const [modo, titulo] of [
   ["FIJO_GENERAL", "Generales · se acumulan"],

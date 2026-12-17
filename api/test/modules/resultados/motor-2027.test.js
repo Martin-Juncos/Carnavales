@@ -27,14 +27,27 @@ test("Reina Infantil clasifica a la niña por el mejor promedio de sus trajes", 
   ]);
   for (const sujeto of datos.sujetos) sujeto.tipoSujeto = "PERSONA";
   for (const hijo of datos.rubros) Object.assign(hijo, { padreId: "reina", tipoSujeto: "PERSONA" });
-  datos.rubros.push({ id: "reina", reinaInfantil: true, tipoSujeto: "PERSONA", modalidadCalculo: individual, sumaAComparsa: true });
+  datos.rubros.push({ id: "reina", reinaInfantil: true, tipoSujeto: "PERSONA", modalidadCalculo: individual, sumaAComparsa: false });
   const resultado = motor.calcularResultados2027(datos);
-  assert.deepEqual(resultado.resultadosComparsa.map((c) => c.puntajeTotal), [4.33, 4]);
+  assert.deepEqual(resultado.resultadosComparsa.map((c) => c.puntajeTotal), [0, 0]);
   assert.deepEqual(resultado.resultadosRubroSujeto.map((r) => [r.sujetoId, r.posicion]), [["A", 1], ["B", 2]]);
   const { detalle } = resultado.resultadosRubroSujeto[0];
   assert.equal(detalle.suma, 13);
   assert.equal(detalle.divisor, 3);
   assert.deepEqual(detalle.trajes.map((t) => t.suma), [13, 11]);
+});
+
+test("un rubro fijo individual sin aporte conserva su premio y no suma a la comparsa", () => {
+  const datos = escenario([
+    ["A", "infantil", individual, [5, 5, 5]],
+    ["B", "infantil", individual, [3, 3, 3]],
+  ]);
+  datos.rubros[0].sumaAComparsa = false;
+
+  const resultado = motor.calcularResultados2027(datos);
+
+  assert.deepEqual(resultado.resultadosRubroSujeto.map((r) => [r.sujetoId, r.posicion]), [["A", 1], ["B", 2]]);
+  assert.deepEqual(resultado.resultadosComparsa.map((c) => c.puntajeTotal), [0, 0]);
 });
 test("la ponderación invierte el ganador sin cambiar la reproducción histórica", () => {
   const datos = escenario([

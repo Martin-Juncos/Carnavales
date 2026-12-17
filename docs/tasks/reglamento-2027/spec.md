@@ -32,6 +32,7 @@
 | R9 | Consolidación de premios individuales entre jurados y noches | Ambas fuentes: suma y mayor puntaje | **Resuelto para v1 (2026-11-24):** suma entre jurados y noches puntuables por `sujeto × rubro × especialidad`; un participante puede sumar en varios rubros distintos, pero dentro de un mismo rubro tiene una sola evaluación por jurado y noche (D6) |
 | R10 | Nombre y función de cada jurado (J1, J2, J3) | Planilla: J1 Vestuario, J2 Puesta en escena, J3 Batería. Proyecto: J1 Baile, J2 Vestuario, J3 Batería | **Resuelto operativamente:** `especialidad` es configurable por edición en la API vigente; fijar los nombres oficiales 2027 al cargar la edición |
 | R11 | «Impacto visual» del carro aparece en J1 y en J3 en la planilla | **Resuelto por el responsable del proyecto: cada fila es sujeto × rubro × especialidad; el mismo sujeto y rubro pueden aparecer en dos especialidades** | `objetivo_rubro` por especialidad |
+| R12 | ¿La Categoría Infantil aporta al puntaje general de comparsa? | El §417 dice que Reina Infantil suma su mejor traje; los otros rubros infantiles no indican aporte | **Aclarado por el responsable del proyecto:** ninguno de los rubros infantiles, incluida Reina Infantil, aporta al puntaje general. La redacción del §417 debe corregirse para coincidir. |
 
 ## Criterio de cierre
 

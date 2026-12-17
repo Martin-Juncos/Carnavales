@@ -187,9 +187,9 @@ concurrentes.
 - «Rubros aleatorios»: 8 `ALEATORIO` sin aporte a comparsa y con tope de 3
   por rubro y comparsa. Reina del Carnaval tiene 3 puestos. El tope de cuatro
   rubros distintos por comparsa no se valida mediante este campo.
-- «Categoría infantil»: 9 raíces con modalidad nula. En 2027 cada una bloquea
-  la publicación hasta que se defina su modalidad. `premiaciones` cuenta los
-  puestos fuera de generales, sin adjudicar resultados.
+- «Categoría infantil»: 9 raíces precargadas como `FIJO_INDIVIDUAL` nominativo
+  y sin aporte al puntaje general de comparsa. `premiaciones` cuenta los puestos
+  fuera de generales, sin adjudicar resultados.
 - Escala `1..5` (`D22`) solo si la versión no tenía escala; si ya existía, se
   conserva.
 - Especialidades: reutiliza las activas por nombre y completa las faltantes
