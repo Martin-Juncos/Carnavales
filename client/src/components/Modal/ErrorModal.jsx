@@ -39,7 +39,7 @@ export function ErrorModal({
               {recoveryLabel}
             </a>
           )}
-          <Button ref={acceptRef} variant="danger" onClick={onClose}>
+          <Button ref={acceptRef} variant="error" onClick={onClose}>
             Aceptar
           </Button>
         </>

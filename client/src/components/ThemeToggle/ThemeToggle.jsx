@@ -40,6 +40,24 @@ export function ThemeToggle({ className = "", compacto = false, variante = "pild
   const { esOscuro, alternarTema } = useTema();
   const etiqueta = esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
 
+  if (variante === "circular") {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={esOscuro}
+        aria-label={etiqueta}
+        title={etiqueta}
+        className={`${styles.circular} ${esOscuro ? styles.circularOscuro : ""} ${className}`.trim()}
+        onClick={alternarTema}
+      >
+        <span className={styles.circularIcono} aria-hidden="true">
+          {esOscuro ? <IconoLuna /> : <IconoSol />}
+        </span>
+      </button>
+    );
+  }
+
   if (variante === "riel") {
     return (
       <button

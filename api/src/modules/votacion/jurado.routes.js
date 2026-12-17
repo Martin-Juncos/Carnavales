@@ -4,6 +4,11 @@ import { manejarErrores } from "../../http/manejo-errores.js";
 import { listarContextosJurado, obtenerPlanillaJurado } from "./planillas-jurado.js";
 import { registrarAvancePlanillaJurado } from "./avance-jurado.js";
 import { confirmarAcuseTraspaso, congelarBorradorTraspaso, recibirPlanilla } from "./recepcion-planillas.js";
+import {
+  consultarOrdenPasadaJurado,
+  consultarReglamentoJurado,
+  registrarReporteProblema,
+} from "./consulta-jurado.js";
 
 // Rutas del Jurado. La identidad y el rol se derivan de la sesión en
 // cada petición; ninguna ruta acepta un jurado o un rol enviado por el cliente.
@@ -16,6 +21,46 @@ export function crearRutasJurado({ pool, obtenerSesion }) {
     response.set("Cache-Control", "no-store");
     try {
       response.status(200).json(await listarContextosJurado(pool, { juradoId: request.usuario.id }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // GET /orden-pasada/:nocheId — comparsas en orden efectivo (incluye orden por defecto).
+  router.get("/orden-pasada/:nocheId", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.status(200).json(await consultarOrdenPasadaJurado(pool, {
+        juradoId: request.usuario.id,
+        nocheId: request.params.nocheId,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // GET /reglamento/:edicionId — reglamento publicado/congelado en solo lectura.
+  router.get("/reglamento/:edicionId", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.status(200).json(await consultarReglamentoJurado(pool, {
+        juradoId: request.usuario.id,
+        edicionId: request.params.edicionId,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // POST /reportes-problema — reporte simple de un problema operativo.
+  router.post("/reportes-problema", express.json({ limit: "16kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const reporte = await registrarReporteProblema(pool, {
+        juradoId: request.usuario.id,
+        datos: request.body,
+      });
+      response.status(201).json(reporte);
     } catch (error) {
       next(error);
     }

@@ -18,6 +18,7 @@ const MENSAJE_BLOQUEANTE = {
   especialidades_sin_planilla: "Falta preparar o guardar la planilla en esta jornada",
   especialidades_con_planilla_vacia: "Hay especialidades con planilla vacía sin confirmar",
   filas_planilla_fuera_de_contexto: "La planilla de la jornada incluye filas que ya no corresponden al desfile.",
+  comisario_sin_designar: "Designá un comisario activo para esta jornada antes de abrirla.",
 };
 
 function listarNombres(items) {
@@ -67,6 +68,7 @@ export function PasoOperacionEnVivo({
   const [confirmarSimultanea, setConfirmarSimultanea] = useState(false);
   const [nocheOrdenAbiertaId, setNocheOrdenAbiertaId] = useState(null);
   const [conteoOrdenPorNoche, setConteoOrdenPorNoche] = useState({});
+  const [designacionesComisario, setDesignacionesComisario] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [bloqueantes, setBloqueantes] = useState([]);
@@ -75,6 +77,27 @@ export function PasoOperacionEnVivo({
   const claveNocheRef = useRef(new Map());
 
   const puedeConsultarOrden = typeof api.obtenerOrdenNoche === "function";
+  const puedeConsultarComisarios = typeof api.contextoComisarios === "function";
+
+  useEffect(() => {
+    if (!puedeConsultarComisarios) return undefined;
+    let vigente = true;
+    api.contextoComisarios()
+      .then((res) => {
+        if (!vigente) return;
+        if (!res?.ok || !Array.isArray(res.cuerpo?.noches)) {
+          setDesignacionesComisario(null);
+          return;
+        }
+        const mapa = {};
+        for (const item of res.cuerpo.noches) {
+          mapa[item.id] = item.designacion ?? null;
+        }
+        setDesignacionesComisario(mapa);
+      })
+      .catch(() => { if (vigente) setDesignacionesComisario(null); });
+    return () => { vigente = false; };
+  }, [api, puedeConsultarComisarios, estadoEdicionActual]);
 
   useEffect(() => {
     if (!puedeConsultarOrden || noches.length === 0) return;
@@ -294,6 +317,9 @@ export function PasoOperacionEnVivo({
                 const faltaOrden = noche.tipo === "COMPETENCIA"
                   && typeof cantidadOrden === "number"
                   && cantidadOrden === 0;
+                const faltaComisario = designacionesComisario !== null
+                  && Object.prototype.hasOwnProperty.call(designacionesComisario, noche.id)
+                  && !designacionesComisario[noche.id];
                 const mostrarBotonOrden = puedeConsultarOrden
                   && (noche.tipo === "COMPETENCIA" || noche.estado !== "DRAFT");
                 const idPanelOrden = `${idTitulo}-orden-${noche.id}`;
@@ -308,6 +334,9 @@ export function PasoOperacionEnVivo({
                         </p>
                       </div>
                       <div className={styles.inlineActions}>
+                        {faltaComisario && (
+                          <span className={styles.badgeWarn}>Sin comisario designado</span>
+                        )}
                         {noche.tipo === "COMPETENCIA" && typeof cantidadOrden === "number" && (
                           <span className={cantidadOrden > 0 ? styles.badgeOk : styles.badgeWarn}>
                             {cantidadOrden > 0
@@ -337,8 +366,10 @@ export function PasoOperacionEnVivo({
                           <button
                             type="button"
                             aria-label={`Abrir ${noche.nombre}`}
-                            disabled={enviando || faltaOrden}
-                            title={faltaOrden ? "Primero definí el orden de pasada de esta jornada." : undefined}
+                            disabled={enviando || faltaOrden || faltaComisario}
+                            title={faltaComisario
+                              ? MENSAJE_BLOQUEANTE.comisario_sin_designar
+                              : faltaOrden ? "Primero definí el orden de pasada de esta jornada." : undefined}
                             onClick={() => { setConfirmarSimultanea(false); setNocheAAbrir(noche); }}
                           >
                             Abrir jornada

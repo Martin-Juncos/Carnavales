@@ -14,6 +14,28 @@
   color: var(--color-admin-accent);
 }
 
+.panel h2 {
+  font-size: clamp(1.65rem, 1.25rem + 1.4vw, 2.25rem);
+  line-height: 1.15;
+}
+
+.panel h3 {
+  font-size: clamp(1.35rem, 1.1rem + 0.9vw, 1.8rem);
+  line-height: 1.2;
+}
+
+.panel h4 {
+  font-size: clamp(1.15rem, 1rem + 0.55vw, 1.4rem);
+  line-height: 1.25;
+}
+
+.menuTexto {
+  margin: 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
 .fila {
   display: flex;
   flex-wrap: wrap;

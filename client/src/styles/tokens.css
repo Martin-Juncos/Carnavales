@@ -36,6 +36,9 @@
 
   /* Superficies, bordes y sombras */
   --color-glass-border: rgba(255, 255, 255, 0.55);
+  --color-login-halo: rgba(255, 193, 7, 0.28);
+  --color-login-emblem-border: rgba(255, 255, 255, 0.65);
+  --color-login-emblem-bg: rgba(255, 255, 255, 0.16);
   --color-field-focus-ring: rgba(63, 81, 181, 0.3);
   --color-focus-outline: var(--color-black);
   --color-overlay: rgba(0, 0, 0, 0.62);
@@ -92,9 +95,9 @@
 
   /* Radios siempre en px para que escalen junto con el diseño */
   --radius-card: 50px;
-  --radius-modal: 24px;
+  --radius-modal: 50px;
   --radius-badge: 14px;
-  --radius-button: 21px;
+  --radius-button: 12px;
   --radius-field: 12px;
   --radius-code-cell: 12px;
   --radius-icon-button: 12px;

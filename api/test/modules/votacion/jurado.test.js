@@ -86,6 +86,11 @@ async function preparar(pool) {
       asignacionRevocada, nocheDos, asignacionAjena, juradoDos],
   );
   await pool.query(
+    `INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes)
+     VALUES ($1, $2, $3, ARRAY['Uno', 'Dos', 'Tres'])`,
+    [edicion, nocheUno, admin],
+  );
+  await pool.query(
     `INSERT INTO comparsa (id, edicion_id, nombre, categoria)
      VALUES ($1, $2, 'Comparsa Uno', 'PRIMERA')`,
     [comparsa, edicion],
@@ -1460,7 +1465,7 @@ test("el jurado ve solo sus asignaciones activas", { skip }, async () => {
       assert.deepEqual(items, [{
         asignacionId: asignacionActiva,
         acuse: null,
-        noche: { id: nocheUno, nombre: "Primera noche", orden: 1, estado: "DRAFT",
+        noche: { id: nocheUno, nombre: "Primera noche", orden: 1, estado: "DRAFT", fecha: null,
           edicion: { id: edicion, nombre: "Carnaval 2027", anio: 2027 } },
         especialidad: { id: especialidadJ1, nombre: "Vestuario", codigo: "J1" },
       }]);

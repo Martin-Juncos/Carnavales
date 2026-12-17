@@ -1,8 +1,19 @@
 import styles from "../PanelJurado/PanelJurado.module.css";
 import { MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
+import { MenuJurado } from "../MenuJurado/MenuJurado.jsx";
 
-export function CabeceraJurado({ contexto, estadoPlanilla, enLinea, nombre, onCambiarRol, onCerrarSesion }) {
+export function CabeceraJurado({
+  contexto,
+  estadoPlanilla,
+  enLinea,
+  nombre,
+  onCambiarRol,
+  onCerrarSesion,
+  vistaMenu = null,
+  onSeleccionarVista,
+  hayNochesAsignadas = true,
+}) {
   return (
     <header role="banner" className={styles.topBar}>
       <div className={styles.topBarContext}>
@@ -17,19 +28,30 @@ export function CabeceraJurado({ contexto, estadoPlanilla, enLinea, nombre, onCa
                   Cambiar rol
                 </button>
               ) : null}
-              {onCerrarSesion ? (
-                <button type="button" onClick={onCerrarSesion}>
-                  Cerrar sesión
-                </button>
-              ) : null}
             </>
           )}
         >
-          <p className={styles.menuHint}>
-            {contexto
-              ? `Planilla abierta: ${contexto.noche.edicion.nombre} · ${contexto.noche.nombre}.`
-              : "Elegí una noche y especialidad en la planilla para empezar a evaluar."}
-          </p>
+          {({ cerrar }) => (
+            <>
+              <MenuJurado
+                vistaActiva={vistaMenu}
+                mostrarPrincipales={hayNochesAsignadas}
+                onSeleccionar={(vista) => {
+                  onSeleccionarVista?.(vista);
+                  cerrar?.();
+                }}
+                onCerrarSesion={() => {
+                  cerrar?.();
+                  onCerrarSesion?.();
+                }}
+              />
+              <p className={styles.menuHint}>
+                {contexto
+                  ? `Planilla abierta: ${contexto.noche.edicion.nombre} · ${contexto.noche.nombre}.`
+                  : "Elegí una noche y especialidad en la planilla para empezar a evaluar."}
+              </p>
+            </>
+          )}
         </MenuLateral>
         <span className={styles.brandMark}>
           {contexto?.noche?.edicion?.nombre ?? "Carnavales · Votación"}

@@ -73,6 +73,7 @@ export function Documentos({ api, jornada, pasada = null, cola = 0, volver }) {
   const [verificacion, mostrarVerificacion] = useState(null);
   const [firma, prepararFirma] = useState(null);
   const [ocupado, ocupar] = useState(false);
+  const [abiertos, cambiarAbiertos] = useState({});
 
   const alcance = pasada ? pasada.comparsa : "jornada completa";
   const nocheId = jornada.id;
@@ -212,38 +213,61 @@ export function Documentos({ api, jornada, pasada = null, cola = 0, volver }) {
 
           <h4>{ultima ? `Versiones emitidas (${items.length})` : "Sin versiones emitidas"}</h4>
           {!items.length && <p>Todavía no se emitió ninguna muestra para {alcance}.</p>}
-          {items.map((documento) => (
-            <article key={documento.id} className={styles.documento}>
-              <header>
-                <strong>Versión {documento.version}</strong>
-                <span>{cuando(documento.generadoEn)}</span>
-              </header>
-              <p>Registrada por {documento.generadoPorNombre ?? "sin registrar"} · {documento.tamanioBytes} bytes</p>
-              <p>SHA-256: <code>{corto(documento.sha256)}</code></p>
-              {documento.reemplazaId && (
-                <p>Reemplaza una versión anterior. Motivo: {documento.motivoRectificacion || "sin registrar"}.</p>
-              )}
-              <p>
-                Firmas: {documento.firmas.length
-                  ? documento.firmas.map((f) => `${firmantes[f.firmante] ?? f.firmante} (${f.referencia})`).join(" · ")
-                  : "sin referencias registradas"}.
-              </p>
-              {!!documento.firmasPendientes.length && (
-                <p>Pendiente de referencia: {documento.firmasPendientes.map((f) => firmantes[f] ?? f).join(", ")}.</p>
-              )}
-              <div className={styles.acciones}>
-                <Button variant="secondary" onClick={() => descargar(documento)}>Descargar PDF</Button>
-                <Button variant="secondary" onClick={() => verificar(documento)}>Verificar hash</Button>
-                {!!documento.firmasPendientes.length && (
-                  <Button variant="secondary" onClick={() => {
-                    avisar("");
-                    prepararFirma({ operationId: crypto.randomUUID(),
-                      documento, firmante: documento.firmasPendientes[0], referencia: "" });
-                  }}>Registrar referencia de firma</Button>
+          {items.map((documento) => {
+            const abierto = Boolean(abiertos[documento.id]);
+            const idPanel = `documento-${documento.id}`;
+            const vigente = documento.id === ultima?.id;
+            return (
+              <article key={documento.id} className={styles.documento}>
+                <h5 className={styles.documentoTitulo}>
+                  <button
+                    type="button"
+                    className={styles.documentoBoton}
+                    aria-expanded={abierto}
+                    aria-controls={idPanel}
+                    onClick={() => cambiarAbiertos((prev) => ({ ...prev, [documento.id]: !prev[documento.id] }))}
+                  >
+                    <span className={styles.documentoEncabezado}>
+                      <strong>Versión {documento.version}</strong>
+                      <span className={vigente ? styles.estadoVigente : styles.estadoAnterior}>
+                        {vigente ? "Vigente" : "Anterior"}
+                      </span>
+                    </span>
+                    <span className={styles.flecha} aria-hidden="true">▾</span>
+                  </button>
+                </h5>
+                {abierto && (
+                  <div id={idPanel} className={styles.documentoDetalle}>
+                    <p>Emitida: {cuando(documento.generadoEn)}</p>
+                    <p>Registrada por {documento.generadoPorNombre ?? "sin registrar"} · {documento.tamanioBytes} bytes</p>
+                    <p>SHA-256: <code>{corto(documento.sha256)}</code></p>
+                    {documento.reemplazaId && (
+                      <p>Reemplaza una versión anterior. Motivo: {documento.motivoRectificacion || "sin registrar"}.</p>
+                    )}
+                    <p>
+                      Firmas: {documento.firmas.length
+                        ? documento.firmas.map((f) => `${firmantes[f.firmante] ?? f.firmante} (${f.referencia})`).join(" · ")
+                        : "sin referencias registradas"}.
+                    </p>
+                    {!!documento.firmasPendientes.length && (
+                      <p>Pendiente de referencia: {documento.firmasPendientes.map((f) => firmantes[f] ?? f).join(", ")}.</p>
+                    )}
+                    <div className={styles.acciones}>
+                      <Button variant="secondary" onClick={() => descargar(documento)}>Descargar PDF</Button>
+                      <Button variant="secondary" onClick={() => verificar(documento)}>Verificar hash</Button>
+                      {!!documento.firmasPendientes.length && (
+                        <Button variant="secondary" onClick={() => {
+                          avisar("");
+                          prepararFirma({ operationId: crypto.randomUUID(),
+                            documento, firmante: documento.firmasPendientes[0], referencia: "" });
+                        }}>Registrar referencia de firma</Button>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
 
           {verificacion && (
             <div role="status" className={styles.verificacion}>

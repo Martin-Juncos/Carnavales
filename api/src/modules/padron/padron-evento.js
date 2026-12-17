@@ -5,6 +5,7 @@
 
 import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../ediciones/configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { listarOrdenPasadaEfectivo } from "./orden-pasada.js";
 
 const categoriasDeComparsa = new Set(["PRIMERA", "AGRUPACION"]);
 export const tiposDeSujeto = new Set([
@@ -610,18 +611,12 @@ export async function listarOrdenPresentacion(pool, { edicionId, nocheId }) {
   if (noches.length === 0) {
     throw new ErrorConfiguracion("noche_inexistente", "La noche no existe en la edición.");
   }
-  const { rows } = await pool.query(
-    `SELECT comparsa_id, orden_presentacion, estado
-       FROM orden_presentacion
-      WHERE noche_id = $1 AND edicion_id = $2
-      ORDER BY orden_presentacion`,
-    [nocheId, edicionId],
-  );
+  const efectivo = await listarOrdenPasadaEfectivo(pool, { edicionId, nocheId });
   return {
-    items: rows.map((fila) => ({
-      comparsaId: fila.comparsa_id,
-      orden: fila.orden_presentacion,
-      estado: fila.estado,
+    items: efectivo.map((item) => ({
+      comparsaId: item.comparsaId,
+      orden: item.orden,
+      estado: "SCHEDULED",
     })),
   };
 }

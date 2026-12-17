@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { abrirJornada, historial, olvidarAcceso, recuperarAcceso, resumenLocal } from "./jornada-local.js";
 import { Button } from "../../components/Button/Button.jsx";
-import { ThemeToggle } from "../../components/ThemeToggle/ThemeToggle.jsx";
+import { AccionesCuentaMenu, MenuLateral } from "../../components/MenuLateral/MenuLateral.jsx";
 import { Cronometro } from "./Cronometro.jsx";
 import { Controles } from "./Controles.jsx";
 import { Documentos } from "./Documentos.jsx";
@@ -143,13 +143,23 @@ export default function PanelComisario({ api, usuarioId, nombre, onCambiarRol, o
   const [revision, actualizar] = useState(0);
   return (
     <section className={styles.panel}>
+      <MenuLateral
+        titulo="Menú del comisario"
+        descripcion={nombre ? `${nombre} · Comisario` : "Rol Comisario"}
+        footer={({ expandido }) => (
+          <AccionesCuentaMenu
+            expandido={expandido}
+            onCambiarRol={onCambiarRol}
+            onCerrarSesion={onCerrarSesion}
+          />
+        )}
+      >
+        <p className={styles.menuTexto}>
+          Consultá tus jornadas asignadas y trabajá sin conexión durante el evento.
+        </p>
+      </MenuLateral>
       <div className={styles.fila}>
         <h2>Comisario de Corsos</h2>
-        <div className={styles.fila}>
-          <ThemeToggle />
-          {onCambiarRol && <Button variant="secondary" onClick={onCambiarRol}>Cambiar rol</Button>}
-          <Button variant="secondary" onClick={onCerrarSesion}>Cerrar sesión</Button>
-        </div>
       </div>
       <div className={styles.fila}>
         {acceso && !recuperada && <Button variant="secondary" onClick={() => { olvidarAcceso(); elegir(null); }}>Volver a jornadas</Button>}

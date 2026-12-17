@@ -9,9 +9,19 @@ const desdeCandidatas = `
     LEFT JOIN rubro_version rp ON rp.id = r.padre_id
     JOIN sujeto_evaluable s ON s.id = f.sujeto_id
     JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
-    JOIN orden_presentacion op ON op.comparsa_id = c.id AND op.edicion_id = f.edicion_id
-   WHERE f.edicion_id = $1 AND r.version_id = $2 AND op.noche_id = $3
-     AND f.especialidad_id = $4 AND op.estado = 'SCHEDULED' AND s.activo AND NOT f.excluida`;
+    JOIN (
+      SELECT ce.id AS comparsa_id,
+             ROW_NUMBER() OVER (
+               ORDER BY COALESCE(ope.orden_presentacion, 2147483647), ce.creada_en, ce.nombre, ce.id
+             ) AS orden_presentacion
+        FROM comparsa ce
+        LEFT JOIN orden_presentacion ope
+          ON ope.edicion_id = ce.edicion_id AND ope.noche_id = $3
+         AND ope.comparsa_id = ce.id AND ope.estado = 'SCHEDULED'
+       WHERE ce.edicion_id = $1 AND ce.activa
+    ) op ON op.comparsa_id = c.id
+   WHERE f.edicion_id = $1 AND r.version_id = $2
+     AND f.especialidad_id = $4 AND s.activo AND NOT f.excluida`;
 const filasCandidatas = `SELECT f.id, f.rubro_version_id, op.orden_presentacion, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
 // Mismas filas que filasCandidatas, con los nombres que muestra el panel.
 const detalleCandidatas = `SELECT f.id, r.nombre AS rubro_nombre, rp.nombre AS rubro_padre_nombre, c.nombre AS comparsa_nombre,

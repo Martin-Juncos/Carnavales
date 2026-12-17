@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { PanelJurado } from "./PanelJurado.jsx";
@@ -375,10 +376,9 @@ const acuse = { estado: "RECIBIDA", asignacionId: contexto.asignacionId, operati
 const recibida = { ...planilla, acuse, recepcionHabilitada: false };
 
 test("un contexto recibido impide abrir edición aunque el detalle sea anterior y no haya borrador", async () => {
-  const { montar, peticiones, registros } = entorno({ ...planilla, requiereDispositivo: true },
-    undefined, undefined, undefined, undefined, { ...contexto, acuse });
+  const { montar, peticiones, registros } = entorno({ ...planilla, requiereDispositivo: true, acuse });
   montar();
-  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  expect(await screen.findByRole("button", { name: /Primera noche.*Vestuario/ })).toBeVisible();
   await abrir();
   expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
   fireEvent(window, new Event("online"));
@@ -395,7 +395,8 @@ test("el acuse del detalle bloquea un borrador antiguo y actualiza la tarjeta al
   await abrir();
   expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
-  expect(await screen.findByRole("button", { name: /Recibida oficialmente.*Ver planilla/ })).toBeVisible();
+  expect(await screen.findByText("¡Gracias por tu participación como jurado!")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Primera noche.*Vestuario/ })).not.toBeInTheDocument();
   expect(registros.get(claveLocal)).toEqual(borrador);
   expect(peticiones.some(([url]) => url.endsWith("/avance"))).toBe(false);
 });
@@ -419,9 +420,10 @@ test("conserva el acuse descubierto al volver durante la reconciliación", async
   await abrir();
   await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
-  expect(await screen.findByRole("button", {
+  expect(await screen.findByText("¡Gracias por tu participación como jurado!")).toBeVisible();
+  expect(screen.queryByRole("button", {
     name: /Recibida oficialmente.*Primera noche.*Vestuario.*Ver planilla/,
-  })).toBeVisible();
+  })).not.toBeInTheDocument();
   expect(registros.get(claveLocal)).toEqual(confirmada);
   expect(peticiones.some(([url]) => /\/(abrir-edicion|avance)$/.test(url))).toBe(false);
 });
@@ -1085,4 +1087,107 @@ test("conserva detalles de sujeto en cacheOffline y tolera copias antiguas sin e
   await abrir();
   expect(await buscarGrupo(/Comparsa · Traje/)).toBeVisible();
   legacy.unmount();
+});
+
+test("oculta noches pasadas y ya votadas y muestra agradecimiento si no quedan pendientes", async () => {
+  const usuario = userEvent.setup();
+  const pasada = {
+    ...contexto,
+    asignacionId: "asignacion-pasada",
+    noche: { ...noche, id: "n-pasada", fecha: "2000-01-01" },
+  };
+  const api = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") {
+      return Response.json({ items: [{ ...contexto, acuse }, pasada] });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<PanelJurado api={api} juradoId="j-pasadas" guardar={vi.fn()} />);
+  expect(await screen.findByText("¡Gracias por tu participación como jurado!")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Primera noche.*Vestuario/ })).not.toBeInTheDocument();
+
+  await usuario.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const nav = screen.getByRole("navigation", { name: "Secciones del jurado" });
+  expect(within(nav).queryByRole("button", { name: "Progreso de votación" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("button", { name: "Orden de pasada" })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("button", { name: "Reglamento" })).not.toBeInTheDocument();
+  expect(within(nav).getByRole("button", { name: "Reportar un problema" })).toBeVisible();
+  expect(within(nav).getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+});
+
+test("el menú del jurado ofrece las secciones en orden, resalta la activa y permite orden, reglamento y reporte", async () => {
+  const usuario = userEvent.setup();
+  const contextoSemana = { ...contexto, noche: { ...noche, id: "n-orden", edicion: { id: "e-1", nombre: "Carnaval 2027" } } };
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contextoSemana] });
+    if (url === "/api/jurado/orden-pasada/n-orden") {
+      return Response.json({
+        nocheId: "n-orden",
+        nocheNombre: "Primera noche",
+        items: [
+          { comparsaId: "c-1", nombre: "Aramí", categoria: "PRIMERA", orden: 1, ordenPorDefecto: true },
+          { comparsaId: "c-2", nombre: "Aymará", categoria: "AGRUPACION", orden: 2, ordenPorDefecto: true },
+        ],
+      });
+    }
+    if (url === "/api/jurado/reglamento/e-1") {
+      return Response.json({
+        version: { id: "v1", numero: 1, estado: "PUBLICADA" },
+        edicion: { id: "e-1", nombre: "Carnaval 2027", anio: 2027 },
+        escala: { minimo: 1, maximo: 5 },
+        rubros: [{ id: "r1", nombre: "Traje", evaluable: true }],
+        requisitos: [],
+        premios: [],
+      });
+    }
+    if (url === "/api/jurado/reportes-problema" && opciones.method === "POST") {
+      return Response.json({ id: "rep-1", recibidoEn: "2026-12-16T12:00:00.000Z" }, { status: 201 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  render(<PanelJurado api={api} juradoId="j-menu" guardar={vi.fn()} onCerrarSesion={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: /Primera noche.*Vestuario/ })).toBeVisible();
+
+  await usuario.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const nav = screen.getByRole("navigation", { name: "Secciones del jurado" });
+  const etiquetas = within(nav).getAllByRole("button").map((b) => b.textContent.trim());
+  expect(etiquetas).toEqual([
+    "Progreso de votación",
+    "Orden de pasada",
+    "Reglamento",
+    "Reportar un problema",
+    "Cerrar sesión",
+  ]);
+
+  await usuario.click(within(nav).getByRole("button", { name: "Orden de pasada" }));
+  expect(await screen.findByText(/Aramí/)).toBeVisible();
+  expect(screen.getByText(/Aymará/)).toBeVisible();
+
+  await usuario.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const navOrden = screen.getByRole("navigation", { name: "Secciones del jurado" });
+  await usuario.click(within(navOrden).getByRole("button", { name: "Reglamento" }));
+  expect(await screen.findByText(/Escala de puntaje: 1 a 5/)).toBeVisible();
+  expect(screen.getByText("Traje")).toBeVisible();
+
+  await usuario.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const navReglamento = screen.getByRole("navigation", { name: "Secciones del jurado" });
+  expect(within(navReglamento).getByRole("button", { name: "Reglamento" })).toHaveAttribute("aria-current", "page");
+  await usuario.click(within(navReglamento).getByRole("button", { name: "Reportar un problema" }));
+  await usuario.type(await screen.findByLabelText("Descripción del problema"), "No carga la planilla");
+  await usuario.click(screen.getByRole("button", { name: "Enviar reporte" }));
+  expect(await screen.findByText("Tu reporte fue enviado. Gracias por avisar.")).toBeVisible();
+});
+
+test("el modal de voto registrado no muestra el puntaje en el DOM", async () => {
+  const { montar } = entorno();
+  montar();
+  await abrir();
+  const traje = await buscarGrupo(/Traje/);
+  fireEvent.click(botonDeNota(traje, 4));
+  const confirmar = await screen.findByRole("dialog", { name: /Confirmar votación/i });
+  fireEvent.click(within(confirmar).getByRole("button", { name: "Confirmar voto" }));
+  const modal = await screen.findByRole("dialog", { name: /¡Voto registrado!/i });
+  expect(within(modal).getByText(/Comparsa · Traje/)).toBeVisible();
+  expect(modal.textContent).not.toMatch(/4 puntos|4 pts|nota/i);
+  fireEvent.click(within(modal).getByRole("button", { name: "Aceptar" }));
 });
