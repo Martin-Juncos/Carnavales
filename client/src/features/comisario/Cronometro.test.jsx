@@ -20,7 +20,7 @@ async function abrir(historial) {
   };
   render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
   fireEvent.click(await screen.findByRole("button", { name: /Primera/ }));
-  fireEvent.click(await screen.findByRole("button", { name: /Cronometraje/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Comparsa en curso" }));
   return api;
 }
 

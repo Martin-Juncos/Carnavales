@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App.jsx";
+import PanelComisario from "./PanelComisario.jsx";
 
 beforeEach(() => localStorage.clear());
 
@@ -30,14 +31,16 @@ test("recupera batería tras reiniciar sin red y reenvía en orden tras perder e
   const primera = render(<App api={api} />);
   const pulsar = async name => fireEvent.click(await screen.findByRole("button", { name }));
   await pulsar(/Primera/);
-  await pulsar(/Cronometraje/);
-  await pulsar("Registrar primer pitazo");
+  await pulsar("Abrir Aramí");
+  await pulsar("Iniciar show de batería");
   await waitFor(() => expect(api.registrarMarca).toHaveBeenCalledTimes(1));
   primera.unmount();
   render(<App api={api} />);
-  await pulsar(/Cronometraje/);
-  await pulsar("Finalizar batería");
-  expect(await screen.findByText(/Pendientes de recepción: 2/)).toBeVisible();
+  await pulsar("Abrir Aramí");
+  await pulsar("Finalizar show de batería");
+  expect(await screen.findByText("Sin conexión")).toBeVisible();
+  expect(await screen.findByText(/2 pendientes de envío/)).toBeVisible();
+  expect(screen.getAllByLabelText("2 pendientes").length).toBeGreaterThan(0);
   red = true;
   await pulsar("Reintentar marca");
   await waitFor(() => expect(api.registrarMarca).toHaveBeenCalledTimes(3));
@@ -81,8 +84,51 @@ test("Comisario consulta la jornada elegida y pierde el detalle al revocarse", a
   render(<App api={api} />);
   fireEvent.click(await screen.findByRole("button", { name: /Goya.*Primera/ }));
   expect(await screen.findByText("Aramí")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Equipo" }));
   expect(screen.getByText(/Luz/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.queryByText("Aramí")).toBeNull();
+});
+
+test("navega por secciones y deja la jornada cerrada en solo consulta con avisos fijos", async () => {
+  const noche = { id: "n", nombre: "Segunda", edicion: { id: "e", nombre: "Goya" }, estado: "CLOSED" };
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "c", name: "Ana" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["COMISARIO"] } }),
+    listarNochesComisario: async () => ({ ok: true, cuerpo: { items: [noche] } }),
+    obtenerNocheComisario: async () => ({ ok: true, cuerpo: {
+      ...noche, ayudantes: ["Luz"], pasadas: [{ id: "p", orden: 1, comparsa: "Aramí", programadoEn: null }],
+    } }),
+    consultarMarcas: async () => ({ ok: true, cuerpo: { marcas: [] } }),
+    consultarControles: async () => ({ ok: true, cuerpo: { items: [], categoria: "PRIMERA", soloLectura: true } }),
+  };
+  render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
+  fireEvent.click(await screen.findByRole("button", { name: /Segunda/ }));
+  expect(await screen.findByRole("status", { name: "" })).toBeVisible();
+  expect(screen.getByText(/Jornada cerrada · solo consulta/)).toBeVisible();
+  expect(screen.getByText("Programa · Segunda")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Comparsa en curso" }));
+  expect(await screen.findByRole("button", { name: "Iniciar desfile" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Registrar conteo" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Sonido" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Incidentes" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Incidentes" }));
+  expect(await screen.findByText("Incidentes · Segunda")).toBeVisible();
+});
+
+test("las listas vacías explican qué falta sin inventar datos", async () => {
+  const noche = { id: "n", nombre: "Primera", edicion: { id: "e", nombre: "Goya" }, estado: "OPEN" };
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "c", name: "Ana" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["COMISARIO"] } }),
+    listarNochesComisario: async () => ({ ok: true, cuerpo: { items: [noche] } }),
+    obtenerNocheComisario: async () => ({ ok: true, cuerpo: { ...noche, ayudantes: [], pasadas: [] } }),
+    consultarControles: async () => ({ ok: true, cuerpo: { items: [], soloLectura: false } }),
+  };
+  render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
+  fireEvent.click(await screen.findByRole("button", { name: /Primera/ }));
+  expect(await screen.findByText("No hay comparsas programadas")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Comparsa en curso" }));
+  expect(await screen.findByText("No hay comparsas para cronometrar")).toBeVisible();
 });
