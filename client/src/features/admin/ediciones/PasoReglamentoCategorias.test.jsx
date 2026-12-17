@@ -108,7 +108,7 @@ test("al crear una categoría se abre el alta de su primer rubro y el rubro qued
   expect(grupo.getByText(/Categoría «Reina» creada/)).toBeVisible();
 
   const formulario = within(grupo.getByRole("form", { name: "Nuevo rubro en Reina" }));
-  expect(formulario.getByLabelText("Nombre del rubro")).toHaveFocus();
+  await waitFor(() => expect(formulario.getByLabelText("Nombre del rubro")).toHaveFocus());
   fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Reina de Comparsas" } });
   fireEvent.click(formulario.getByRole("button", { name: "Guardar rubro" }));
 
