@@ -346,6 +346,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     registrarFirmaDocumentoComisario: (nocheId, documentoId, cuerpo) =>
       llamar(rutaDocumento(nocheId, documentoId, "/firmas"), { cuerpo, cache: "no-store" }),
     listarContextosJurado: () => llamar("/api/jurado/contextos", { metodo: "GET", cache: "no-store" }),
+    obtenerOrdenPasadaJurado: (nocheId) =>
+      llamar(`/api/jurado/orden-pasada/${encodeURIComponent(nocheId)}`, { metodo: "GET", cache: "no-store" }),
+    obtenerReglamentoJurado: (edicionId) =>
+      llamar(`/api/jurado/reglamento/${encodeURIComponent(edicionId)}`, { metodo: "GET", cache: "no-store" }),
+    reportarProblemaJurado: (cuerpo) =>
+      llamar("/api/jurado/reportes-problema", { cuerpo, cache: "no-store" }),
     listarNochesEscribano: () => llamar("/api/escribano/noches", { metodo: "GET", cache: "no-store" }),
     consultarCierreNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,

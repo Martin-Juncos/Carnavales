@@ -7,7 +7,33 @@ import {
 } from "../../utils/planilla-local.js";
 import { CabeceraJurado } from "../CabeceraJurado/CabeceraJurado.jsx";
 import { Planilla } from "../Planilla/Planilla.jsx";
+import {
+  OrdenPasadaJurado,
+  ProgresoJurado,
+  ReglamentoJurado,
+  ReportarProblemaJurado,
+} from "../SeccionesJurado/SeccionesJurado.jsx";
 import styles from "./PanelJurado.module.css";
+
+function fechaLocalHoy() {
+  const ahora = new Date();
+  const anio = ahora.getFullYear();
+  const mes = String(ahora.getMonth() + 1).padStart(2, "0");
+  const dia = String(ahora.getDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+}
+
+function esNochePasada(fecha) {
+  if (typeof fecha !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(fecha)) return false;
+  return fecha.slice(0, 10) < fechaLocalHoy();
+}
+
+const TITULOS_VISTA = {
+  progreso: "Progreso de votación",
+  orden: "Orden de pasada",
+  reglamento: "Reglamento",
+  reportar: "Reportar un problema",
+};
 
 function etiquetaEstadoNoche(estado) {
   if (estado === "OPEN") return { texto: "Abierta", clase: styles.badgeSuccess };
@@ -32,6 +58,7 @@ export function PanelJurado({
   const [intento, setIntento] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [estadoPlanilla, setEstadoPlanilla] = useState("");
+  const [vistaMenu, setVistaMenu] = useState(null);
   const enLinea = useEstadoConexion();
 
   useEffect(() => {
@@ -110,6 +137,12 @@ export function PanelJurado({
     }
   }
 
+  const listaContextos = contextos ?? [];
+  const contextosVisibles = listaContextos.filter(
+    (contexto) => !contexto?.acuse && !esNochePasada(contexto?.noche?.fecha),
+  );
+  const haySoloNochesConcluidas = listaContextos.length > 0 && contextosVisibles.length === 0;
+
   return (
     <div className={`jurado-contenido ${styles.shell}`}>
       <CabeceraJurado
@@ -119,9 +152,31 @@ export function PanelJurado({
         nombre={nombre}
         onCambiarRol={onCambiarRol}
         onCerrarSesion={onCerrarSesion}
+        vistaMenu={vistaMenu}
+        onSeleccionarVista={(vista) => setVistaMenu((actual) => (actual === vista ? null : vista))}
+        hayNochesAsignadas={contextosVisibles.length > 0}
       />
       <section aria-labelledby="titulo-planilla" className={styles.container}>
-        {seleccion ? (
+        {vistaMenu ? (
+          <>
+            <div className={styles.pageHeader}>
+              <div>
+                <h2 className={styles.pageTitle}>{TITULOS_VISTA[vistaMenu] ?? "Menú del jurado"}</h2>
+              </div>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                onClick={() => setVistaMenu(null)}
+              >
+                Volver
+              </button>
+            </div>
+            {vistaMenu === "progreso" && <ProgresoJurado contextos={listaContextos} />}
+            {vistaMenu === "orden" && <OrdenPasadaJurado api={api} contextos={listaContextos} />}
+            {vistaMenu === "reglamento" && <ReglamentoJurado api={api} contextos={listaContextos} />}
+            {vistaMenu === "reportar" && <ReportarProblemaJurado api={api} contextos={listaContextos} />}
+          </>
+        ) : seleccion ? (
           <Planilla
             key={seleccion.asignacionId}
             api={api}
@@ -169,13 +224,20 @@ export function PanelJurado({
               <div className={styles.stateCard}>
                 <p role="status" className={styles.stateCopy}>Cargando asignaciones…</p>
               </div>
-            ) : contextos.length === 0 ? (
+            ) : listaContextos.length === 0 ? (
               <div className={styles.stateCard}>
                 <p className={styles.stateCopy}>No tenés asignaciones activas.</p>
               </div>
+            ) : haySoloNochesConcluidas ? (
+              <div className={styles.stateCard}>
+                <p className={styles.thankYouTitle}>¡Gracias por tu participación como jurado!</p>
+                <p className={styles.stateCopy}>
+                  No quedan jornadas pendientes para evaluar. Tus planillas ya fueron recibidas o corresponden a noches pasadas.
+                </p>
+              </div>
             ) : (
               <ul className={styles.contextGrid}>
-                {contextos.map((contexto) => {
+                {contextosVisibles.map((contexto) => {
                   const badgeNoche = etiquetaEstadoNoche(contexto.noche.estado);
                   return (
                     <li key={contexto.asignacionId}>
@@ -186,16 +248,12 @@ export function PanelJurado({
                       >
                         <div className={styles.contextMetaRow}>
                           <span className={styles.contextEdition}>{contexto.noche.edicion.nombre}</span>
-                          {contexto.acuse ? (
-                            <span className={`${styles.badge} ${styles.badgeSuccess}`}>Recibida oficialmente</span>
-                          ) : (
-                            <span className={`${styles.badge} ${badgeNoche.clase}`}>{badgeNoche.texto}</span>
-                          )}
+                          <span className={`${styles.badge} ${badgeNoche.clase}`}>{badgeNoche.texto}</span>
                         </div>
                         <span className={styles.contextNight}>{contexto.noche.nombre}</span>
                         <span className={styles.contextSpec}>{contexto.especialidad.nombre}</span>
                         <span className={styles.contextCta}>
-                          {!contexto.acuse && contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
+                          {contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
                         </span>
                       </button>
                     </li>

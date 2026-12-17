@@ -24,7 +24,7 @@
   padding: clamp(24px, 4vw, 32px);
   overflow-y: auto;
   border: 1px solid var(--color-modal-border);
-  border-radius: 20px;
+  border-radius: var(--radius-modal);
   background: var(--color-surface);
   box-shadow:
     0 28px 72px var(--color-modal-shadow-strong),
@@ -211,7 +211,7 @@
   .modal {
     max-height: calc(100dvh - 24px);
     padding: 24px 20px 20px;
-    border-radius: 18px;
+    border-radius: var(--radius-modal);
   }
 
   .header {

@@ -105,6 +105,12 @@ test("muestra los pendientes y exige motivo al rectificar sin sobrescribir la ve
   expect(await screen.findByText("Muestra emitida: versión 2. Guardá el PDF y verificá su hash.")).toBeVisible();
   expect(api.emitirDocumentoComisario).toHaveBeenLastCalledWith("n", "p",
     expect.objectContaining({ confirmar: true, motivoRectificacion: "Se agregó la marca de salida" }));
+  const botonVersion2 = await screen.findByRole("button", { name: /Versión 2/ });
+  expect(botonVersion2).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Reemplaza una versión anterior. Motivo: Se agregó la marca de salida."))
+    .not.toBeInTheDocument();
+  fireEvent.click(botonVersion2);
+  expect(botonVersion2).toHaveAttribute("aria-expanded", "true");
   expect(await screen.findByText("Reemplaza una versión anterior. Motivo: Se agregó la marca de salida.")).toBeVisible();
 });
 
@@ -115,6 +121,7 @@ test("descarga el PDF y verifica el hash almacenado contra el recalculado", asyn
   await emitirPrimera();
 
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  fireEvent.click(await screen.findByRole("button", { name: /Versión 1/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
   expect(await screen.findByText(/Descarga preparada: planilla-control-pasada-1-v001.pdf/)).toBeVisible();
   expect(api.descargarDocumentoComisario).toHaveBeenCalledWith("n", "d1");
@@ -132,6 +139,7 @@ test("registra la referencia de la firma sin almacenar la firma en sí", async (
   await screen.findByText("Todavía no se emitió ninguna muestra para Aramí.");
   await emitirPrimera();
 
+  fireEvent.click(await screen.findByRole("button", { name: /Versión 1/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Registrar referencia de firma" }));
   const modal = screen.getByRole("dialog");
   expect(within(modal).getByText(/El sistema no guarda la firma ni una imagen de ella/)).toBeVisible();
@@ -146,8 +154,22 @@ test("registra la referencia de la firma sin almacenar la firma en sí", async (
   expect(await screen.findByText(/Representante legal/)).toBeVisible();
 });
 
+test("las tarjetas de emisión están colapsadas por defecto y muestran solo título y estado", async () => {
+  const api = crearApi();
+  montar(api);
+  await emitirPrimera();
+  const boton = await screen.findByRole("button", { name: /Versión 1/ });
+  expect(boton).toHaveAttribute("aria-expanded", "false");
+  expect(within(boton).getByText("Vigente")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Descargar PDF" })).not.toBeInTheDocument();
+  fireEvent.keyDown(boton, { key: "Enter" });
+  fireEvent.click(boton);
+  expect(boton).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeVisible();
+});
+
 async function emitirPrimera() {
-  fireEvent.click(screen.getByRole("button", { name: "Emitir muestra" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Emitir muestra" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Emitir muestra" }));
   await screen.findByText(/Muestra emitida: versión 1/);
 }

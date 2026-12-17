@@ -36,6 +36,19 @@ async function fillCredentials(user, { email, password }) {
 }
 
 describe('LoginPage', () => {
+  it('muestra la identidad del portal, el email de ejemplo y el enlace a resultados públicos', () => {
+    renderizar();
+
+    expect(screen.getByRole('heading', { name: 'Portal de Usuarios' })).toBeInTheDocument();
+    expect(screen.getByText('Sistema oficial de votaciones')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('placeholder', 'Email@example.com');
+    expect(screen.getByRole('link', { name: 'Ver resultados Públicos Oficiales' })).toHaveAttribute(
+      'href',
+      '/resultados',
+    );
+    expect(screen.getByRole('switch')).toBeInTheDocument();
+  });
+
   it('valida el formato del email sin abrir ningún modal ni llamar a la API', async () => {
     const user = userEvent.setup();
     const api = renderizar();

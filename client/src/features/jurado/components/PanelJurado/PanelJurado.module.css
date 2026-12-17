@@ -1054,6 +1054,13 @@
   color: var(--color-ink);
 }
 
+.thankYouTitle {
+  margin: 0;
+  font-size: clamp(1.3rem, 1.1rem + 0.8vw, 1.75rem);
+  font-weight: 800;
+  color: var(--color-jurado-accent);
+}
+
 .stateCopy {
   margin: 0;
   font-size: var(--font-size-sm);

@@ -1,14 +1,41 @@
 /*
- * Tarjeta blanca translúcida con el formulario de acceso.
+ * Tarjeta blanca con el formulario de acceso.
  * Valida email y contraseña, consulta la autenticación recibida por props y avisa a LoginPage
  * si debe abrir el modal de error o el de código. Depende de auth.js, Button y tokens.
  */
 import { useId, useRef, useState } from 'react';
-import isotipo from '../../../../assets/icons/isotipo.webp';
 import { isValidEmail } from '../../utils/auth.js';
 import { Button } from '../../../../components/Button/Button.jsx';
 import { IconoOjo } from '../AuthField/AuthField.jsx';
 import styles from './LoginCard.module.css';
+
+function IconoUsuario() {
+  return (
+    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="8.5" r="3.6" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M5 19.5c.9-3.1 3.6-5 7-5s6.1 1.9 7 5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconoTrofeo() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v3M8.5 20h7M10 17h4"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials, onRecuperar }) {
   const emailId = useId();
@@ -68,12 +95,9 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
 
   return (
     <section className={styles.card} aria-label="Iniciar sesión">
-      <img
-        className={styles.isotipo}
-        src={isotipo}
-        alt=""
-        aria-hidden="true"
-      />
+      <span className={styles.avatar} aria-hidden="true">
+        <IconoUsuario />
+      </span>
 
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
         <div className={styles.field}>
@@ -86,7 +110,7 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
             className={styles.input}
             type="email"
             name="email"
-            placeholder="email@example.com"
+            placeholder="Email@example.com"
             autoComplete="email"
             spellCheck="false"
             value={email}
@@ -171,6 +195,13 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           }}
         >
           ¿Olvidaste tu contraseña?
+        </a>
+
+        <a className={styles.results} href="/resultados">
+          <span className={styles.resultsIcon} aria-hidden="true">
+            <IconoTrofeo />
+          </span>
+          <span>Ver resultados Públicos Oficiales</span>
         </a>
       </form>
     </section>

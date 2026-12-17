@@ -62,6 +62,24 @@ describe("ThemeToggle", () => {
     expect(document.documentElement).toHaveAttribute("data-theme", TEMA_OSCURO);
   });
 
+  it("en variante circular muestra el icono del tema activo y alterna el tema", async () => {
+    const usuario = userEvent.setup();
+    render(
+      <ThemeProvider temaInicial={TEMA_CLARO}>
+        <ThemeToggle variante="circular" />
+      </ThemeProvider>,
+    );
+
+    const control = screen.getByRole("switch", { name: "Cambiar a modo oscuro" });
+    expect(control).toHaveAttribute("aria-checked", "false");
+    expect(control).not.toHaveTextContent("Claro");
+
+    await usuario.click(control);
+    expect(control).toHaveAttribute("aria-checked", "true");
+    expect(control).toHaveAccessibleName("Cambiar a modo claro");
+    expect(document.documentElement).toHaveAttribute("data-theme", TEMA_OSCURO);
+  });
+
   it("en variante riel se alinea como fila limpia y alterna entre compacto y expandido", async () => {
     const usuario = userEvent.setup();
     const { rerender } = render(

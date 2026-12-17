@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../App.jsx";
 
@@ -44,6 +44,26 @@ test("recupera batería tras reiniciar sin red y reenvía en orden tras perder e
   expect(api.registrarMarca.mock.calls[1]).toEqual(api.registrarMarca.mock.calls[0]);
   expect(marcas.map(m => m.tipo)).toEqual(["INGRESO", "INICIO_BATERIA", "FIN_BATERIA"]);
   expect(await screen.findByText("Marcas recibidas")).toBeVisible();
+});
+
+test("el menú lateral del comisario reúne el tema y el cierre de sesión", async () => {
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "c", name: "Ana" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["COMISARIO"] } }),
+    listarNochesComisario: async () => ({ ok: true, cuerpo: { items: [] } }),
+    cerrarSesion: vi.fn(async () => ({ ok: true, cuerpo: {} })),
+  };
+  render(<App api={api} />);
+  await screen.findByText(/No tenés jornadas asignadas/);
+  expect(screen.queryByRole("button", { name: "Cerrar sesión" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const menu = await screen.findByRole("dialog", { name: "Menú del comisario" });
+  expect(within(menu).getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  expect(within(menu).getByRole("switch", { name: /Cambiar a modo/ })).toBeVisible();
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Menú del comisario" })).not.toBeInTheDocument());
 });
 
 test("Comisario consulta la jornada elegida y pierde el detalle al revocarse", async () => {

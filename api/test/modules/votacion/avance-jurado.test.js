@@ -73,6 +73,11 @@ async function prepararEscenario(pool) {
     [especialidadId, edicionId],
   );
   await pool.query(
+    `INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes)
+     VALUES ($1, $2, $3, ARRAY['Uno', 'Dos', 'Tres'])`,
+    [edicionId, nocheUno, admin],
+  );
+  await pool.query(
     "INSERT INTO comparsa (id, edicion_id, nombre, categoria) VALUES ($1, $2, 'Aramí', 'PRIMERA')",
     [comparsaId, edicionId],
   );

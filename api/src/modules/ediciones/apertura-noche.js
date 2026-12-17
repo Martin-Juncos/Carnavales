@@ -1,6 +1,7 @@
 import { ErrorConfiguracion } from "./configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { obtenerChecklistPublicacion } from "../reglamento/publicacion-reglamento.js";
+import { asegurarOrdenPresentacionPorDefecto } from "../padron/orden-pasada.js";
 
 const patronClaveOperacion = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,6 +70,23 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
     const checklist = await obtenerChecklistPublicacion(client, { edicionId, versionId: version.id });
     const faltantes = [];
     if (!checklist.publicable) faltantes.push(...checklist.bloqueantes.map((item) => item.codigo));
+
+    const { rowCount: comisarioDesignado } = await client.query(
+      `SELECT 1 FROM designacion_comisario
+        WHERE edicion_id = $1 AND noche_id = $2 AND revocada_en IS NULL
+        LIMIT 1`,
+      [edicionId, nocheId],
+    );
+    if (!comisarioDesignado) {
+      faltantes.push({
+        codigo: "comisario_sin_designar",
+        mensaje: "Designá un comisario activo para esta jornada antes de abrirla.",
+      });
+    }
+
+    // El orden por defecto se materializa antes de validar la planilla y la apertura,
+    // para que todas las vistas (jurado, comisario, actas) compartan el mismo orden.
+    await asegurarOrdenPresentacionPorDefecto(client, { edicionId, nocheId });
 
     const { rows: sinJurado } = await client.query(
       `SELECT DISTINCT e.id, e.codigo, e.nombre

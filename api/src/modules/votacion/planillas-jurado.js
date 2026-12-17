@@ -11,7 +11,7 @@ export async function listarContextosJurado(pool, { juradoId }) {
     `SELECT a.id AS asignacion_id,
             pr.operation_id, pr.recibida_en,
             n.id AS noche_id, n.nombre AS noche_nombre, n.orden AS noche_orden,
-            n.estado AS noche_estado,
+            n.estado AS noche_estado, n.fecha::text AS noche_fecha,
             ed.id AS edicion_id, ed.nombre AS edicion_nombre, ed.anio AS edicion_anio,
             e.id AS especialidad_id, e.nombre AS especialidad_nombre, e.codigo AS especialidad_codigo
        FROM asignacion_jurado a
@@ -33,6 +33,7 @@ export async function listarContextosJurado(pool, { juradoId }) {
         nombre: fila.noche_nombre,
         orden: fila.noche_orden,
         estado: fila.noche_estado,
+        fecha: fila.noche_fecha ?? null,
         edicion: { id: fila.edicion_id, nombre: fila.edicion_nombre, anio: fila.edicion_anio },
       },
       especialidad: {

@@ -13,7 +13,7 @@ import { retirarEdicion } from "../../../src/modules/ediciones/ediciones.js";
 import { obtenerPlanillaJurado } from "../../../src/modules/votacion/planillas-jurado.js";
 import { consultarPlanillaNoche, guardarPlanillaNoche } from "../../../src/modules/reglamento/planillas-noche.js";
 import { eliminarNominacion, nominarSujeto } from "../../../src/modules/reglamento/planilla.js";
-import { guardarOrdenPresentacion } from "../../../src/modules/padron/padron-evento.js";
+import { guardarOrdenPresentacion, listarOrdenPresentacion } from "../../../src/modules/padron/padron-evento.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -85,7 +85,19 @@ async function preparar(pool) {
   );
 }
 
+async function designarComisario(pool, nocheId = noche) {
+  await pool.query(
+    `INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes)
+     SELECT $1, $2, $3, ARRAY['Ayudante Uno', 'Ayudante Dos', 'Ayudante Tres']
+      WHERE NOT EXISTS (
+        SELECT 1 FROM designacion_comisario WHERE noche_id = $2 AND revocada_en IS NULL
+      )`,
+    [edicion, nocheId, admin],
+  );
+}
+
 async function completarChecklist(pool) {
+  await designarComisario(pool);
   await pool.query(
     `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
      VALUES ($1, $2, $3, 1)`,
@@ -226,6 +238,7 @@ test("competitive opening without expected ballots is rejected without persistin
       `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
        VALUES ($1, $2, $3, 1)`, [edicion, noche, comparsa],
     );
+    await designarComisario(pool);
     await pool.query(
       `INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial)
        SELECT $1, id, $1, false FROM rol WHERE codigo = 'ADMINISTRADOR'`, [admin],
@@ -408,8 +421,11 @@ test("la API propone filas del desfile y la apertura fija solo la selección gua
       });
       assert.equal((await guardar([filas[0].id])).status, 403);
       usuario = admin;
-      assert.deepEqual(await (await fetch(url)).json(), { configurada: false, filaIds: [] });
-      assert.equal((await guardar([filas[0].id])).status, 409);
+      // El orden por defecto comparte la propuesta aun antes de guardar un orden explícito.
+      assert.deepEqual(await (await fetch(url)).json(), {
+        configurada: false,
+        filaIds: filas.map(({ id }) => id),
+      });
       await completarChecklist(pool);
       const propuesta = await fetch(url);
       assert.equal(propuesta.status, 200);
@@ -426,6 +442,31 @@ test("la API propone filas del desfile y la apertura fija solo la selección gua
     } finally {
       await new Promise((resolve, reject) => servidor.close((error) => error ? reject(error) : resolve()));
     }
+  });
+});
+
+test("apertura bloquea si falta comisario designado para la jornada", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await designarComisario(pool);
+    await pool.query(
+      `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, 1)`, [edicion, noche, comparsa],
+    );
+    await pool.query(
+      `INSERT INTO asignacion_jurado (edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [edicion, jurado, noche, especialidad, admin],
+    );
+    await pool.query(
+      `UPDATE designacion_comisario SET revocada_en = CURRENT_TIMESTAMP WHERE noche_id = $1 AND revocada_en IS NULL`,
+      [noche],
+    );
+    await assert.rejects(
+      abrirNoche(pool, { edicionId: edicion, nocheId: noche, claveOperacion: clave, actorId: admin }),
+      (error) => error.codigo === "apertura_con_bloqueantes"
+        && error.detalles.bloqueantes.some((item) => item.codigo === "comisario_sin_designar"),
+    );
   });
 });
 
@@ -541,10 +582,19 @@ test("permite abrir Noche 1 sin orden en Noche 2 y configurar y abrir Noche 2 de
     );
     assert.equal(verCongelada.estado, "CONGELADA");
 
-    // Noche 2 todavía no puede abrir porque le falta su propio orden, planilla y jurado.
+    // Noche 2 todavía no puede abrir porque le falta planilla, jurado y comisario;
+    // su orden de pasada efectivo ya incluye el orden por defecto sin escribirlo en DRAFT.
+    const efectivoDos = await listarOrdenPresentacion(pool, { edicionId: edicion, nocheId: nocheDos });
+    assert.deepEqual(efectivoDos.items, [{ comparsaId: comparsa, orden: 1, estado: "SCHEDULED" }]);
+    const { rows: ordenDos } = await pool.query(
+      "SELECT orden_presentacion FROM orden_presentacion WHERE noche_id = $1",
+      [nocheDos],
+    );
+    assert.deepEqual(ordenDos, []);
     await assert.rejects(
       abrirNoche(pool, { edicionId: edicion, nocheId: nocheDos, claveOperacion: clave2, actorId: admin }),
-      (error) => error.codigo === "apertura_con_bloqueantes",
+      (error) => error.codigo === "apertura_con_bloqueantes"
+        && error.detalles.bloqueantes.some((item) => item.codigo === "comisario_sin_designar"),
     );
 
     // Noche 2 (en DRAFT) sí permite cargar su orden, planilla y jurado tras abrir Noche 1.
@@ -567,6 +617,7 @@ test("permite abrir Noche 1 sin orden en Noche 2 y configurar y abrir Noche 2 de
        VALUES ($1, $2, $3, $4, $5)`,
       [edicion, jurado, nocheDos, especialidad, admin],
     );
+    await designarComisario(pool, nocheDos);
 
     const abiertaDos = await abrirNoche(pool, {
       edicionId: edicion,

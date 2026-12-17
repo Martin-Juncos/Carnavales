@@ -1182,9 +1182,6 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             <p className={styles.voteRegisteredText}>
               {ultimoVoto.comparsa} · {ultimoVoto.rubro}
             </p>
-            <span className={`${styles.badge} ${ultimoVoto.valor === 0 ? styles.badgeWarning : styles.badgeSuccess}`}>
-              {ultimoVoto.valor === 0 ? "No se presentó" : `${ultimoVoto.valor} ${ultimoVoto.valor === 1 ? "punto" : "puntos"}`}
-            </span>
             <div className={styles.voteDialogActions}>
               <button type="button" className={styles.btnPrimary} onClick={() => setUltimoVoto(null)}>
                 Aceptar
