@@ -193,3 +193,108 @@ test("el reporte de problema exige descripción válida y queda asociado al jura
     });
   });
 });
+
+test("reporte_problema_jurado deriva edicion_id, es inmutable y se limpia al eliminar la edición", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query(
+      `INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial)
+       SELECT $1, id, $1, true FROM rol WHERE codigo = 'ADMINISTRADOR'`,
+      [admin],
+    );
+
+    await conServidor(pool, async (base) => {
+      const conNoche = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Error en planilla de la noche", nocheId: noche },
+      });
+      assert.equal(conNoche.status, 201);
+
+      const sinNoche = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Consulta general sin noche" },
+      });
+      assert.equal(sinNoche.status, 201);
+
+      const { rows: [filaConNoche] } = await pool.query(
+        "SELECT noche_id, edicion_id FROM reporte_problema_jurado WHERE id = $1",
+        [conNoche.cuerpo.id],
+      );
+      assert.deepEqual(filaConNoche, { noche_id: noche, edicion_id: edicion });
+
+      const { rows: [filaSinNoche] } = await pool.query(
+        "SELECT noche_id, edicion_id FROM reporte_problema_jurado WHERE id = $1",
+        [sinNoche.cuerpo.id],
+      );
+      assert.deepEqual(filaSinNoche, { noche_id: null, edicion_id: null });
+
+      await assert.rejects(
+        pool.query("UPDATE reporte_problema_jurado SET descripcion = 'editado' WHERE id = $1", [conNoche.cuerpo.id]),
+        { code: "23514", message: "REPORTE_PROBLEMA_INMODIFICABLE" },
+      );
+      await assert.rejects(
+        pool.query("DELETE FROM reporte_problema_jurado WHERE id = $1", [conNoche.cuerpo.id]),
+        { code: "23514", message: "REPORTE_PROBLEMA_INMODIFICABLE" },
+      );
+      await assert.rejects(
+        pool.query("TRUNCATE TABLE reporte_problema_jurado"),
+        { code: "23514", message: "REGISTRO_OPERATIVO_INMODIFICABLE" },
+      );
+
+      // Validación de nocheId: formato inválido, inexistente, ajena, vacía y edición retirada.
+      const malformada = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Noche malformada", nocheId: "no-es-uuid" },
+      });
+      assert.equal(malformada.status, 404);
+      assert.equal(malformada.cuerpo.error, "noche_inexistente");
+
+      const inexistente = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Noche borrada", nocheId: "99999999-9999-4999-8999-999999999999" },
+      });
+      assert.equal(inexistente.status, 404);
+      assert.equal(inexistente.cuerpo.error, "noche_no_disponible");
+
+      const ajena = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        actor: otroJurado,
+        cuerpo: { descripcion: "Noche no asignada", nocheId: noche },
+      });
+      assert.equal(ajena.status, 404);
+      assert.equal(ajena.cuerpo.error, "noche_no_disponible");
+
+      const vacia = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Noche vacía equivalente a omitida", nocheId: "" },
+      });
+      assert.equal(vacia.status, 201);
+      const { rows: [filaVacia] } = await pool.query(
+        "SELECT noche_id, edicion_id FROM reporte_problema_jurado WHERE id = $1",
+        [vacia.cuerpo.id],
+      );
+      assert.deepEqual(filaVacia, { noche_id: null, edicion_id: null });
+
+      await pool.query(
+        "UPDATE edicion SET retirada_en = CURRENT_TIMESTAMP, retirada_por = $2 WHERE id = $1",
+        [edicion, admin],
+      );
+      const retirada = await pedir(base, "/reportes-problema", {
+        metodo: "POST",
+        cuerpo: { descripcion: "Sobre edición retirada", nocheId: noche },
+      });
+      assert.equal(retirada.status, 409);
+      assert.equal(retirada.cuerpo.error, "edicion_retirada");
+
+      await pool.query("SELECT eliminar_edicion_completa($1::uuid, $2::text)", [edicion, admin]);
+
+      const { rows: restantes } = await pool.query(
+        "SELECT id, noche_id, edicion_id FROM reporte_problema_jurado ORDER BY creado_en, id",
+      );
+      assert.deepEqual(restantes, [
+        { id: sinNoche.cuerpo.id, noche_id: null, edicion_id: null },
+        { id: vacia.cuerpo.id, noche_id: null, edicion_id: null },
+      ]);
+    });
+  });
+});

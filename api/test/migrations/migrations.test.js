@@ -126,6 +126,7 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0051-documentos-comisario.sql",
       "0052-penalizacion-informe.sql",
       "0053-reportes-problema-jurado.sql",
+      "0054-endurecimiento-auditoria-bd.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
@@ -178,5 +179,60 @@ test("las reglas del agregado de edición (0006) cumplen la prueba SQL de verifi
 
     const { rows } = await pool.query("SELECT count(*)::int AS n FROM usuario");
     assert.equal(rows[0].n, 0, "la prueba SQL debe revertir sus datos");
+  });
+});
+
+test("0054 protege contra TRUNCATE en Comisario/reportes y crea los 15 índices prioritarios", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    await migrate(pool, migrationsDirectory);
+
+    for (const tabla of [
+      "designacion_comisario",
+      "marca_desfile",
+      "control_desfile",
+      "reporte_problema_jurado",
+    ]) {
+      await assert.rejects(
+        pool.query(`TRUNCATE TABLE ${tabla} CASCADE`),
+        { code: "23514" },
+      );
+    }
+
+    const { rows: triggers } = await pool.query(
+      `SELECT c.relname AS tabla, t.tgname AS trigger
+         FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = current_schema()
+          AND NOT t.tgisinternal
+          AND t.tgname = c.relname || '_impedir_truncate_trg'
+          AND c.relname = ANY($1::text[])`,
+      [["designacion_comisario", "marca_desfile", "control_desfile", "reporte_problema_jurado"]],
+    );
+    assert.equal(triggers.length, 4);
+
+    const esperados = [
+      "puntaje_recibido_fila_id_idx",
+      "penalizacion_incidente_id_idx",
+      "penalizacion_informe_id_idx",
+      "rubro_version_padre_version_idx",
+      "rubro_version_categoria_version_edicion_idx",
+      "acta_resultado_calculo_edicion_idx",
+      "acta_representacion_acta_edicion_idx",
+      "empate_resultado_calculo_edicion_idx",
+      "documento_comisario_pasada_noche_idx",
+      "documento_comisario_reemplaza_id_idx",
+      "firma_documento_comisario_doc_edicion_idx",
+      "reporte_problema_jurado_noche_edicion_idx",
+      "reporte_problema_jurado_edicion_creado_idx",
+      "auditoria_actor_id_idx",
+      "auditoria_entidad_idx",
+    ];
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE schemaname = current_schema() AND indexname = ANY($1::text[])`,
+      [esperados],
+    );
+    assert.deepEqual(rows.map((r) => r.indexname).sort(), [...esperados].sort());
   });
 });

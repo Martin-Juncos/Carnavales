@@ -135,12 +135,27 @@ export async function registrarReporteProblema(pool, { juradoId, datos }) {
       400,
     );
   }
-  const nocheId = typeof datos?.nocheId === "string" && uuid.test(datos.nocheId) ? datos.nocheId : null;
+  let nocheId = null;
+  let edicionId = null;
+  const nocheCruda = datos?.nocheId;
+  if (nocheCruda !== undefined && nocheCruda !== null && nocheCruda !== "") {
+    const asignacion = await asignacionEnNoche(pool, { juradoId, nocheId: nocheCruda });
+    nocheId = nocheCruda;
+    edicionId = asignacion.edicion_id;
+  }
+
   const id = randomUUID();
-  await pool.query(
-    `INSERT INTO reporte_problema_jurado (id, jurado_id, noche_id, descripcion)
-     VALUES ($1, $2, $3, $4)`,
-    [id, juradoId, nocheId, descripcion],
-  );
+  try {
+    await pool.query(
+      `INSERT INTO reporte_problema_jurado (id, jurado_id, noche_id, edicion_id, descripcion)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, juradoId, nocheId, edicionId, descripcion],
+    );
+  } catch (error) {
+    if (error?.code === "23503" && error.constraint === "reporte_problema_jurado_noche_edicion_fk") {
+      throw new ErrorAsignacion("noche_no_disponible", "La noche no está asignada a este jurado.", 404);
+    }
+    throw error;
+  }
   return { id, recibidoEn: new Date().toISOString() };
 }
