@@ -78,6 +78,28 @@ export function ThemeToggle({ className = "", compacto = false, variante = "pild
       </button>
     );
   }
+  if (variante === "soloPildora") {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={esOscuro}
+        aria-label={etiqueta}
+        title={etiqueta}
+        className={`${styles.soloPildora} ${className}`.trim()}
+        onClick={alternarTema}
+      >
+        <span className={styles.pill} aria-hidden="true">
+          <span className={`${styles.icono} ${!esOscuro ? styles.activo : ""}`.trim()}>
+            <img src={iconoSol} alt="" />
+          </span>
+          <span className={`${styles.icono} ${esOscuro ? styles.activo : ""}`.trim()}>
+            <img src={iconoLuna} alt="" />
+          </span>
+        </span>
+      </button>
+    );
+  }
 
   return (
     <button

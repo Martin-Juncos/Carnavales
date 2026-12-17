@@ -1,66 +1,45 @@
 /*
- * Composición responsive de la pantalla de login.
- * Fondo magenta con patrón de plumas y capa de plumas decorativas; las dos
- * tarjetas (marca y formulario) quedan una al lado de la otra y se apilan en móvil.
- * Depende de tokens.css.
+- Composición responsive de la pantalla de login.
+- La tarjeta magenta contiene a la tarjeta de acceso en su mitad derecha.
+- El fondo de plumas queda siempre detrás.
+- Depende de tokens.css.
  */
 .page {
   position: relative;
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: var(--page-gutter);
+  padding: clamp(16px, 2.5vw, 32px);
   overflow: hidden;
   background: var(--color-app-background);
-  isolation: isolate;
 }
 
-/* Patrón oficial de plumas magenta sobre el fondo rosa. */
-.page::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-image: var(--login-patron-plumas);
-  background-position: center;
-  background-repeat: repeat;
-  background-size: clamp(320px, 42vw, 560px) auto;
-  opacity: 0.22;
-  pointer-events: none;
-}
-
-/* En modo oscuro el fondo es negro liso: se oculta el patrón magenta. */
-:global(:root[data-theme="oscuro"]) .page::before {
-  opacity: 0;
-}
-
-/* Selector flotante de tema: no interfiere con las tarjetas ni con las plumas. */
+/* Selector flotante de tema: no interfiere con la tarjeta ni con las plumas. */
 .themeToggle {
   position: fixed;
   z-index: 4;
-  top: clamp(16px, 3vw, 28px);
-  right: clamp(16px, 3vw, 28px);
+  top: clamp(14px, 2vw, 24px);
+  right: clamp(14px, 2vw, 24px);
 }
 
 .content {
   position: relative;
   z-index: 1;
-  width: min(1060px, 100%);
+  width: min(860px, 100%);
 }
 
 @media (max-width: 1024px) {
   .content {
-    width: min(940px, 100%);
+    width: min(800px, 100%);
   }
 }
 
 @media (max-width: 860px) {
   .page {
-    padding: 76px 20px 40px;
-    overflow-y: auto;
+    padding: 20px 16px 32px;
   }
 
   .content {
-    width: min(560px, 100%);
+    width: min(460px, 100%);
   }
 }

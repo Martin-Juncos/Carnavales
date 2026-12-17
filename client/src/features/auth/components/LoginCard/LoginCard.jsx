@@ -1,62 +1,49 @@
 /*
- * Tarjeta blanca con el formulario de acceso.
- * Valida email y contraseña, consulta la autenticación recibida por props y avisa a LoginPage
- * si debe abrir el modal de error o el de código. Depende de auth.js, Button y tokens.
+ * Tarjeta de acceso con el formulario de inicio de sesión (`LoginCard`).
+ * Qué hace y cómo se estructura:
+ *   1. Genera identificadores únicos (`useId`) para inputs y mensajes de error accesibles, y mantiene refs (`useRef`) para enfocar el primer campo con error.
+ *   2. Gestiona el estado del formulario (`email`, `password`, `showPassword`, `errors`, `submitting`).
+ *   3. Valida formato de email y presencia de contraseña en `handleSubmit`, consulta `authenticate` y dispara los callbacks (`onAuthenticated`, `onInvalidCredentials`, `onRecuperar`, `onVerResultados`).
+ *   4. Renderiza el emblema circular fucsia con silueta de persona ampliada, ambos inputs con el mismo tamaño, el botón de ojo dentro del input de contraseña y las acciones inferiores.
+ * Depende de `auth.js`, `Button.jsx` y `LoginCard.module.css`.
  */
 import { useId, useRef, useState } from 'react';
 import { isValidEmail } from '../../utils/auth.js';
 import { Button } from '../../../../components/Button/Button.jsx';
-import { IconoOjo } from '../AuthField/AuthField.jsx';
 import styles from './LoginCard.module.css';
 
-function IconoUsuario() {
-  return (
-    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="8.5" r="3.6" stroke="currentColor" strokeWidth="1.8" />
-      <path
-        d="M5 19.5c.9-3.1 3.6-5 7-5s6.1 1.9 7 5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function IconoTrofeo() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v3M8.5 20h7M10 17h4"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials, onRecuperar }) {
+export function LoginCard({
+  authenticate,
+  onAuthenticated,
+  onInvalidCredentials,
+  onRecuperar,
+  onVerResultados,
+}) {
+  // IDs únicos para vincular labels, inputs y mensajes de error accesibles.
   const emailId = useId();
   const passwordId = useId();
   const emailErrorId = `${emailId}-error`;
   const passwordErrorId = `${passwordId}-error`;
+
+  // Referencias para devolver el foco al primer campo inválido al enviar.
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
 
+  // Estados controlados del formulario y visibilidad de la contraseña.
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [visiblePassword, setVisiblePassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
+  // Valida los campos y ejecuta la autenticación asíncrona recibida por props.
   async function handleSubmit(event) {
     event.preventDefault();
     if (submitting) return;
 
     const normalizedEmail = email.trim();
     const nextErrors = {};
+
     if (!isValidEmail(normalizedEmail)) {
       nextErrors.email = 'Ingresá un email válido.';
     }
@@ -94,35 +81,56 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
   }
 
   return (
+    /* Contenedor semántico principal de la tarjeta de inicio de sesión. */
     <section className={styles.card} aria-label="Iniciar sesión">
-      <span className={styles.avatar} aria-hidden="true">
-        <IconoUsuario />
-      </span>
+      {/* Círculo fucsia superior con silueta de persona ampliada casi hasta los bordes. */}
+      <div className={styles.avatarBadge} aria-hidden="true">
+        <svg viewBox="0 0 24 24" className={styles.avatarIcon} fill="currentColor">
+          <circle cx="12" cy="7.2" r="4.2" />
+          <path d="M2.6 21.6c0-4.6 4.1-7.8 9.4-7.8s9.4 3.2 9.4 7.8a1.2 1.2 0 0 1-1.2 1.2H3.8a1.2 1.2 0 0 1-1.2-1.2Z" />
+        </svg>
+      </div>
 
+      {/* Formulario principal con validación personalizada (`noValidate`). */}
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
+        {/* Bloque del campo de correo electrónico. */}
         <div className={styles.field}>
-          <label className={styles.label} htmlFor={emailId}>
+          <label htmlFor={emailId} className={styles.srOnly}>
             Email
           </label>
-          <input
-            ref={emailRef}
-            id={emailId}
-            className={styles.input}
-            type="email"
-            name="email"
-            placeholder="Email@example.com"
-            autoComplete="email"
-            spellCheck="false"
-            value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              if (errors.email || errors.form) {
-                setErrors((current) => ({ ...current, email: '', form: '' }));
-              }
-            }}
-            aria-invalid={errors.email ? 'true' : undefined}
-            aria-describedby={errors.email ? emailErrorId : undefined}
-          />
+          <div className={styles.inputRow}>
+            {/* Ícono decorativo de sobre a la izquierda del campo. */}
+            <span className={styles.leadingIcon} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className={styles.glyph} fill="none" stroke="currentColor" strokeWidth="1.8">
+                <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                <path d="m4 7 8 6 8-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+
+            {/* Contenedor flexible idéntico al del campo de contraseña. */}
+            <div className={styles.fieldBox}>
+              <input
+                ref={emailRef}
+                id={emailId}
+                className={styles.input}
+                type="email"
+                name="email"
+                placeholder="Email@example.com"
+                autoComplete="email"
+                spellCheck="false"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (errors.email || errors.form) {
+                    setErrors((current) => ({ ...current, email: '', form: '' }));
+                  }
+                }}
+                aria-invalid={errors.email ? 'true' : undefined}
+                aria-describedby={errors.email ? emailErrorId : undefined}
+              />
+            </div>
+          </div>
+          {/* Mensaje de error de validación para el email. */}
           {errors.email && (
             <p id={emailErrorId} className={styles.error} role="alert">
               {errors.email}
@@ -130,39 +138,60 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           )}
         </div>
 
+        {/* Bloque del campo de contraseña con el botón de ojo dentro a la derecha. */}
         <div className={styles.field}>
-          <label className={styles.label} htmlFor={passwordId}>
+          <label htmlFor={passwordId} className={styles.srOnly}>
             Contraseña
           </label>
-          <div className={styles.control}>
-            <input
-              ref={passwordRef}
-              id={passwordId}
-              className={`${styles.input} ${styles.conBoton}`}
-              type={visiblePassword ? 'text' : 'password'}
-              name="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                if (errors.password || errors.form) {
-                  setErrors((current) => ({ ...current, password: '', form: '' }));
-                }
-              }}
-              aria-invalid={errors.password ? 'true' : undefined}
-              aria-describedby={errors.password ? passwordErrorId : undefined}
-            />
-            <button
-              type="button"
-              className={styles.toggle}
-              onClick={() => setVisiblePassword((actual) => !actual)}
-              aria-label={visiblePassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              aria-pressed={visiblePassword}
-              disabled={submitting}
-            >
-              <IconoOjo visible={visiblePassword} />
-            </button>
+          <div className={styles.inputRow}>
+            {/* Ícono decorativo de candado a la izquierda del campo. */}
+            <span className={styles.leadingIcon} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className={styles.glyph} fill="none" stroke="currentColor" strokeWidth="1.8">
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />
+              </svg>
+            </span>
+
+            {/* Contenedor relativo que mantiene el mismo tamaño que el input de email y ancla el ojo adentro. */}
+            <div className={styles.fieldBox}>
+              <input
+                ref={passwordRef}
+                id={passwordId}
+                className={`${styles.input} ${styles.inputWithToggle}`}
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                placeholder="Contraseña"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (errors.password || errors.form) {
+                    setErrors((current) => ({ ...current, password: '', form: '' }));
+                  }
+                }}
+                aria-invalid={errors.password ? 'true' : undefined}
+                aria-describedby={errors.password ? passwordErrorId : undefined}
+              />
+
+              {/* Botón interno a la derecha para alternar visibilidad de la contraseña. */}
+              <button
+                type="button"
+                className={styles.toggleVisibility}
+                data-size="compact"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={showPassword}
+                disabled={submitting}
+              >
+                <svg viewBox="0 0 24 24" className={styles.eyeGlyph} fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5-9.5-6.5-9.5-6.5Z" />
+                  <circle cx="12" cy="12" r="2.8" />
+                  {!showPassword && <path d="M4 20 20 4" strokeLinecap="round" />}
+                </svg>
+              </button>
+            </div>
           </div>
+          {/* Mensaje de error de validación para la contraseña. */}
           {errors.password && (
             <p id={passwordErrorId} className={styles.error} role="alert">
               {errors.password}
@@ -170,12 +199,14 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           )}
         </div>
 
+        {/* Mensaje de error general del formulario. */}
         {errors.form && (
           <p className={styles.error} role="alert">
             {errors.form}
           </p>
         )}
 
+        {/* Botón principal para enviar credenciales. */}
         <Button
           type="submit"
           variant="primary"
@@ -186,6 +217,7 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           {submitting ? 'Ingresando…' : 'Ingresar'}
         </Button>
 
+        {/* Enlace de recuperación de contraseña. */}
         <a
           className={styles.forgot}
           href="/recuperar-contrasena"
@@ -197,10 +229,20 @@ export function LoginCard({ authenticate, onAuthenticated, onInvalidCredentials,
           ¿Olvidaste tu contraseña?
         </a>
 
-        <a className={styles.results} href="/resultados">
-          <span className={styles.resultsIcon} aria-hidden="true">
-            <IconoTrofeo />
-          </span>
+        {/* Enlace hacia resultados públicos oficiales. */}
+        <a
+          className={styles.resultsLink}
+          href="/resultados"
+          onClick={
+            onVerResultados
+              ? (evento) => {
+                  evento.preventDefault();
+                  onVerResultados();
+                }
+              : undefined
+          }
+        >
+          <span className={styles.trophy} aria-hidden="true">🏆</span>
           <span>Ver resultados Públicos Oficiales</span>
         </a>
       </form>

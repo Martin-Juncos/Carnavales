@@ -239,3 +239,36 @@
   white-space: nowrap;
   border: 0;
 }
+/* Variante solo píldora para el login: únicamente sol y luna clicables. */
+.soloPildora {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.soloPildora:hover {
+  transform: scale(1.05);
+}
+
+.soloPildora:focus-visible {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 3px;
+}
+/* En modo claro la píldora toma el fucsia de la paleta (`--color-rose`). */
+.soloPildora .pill {
+  background: var(--color-rose);
+  border: 1.5px solid var(--color-white);
+  box-shadow: 0 4px 12px var(--color-card-shadow);
+}
+
+/* En modo oscuro pasa a superficie oscura con borde fucsia. */
+:global([data-theme="oscuro"]) .soloPildora .pill {
+  background: var(--color-slate-dark);
+  border-color: var(--color-rose);
+}

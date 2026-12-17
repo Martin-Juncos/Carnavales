@@ -1,7 +1,8 @@
 /*
- * Tarjeta magenta de marca que contiene el formulario de acceso en su mitad
- * derecha. En escritorio la marca ocupa la mitad izquierda; en pantallas
- * chicas se apilan. Depende de logotipo_monocromatico_blanco.webp y tokens.css.
+- Tarjeta magenta que contiene la marca y el formulario de acceso.
+- El formulario vive dentro de la misma tarjeta, ocupa la mitad derecha y
+- comparte el borde derecho y sus esquinas para mantener la alineación.
+- Depende de logotipo_monocromatico_blanco.webp y tokens.css.
  */
 import logotype from '../../../../assets/icons/logotipo_monocromatico_blanco.webp';
 import styles from './BrandPanel.module.css';
@@ -10,19 +11,21 @@ export function BrandPanel({ children }) {
   return (
     <section className={styles.card} aria-labelledby="portal-title">
       <div className={styles.brand}>
-        <div className={styles.brandInfo}>
-          <img
-            className={styles.logotype}
-            src={logotype}
-            alt="Carnavales Goyanos"
-          />
+        <img
+          className={styles.logotype}
+          src={logotype}
+          alt="Carnavales Goyanos"
+        />
+        <div className={styles.copy}>
           <h1 id="portal-title" className={styles.title}>
             Portal de Usuarios
           </h1>
-          <p className={styles.subtitle}>Sistema oficial de votaciones</p>
+          <p className={styles.subtitle}>
+            Sistema oficial de votaciones
+          </p>
         </div>
-        {children && <div className={styles.formSlot}>{children}</div>}
       </div>
+      {children && <div className={styles.formSlot}>{children}</div>}
     </section>
   );
 }

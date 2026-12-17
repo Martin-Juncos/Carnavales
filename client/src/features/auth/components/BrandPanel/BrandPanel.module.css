@@ -1,86 +1,80 @@
 /*
- * Tarjeta magenta que aloja la marca a la izquierda y el formulario blanco en
- * la mitad derecha. Depende de tokens.css.
+- Estilos de la tarjeta magenta. La marca ocupa la mitad izquierda y el
+- formulario la mitad derecha, dentro de la misma tarjeta. Así el borde y las
+- esquinas derechas del formulario coinciden con los de la tarjeta exterior.
+- Depende de tokens.css.
  */
 .card {
   position: relative;
-  display: flex;
   width: 100%;
-  min-height: 620px;
+  min-height: 460px;
   overflow: hidden;
-  border: 1px solid var(--color-white);
   border-radius: var(--radius-card);
   background: var(--color-rose);
-  box-shadow: 0 28px 70px var(--color-card-shadow);
-}
-
-/* Halo cálido con el acento amarillo de la identidad. */
-.card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(70% 55% at 85% 8%, var(--color-login-halo) 0%, transparent 68%);
-  pointer-events: none;
+  box-shadow: 0 24px 60px var(--color-card-shadow);
 }
 
 .brand {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  align-items: stretch;
-  width: 100%;
-  min-width: 0;
-}
-
-.brandInfo {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  padding: var(--card-padding);
-  text-align: center;
+  gap: 20px;
+  width: 50%;
+  min-height: 460px;
+  padding: clamp(24px, 3vw, 40px);
+  --brand-logo-width: clamp(185px, 20vw, 250px);
 }
 
 .logotype {
-  width: min(320px, 88%);
+  width: var(--brand-logo-width);
   height: auto;
+}
+
+.copy {
+  display: grid;
+  gap: 4px;
+  text-align: center;
 }
 
 .title {
   margin: 0;
   color: var(--color-white);
-  font-size: clamp(1.85rem, 1.35rem + 1.4vw, 2.55rem);
+  font-size: clamp(1.35rem, 1.8vw, 1.7rem);
   font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.025em;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   text-wrap: balance;
-  text-shadow: 0 3px 0 var(--color-title-shadow);
 }
 
 .subtitle {
   margin: 0;
-  color: var(--color-yellow);
-  font-size: var(--font-size-md);
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
-  text-wrap: balance;
+  color: var(--color-white);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: 0.95;
 }
 
+/* El formulario se estira hasta el borde derecho de la tarjeta exterior. */
 .formSlot {
+  position: absolute;
+  inset: 0 0 0 auto;
   display: flex;
+  width: 50%;
   min-width: 0;
-  height: 100%;
 }
 
 .formSlot > * {
   width: 100%;
   min-width: 0;
-  height: 100%;
+}
+
+@media (max-width: 1024px) {
+  .brand {
+    gap: 18px;
+    --brand-logo-width: min(220px, 78%);
+  }
 }
 
 @media (max-width: 860px) {
@@ -89,25 +83,21 @@
   }
 
   .brand {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
-
-  .brandInfo {
-    padding: 34px 26px 30px;
+    width: 100%;
+    min-height: 0;
+    padding: 28px 24px 20px;
+    --brand-logo-width: min(210px, 68%);
   }
 
   .formSlot {
-    height: auto;
-  }
-
-  .logotype {
-    width: min(270px, 80%);
+    position: relative;
+    inset: auto;
+    width: 100%;
   }
 }
 
 @media (max-width: 420px) {
-  .brandInfo {
-    padding: 28px 20px 26px;
+  .brand {
+    padding: 24px 18px 18px;
   }
 }
