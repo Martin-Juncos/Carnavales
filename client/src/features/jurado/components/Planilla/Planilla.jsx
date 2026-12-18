@@ -9,7 +9,7 @@ import {
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
-import { textoParticipante } from "../../utils/formateadores.js";
+import { textoParticipante, textoRepresentacion } from "../../utils/formateadores.js";
 import { ordenarFilasPorParticipante } from "../../utils/ordenar-filas.js";
 import { esLogoDataUrlSeguro } from "../../../../shared/utils/logo-comparsa.js";
 import { IconoCheck, IconoPendiente, IconoAlerta, IconoTraspaso } from "../IconosJurado/IconosJurado.jsx";
@@ -786,6 +786,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                   const esReq = requeridas.has(f.id);
                   const nombreRubro = etiquetaRubro(f.rubro);
                   const participante = etiquetaSujetoEnGrupo(f, grupo.conteoPorRubro);
+                  const representacion = textoRepresentacion(f.sujeto.representacion);
                   return (
                     <div key={f.id} className={styles.reviewRow}>
                       <div>
@@ -794,8 +795,8 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                           {nombreRubro}
                           {participante ? ` (${participante})` : ""}
                         </button>
-                        {f.sujeto.representacion ? (
-                          <div className={styles.reviewRowParticipant}>{f.sujeto.representacion}</div>
+                        {representacion ? (
+                          <div className={styles.reviewRowParticipant}>{representacion}</div>
                         ) : null}
                         {f.sujeto.integrantes?.length ? (
                           <div className={styles.reviewRowParticipant}>
@@ -923,7 +924,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 const nombreRubro = etiquetaRubro(rubro);
                 const participante = textoParticipante(rubro.nombre, comparsa, sujeto.nombre);
                 const detallesSujeto = [
-                  sujeto.representacion,
+                  textoRepresentacion(sujeto.representacion),
                   sujeto.integrantes?.length ? `Integrantes: ${sujeto.integrantes.join(", ")}` : null,
                 ].filter(Boolean);
                 const hayAnterior = indiceFilaActual > 0;

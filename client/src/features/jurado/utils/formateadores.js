@@ -7,6 +7,16 @@ export function textoParticipante(rubroNombre, comparsaNombre, sujetoNombre) {
   return limpio;
 }
 
+const PREFIJO_REPRESENTA = /^(?:[^\n:]{0,80}(?::\s*-\s*|:\s*|\s*-\s*))?representan?\s*:\s*/i;
+
+export function textoRepresentacion(representacion) {
+  if (typeof representacion !== "string") return null;
+  const limpio = representacion.trim();
+  if (!limpio) return null;
+  const cuerpo = limpio.replace(PREFIJO_REPRESENTA, "").trim();
+  return `Representa: ${cuerpo || limpio}`;
+}
+
 export function formatearFechaAcuse(iso) {
   if (!iso || !Number.isFinite(Date.parse(iso))) return null;
   try {

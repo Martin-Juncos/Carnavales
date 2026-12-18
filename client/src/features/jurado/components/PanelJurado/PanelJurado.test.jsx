@@ -91,7 +91,7 @@ test("el resumen distingue sujetos con el mismo rubro y navega a la fila concret
   const botonCarro2 = within(barraResumen).getByRole("button", { name: /Realización \(Carro 2: Barcaza Dorada\)/ });
   expect(botonCarro1).toBeVisible();
   expect(botonCarro2).toBeVisible();
-  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Representa: Carro propio")).toBeVisible();
   expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
 
   fireEvent.click(botonCarro2);
@@ -102,7 +102,7 @@ test("el resumen distingue sujetos con el mismo rubro y navega a la fila concret
   fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
   const resumen = screen.getByRole("button", { name: /^Realización \(Carro 1: Templo del Sol\)$/ });
   expect(resumen).toBeVisible();
-  expect(screen.getByText("Carro propio")).toBeVisible();
+  expect(screen.getByText("Representa: Carro propio")).toBeVisible();
   expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
   expect(screen.getByRole("button", { name: /^Realización \(Carro 2: Barcaza Dorada\)$/ })).toBeVisible();
   expect(screen.getAllByText("Sin puntuar")).toHaveLength(2);
@@ -1068,14 +1068,14 @@ test("conserva detalles de sujeto en cacheOffline y tolera copias antiguas sin e
 
   const primera = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
   await abrir();
-  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(await screen.findByText("Representa: Sol de Mayo")).toBeVisible();
   expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
   primera.unmount();
 
   desconectado = true;
   const offline = render(<PanelJurado api={api} juradoId="j-detalles" guardar={guardar} cacheOffline={cacheOffline} />);
   await abrir();
-  expect(await screen.findByText("Sol de Mayo")).toBeVisible();
+  expect(await screen.findByText("Representa: Sol de Mayo")).toBeVisible();
   expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
   offline.unmount();
 
@@ -1190,4 +1190,39 @@ test("el modal de voto registrado no muestra el puntaje en el DOM", async () => 
   expect(within(modal).getByText(/Comparsa · Traje/)).toBeVisible();
   expect(modal.textContent).not.toMatch(/4 puntos|4 pts|nota/i);
   fireEvent.click(within(modal).getByRole("button", { name: "Aceptar" }));
+});
+
+test("normaliza prefijos redundantes de representación y muestra siempre Representa: ...", async () => {
+  const conPrefijos = {
+    ...planilla,
+    filas: [
+      {
+        ...fila("1", "Anunciador/a de Comparsa"),
+        sujeto: {
+          nombre: "Macarena Perrotta",
+          comparsa: { nombre: "Ita Vera" },
+          representacion: "Anunciadora de Comparsa - Representa: La reina del Nilo.",
+          integrantes: [],
+        },
+      },
+      {
+        ...fila("2", "Comisión de Frente"),
+        sujeto: {
+          nombre: "Comisión de Frente",
+          comparsa: { nombre: "Ita Vera" },
+          representacion: "Representan: Los gladiadores\nen el Imperio Romano.",
+          integrantes: [],
+        },
+      },
+    ],
+  };
+  entorno(conPrefijos).montar();
+  await abrir();
+
+  expect(await screen.findByText("Representa: La reina del Nilo.")).toBeVisible();
+  expect(screen.queryByText(/Anunciadora de Comparsa - Representa/i)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  expect(screen.getByText("Representa: La reina del Nilo.")).toBeVisible();
+  expect(screen.getByText((_, node) => node?.tagName === "DIV" && node.textContent === "Representa: Los gladiadores\nen el Imperio Romano.")).toBeVisible();
 });
