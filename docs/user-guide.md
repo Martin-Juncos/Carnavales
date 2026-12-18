@@ -237,7 +237,7 @@ lineal en 4 etapas:
 
 1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
    especialidades (código automático). Cada fila tiene **Editar**, que abre un
-   modal para corregir nombre, fecha, tipo y si cuenta para puntaje (noches) o
+   modal para corregir nombre, fecha y tipo (noches, todas cuentan para puntaje) o
    nombre, código y estado activo (especialidades), con confirmación.
 2. **Categorías y rubros:** rubros fijos, nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
@@ -312,7 +312,7 @@ lineal en 4 etapas:
      admitiendo su orden de pasada y la sincronización de sus planillas hasta
      su apertura.
 
-Usa **Volver a mis eventos** para cambiar de año. En **Mis eventos**, **Eliminar definitivamente**
+Usa **Volver a mis eventos** para cambiar de evento. En **Mis eventos**, **Eliminar definitivamente**
 borra la edición completa tras confirmar en doble modal. Se bloquea solo si una
 noche competitiva está en votación. La eliminación es definitiva y no deja una
 constancia nueva.

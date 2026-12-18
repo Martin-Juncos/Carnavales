@@ -78,6 +78,7 @@ test("creates a night under the selected edition and reloads it without leaking 
   await noches.findByText("Todavía no hay noches en esta edición.");
   escribir(noches, "Nombre", "Primera noche");
   expect(noches.queryByRole("spinbutton", { name: "Orden" })).toBeNull();
+  expect(noches.queryByLabelText("Cuenta para puntaje")).toBeNull();
   fireEvent.click(noches.getByRole("button", { name: "Agregar noche" }));
   expect(await noches.findByRole("cell", { name: "Primera noche" })).toBeVisible();
   expect(fetch).toHaveBeenCalledWith("/api/admin/ediciones/e1/noches", expect.objectContaining({
@@ -317,15 +318,15 @@ test("edita noches y especialidades desde un modal", async () => {
   expect(noches.getByRole("cell", { name: "06/02/2027" })).toBeVisible();
   fireEvent.click(noches.getByRole("button", { name: "Editar" }));
   let dialogo = within(screen.getByRole("dialog", { name: "Editar noche" }));
+  expect(dialogo.queryByLabelText("Cuenta para puntaje")).toBeNull();
   fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "Noche inaugural" } });
   fireEvent.change(dialogo.getByLabelText("Fecha (opcional)"), { target: { value: "2027-02-07" } });
   fireEvent.change(dialogo.getByLabelText("Tipo"), { target: { value: "PREMIACION" } });
-  fireEvent.click(dialogo.getByLabelText("Cuenta para puntaje"));
   fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
 
   expect(await screen.findByText(/Se actualizó «Noche inaugural»/)).toBeVisible();
   expect(actualizarNocheEdicion).toHaveBeenCalledWith("e1", "n1", {
-    nombre: "Noche inaugural", tipo: "PREMIACION", cuentaParaPuntaje: false, fecha: "2027-02-07",
+    nombre: "Noche inaugural", tipo: "PREMIACION", cuentaParaPuntaje: true, fecha: "2027-02-07",
   });
 
   const especialidades = within(screen.getByRole("region", { name: "Listado de especialidades" }));

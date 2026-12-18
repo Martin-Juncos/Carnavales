@@ -5,6 +5,15 @@ de edición, contenido de reglamento y publicación (sin catálogo de reglas de 
 La apertura de noche está implementada. El cierre se realiza por separado
 desde la [API del Escribano](cierre-noche-api.md).
 
+## Creación y listado de ediciones
+
+| Método | Ruta | Qué hace |
+| --- | --- | --- |
+| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes. |
+| `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`. |
+
+- `POST /api/admin/ediciones` requiere `nombre` (`400 nombre_invalido` si falta o está vacío). `anio` es opcional (`2027` por defecto); si se informa explícitamente, debe ser un entero positivo (`400 anio_invalido`). Se admite crear más de una edición con el mismo año (migración `0056`).
+
 ## Retirar una edición
 
 `POST /api/admin/ediciones/:edicionId/retiro` exige rol `ADMINISTRADOR` y el
@@ -412,7 +421,7 @@ Cuerpo de creación:
 - `fecha` es opcional, con formato `AAAA-MM-DD`.
 - `tipo` acepta `COMPETENCIA` o `PREMIACION`, los valores ya aplicados en la
   migración `0007`. Su confirmación funcional para 2027 sigue pendiente.
-- `cuentaParaPuntaje` es booleano y vale `true` por defecto.
+- `cuentaParaPuntaje` vale siempre `true` al crear o modificar una noche; enviar `false` o un valor no booleano responde `400 cuenta_para_puntaje_invalido`.
 - La noche nace en `DRAFT`; esta API no abre ni cierra noches.
 - Una noche que no está en `DRAFT` no se modifica ni se borra.
 - El borrado se bloquea si la noche tiene asignaciones de jurado.

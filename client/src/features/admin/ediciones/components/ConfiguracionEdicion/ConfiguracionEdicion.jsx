@@ -23,11 +23,16 @@ const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUS
 const estadoEdicion = { CONFIGURING: "En preparación", OPEN: "Abierta", CLOSED: "Cerrada" };
 const tipoNoche = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
+function etiquetaEdicion(edicion) {
+  if (!edicion.anio || edicion.nombre.includes(String(edicion.anio))) return edicion.nombre;
+  return `${edicion.nombre} ${edicion.anio}`;
+}
+
 function camposNoche(campos) {
   const fecha = campos.get("fecha");
   return {
     tipo: campos.get("tipo"),
-    cuentaParaPuntaje: campos.has("cuentaParaPuntaje"),
+    cuentaParaPuntaje: true,
     ...(fecha && { fecha }),
   };
 }
@@ -36,7 +41,7 @@ function camposNocheEdicion(campos) {
   const fecha = campos.get("fecha");
   return {
     tipo: campos.get("tipo"),
-    cuentaParaPuntaje: campos.has("cuentaParaPuntaje"),
+    cuentaParaPuntaje: true,
     fecha: fecha || null,
   };
 }
@@ -164,7 +169,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             ← Volver a mis eventos
           </button>
           <h2 id={titulo} ref={encabezado} tabIndex={-1} className={styles.title}>
-            {edicion.nombre} {edicion.anio}
+            {etiquetaEdicion(edicion)}
           </h2>
           <p className={styles.subtitle}>
             <strong>{estadoEdicion[estadoActual] ?? estadoActual}.</strong>{" "}
@@ -274,16 +279,11 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
                     <option value="PREMIACION">Premiación</option>
                   </select>
                 </label>
-                <label className="admin-casilla">
-                  <input name="cuentaParaPuntaje" type="checkbox" defaultChecked={noche.cuentaParaPuntaje !== false} />
-                  Cuenta para puntaje
-                </label>
               </>
             )}
           >
             <label>Fecha (opcional)<input name="fecha" type="date" /></label>
             <label>Tipo<select name="tipo"><option value="COMPETENCIA">Competitiva</option><option value="PREMIACION">Premiación</option></select></label>
-            <label className="admin-casilla"><input name="cuentaParaPuntaje" type="checkbox" defaultChecked /> Cuenta para puntaje</label>
           </Coleccion>
 
           <Coleccion

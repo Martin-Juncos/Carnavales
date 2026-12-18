@@ -128,6 +128,7 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0053-reportes-problema-jurado.sql",
       "0054-endurecimiento-auditoria-bd.sql",
       "0055-rubros-individuales-sin-aporte.sql",
+      "0056-edicion-sin-anio-unico.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
@@ -235,5 +236,28 @@ test("0054 protege contra TRUNCATE en Comisario/reportes y crea los 15 índices 
       [esperados],
     );
     assert.deepEqual(rows.map((r) => r.indexname).sort(), [...esperados].sort());
+  });
+});
+
+test("0056 permite múltiples ediciones en el mismo año conservando CHECK (anio > 0)", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    await migrate(pool, migrationsDirectory);
+    await pool.query(
+      "INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES ('u1', 'Admin', 'admin@prueba.test', true)",
+    );
+    await pool.query(
+      `INSERT INTO edicion (nombre, anio, estado, creada_por)
+       VALUES ('Carnaval A', 2027, 'CONFIGURING', 'u1'),
+              ('Carnaval B', 2027, 'CONFIGURING', 'u1')`,
+    );
+    const { rows } = await pool.query("SELECT nombre, anio FROM edicion ORDER BY nombre");
+    assert.deepEqual(rows, [
+      { nombre: "Carnaval A", anio: 2027 },
+      { nombre: "Carnaval B", anio: 2027 },
+    ]);
+    await assert.rejects(
+      pool.query("INSERT INTO edicion (nombre, anio, estado, creada_por) VALUES ('Inválida', 0, 'CONFIGURING', 'u1')"),
+      { code: "23514" },
+    );
   });
 });

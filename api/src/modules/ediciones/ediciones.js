@@ -8,6 +8,7 @@ export class ErrorEdicion extends ErrorDominio {}
 const fuenteInicial = "Edición nueva sin reglamento copiado";
 // La columna `anio` es integer: el máximo representable es 2147483647.
 const anioMaximo = 2147483647;
+const anioPorDefecto = 2027;
 
 // Nombre obligatorio: sin espacios sobrantes y no vacío.
 function normalizarNombre(nombre) {
@@ -18,8 +19,11 @@ function normalizarNombre(nombre) {
   return limpio;
 }
 
-// Año: entero positivo, recibido como número o como texto de solo dígitos.
+// Año opcional (2027 por defecto): entero positivo, recibido como número o como texto de solo dígitos.
 function normalizarAnio(anio) {
+  if (anio === undefined || anio === null || (typeof anio === "string" && anio.trim() === "")) {
+    return anioPorDefecto;
+  }
   const texto = typeof anio === "number" ? String(anio) : typeof anio === "string" ? anio.trim() : "";
   const valor = /^\d+$/.test(texto) ? Number(texto) : NaN;
   if (!Number.isInteger(valor) || valor < 1 || valor > anioMaximo) {
@@ -29,7 +33,7 @@ function normalizarAnio(anio) {
 }
 
 // Crea una edición vacía: estado CONFIGURING y una primera versión de reglamento en BORRADOR.
-// Ambas filas se escriben en una sola transacción: si el año ya existe, no queda nada a medias.
+// Ambas filas se escriben en una sola transacción para que no quede nada a medias.
 export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
   const nombreLimpio = normalizarNombre(nombre);
   const anioValido = normalizarAnio(anio);
@@ -66,10 +70,6 @@ export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
     };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    // 23505: unique_violation sobre `anio` (la única restricción única que puede fallar aquí).
-    if (error.code === "23505") {
-      throw new ErrorEdicion("anio_existente", "Ya existe una edición para ese año.");
-    }
     throw error;
   } finally {
     client.release();
@@ -94,7 +94,7 @@ export async function listarEdiciones(pool, { retiradas = false } = {}) {
           LIMIT 1
        ) v ON true
       WHERE (e.retirada_en IS NOT NULL) = $1
-      ORDER BY e.anio DESC`, [retiradas],
+      ORDER BY e.anio DESC, e.creada_en DESC, e.id`, [retiradas],
   );
   return rows.map((fila) => ({
     id: fila.id,

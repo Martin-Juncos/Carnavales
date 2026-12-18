@@ -110,8 +110,9 @@ test("una jornada competitiva que entra en votación antes del retiro lo bloquea
       const ruta = `/${edicion.id}`;
       await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_en = now(), abierta_por = $2 WHERE id = $1", [edicion.id, admin]);
       const { cuerpo: noche } = await post(`${ruta}/noches`, {
-        nombre: "Primera", orden: 1, tipo: "COMPETENCIA", cuentaParaPuntaje: false,
+        nombre: "Primera", orden: 1, tipo: "COMPETENCIA",
       });
+      await pool.query("UPDATE noche SET cuenta_para_puntaje = false WHERE id = $1", [noche.id]);
       const apertura = await pool.connect();
       let retiro;
       try {
@@ -608,28 +609,37 @@ test("un administrador crea una edición en CONFIGURING con su primera versión 
   });
 });
 
-test("un año repetido responde conflicto y no deja una edición ni una versión a medias", { skip }, async () => {
+test("crear ediciones sin año asigna 2027 por defecto y permite repetir el mismo año", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appEdiciones(pool), async (base) => {
-      const primera = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Original", anio: 2027 } });
+      const primera = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Original" } });
       assert.equal(primera.status, 201);
+      assert.equal(primera.cuerpo.anio, 2027);
 
-      const repetida = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Repetida", anio: "2027" } });
-      assert.equal(repetida.status, 409);
-      assert.equal(repetida.cuerpo.error, "anio_existente");
+      const segunda = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Segunda" } });
+      assert.equal(segunda.status, 201);
+      assert.equal(segunda.cuerpo.anio, 2027);
+
+      const tercera = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Tercera", anio: "2027" } });
+      assert.equal(tercera.status, 201);
+      assert.equal(tercera.cuerpo.anio, 2027);
+
+      const listado = await pedir(base, { usuario: admin });
+      assert.equal(listado.status, 200);
+      assert.equal(listado.cuerpo.items.length, 3);
     });
 
-    assert.equal(await contar(pool, "edicion"), 1, "solo debe quedar la edición original");
-    assert.equal(await contar(pool, "version_reglamento"), 1, "solo debe quedar la versión original");
+    assert.equal(await contar(pool, "edicion"), 3, "deben persistirse todas las ediciones");
+    assert.equal(await contar(pool, "version_reglamento"), 3, "cada edición debe tener su versión");
   });
 });
 
-test("un año que no es entero positivo se rechaza sin crear nada", { skip }, async () => {
+test("un año explícito que no es entero positivo se rechaza sin crear nada", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appEdiciones(pool), async (base) => {
-      for (const anio of [0, -1, 2027.5, "abc", "", "2027a", 99999999999, null]) {
+      for (const anio of [0, -1, 2027.5, "abc", "2027a", 99999999999]) {
         const respuesta = await pedir(base, { metodo: "POST", usuario: admin, cuerpo: { nombre: "Edición", anio } });
         assert.equal(respuesta.status, 400, `año ${JSON.stringify(anio)}`);
         assert.equal(respuesta.cuerpo.error, "anio_invalido", `año ${JSON.stringify(anio)}`);

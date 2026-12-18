@@ -76,7 +76,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion }) {
     }
   });
 
-  // POST / — crea una edición vacía con nombre y año.
+  // POST / — crea una edición vacía con nombre (año opcional, 2027 por defecto).
   router.post("/", express.json(), async (request, response, next) => {
     try {
       const edicion = await crearEdicion(pool, {
