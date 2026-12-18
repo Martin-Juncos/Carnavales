@@ -10,9 +10,13 @@ function traducirError(error) {
   return error;
 }
 
-export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, actorId }) {
+export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, actorId, versionId = null }) {
   if (typeof claveOperacion !== "string" || !patronClaveOperacion.test(claveOperacion)) {
     throw new ErrorConfiguracion("clave_operacion_invalida", "La clave de operación debe ser un UUID.");
+  }
+  if (versionId !== undefined && versionId !== null
+    && (typeof versionId !== "string" || !patronClaveOperacion.test(versionId))) {
+    throw new ErrorConfiguracion("version_invalida", "El identificador de versión debe ser un UUID.");
   }
 
   const client = await pool.connect();
@@ -59,17 +63,44 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
       throw new ErrorConfiguracion("noche_ya_abierta", "La noche ya no está en borrador.");
     }
 
-    const { rows: [version] } = await client.query(
-      `SELECT id, estado FROM version_reglamento
-        WHERE edicion_id = $1 AND estado IN ('PUBLICADA', 'CONGELADA')
-        FOR UPDATE`,
-      [edicionId],
-    );
-    if (!version) throw new ErrorConfiguracion("version_no_publicada", "La edición no tiene un reglamento publicado.");
+    let version;
+    if (versionId) {
+      const { rows: [encontrada] } = await client.query(
+        `SELECT id, estado FROM version_reglamento
+          WHERE id = $1 AND edicion_id = $2
+          FOR UPDATE`,
+        [versionId, edicionId],
+      );
+      if (!encontrada) {
+        throw new ErrorConfiguracion("version_inexistente", "La versión no existe en la edición.");
+      }
+      if (encontrada.estado === "SUPERSEDIDA") {
+        throw new ErrorConfiguracion("version_no_disponible", "La versión indicada ya fue reemplazada.");
+      }
+      if (encontrada.estado === "BORRADOR") {
+        const { rowCount: yaCongelada } = await client.query(
+          "SELECT 1 FROM version_reglamento WHERE edicion_id = $1 AND estado = 'CONGELADA' LIMIT 1",
+          [edicionId],
+        );
+        if (yaCongelada) {
+          throw new ErrorConfiguracion("version_congelada", "El reglamento de la edición ya está congelado.");
+        }
+      }
+      version = encontrada;
+    } else {
+      const { rows: [activa] } = await client.query(
+        `SELECT id, estado FROM version_reglamento
+          WHERE edicion_id = $1 AND estado IN ('PUBLICADA', 'CONGELADA')
+          FOR UPDATE`,
+        [edicionId],
+      );
+      if (!activa) throw new ErrorConfiguracion("version_no_publicada", "La edición no tiene un reglamento publicado.");
+      version = activa;
+    }
 
     const checklist = await obtenerChecklistPublicacion(client, { edicionId, versionId: version.id });
     const faltantes = [];
-    if (!checklist.publicable) faltantes.push(...checklist.bloqueantes.map((item) => item.codigo));
+    if (checklist.bloqueantes.length) faltantes.push(...checklist.bloqueantes.map((item) => item.codigo));
 
     const { rowCount: comisarioDesignado } = await client.query(
       `SELECT 1 FROM designacion_comisario
@@ -189,7 +220,30 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
       throw new ErrorConfiguracion("apertura_con_bloqueantes", "La noche tiene requisitos pendientes.", { bloqueantes: faltantes });
     }
 
-    if (version.estado === "PUBLICADA") {
+    // Se publica y congela solo cuando todas las validaciones previas pasaron,
+    // respetando las transiciones BORRADOR -> PUBLICADA -> CONGELADA de los triggers.
+    if (version.estado === "BORRADOR") {
+      await client.query(
+        `UPDATE version_reglamento
+            SET estado = 'SUPERSEDIDA'
+          WHERE edicion_id = $1 AND estado = 'PUBLICADA'`,
+        [edicionId],
+      );
+      await client.query(
+        `UPDATE version_reglamento
+            SET estado = 'PUBLICADA', publicada_por = $1, publicada_en = CURRENT_TIMESTAMP
+          WHERE id = $2 AND edicion_id = $3`,
+        [actorId, version.id, edicionId],
+      );
+      await registrarAuditoria(client, {
+        actorId,
+        edicionId,
+        operacion: "version_reglamento_publicada",
+        entidadTipo: "version_reglamento",
+        entidadId: version.id,
+      });
+    }
+    if (version.estado === "BORRADOR" || version.estado === "PUBLICADA") {
       await client.query(
         "UPDATE version_reglamento SET estado = 'CONGELADA', congelada_en = CURRENT_TIMESTAMP WHERE id = $1",
         [version.id],
@@ -227,7 +281,14 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
       entidadId: nocheId,
     });
     await client.query("COMMIT");
-    return { nocheId: abierta.id, estado: abierta.estado, abiertaEn: abierta.abierta_en.toISOString(), claveOperacion, repetida: false };
+    return {
+      nocheId: abierta.id,
+      estado: abierta.estado,
+      abiertaEn: abierta.abierta_en.toISOString(),
+      claveOperacion,
+      repetida: false,
+      versionId: version.id,
+    };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw traducirError(error);

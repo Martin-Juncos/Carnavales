@@ -1,5 +1,9 @@
 import { aceptaNominacion, jerarquiaRubros } from "./participacion.js";
 
+// Los carros tienen identificación individual (uno o varios por comparsa) y se cargan en Participación;
+// los sujetos 1:1 de la comparsa (COMPARSA, BATERIA, BANDA_MUSICAL, TEMA_INEDITO) se autogeneran si faltan.
+const TIPOS_OBJETO_MANUAL = new Set(["CARRO", "CARROZA_REINA"]);
+
 // Orquesta la preparación automática de planillas contra la API existente:
 // 1) Asegura la escala 1–5 en borrador.
 // 2) Crea los sujetos no-PERSONA faltantes por comparsa activa según los rubros configurados
@@ -116,10 +120,11 @@ export async function sincronizarPlanillaEdicion({
       if (resRubros.ok && resComparsas.ok) {
         const rubros = resRubros.cuerpo.items ?? [];
         const { hijosPorPadre } = jerarquiaRubros(rubros);
-        // Los objetos de rubros compuestos (p. ej. carros) se identifican en Participación.
+        // Los objetos múltiples de rubros compuestos (carros) se identifican en Participación;
+        // los sujetos 1:1 por comparsa (BATERIA, BANDA_MUSICAL, TEMA_INEDITO, COMPARSA) se completan aquí.
         const tiposRequeridos = [...new Set(rubros
           .filter(r => !hijosPorPadre.has(r.id) && !aceptaNominacion(r))
-          .filter(r => !r.padreId || r.tipoSujeto === "COMPARSA")
+          .filter(r => !r.padreId || !TIPOS_OBJETO_MANUAL.has(r.tipoSujeto))
           .map(r => r.tipoSujeto).filter(Boolean))];
         const comparsasActivas = (resComparsas.cuerpo.items ?? []).filter((c) => c.activa !== false);
         for (const comparsa of comparsasActivas) {
@@ -174,7 +179,7 @@ export async function sincronizarPlanillaEdicion({
         noche,
         especialidades: especialidadesEfectivas,
         planillas,
-        actualizarExistentes: false,
+        actualizarExistentes: filasGeneradas > 0,
       });
       seleccionesGuardadas += resNoche.seleccionesGuardadas;
       sinCandidatas.push(...resNoche.sinCandidatas);

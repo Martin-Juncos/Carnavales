@@ -245,3 +245,76 @@ test("sincronizarPlanillaEdicion does not auto-create GRUPO or PAREJA subjects",
   expect(crearSujetoComparsa).toHaveBeenCalledTimes(1);
   expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "BATERIA", nombre: "Aramí" });
 });
+
+test("sincronizarPlanillaEdicion auto-creates 1:1 compound subjects (BATERIA, BANDA_MUSICAL, TEMA_INEDITO, COMPARSA) without duplicating existing ones or creating CARRO", async () => {
+  const crearSujetoComparsa = vi.fn(async (_ed, _c, datos) => ({ ok: true, cuerpo: { id: `s-${datos.tipoSujeto}` } }));
+  const guardarSeleccion = vi.fn(async (_ed, _v, _n, _e, ids) => ({ ok: true, cuerpo: { configurada: true, filaIds: ids } }));
+
+  const resultado = await sincronizarPlanillaEdicion({
+    edicionId: "e1",
+    versionActiva: { id: "v1", numero: 1, estado: "BORRADOR" },
+    noches: [{ id: "n1", orden: 1, nombre: "Noche 1", tipo: "COMPETENCIA", estado: "DRAFT" }],
+    especialidades: [
+      { id: "esp-baile", nombre: "Baile", activa: true },
+      { id: "esp-bat", nombre: "Batería", activa: true },
+    ],
+    api: {
+      obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+      guardarEscala: vi.fn(),
+      listarRubros: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "r-bat", nombre: "Batería", tipoSujeto: "BATERIA" },
+            { id: "r-bat-arm", nombre: "Armonía", tipoSujeto: "BATERIA", padreId: "r-bat" },
+            { id: "r-gm", nombre: "Grupo Musical", tipoSujeto: "BANDA_MUSICAL" },
+            { id: "r-gm-int", nombre: "Interpretación", tipoSujeto: "BANDA_MUSICAL", padreId: "r-gm" },
+            { id: "r-ti", nombre: "Tema Inédito", tipoSujeto: "TEMA_INEDITO" },
+            { id: "r-ti-let", nombre: "Letra", tipoSujeto: "TEMA_INEDITO", padreId: "r-ti" },
+            { id: "r-car", nombre: "Carro Alegórico", tipoSujeto: "CARRO" },
+            { id: "r-car-dis", nombre: "Diseño", tipoSujeto: "CARRO", padreId: "r-car" },
+            { id: "r-cz", nombre: "Carroza de Reina", tipoSujeto: "CARROZA_REINA" },
+            { id: "r-cz-dis", nombre: "Diseño", tipoSujeto: "CARROZA_REINA", padreId: "r-cz" },
+            { id: "r-dis", nombre: "Diseño e Interpretación", tipoSujeto: "COMPARSA" },
+            { id: "r-tem", nombre: "Temática", tipoSujeto: "COMPARSA", padreId: "r-dis" },
+          ],
+        },
+      }),
+      listarComparsas: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "c1", nombre: "Comparsa Sol", activa: true }] },
+      }),
+      listarSujetosComparsa: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "s-manual", tipoSujeto: "BANDA_MUSICAL", nombre: "Banda Propia" }] },
+      }),
+      crearSujetoComparsa,
+      generarPlanillaVersion: async () => ({ ok: true, cuerpo: { insertadas: 3 } }),
+    },
+    planillas: {
+      obtenerSeleccion: async (_ed, _v, _n, espId) => ({
+        ok: true,
+        cuerpo: espId === "esp-baile"
+          ? { configurada: true, filaIds: ["f-reina"] }
+          : { configurada: false, filaIds: [] },
+      }),
+      listarCandidatas: async (_ed, _v, _n, espId) => ({
+        ok: true,
+        cuerpo: { items: espId === "esp-baile" ? [{ id: "f-reina" }, { id: "f-tem" }] : [{ id: "f-arm" }] },
+      }),
+      guardarSeleccion,
+    },
+  });
+
+  expect(resultado.ok).toBe(true);
+  expect(resultado.sujetosCreados).toBe(3);
+  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "BATERIA", nombre: "Comparsa Sol" });
+  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "TEMA_INEDITO", nombre: "Comparsa Sol" });
+  expect(crearSujetoComparsa).toHaveBeenCalledWith("e1", "c1", { tipoSujeto: "COMPARSA", nombre: "Comparsa Sol" });
+  expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "BANDA_MUSICAL" }));
+  expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "CARRO" }));
+  expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "CARROZA_REINA" }));
+  // Como filasGeneradas > 0, actualiza también esp-baile existente no vacía y crea esp-bat.
+  expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-baile", ["f-reina", "f-tem"]);
+  expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-bat", ["f-arm"]);
+});

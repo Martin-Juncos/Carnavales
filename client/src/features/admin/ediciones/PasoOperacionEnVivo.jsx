@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { PasoOrdenSalida } from "./PasoOrdenSalida.jsx";
 import { formatearFechaNoche } from "./resumen-edicion.js";
-import { sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
+import { sincronizarPlanillaEdicion, sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
@@ -10,7 +10,10 @@ const TIPO_NOCHE = { COMPETENCIA: "Competitiva", PREMIACION: "Premiación" };
 
 const MENSAJE_BLOQUEANTE = {
   escala_inexistente: "La versión del reglamento necesita configurar su escala de puntaje.",
+  reina_infantil_invalida: "Configurá una sola Reina Infantil con uno o dos subrubros de persona, uno por traje, y una candidata por comparsa.",
+  rubro_sin_modalidad_calculo: "Faltan definir modalidades de cálculo en el reglamento.",
   rubro_sin_especialidad: "Hay rubros sin especialidades asignadas.",
+  rubro_padre_con_especialidades: "Hay rubros padres con especialidades directas.",
   fila_nominativa_faltante: "Faltan generar filas nominativas en la planilla base.",
   noche_sin_orden: "La jornada competitiva no tiene orden de pasada cargado.",
   especialidades_sin_jurado: "Falta asignar un jurado activo en esta jornada",
@@ -141,7 +144,9 @@ export function PasoOperacionEnVivo({
         planillas,
         actualizarExistentes: true,
       });
-      if (resSync.seleccionesGuardadas > 0) {
+      if (resSync.sinCandidatas?.length > 0) {
+        mensaje = `Orden de «${nocheGuardada.nombre}» guardado. Todavía faltan filas elegibles en: ${resSync.sinCandidatas.join(", ")}. Prepará y sincronizá las planillas antes de abrir.`;
+      } else if (resSync.seleccionesGuardadas > 0) {
         mensaje = `Orden de «${nocheGuardada.nombre}» guardado y ${
           resSync.seleccionesGuardadas === 1 ? "planilla actualizada" : "planillas actualizadas"
         }.`;
@@ -151,26 +156,6 @@ export function PasoOperacionEnVivo({
     }
     setAviso(mensaje);
     alActualizarChecklist?.();
-  }
-
-  async function publicarSiEsBorrador() {
-    if (
-      !versionActiva?.id
-      || versionActiva.estado !== "BORRADOR"
-      || typeof api.publicarVersion !== "function"
-    ) {
-      return true;
-    }
-    const resPub = await api.publicarVersion(edicion.id, versionActiva.id);
-    if (resPub.ok) {
-      alPublicar?.(resPub.cuerpo ?? { ...versionActiva, estado: "PUBLICADA" });
-      return true;
-    }
-    setError(resPub.cuerpo?.mensaje ?? "No se pudo publicar el reglamento antes de abrir.");
-    if (Array.isArray(resPub.cuerpo?.bloqueantes)) {
-      setBloqueantes(resPub.cuerpo.bloqueantes);
-    }
-    return false;
   }
 
   async function confirmarAperturaEdicion() {
@@ -209,9 +194,25 @@ export function PasoOperacionEnVivo({
     setBloqueantes([]);
     setAviso("");
     try {
-      const publicada = await publicarSiEsBorrador();
-      if (!publicada) return;
-      const res = await api.abrirNoche(edicion.id, nocheAAbrir.id, clave);
+      const esBorrador = versionActiva?.estado === "BORRADOR" && Boolean(versionActiva?.id);
+      if (esBorrador && planillas && typeof api.generarPlanillaVersion === "function") {
+        const resSync = await sincronizarPlanillaEdicion({
+          edicionId: edicion.id,
+          versionActiva,
+          noches,
+          especialidades,
+          api,
+          planillas,
+        });
+        alActualizarChecklist?.();
+        if (!resSync.ok) {
+          setError(resSync.mensaje ?? "No se pudieron preparar las planillas antes de abrir.");
+          return;
+        }
+      }
+      const res = esBorrador
+        ? await api.abrirNoche(edicion.id, nocheAAbrir.id, clave, { versionId: versionActiva.id })
+        : await api.abrirNoche(edicion.id, nocheAAbrir.id, clave);
       if (res.ok) {
         claveNocheRef.current.delete(nocheAAbrir.id);
         setAviso(`Jornada «${nocheAAbrir.nombre}» abierta para votación.`);
@@ -224,6 +225,7 @@ export function PasoOperacionEnVivo({
         if (Array.isArray(res.cuerpo?.bloqueantes)) {
           setBloqueantes(res.cuerpo.bloqueantes);
         }
+        alActualizarChecklist?.();
       }
     } catch {
       setError("No se pudo abrir la jornada. Revisá la conexión.");

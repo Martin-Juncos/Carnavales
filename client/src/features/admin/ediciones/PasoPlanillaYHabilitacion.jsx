@@ -101,6 +101,11 @@ export function PasoPlanillaYHabilitacion({
   const bloqueantes = checklist?.bloqueantes ?? [];
   const advertencias = checklist?.advertencias ?? [];
   const especialidadesPrev = vistaPrevia?.especialidades ?? [];
+  const sinRubrosIds = new Set(
+    advertencias.filter((item) => item.codigo === "especialidad_sin_rubros").map((item) => item.elementoId),
+  );
+  const especialidadesSinFilas = (checklist?.resumen?.filasPorEspecialidad ?? [])
+    .filter((esp) => esp.filas === 0 && !sinRubrosIds.has(esp.especialidadId));
 
   return (
     <section aria-labelledby={idTitulo} className="admin-configuracion-grupo">
@@ -116,11 +121,29 @@ export function PasoPlanillaYHabilitacion({
           </p>
         </div>
         {checklist && esBorrador && (
-          <span className={checklist.publicable ? styles.badgeOk : styles.badgeDanger}>
-            {checklist.publicable ? "Lista para abrir" : `${bloqueantes.length} pendiente(s)`}
+          <span
+            className={
+              !checklist.publicable
+                ? styles.badgeDanger
+                : especialidadesSinFilas.length > 0
+                  ? styles.badgeWarn
+                  : styles.badgeOk
+            }
+          >
+            {!checklist.publicable
+              ? `${bloqueantes.length} pendiente(s)`
+              : especialidadesSinFilas.length > 0
+                ? "Falta sincronizar planillas"
+                : "Lista para abrir"}
           </span>
         )}
       </div>
+
+      {esBorrador && especialidadesSinFilas.length > 0 && (
+        <p className="admin-aviso" role="status" style={{ marginTop: "0.75rem" }}>
+          Falta preparar filas base para: {especialidadesSinFilas.map((e) => e.nombre).join(", ")}. Pulsá «Preparar y sincronizar planillas» o se generarán al abrir la jornada.
+        </p>
+      )}
 
       {error && <p className="admin-aviso" role="alert" style={{ marginTop: "0.75rem" }}>{error}</p>}
       {aviso && <p role="status">{aviso}</p>}

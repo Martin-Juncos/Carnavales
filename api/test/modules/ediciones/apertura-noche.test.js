@@ -641,3 +641,158 @@ test("permite abrir Noche 1 sin orden en Noche 2 y configurar y abrir Noche 2 de
     }
   });
 });
+
+test("abrirNoche con versionId en BORRADOR publica y congela atómicamente solo si la noche cumple todo", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const v2 = "30000000-0000-0000-0000-000000000002";
+    const r2 = "70000000-0000-0000-0000-000000000002";
+    await pool.query(
+      `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
+       VALUES ($1, $2, 2, 'BORRADOR', 'Borrador v2', $3)`,
+      [v2, edicion, admin],
+    );
+    await pool.query(
+      `INSERT INTO escala_puntaje_version (version_id, edicion_id, minimo, maximo)
+       VALUES ($1, $2, 1, 5)`,
+      [v2, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto,
+                                  tipo_rubro, nominados_maximos, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, $3, 'R2', 'Traje v2', 'TRAJE', 'ALEATORIO', 2, 1, 'ALEATORIO', false)`,
+      [r2, v2, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $2, $3)`,
+      [r2, especialidad, edicion],
+    );
+    const { rows: [sujeto] } = await pool.query(
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $2, 'TRAJE', 'Traje v2') RETURNING id`,
+      [edicion, comparsa],
+    );
+    const filaV2 = await nominarSujeto(pool, {
+      edicionId: edicion,
+      versionId: v2,
+      rubroId: r2,
+      actorId: admin,
+      datos: { sujetoId: sujeto.id, especialidadId: especialidad },
+    });
+    await guardarPlanillaNoche(pool, {
+      edicionId: edicion,
+      versionId: v2,
+      nocheId: noche,
+      especialidadId: especialidad,
+      actorId: admin,
+      filaIds: [filaV2.id],
+    });
+    await pool.query(
+      `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, 1)`,
+      [edicion, noche, comparsa],
+    );
+    await pool.query(
+      `INSERT INTO asignacion_jurado (edicion_id, jurado_id, noche_id, especialidad_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [edicion, jurado, noche, especialidad, admin],
+    );
+
+    // Falta comisario: debe fallar y hacer rollback completo dejando v2 en BORRADOR y v1 en PUBLICADA.
+    await assert.rejects(
+      abrirNoche(pool, {
+        edicionId: edicion,
+        nocheId: noche,
+        claveOperacion: clave,
+        versionId: v2,
+        actorId: admin,
+      }),
+      (error) => error.codigo === "apertura_con_bloqueantes"
+        && error.detalles.bloqueantes.some((item) => item.codigo === "comisario_sin_designar"),
+    );
+    const { rows: estadosTrasFallo } = await pool.query(
+      "SELECT id, estado FROM version_reglamento WHERE edicion_id = $1 ORDER BY numero",
+      [edicion],
+    );
+    assert.deepEqual(estadosTrasFallo, [
+      { id: version, estado: "PUBLICADA" },
+      { id: v2, estado: "BORRADOR" },
+    ]);
+
+    // Con comisario designado, abre atómicamente: v1 -> SUPERSEDIDA, v2 -> PUBLICADA -> CONGELADA, noche -> OPEN.
+    await designarComisario(pool);
+    const abierta = await abrirNoche(pool, {
+      edicionId: edicion,
+      nocheId: noche,
+      claveOperacion: clave,
+      versionId: v2,
+      actorId: admin,
+    });
+    assert.equal(abierta.estado, "OPEN");
+    assert.equal(abierta.versionId, v2);
+
+    const { rows: estadosFinales } = await pool.query(
+      "SELECT id, estado FROM version_reglamento WHERE edicion_id = $1 ORDER BY numero",
+      [edicion],
+    );
+    assert.deepEqual(estadosFinales, [
+      { id: version, estado: "SUPERSEDIDA" },
+      { id: v2, estado: "CONGELADA" },
+    ]);
+    const { rows: auditorias } = await pool.query(
+      `SELECT operacion, entidad_id FROM auditoria
+        WHERE edicion_id = $1 AND operacion IN ('version_reglamento_publicada', 'noche_abierta')
+        ORDER BY operacion DESC`,
+      [edicion],
+    );
+    assert.deepEqual(auditorias, [
+      { operacion: "version_reglamento_publicada", entidad_id: v2 },
+      { operacion: "noche_abierta", entidad_id: noche },
+    ]);
+  });
+});
+
+test("abrirNoche valida versionId inválido o versión borrador cuando ya existe una congelada", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await assert.rejects(
+      abrirNoche(pool, {
+        edicionId: edicion,
+        nocheId: noche,
+        claveOperacion: clave,
+        versionId: "no-es-uuid",
+        actorId: admin,
+      }),
+      (error) => error.codigo === "version_invalida",
+    );
+
+    await completarChecklist(pool);
+    const fila = await crearFilaManual(pool);
+    await guardarSeleccion(pool, [fila.id]);
+    await abrirNoche(pool, { edicionId: edicion, nocheId: noche, claveOperacion: clave, actorId: admin });
+
+    const nocheDos = (await crearNoche(pool, {
+      edicionId: edicion,
+      actorId: admin,
+      datos: { nombre: "Segunda noche", orden: 2, tipo: "COMPETENCIA" },
+    })).id;
+    const v2 = "30000000-0000-0000-0000-000000000002";
+    await pool.query(
+      `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
+       VALUES ($1, $2, 2, 'BORRADOR', 'Borrador tardío', $3)`,
+      [v2, edicion, admin],
+    );
+
+    await assert.rejects(
+      abrirNoche(pool, {
+        edicionId: edicion,
+        nocheId: nocheDos,
+        claveOperacion: clave2,
+        versionId: v2,
+        actorId: admin,
+      }),
+      (error) => error.codigo === "version_congelada",
+    );
+  });
+});

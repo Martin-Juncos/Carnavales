@@ -109,8 +109,8 @@ test("Opening an edition keeps the draft editable; publication happens when open
   fireEvent.click(modalNoche.getByRole("button", { name: "Confirmar apertura de jornada" }));
 
   await secVivo.findByText(/Jornada «Primera noche» abierta para votación/);
-  expect(publicarVersion).toHaveBeenCalledWith("e1", "v1");
-  expect(abrirNoche).toHaveBeenCalledWith("e1", "n1", expect.stringMatching(uuidRe));
+  expect(publicarVersion).not.toHaveBeenCalled();
+  expect(abrirNoche).toHaveBeenCalledWith("e1", "n1", expect.stringMatching(uuidRe), { versionId: "v1" });
 });
 
 test("Advierte y exige confirmación adicional al abrir una jornada competitiva mientras otra sigue abierta", async () => {
@@ -155,4 +155,92 @@ test("Advierte y exige confirmación adicional al abrir una jornada competitiva 
 
   await secVivo.findByText(/Jornada «Segunda noche» abierta para votación/);
   expect(abrirNoche).toHaveBeenCalledWith("e1", "n2", expect.stringMatching(uuidRe));
+});
+
+test("keeps draft in BORRADOR when opening a night fails with 409, and warns when saving order leaves a specialty without rows", async () => {
+  const alPublicar = vi.fn();
+  const abrirNoche = vi.fn(async () => ({
+    ok: false,
+    status: 409,
+    cuerpo: {
+      error: "apertura_con_bloqueantes",
+      mensaje: "La noche tiene requisitos pendientes.",
+      bloqueantes: [{ codigo: "especialidades_sin_planilla", especialidades: [{ id: "esp2", nombre: "Batería" }] }],
+    },
+  }));
+  const guardarSeleccion = vi.fn(async (_ed, _v, _n, _e, ids) => ({ ok: true, cuerpo: { configurada: true, filaIds: ids } }));
+
+  render(<ConfiguracionEdicion
+    edicion={{
+      id: "e1",
+      nombre: "Carnaval",
+      anio: 2027,
+      estado: "OPEN",
+      version: { id: "v1", numero: 1, estado: "BORRADOR" },
+    }}
+    alVolver={() => {}}
+    alAgregar={alPublicar}
+    planillas={{
+      listarVersiones: async () => ({ ok: true, cuerpo: { items: [{ id: "v1", numero: 1, estado: "BORRADOR" }] } }),
+      obtenerSeleccion: async () => ({ ok: true, cuerpo: { configurada: false, filaIds: [] } }),
+      listarCandidatas: async (_ed, _v, _n, espId) => ({
+        ok: true,
+        cuerpo: { items: espId === "esp1" ? [{ id: "f1" }] : [] },
+      }),
+      guardarSeleccion,
+    }}
+    api={{
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "n1", orden: 1, nombre: "Noche 01", tipo: "COMPETENCIA", estado: "DRAFT" }] },
+      }),
+      listarEspecialidadesEdicion: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "esp1", nombre: "Baile", codigo: "BAILE", orden: 1, activa: true },
+            { id: "esp2", nombre: "Batería", codigo: "BATERIA", orden: 2, activa: true },
+          ],
+        },
+      }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [{ id: "c1", nombre: "Sol", activa: true }] } }),
+      obtenerOrdenNoche: async () => ({ ok: true, cuerpo: { items: [{ comparsaId: "c1", orden: 1 }] } }),
+      guardarOrdenNoche: async () => ({ ok: true, cuerpo: { items: [{ comparsaId: "c1", orden: 1 }] } }),
+      obtenerChecklistPublicacion: async () => ({
+        ok: true,
+        cuerpo: {
+          publicable: true,
+          bloqueantes: [],
+          advertencias: [],
+          resumen: {
+            filasPorEspecialidad: [
+              { especialidadId: "esp1", nombre: "Baile", filas: 1 },
+              { especialidadId: "esp2", nombre: "Batería", filas: 0 },
+            ],
+          },
+        },
+      }),
+      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+      abrirNoche,
+    }}
+  />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Planilla y apertura/ }));
+  const secHab = within(await screen.findByRole("region", { name: "Planilla y habilitación" }));
+  expect(await secHab.findByText("Falta sincronizar planillas")).toBeVisible();
+  expect(secHab.queryByText("Lista para abrir")).toBeNull();
+  expect(secHab.getByText(/Falta preparar filas base para: Batería/)).toBeVisible();
+
+  fireEvent.click(secHab.getByRole("button", { name: "Orden de pasada de Noche 01" }));
+  fireEvent.click(await secHab.findByRole("button", { name: "Guardar orden" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Guardar orden de salida" })).getByRole("button", { name: "Confirmar orden" }));
+  await secHab.findByText(/Todavía faltan filas elegibles en: Noche 01 · Batería/);
+  expect(secHab.queryByText(/planillas actualizadas/)).toBeNull();
+
+  fireEvent.click(secHab.getByRole("button", { name: "Abrir Noche 01" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Abrir jornada para votación" })).getByRole("button", { name: "Confirmar apertura de jornada" }));
+  expect(await secHab.findByText("Falta preparar o guardar la planilla en esta jornada: Batería.")).toBeVisible();
+  // La versión sigue en BORRADOR: el botón sigue siendo "Preparar y sincronizar planillas"
+  expect(secHab.getByRole("button", { name: "Preparar y sincronizar planillas" })).toBeVisible();
+  expect(alPublicar).not.toHaveBeenCalled();
 });
