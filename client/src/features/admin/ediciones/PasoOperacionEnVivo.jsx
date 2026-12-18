@@ -15,6 +15,7 @@ const MENSAJE_BLOQUEANTE = {
   rubro_sin_especialidad: "Hay rubros sin especialidades asignadas.",
   rubro_padre_con_especialidades: "Hay rubros padres con especialidades directas.",
   fila_nominativa_faltante: "Faltan generar filas nominativas en la planilla base.",
+  rubro_fijo_multiples_sujetos: "Hay rubros fijos con más de un sujeto activo en la misma comparsa.",
   noche_sin_orden: "La jornada competitiva no tiene orden de pasada cargado.",
   especialidades_sin_jurado: "Falta asignar un jurado activo en esta jornada",
   comparsas_sin_orden: "Hay comparsas activas sin orden de pasada en esta jornada",

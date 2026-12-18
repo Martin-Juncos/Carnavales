@@ -115,7 +115,18 @@
   font-size: .875rem;
   font-weight: 400;
 }
-.paso input::placeholder { color: color-mix(in srgb, var(--color-ink) 25%, #8296b4); }
+.paso input::placeholder, .paso textarea::placeholder { color: color-mix(in srgb, var(--color-ink) 25%, #8296b4); }
+.campoAncho { grid-column: 1 / -1; }
+.avisoUnico {
+  margin: 0;
+  padding: .75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--rosa) 45%, var(--linea));
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--color-surface) 92%, var(--rosa));
+  color: var(--color-ink);
+  font-size: .8125rem;
+  font-weight: 500;
+}
 .paso input[type="checkbox"] { flex: none; width: 1rem; height: 1rem; margin: 0; }
 .datosPersona .casillaMenor {
   display: flex;

@@ -57,7 +57,7 @@ describe("estadosDePasos", () => {
     expect(estados(pasos)).toEqual(["completo", "completo", "completo", "en_curso"]);
   });
 
-  it("la participación queda pendiente mientras la versión tenga la planilla vacía", () => {
+  it("la participación queda pendiente mientras la versión tenga la planilla vacía o falte alguna comparsa activa", () => {
     const pasos = estadosDePasos({
       estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 4, rubros: 2, rubrosSinEspecialidad: 0,
       planilla: 0,
@@ -66,6 +66,13 @@ describe("estadosDePasos", () => {
     expect(pasos[2].id).toBe("comparsas");
     expect(pasos[2].estado).toBe("en_curso");
     expect(pasos[3].estado).toBe("bloqueado");
+
+    const faltaComparsa = estadosDePasos({
+      estado: "CONFIGURING", noches: 3, especialidades: 5, comparsas: 2, rubros: 2, rubrosSinEspecialidad: 0,
+      planilla: 3, comparsasSinPlanilla: 1,
+    });
+    expect(faltaComparsa[2].estado).toBe("en_curso");
+    expect(faltaComparsa[3].estado).toBe("bloqueado");
   });
 
   it("una edición abierta o cerrada tiene la planilla y apertura completa", () => {
@@ -116,5 +123,29 @@ describe("cargarResumenEdicion", () => {
     }, "e1", undefined, "v1");
 
     expect(resumen).toMatchObject({ rubros: 2, rubrosSinEspecialidad: 1 });
+  });
+
+  it("calcula comparsasSinPlanilla según las comparsas activas sin filas activas en la planilla", async () => {
+    const resumen = await cargarResumenEdicion({
+      listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "n1" }] } }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "esp1" }] } }),
+      listarComparsas: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "c1", nombre: "Ita Vera", activa: true },
+            { id: "c2", nombre: "Porambá", activa: true },
+            { id: "c3", nombre: "Inactiva", activa: false },
+          ],
+        },
+      }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [{ especialidadIds: ["esp1"] }] } }),
+      listarPlanillaVersion: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "f1", comparsaId: "c1", excluida: false }] },
+      }),
+    }, "e1", undefined, "v1");
+
+    expect(resumen.comparsasSinPlanilla).toBe(1);
   });
 });

@@ -4,7 +4,7 @@ import { Modal } from "../../../components/Modal/Modal.jsx";
 import styles from "./ConfiguracionEdicion.module.css";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 
-// Sujetos con nombre propio que no son personas: carros, batería, banda, tema inédito, carroza y pareja.
+// Sujetos con nombre propio que no son personas: carros, batería, banda, tema inédito, carroza, grupo y traje.
 export const TIPOS_SIN_PERSONA = [
   { codigo: "CARRO", etiqueta: "Carro" },
   { codigo: "CARROZA_REINA", etiqueta: "Carroza de reina" },
@@ -12,6 +12,7 @@ export const TIPOS_SIN_PERSONA = [
   { codigo: "BANDA_MUSICAL", etiqueta: "Banda musical" },
   { codigo: "TEMA_INEDITO", etiqueta: "Tema inédito" },
   { codigo: "GRUPO", etiqueta: "Grupo" },
+  { codigo: "TRAJE", etiqueta: "Traje" },
 ];
 
 const etiquetaTipo = Object.fromEntries(TIPOS_SIN_PERSONA.map((t) => [t.codigo, t.etiqueta]));
@@ -37,7 +38,10 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
     Promise.all([
       api.listarIntegrantesGrupo(edicion.id, sujeto.id, controlador.signal),
       typeof api.listarParticipantes === "function"
-        ? api.listarParticipantes(edicion.id, controlador.signal)
+        ? api.listarParticipantes(
+          edicion.id,
+          sujeto.comparsaId ? { comparsaId: sujeto.comparsaId, signal: controlador.signal } : controlador.signal,
+        )
         : Promise.resolve({ ok: true, cuerpo: { items: [] } }),
     ]).then(([resIntegrantes, resPersonas]) => {
       if (controlador.signal.aborted) return;

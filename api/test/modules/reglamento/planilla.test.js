@@ -958,3 +958,158 @@ test("generarPlanilla genera filas para sub-rubros hoja con tipoRubro null (Fijo
     });
   });
 });
+
+test("TRAJE se nomina explícitamente (sin autogenerar ni cruzar rubros) y GRUPO admite alta sin integrantes", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [c1] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [c2] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Porambá', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [trajeFemInf] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, 'TRAJE_FEM_INF', 'Traje Femenino Infantil', 'TRAJE', 'NOMINATIVO', 1, 'FIJO_INDIVIDUAL', false) RETURNING id`,
+      [version, edicion],
+    );
+    const { rows: [trajeMascInf] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, 'TRAJE_MASC_INF', 'Traje Masculino Infantil', 'TRAJE', 'NOMINATIVO', 2, 'FIJO_INDIVIDUAL', false) RETURNING id`,
+      [version, edicion],
+    );
+    const { rows: [rubroGrupo] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, 'COM_FRENTE', 'Comisión de Frente', 'GRUPO', 'NOMINATIVO', 3, 'FIJO_INDIVIDUAL', true) RETURNING id`,
+      [version, edicion],
+    );
+    const { rows: [rubroBailarin] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo, suma_a_comparsa, nominados_maximos_por_comparsa)
+       VALUES ($1, $2, 'BAILARIN', 'Mejor bailarín', 'PERSONA', 'ALEATORIO', 4, 'ALEATORIO', false, 3) RETURNING id`,
+      [version, edicion],
+    );
+    for (const rId of [trajeFemInf.id, trajeMascInf.id, rubroGrupo.id, rubroBailarin.id]) {
+      await pool.query(
+        "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1, $2, $3)",
+        [rId, j1, edicion],
+      );
+    }
+
+    await conServidor(appPlanilla(pool), async (base) => {
+      // Cargar un TRAJE solo en Traje Femenino Infantil (no se cruza a Traje Masculino Infantil).
+      const traje = await pedir(base, `${base0}/comparsas/${c1.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "TRAJE", nombre: "Luisana Varela", representacion: "Emperador Jade" },
+          rubroIds: [trajeFemInf.id],
+        },
+      });
+      assert.equal(traje.status, 201);
+      assert.equal(traje.cuerpo.filasCreadas, 1);
+
+      // En c2 existe otro sujeto TRAJE sin nominación en infantiles: generarPlanilla no debe generarle filas automáticas.
+      await pool.query(
+        "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'TRAJE', 'Traje Adulto c2')",
+        [edicion, c2.id],
+      );
+      const gen = await pedir(base, `${base0}/planilla/generar`, { metodo: "POST" });
+      assert.equal(gen.status, 200);
+      assert.equal(gen.cuerpo.insertadas, 0);
+
+      // Grupo sin integrantes explícitos se permite.
+      const grupoVacio = await pedir(base, `${base0}/comparsas/${c1.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "GRUPO", nombre: "Grupo Sin Lista", integrantes: [] },
+          rubroIds: [rubroGrupo.id],
+        },
+      });
+      assert.equal(grupoVacio.status, 201);
+
+      // Integrante de grupo en c2 + alta como PERSONA en c2 con el mismo nombre reutiliza participante_id.
+      const grupoConPersona = await pedir(base, `${base0}/comparsas/${c2.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "GRUPO", nombre: "Comisión c2", integrantes: ["Juan Perrotta"] },
+          rubroIds: [rubroGrupo.id],
+        },
+      });
+      assert.equal(grupoConPersona.status, 201);
+
+      const personaIgual = await pedir(base, `${base0}/comparsas/${c2.id}/candidaturas`, {
+        metodo: "POST",
+        cuerpo: {
+          sujeto: { tipoSujeto: "PERSONA", nombreCompleto: "  juan perrotta ", esMenor: false },
+          rubroIds: [rubroBailarin.id],
+        },
+      });
+      assert.equal(personaIgual.status, 201);
+      const { rows: [conteoJuan] } = await pool.query(
+        "SELECT count(*)::int AS total FROM participante WHERE edicion_id = $1 AND lower(nombre_completo) = 'juan perrotta'",
+        [edicion],
+      );
+      assert.equal(conteoJuan.total, 1);
+
+      const checklist = await obtenerChecklistPublicacion(pool, { edicionId: edicion, versionId: version });
+      assert.equal(checklist.bloqueantes.some((b) => b.codigo === "fila_nominativa_faltante"), false);
+    });
+  });
+});
+
+test("obtenerChecklistPublicacion bloquea varios sujetos en rubros que suman a comparsa salvo CARRO", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [c1] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, nombre, categoria) VALUES ($1, 'Ita Vera', 'PRIMERA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [rubroFijo] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, 'MEJOR_GRUPO', 'Mejor Grupo de Pasistas', 'GRUPO', 'NOMINATIVO', 1, 'FIJO_INDIVIDUAL', true) RETURNING id`,
+      [version, edicion],
+    );
+    const { rows: [rubroCarro] } = await pool.query(
+      `INSERT INTO rubro_version (version_id, edicion_id, codigo, nombre, tipo_sujeto, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, 'CARRO', 'Carro Alegórico', 'CARRO', 2, 'FIJO_GENERAL', true) RETURNING id`,
+      [version, edicion],
+    );
+    for (const rId of [rubroFijo.id, rubroCarro.id]) {
+      await pool.query(
+        "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1, $2, $3)",
+        [rId, j1, edicion],
+      );
+    }
+    const { rows: [g1] } = await pool.query(
+      "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'GRUPO', 'Gladiadores') RETURNING id",
+      [edicion, c1.id],
+    );
+    const { rows: [g2] } = await pool.query(
+      "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'GRUPO', 'Diosas') RETURNING id",
+      [edicion, c1.id],
+    );
+    const { rows: [ca1] } = await pool.query(
+      "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'CARRO', 'Templo') RETURNING id",
+      [edicion, c1.id],
+    );
+    const { rows: [ca2] } = await pool.query(
+      "INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, 'CARRO', 'Búho') RETURNING id",
+      [edicion, c1.id],
+    );
+    await pool.query(
+      `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+       VALUES ($1, $2, $3, $6, 'MANUAL', 1),
+              ($1, $2, $4, $6, 'MANUAL', 2),
+              ($1, $5, $7, $6, 'GENERADA', 1),
+              ($1, $5, $8, $6, 'GENERADA', 2)`,
+      [edicion, rubroFijo.id, g1.id, g2.id, rubroCarro.id, j1, ca1.id, ca2.id],
+    );
+
+    const checklist = await obtenerChecklistPublicacion(pool, { edicionId: edicion, versionId: version });
+    const multiples = checklist.bloqueantes.filter((b) => b.codigo === "rubro_fijo_multiples_sujetos");
+    assert.equal(multiples.length, 1);
+    assert.match(multiples[0].mensaje, /Mejor Grupo de Pasistas/);
+    assert.match(multiples[0].mensaje, /Ita Vera/);
+  });
+});

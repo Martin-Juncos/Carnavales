@@ -290,8 +290,45 @@ export async function eliminarComparsa(pool, { edicionId, comparsaId, actorId })
 // Participantes
 // ---------------------------------------------------------------------------
 
-export async function listarParticipantes(pool, edicionId) {
+export async function listarParticipantes(pool, edicionId, { comparsaId } = {}) {
   await exigirEdicion(pool, edicionId);
+  if (comparsaId !== undefined) {
+    const comparsaNorm = uuidEnCuerpo(
+      comparsaId,
+      "comparsa_invalida",
+      "La comparsa debe ser un identificador válido.",
+    );
+    const { rows } = await pool.query(
+      `SELECT ${columnasParticipante.split(", ").map((c) => `p.${c}`).join(", ")}
+         FROM participante p
+        WHERE p.edicion_id = $1
+          AND (
+            EXISTS (
+              SELECT 1 FROM sujeto_evaluable s
+               WHERE s.edicion_id = p.edicion_id AND s.comparsa_id = $2 AND s.participante_id = p.id
+            )
+            OR EXISTS (
+              SELECT 1
+                FROM integrante_grupo ig
+                JOIN sujeto_evaluable sg ON sg.id = ig.sujeto_id AND sg.edicion_id = ig.edicion_id
+               WHERE ig.edicion_id = p.edicion_id AND sg.comparsa_id = $2 AND ig.participante_id = p.id
+            )
+            OR (
+              NOT EXISTS (
+                SELECT 1 FROM sujeto_evaluable s
+                 WHERE s.edicion_id = p.edicion_id AND s.participante_id = p.id
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM integrante_grupo ig
+                 WHERE ig.edicion_id = p.edicion_id AND ig.participante_id = p.id
+              )
+            )
+          )
+        ORDER BY p.nombre_completo`,
+      [edicionId, comparsaNorm],
+    );
+    return { items: rows.map(filaAParticipante) };
+  }
   const { rows } = await pool.query(
     `SELECT ${columnasParticipante} FROM participante WHERE edicion_id = $1 ORDER BY nombre_completo`,
     [edicionId],

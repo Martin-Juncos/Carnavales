@@ -205,3 +205,20 @@ test("un grupo muestra sus rubros disponibles, refleja filas asociadas y respeta
 
   expect(rubrosSec.getByRole("checkbox", { name: "Comisión de Frente" })).toBeDisabled();
 });
+
+test("incluye sujetos TRAJE para editar su nombre, representación o eliminarlos", async () => {
+  const api = {
+    listarSujetosComparsa: vi.fn(async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "s-traje", tipoSujeto: "TRAJE", participanteId: null, nombre: "Macarena Perrotta", representacion: "Cleopatra", activo: true }] },
+    })),
+    actualizarSujeto: vi.fn(async (_e, _s, cambios) => ({ ok: true, cuerpo: { id: "s-traje", ...cambios } })),
+    eliminarSujeto: vi.fn(async () => ({ ok: true, status: 204, cuerpo: null })),
+  };
+  render(<SujetosSinPersona edicion={edicion} comparsa={comparsa} api={api} />);
+  const sec = within(await screen.findByRole("region", { name: "Carros, batería, banda y tema" }));
+  expect(sec.getByText("Macarena Perrotta")).toBeVisible();
+  expect(sec.getByText("Traje", { selector: "p" })).toBeVisible();
+  expect(sec.getByRole("button", { name: "Editar Macarena Perrotta" })).toBeEnabled();
+  expect(sec.getByRole("button", { name: "Quitar Macarena Perrotta" })).toBeEnabled();
+});
