@@ -43,7 +43,7 @@ const ULTIMO_PASO = PASOS_EDICION.length - 1;
 // Solo las hojas reciben especialidades; la modalidad se define en la raíz.
 export function estadosDePasos({
   estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad, rubrosSinModalidad, exigirModalidad,
-  planilla,
+  planilla, comparsasSinPlanilla,
 }) {
   const conteosConocidos = [noches, especialidades, comparsas, rubros, rubrosSinEspecialidad]
     .every((n) => typeof n === "number");
@@ -51,8 +51,9 @@ export function estadosDePasos({
 
   const abierta = estado === "OPEN" || estado === "CLOSED";
   // La participación queda acreditada por la planilla de la versión (filas generadas y
-  // nominaciones). Si la edición ya está abierta, se da por cumplida aunque el conteo no llegue.
-  const participacionCumplida = abierta || (typeof planilla === "number" && planilla > 0);
+  // nominaciones) en todas las comparsas activas. Si la edición ya está abierta, se da por cumplida.
+  const todasConPlanilla = comparsasSinPlanilla === undefined || comparsasSinPlanilla === 0;
+  const participacionCumplida = abierta || (typeof planilla === "number" && planilla > 0 && todasConPlanilla);
   const cumplidos = [
     noches > 0 && especialidades > 0,
     rubros > 0 && rubrosSinEspecialidad === 0 && (!exigirModalidad || rubrosSinModalidad === 0),
@@ -119,13 +120,39 @@ export function formatearFechaNoche(fecha) {
     : fechaLocal.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+async function cargarItems(llamada) {
+  try {
+    const resultado = await llamada();
+    return resultado?.ok && Array.isArray(resultado.cuerpo?.items) ? resultado.cuerpo.items : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function cargarResumenEdicion(api, edicionId, signal, versionId) {
-  const [noches, especialidades, comparsas, rubrosResumen, planilla] = await Promise.all([
+  const [noches, especialidades, listaComparsas, rubrosResumen, listaPlanilla] = await Promise.all([
     contarItems(() => api.listarNochesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarEspecialidadesEdicion?.(edicionId, signal)),
-    contarItems(() => api.listarComparsas?.(edicionId, signal)),
+    cargarItems(() => api.listarComparsas?.(edicionId, signal)),
     resumirRubros(api, edicionId, versionId, signal),
-    versionId ? contarItems(() => api.listarPlanillaVersion?.(edicionId, versionId, signal)) : null,
+    versionId ? cargarItems(() => api.listarPlanillaVersion?.(edicionId, versionId, signal)) : null,
   ]);
-  return { noches, especialidades, comparsas, ...rubrosResumen, planilla };
+  const comparsas = listaComparsas ? listaComparsas.length : null;
+  const planilla = listaPlanilla ? listaPlanilla.length : null;
+  let comparsasSinPlanilla;
+  if (listaComparsas && listaPlanilla) {
+    const activas = listaComparsas.filter((c) => c.activa !== false);
+    const filasActivas = listaPlanilla.filter((f) => !f.excluida);
+    comparsasSinPlanilla = activas.filter(
+      (c) => !filasActivas.some((f) => (f.comparsaId ? f.comparsaId === c.id : f.comparsaNombre === c.nombre)),
+    ).length;
+  }
+  return {
+    noches,
+    especialidades,
+    comparsas,
+    ...rubrosResumen,
+    planilla,
+    ...(comparsasSinPlanilla !== undefined ? { comparsasSinPlanilla } : {}),
+  };
 }

@@ -87,7 +87,7 @@ test("permite cargar grupos con sus integrantes en la misma fila", async () => {
   const formulario = within(await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" }));
   fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "GRUPO" } });
   fireEvent.change(formulario.getByLabelText("Nombre"), { target: { value: "Cuerpo de baile" } });
-  fireEvent.change(formulario.getByLabelText("Integrantes (uno por línea)"), { target: { value: "Ana Pérez\nBeto Ruiz" } });
+  fireEvent.change(formulario.getByLabelText("Integrantes (opcional, uno por línea)"), { target: { value: "Ana Pérez\nBeto Ruiz" } });
   fireEvent.click(formulario.getByRole("checkbox", { name: /Grupo coreográfico/ }));
   fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
 
@@ -135,4 +135,121 @@ test("solo lectura oculta el guardado de candidaturas", async () => {
   await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" });
   expect(screen.queryByRole("button", { name: "Guardar participante" })).toBeNull();
   expect(api.registrarCandidatura).not.toHaveBeenCalled();
+});
+
+test("permite nominar TRAJE en rubros infantiles por separado, precargar desde persona cargada y conservar filtro al guardar", async () => {
+  let sujetosActuales = [
+    { id: "s-persona", comparsaId: "c1", tipoSujeto: "PERSONA", participanteId: "p1", participanteNombre: "Macarena Perrotta", representacion: "Reina del Nilo", activo: true },
+  ];
+  const rubrosConTraje = [
+    { id: "r-inf", nombre: "Reina Infantil de Comparsa", tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] },
+    { id: "r-tfem", nombre: "Traje Femenino Infantil", tipoSujeto: "TRAJE", tipoRubro: "NOMINATIVO", especialidadIds: ["esp2"] },
+    { id: "r-tmasc", nombre: "Traje Masculino Infantil", tipoSujeto: "TRAJE", tipoRubro: "NOMINATIVO", especialidadIds: ["esp2"] },
+  ];
+  const registrarCandidatura = vi.fn(async (_e, _v, comparsaId, cuerpo) => ({
+    ok: true,
+    status: 201,
+    cuerpo: {
+      sujeto: { id: "s-nuevo", comparsaId, ...cuerpo.sujeto, activo: true },
+      nominaciones: cuerpo.rubroIds,
+      filasCreadas: cuerpo.rubroIds.length,
+    },
+  }));
+  const api = {
+    listarComparsas: vi.fn(async () => ({ ok: true, cuerpo: { items: [comparsa] } })),
+    listarParticipantes: vi.fn(async () => ({ ok: true, cuerpo: { items: [] } })),
+    listarRubros: vi.fn(async () => ({ ok: true, cuerpo: { items: rubrosConTraje } })),
+    listarPlanillaVersion: vi.fn(async () => ({ ok: true, cuerpo: { items: [] } })),
+    listarSujetosComparsa: vi.fn(async () => ({ ok: true, cuerpo: { items: sujetosActuales } })),
+    registrarCandidatura,
+  };
+  render(<PasoParticipacion comparsa={comparsa} edicion={edicion} versionActiva={versionActiva} api={api}
+    especialidades={[{ id: "esp1", nombre: "Baile" }, { id: "esp2", nombre: "Vestuario" }]} />);
+
+  const formulario = within(await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" }));
+  expect(api.listarParticipantes).toHaveBeenCalledWith("e1", expect.objectContaining({ comparsaId: "c1" }));
+
+  // Conserva filtro Infantiles tras guardar una persona y usa textarea para Representa.
+  expect(formulario.getByLabelText("Representa / observaciones").tagName).toBe("TEXTAREA");
+  fireEvent.click(formulario.getByRole("button", { name: "Infantiles" }));
+  fireEvent.change(formulario.getByLabelText("Nombre completo"), { target: { value: "Ana Morales" } });
+  fireEvent.click(formulario.getByRole("checkbox", { name: /Reina Infantil/ }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
+  await screen.findByRole("status");
+  expect(formulario.getByRole("button", { name: "Infantiles" })).toHaveAttribute("aria-pressed", "true");
+
+  // En TRAJE aparecen los rubros infantiles como checkboxes independientes y se puede precargar desde una persona cargada.
+  fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "TRAJE" } });
+  expect(formulario.getByRole("checkbox", { name: /Traje Femenino Infantil/ })).toBeEnabled();
+  expect(formulario.getByRole("checkbox", { name: /Traje Masculino Infantil/ })).toBeEnabled();
+  expect(screen.queryByText(/Se incluirá automáticamente en/)).toBeNull();
+
+  fireEvent.change(formulario.getByLabelText("Tomar datos de una persona cargada (opcional)"), { target: { value: "s-persona" } });
+  expect(formulario.getByLabelText("Nombre")).toHaveValue("Macarena Perrotta");
+  expect(formulario.getByLabelText("Representa / observaciones")).toHaveValue("Reina del Nilo");
+  fireEvent.click(formulario.getByRole("checkbox", { name: /Traje Femenino Infantil/ }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
+
+  await waitFor(() => expect(registrarCandidatura).toHaveBeenLastCalledWith("e1", "v1", "c1", {
+    sujeto: { tipoSujeto: "TRAJE", nombre: "Macarena Perrotta", representacion: "Reina del Nilo" },
+    rubroIds: ["r-tfem"],
+  }));
+});
+
+test("bloquea segundo sujeto 1:1, bloquea FIJO_INDIVIDUAL ya cubierto, admite grupo sin integrantes y aclara mensaje en automáticos", async () => {
+  const rubrosMixtos = [
+    { id: "r-fg", nombre: "Mejor Grupo de Pasistas", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_INDIVIDUAL", sumaAComparsa: true, especialidadIds: ["esp1"] },
+    { id: "r-com", nombre: "Comisión de Frente", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_INDIVIDUAL", sumaAComparsa: true, especialidadIds: ["esp1"] },
+    { id: "r-bat", nombre: "Batería", tipoSujeto: "BATERIA", tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_GENERAL", sumaAComparsa: true, especialidadIds: ["esp2"] },
+    { id: "r-car", nombre: "Carro", tipoSujeto: "CARRO", tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_GENERAL", sumaAComparsa: true, especialidadIds: ["esp1"] },
+  ];
+  const sujetos = [
+    { id: "s-bat1", comparsaId: "c1", tipoSujeto: "BATERIA", nombre: "Samba Vera", activo: true },
+    { id: "s-g1", comparsaId: "c1", tipoSujeto: "GRUPO", nombre: "Gladiadores", activo: true },
+  ];
+  const filas = [
+    { id: "f-1", comparsaId: "c1", rubroId: "r-fg", sujetoId: "s-g1", sujetoNombre: "Gladiadores", excluida: false },
+  ];
+  const registrarCandidatura = vi.fn(async (_e, _v, comparsaId, cuerpo) => ({
+    ok: true,
+    status: 201,
+    cuerpo: { sujeto: { id: "s-new", comparsaId, ...cuerpo.sujeto }, nominaciones: cuerpo.rubroIds, filasCreadas: cuerpo.rubroIds.length },
+  }));
+  const api = {
+    listarComparsas: vi.fn(async () => ({ ok: true, cuerpo: { items: [comparsa] } })),
+    listarParticipantes: vi.fn(async () => ({ ok: true, cuerpo: { items: [] } })),
+    listarRubros: vi.fn(async () => ({ ok: true, cuerpo: { items: rubrosMixtos } })),
+    listarPlanillaVersion: vi.fn(async () => ({ ok: true, cuerpo: { items: filas } })),
+    listarSujetosComparsa: vi.fn(async () => ({ ok: true, cuerpo: { items: sujetos } })),
+    registrarCandidatura,
+  };
+  render(<PasoParticipacion comparsa={comparsa} edicion={edicion} versionActiva={versionActiva} api={api}
+    especialidades={[{ id: "esp1", nombre: "Baile" }, { id: "esp2", nombre: "Batería" }]} />);
+
+  const formulario = within(await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" }));
+
+  // Batería ya cargada: avisa y deshabilita alta de otra batería en la misma comparsa.
+  fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "BATERIA" } });
+  expect(await screen.findByText(/Esta comparsa ya tiene batería cargado/)).toBeVisible();
+  expect(formulario.getByRole("button", { name: "Guardar participante" })).toBeDisabled();
+
+  // Carro (elemento automático sin rubros nominativos): muestra mensaje descriptivo.
+  fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "CARRO" } });
+  fireEvent.change(formulario.getByLabelText("Nombre"), { target: { value: "Templo Egipcio" } });
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Elemento guardado. Se incluirá automáticamente al sincronizar las planillas.");
+
+  // Grupo sin integrantes se permite; Mejor Grupo de Pasistas queda bloqueado por estar cubierto por Gladiadores.
+  fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "GRUPO" } });
+  const cbMejorGrupo = formulario.getByRole("checkbox", { name: /Mejor Grupo de Pasistas/ });
+  expect(cbMejorGrupo).toBeDisabled();
+  expect(formulario.getByText(/cubierto por Gladiadores/)).toBeVisible();
+
+  fireEvent.change(formulario.getByLabelText("Nombre"), { target: { value: "Comisión sin lista" } });
+  fireEvent.click(formulario.getByRole("checkbox", { name: /Comisión de Frente/ }));
+  fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
+  await waitFor(() => expect(registrarCandidatura).toHaveBeenLastCalledWith("e1", "v1", "c1", {
+    sujeto: { tipoSujeto: "GRUPO", nombre: "Comisión sin lista", representacion: null, integrantes: [] },
+    rubroIds: ["r-com"],
+  }));
 });

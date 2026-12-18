@@ -188,8 +188,16 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}`, {
         metodo: "DELETE",
       }),
-    listarParticipantes: (edicionId, signal) =>
-      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { metodo: "GET", cache: "no-store", signal }),
+    listarParticipantes: (edicionId, opciones) => {
+      const signal = opciones instanceof AbortSignal ? opciones : opciones?.signal;
+      const comparsaId = !(opciones instanceof AbortSignal) ? opciones?.comparsaId : undefined;
+      const consulta = comparsaId ? `?comparsaId=${encodeURIComponent(comparsaId)}` : "";
+      return llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes${consulta}`, {
+        metodo: "GET",
+        cache: "no-store",
+        signal,
+      });
+    },
     crearParticipante: (edicionId, cuerpo) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { cuerpo }),
     actualizarParticipante: (edicionId, participanteId, cuerpo) =>

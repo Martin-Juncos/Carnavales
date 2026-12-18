@@ -41,7 +41,7 @@ export function participacionDesdePlanilla(filas = []) {
 }
 
 export function aceptaNominacion(rubro = {}) {
-  return rubro.tipoRubro === "ALEATORIO" || ["PERSONA", "PAREJA", "GRUPO"].includes(rubro.tipoSujeto);
+  return rubro.tipoRubro === "ALEATORIO" || ["PERSONA", "PAREJA", "GRUPO", "TRAJE"].includes(rubro.tipoSujeto);
 }
 
 export function sujetosDelTipo(sujetos = [], tipoSujeto) {

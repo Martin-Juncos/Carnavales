@@ -317,4 +317,42 @@ test("sincronizarPlanillaEdicion auto-creates 1:1 compound subjects (BATERIA, BA
   // Como filasGeneradas > 0, actualiza también esp-baile existente no vacía y crea esp-bat.
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-baile", ["f-reina", "f-tem"]);
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-bat", ["f-arm"]);
+  expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "TRAJE" }));
+});
+
+test("sincronizarPlanillaEdicion tampoco crea sujetos ficticios TRAJE ante rubros infantiles nominativos", async () => {
+  const crearSujetoComparsa = vi.fn(async (_ed, _c, datos) => ({ ok: true, cuerpo: { id: `s-${datos.tipoSujeto}` } }));
+  const res = await sincronizarPlanillaEdicion({
+    edicionId: "e1",
+    versionActiva: { id: "v1", numero: 1, estado: "BORRADOR" },
+    noches: [],
+    especialidades: [],
+    api: {
+      obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
+      guardarEscala: vi.fn(),
+      listarRubros: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "r-tfem-inf", nombre: "Traje Femenino Infantil", tipoSujeto: "TRAJE", tipoRubro: "NOMINATIVO" },
+          ],
+        },
+      }),
+      listarComparsas: async () => ({
+        ok: true,
+        cuerpo: { items: [{ id: "c1", nombre: "Porambá", categoria: "PRIMERA", activa: true }] },
+      }),
+      listarSujetosComparsa: async () => ({ ok: true, cuerpo: { items: [] } }),
+      crearSujetoComparsa,
+      generarPlanillaVersion: async () => ({ ok: true, cuerpo: { insertadas: 0 } }),
+    },
+    planillas: {
+      obtenerSeleccion: async () => ({ ok: true, cuerpo: { configurada: false, filaIds: [] } }),
+      listarCandidatas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      guardarSeleccion: vi.fn(),
+    },
+  });
+
+  expect(res.ok).toBe(true);
+  expect(crearSujetoComparsa).not.toHaveBeenCalled();
 });

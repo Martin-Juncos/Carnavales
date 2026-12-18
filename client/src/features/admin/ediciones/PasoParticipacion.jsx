@@ -21,8 +21,10 @@ function resultado(res) {
 
 async function cargarDatos(api, id, version, comparsaId, signal) {
   const [sujetos, participantes, rubros, filas] = await Promise.all([
-    api.listarSujetosComparsa(id, comparsaId, signal), api.listarParticipantes(id, signal),
-    api.listarRubros(id, version, signal), api.listarPlanillaVersion(id, version, signal),
+    api.listarSujetosComparsa(id, comparsaId, signal),
+    api.listarParticipantes(id, { comparsaId, signal }),
+    api.listarRubros(id, version, signal),
+    api.listarPlanillaVersion(id, version, signal),
   ].map(async solicitud => resultado(await solicitud).items));
   return { participantes, rubros, filas, sujetos: sujetos.filter(s => s.activo !== false && s.tipoSujeto !== "COMPARSA") };
 }
@@ -123,7 +125,11 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
         }[res.cuerpo?.error] ?? res.cuerpo?.mensaje ?? "No se pudo guardar la fila.";
         throw new Error(mensaje);
       }
-      setMensaje(`Fila guardada. Competencias: ${cuerpo.rubroIds.length}. Filas de planilla creadas: ${res.cuerpo.filasCreadas}.`);
+      setMensaje(
+        cuerpo.rubroIds?.length
+          ? `Fila guardada. Competencias: ${cuerpo.rubroIds.length}. Filas de planilla creadas: ${res.cuerpo.filasCreadas}.`
+          : "Elemento guardado. Se incluirá automáticamente al sincronizar las planillas.",
+      );
       alActualizar?.();
       setRecarga(n => n + 1);
       return true;
@@ -184,7 +190,7 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
                 <section key={clave} className={styles.rubro} aria-label={`${rubro.nombre} en ${comparsa.nombre}`}>
                   <div className={styles.rubroCabecera}>
                     <label className={styles.participacion}>
-                      <input type="checkbox" checked={participa}
+                      <input type="checkbox" name={`participa_${rubro.id}`} checked={participa}
                         disabled={!editable || ocupado || !propias.length}
                         onChange={() => alternar(propias, participa, rubro.nombre)} />
                       Participa / No compite
@@ -228,6 +234,8 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
   );
 }
 
+const TIPOS_UNICOS = new Set(["BATERIA", "BANDA_MUSICAL", "TEMA_INEDITO", "CARROZA_REINA"]);
+
 function CargadorCandidaturas({
   rubros, sujetos, participantes, filas, comparsaId, comparsaNombre, editable,
   ocupado, nombresEspecialidades, alGuardar, categorias, alCerrar, alLimpiar, guardando,
@@ -243,12 +251,17 @@ function CargadorCandidaturas({
   const [modo, setModo] = useState("nuevo");
   const [sujetoExistente, setSujetoExistente] = useState("");
   const [participanteExistente, setParticipanteExistente] = useState("");
+  const [personaParaTraje, setPersonaParaTraje] = useState("");
+  const [nombreTexto, setNombreTexto] = useState("");
+  const [representacionTexto, setRepresentacionTexto] = useState("");
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState("Todos");
   const [seleccion, setSeleccion] = useState([]);
   const categoriasPorId = new Map(categorias.map(c => [c.id, c.nombre]));
   const sujetosDeTipo = sujetosDelTipo(sujetos, tipo);
+  const personasComparsa = sujetosDelTipo(sujetos, "PERSONA");
+  const duplicadoUnico = modo === "nuevo" && TIPOS_UNICOS.has(tipo) && sujetosDeTipo.length > 0;
   const hojasDeTipo = hojas.filter(r => r.tipoSujeto === tipo);
   const nominables = hojasDeTipo.filter(aceptaNominacion);
   const visibles = nominables.filter(r => {
@@ -270,6 +283,9 @@ function CargadorCandidaturas({
 
   async function enviar(evento) {
     evento.preventDefault();
+    if (duplicadoUnico) {
+      return setError(`Esta comparsa ya tiene ${etiquetaTipo(tipo).toLowerCase()} cargado. Editá o quitá el existente antes de agregar otro.`);
+    }
     const form = evento.currentTarget;
     const datos = new FormData(form);
     const rubroIds = seleccion;
@@ -280,8 +296,6 @@ function CargadorCandidaturas({
     }
     if (tipo === "PERSONA" && modo === "nuevo" && !participanteExistente
         && !String(datos.get("nombreCompleto") ?? "").trim()) return setError("Escribí el nombre de la persona.");
-    if (tipo === "GRUPO" && modo === "nuevo"
-        && !String(datos.get("integrantes") ?? "").trim()) return setError("Agregá al menos un integrante del grupo.");
     if (tipo !== "PERSONA" && modo === "nuevo" && !String(datos.get("nombre") ?? "").trim()) {
       return setError(tipo === "PAREJA" ? "Escribí los nombres de ambos integrantes." : "Escribí el nombre del sujeto.");
     }
@@ -300,7 +314,7 @@ function CargadorCandidaturas({
           nombre: tipo === "PAREJA" ? `${datos.get("nombre").trim()} y ${datos.get("segundo").trim()}` : datos.get("nombre").trim(),
           representacion: String(datos.get("representacion") ?? "").trim() || null,
           ...(tipo === "GRUPO" ? {
-            integrantes: String(datos.get("integrantes")).split(/\r?\n/).map(n => n.trim()).filter(Boolean),
+            integrantes: String(datos.get("integrantes") ?? "").split(/\r?\n/).map(n => n.trim()).filter(Boolean),
           } : {}),
         };
     if (tipo === "PERSONA" && datos.get("representacion")?.trim()) sujeto.representacion = datos.get("representacion").trim();
@@ -315,18 +329,21 @@ function CargadorCandidaturas({
   async function guardar(form, sujeto, rubroIds) {
     const guardada = await alGuardar({ sujeto, rubroIds });
     setPendiente(null);
-    if (guardada) limpiar(form);
+    if (guardada) limpiar(form, { conservarFiltro: true });
   }
 
-  function limpiar(form) {
+  function limpiar(form, { conservarFiltro = false } = {}) {
     form.reset();
     setModo("nuevo");
     setSujetoExistente("");
     setParticipanteExistente("");
+    setPersonaParaTraje("");
+    setNombreTexto("");
+    setRepresentacionTexto("");
     setError("");
     setSeleccion([]);
     setBusqueda("");
-    setFiltro("Todos");
+    if (!conservarFiltro) setFiltro("Todos");
   }
 
   return (
@@ -336,19 +353,19 @@ function CargadorCandidaturas({
         <h4><span>1</span>Datos básicos</h4>
         <div className={styles.formCabecera}>
           <label>Tipo
-            <select value={tipo} disabled={ocupado} onChange={e => { setTipo(e.target.value); limpiar(e.target.form); }}>
+            <select name="tipo" value={tipo} disabled={ocupado} onChange={e => { setTipo(e.target.value); limpiar(e.target.form); }}>
               {tipos.map(t => <option key={t} value={t}>{etiquetaTipo(t)}</option>)}
             </select>
           </label>
           {sujetosDeTipo.length > 0 && nominables.length > 0 && <label>Fila
-            <select value={modo} disabled={!editable || ocupado} onChange={e => { setModo(e.target.value); setSeleccion([]); setError(""); }}>
+            <select name="modo" value={modo} disabled={!editable || ocupado} onChange={e => { setModo(e.target.value); setSeleccion([]); setError(""); }}>
               <option value="nuevo">Agregar nuevo</option>
               <option value="existente">Agregar competencias a uno cargado</option>
             </select>
           </label>}
         {modo === "existente" ? (
           <label>Sujeto
-            <select value={sujetoExistente} disabled={ocupado} onChange={e => { setSujetoExistente(e.target.value); setSeleccion([]); }}>
+            <select name="sujetoExistente" value={sujetoExistente} disabled={ocupado} onChange={e => { setSujetoExistente(e.target.value); setSeleccion([]); }}>
               <option value="">Seleccionar…</option>
               {sujetosDeTipo.map(s => <option key={s.id} value={s.id}>{nombreSujeto(s)}</option>)}
             </select>
@@ -356,28 +373,77 @@ function CargadorCandidaturas({
         ) : tipo === "PERSONA" ? (
           <>
             <label>Persona ya cargada (opcional)
-              <select value={participanteExistente} disabled={ocupado} onChange={e => setParticipanteExistente(e.target.value)}>
+              <select name="participanteExistente" value={participanteExistente} disabled={ocupado} onChange={e => setParticipanteExistente(e.target.value)}>
                 <option value="">Escribir nombre nuevo</option>
                 {participantesLibres.map(p => <option key={p.id} value={p.id}>{p.nombreCompleto}</option>)}
               </select>
             </label>
             <div className={styles.datosPersona}>
               {!participanteExistente && <label><span>Nombre completo</span><input required placeholder="Ej. Sofía Gómez" name="nombreCompleto" autoComplete="off" disabled={ocupado} /></label>}
-              <label>Representa / observaciones<input placeholder="Ej. Diosa del río / alegoría principal" name="representacion" autoComplete="off" disabled={ocupado} /></label>
               {!participanteExistente && <label className={styles.casillaMenor}><input type="checkbox" name="esMenor" disabled={ocupado} /> Es menor</label>}
+              <label className={styles.campoAncho}>Representa / observaciones
+                <textarea name="representacion" rows={3} maxLength={1000} placeholder="Ej. Diosa del río / alegoría principal" autoComplete="off" disabled={ocupado} />
+              </label>
             </div>
           </>
         ) : (
           <>
+            {tipo === "TRAJE" && personasComparsa.length > 0 && (
+              <label>Tomar datos de una persona cargada (opcional)
+                <select
+                  name="personaParaTraje"
+                  value={personaParaTraje}
+                  disabled={ocupado}
+                  onChange={e => {
+                    const idSeleccionado = e.target.value;
+                    setPersonaParaTraje(idSeleccionado);
+                    const elegida = personasComparsa.find(p => p.id === idSeleccionado);
+                    if (elegida) {
+                      setNombreTexto(nombreSujeto(elegida));
+                      setRepresentacionTexto(elegida.representacion ?? "");
+                    }
+                  }}
+                >
+                  <option value="">Escribir nombre manual</option>
+                  {personasComparsa.map(p => <option key={p.id} value={p.id}>{nombreSujeto(p)}</option>)}
+                </select>
+              </label>
+            )}
             <label>{tipo === "PAREJA" ? "Primer integrante" : "Nombre"}
-              <input name="nombre" autoComplete="off" disabled={ocupado} />
+              <input
+                name="nombre"
+                autoComplete="off"
+                value={nombreTexto}
+                onChange={e => setNombreTexto(e.target.value)}
+                disabled={ocupado}
+              />
             </label>
             {tipo === "PAREJA" && <label>Segundo integrante<input name="segundo" disabled={ocupado} /></label>}
-            {tipo === "GRUPO" && <label>Integrantes (uno por línea)<textarea name="integrantes" rows={3} disabled={ocupado} /></label>}
-            <label>Representa / observaciones<input name="representacion" autoComplete="off" disabled={ocupado} /></label>
+            {tipo === "GRUPO" && (
+              <label className={styles.campoAncho}>Integrantes (opcional, uno por línea)
+                <textarea name="integrantes" rows={3} placeholder="Podés cargarlos ahora o sumarlos después desde «Corregir nombres…»." disabled={ocupado} />
+              </label>
+            )}
+            <label className={styles.campoAncho}>Representa / observaciones
+              <textarea
+                name="representacion"
+                rows={3}
+                maxLength={1000}
+                autoComplete="off"
+                value={representacionTexto}
+                onChange={e => setRepresentacionTexto(e.target.value)}
+                disabled={ocupado}
+              />
+            </label>
           </>
         )}
         </div>
+        {duplicadoUnico && (
+          <p role="status" className={styles.avisoUnico}>
+            Esta comparsa ya tiene {etiquetaTipo(tipo).toLowerCase()} cargado («{nombreSujeto(sujetosDeTipo[0])}»).
+            Editá o quitá el existente en «Corregir nombres, representaciones e integrantes» si querés reemplazarlo.
+          </p>
+        )}
         {nominables.length > 0 && <>
           <h4><span>2</span>Competencias nominativas
             <b aria-live="polite">{seleccion.length} {seleccion.length === 1 ? "seleccionada" : "seleccionadas"}</b>
@@ -386,7 +452,7 @@ function CargadorCandidaturas({
           <div className={styles.filtros}>
             <label>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-              <input type="search" aria-label="Buscar competencia" placeholder="Buscar competencia…" value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+              <input name="busquedaCompetencia" type="search" aria-label="Buscar competencia" placeholder="Buscar competencia…" value={busqueda} onChange={e => setBusqueda(e.target.value)} />
             </label>
             <div>{["Todos", "Mayores", "Infantiles"].map(f =>
               <button type="button" key={f} aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{f}</button>)}</div>
@@ -398,16 +464,22 @@ function CargadorCandidaturas({
               .some(f => f.rubroId === r.id);
             const completo = cupoNominados({ filas, comparsaId, rubroId: r.id, maximo: r.nominadosMaximosPorComparsa }).excedido;
             const otra = trajes.has(r.id) && candidata && (modo !== "existente" || candidata.sujetoId !== sujetoExistente);
+            const fijoUnico = !r.padreId && !trajes.has(r.id) && r.sumaAComparsa
+              && r.tipoSujeto !== "CARRO" && r.modalidadCalculo === "FIJO_INDIVIDUAL";
+            const titularFijo = fijoUnico
+              ? filas.find(f => f.comparsaId === comparsaId && !f.excluida && f.rubroId === r.id
+                && (modo !== "existente" || f.sujetoId !== sujetoExistente))
+              : null;
             return <label key={r.id}>
-              <input type="checkbox" checked={seleccion.includes(r.id)}
+              <input type="checkbox" name={`rubro_${r.id}`} checked={seleccion.includes(r.id)}
                 onChange={e => setSeleccion(e.target.checked ? [...seleccion, r.id] : seleccion.filter(id => id !== r.id))}
-                disabled={ocupado || yaAsignado || completo || otra || !r.especialidadIds?.length} />
+                disabled={ocupado || yaAsignado || completo || otra || Boolean(titularFijo) || !r.especialidadIds?.length} />
               <span>{r.padreId ? `${porId.get(r.padreId)?.nombre} › ` : ""}{r.nombre}
               <small>{r.nominadosMaximosPorComparsa ? `Cupo ${r.nominadosMaximosPorComparsa} · ` : ""}
               {r.especialidadIds?.length
                 ? r.especialidadIds.map(id => nombresEspecialidades.get(id) ?? "Especialidad").join(", ")
                 : "Falta asignar especialidad"}
-              {yaAsignado ? " · ya registrado" : otra ? ` · solo para ${candidata.sujetoNombre}` : completo ? " · cupo completo" : ""}
+              {yaAsignado ? " · ya registrado" : otra ? ` · solo para ${candidata.sujetoNombre}` : titularFijo ? ` · cubierto por ${titularFijo.sujetoNombre}` : completo ? " · cupo completo" : ""}
               </small></span></label>;
           })}
           </div>
@@ -419,7 +491,7 @@ function CargadorCandidaturas({
           {error && <p role="alert" className={styles.mensajeError}>{error}</p>}
           <button className={styles.limpiar} type="button" disabled={ocupado} onClick={e => { limpiar(e.currentTarget.form); alLimpiar(); }}>Limpiar</button>
           <Button variant="secondary" disabled={ocupado || guardando} onClick={alCerrar}>Cancelar</Button>
-          <Button type="submit" disabled={ocupado || guardando}>Guardar participante</Button>
+          <Button type="submit" disabled={ocupado || guardando || duplicadoUnico}>Guardar participante</Button>
         </footer>
       </form>}
       {pendiente && <Modal title="Agregar competencias" closeDisabled={ocupado} onClose={() => setPendiente(null)}
