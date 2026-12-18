@@ -18,6 +18,10 @@ const estadosDeError = {
   noche_ya_abierta: 409,
   apertura_con_bloqueantes: 409,
   version_no_publicada: 409,
+  version_invalida: 400,
+  version_inexistente: 404,
+  version_no_disponible: 409,
+  version_congelada: 409,
 };
 
 // Rutas de apertura de edición y noches sobre la conexión principal de la API.
@@ -54,6 +58,7 @@ export function crearRutasAdminApertura({ pool, obtenerSesion }) {
         edicionId: request.params.edicionId,
         nocheId: request.params.nocheId,
         claveOperacion: request.body?.claveOperacion,
+        versionId: request.body?.versionId,
         actorId: request.usuario.id,
       });
       response.status(200).json(resultado);
