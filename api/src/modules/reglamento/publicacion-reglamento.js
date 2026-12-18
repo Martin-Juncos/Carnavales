@@ -117,7 +117,7 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
          ON o.rubro_version_id = rv.id AND o.sujeto_id = s.id
         AND o.especialidad_id = re.especialidad_id
       WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
-           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO')
+           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
         AND o.id IS NULL
       ORDER BY rv.orden, c.nombre, s.nombre`,
@@ -128,6 +128,32 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       codigo: "fila_nominativa_faltante",
       elementoId: fila.rubro_id,
       mensaje: `Falta generar «${fila.rubro_nombre}» para ${fila.sujeto_nombre ?? "sujeto"} de ${fila.comparsa_nombre}.`,
+      enlace: `/ediciones/${edicionId}/versiones/${versionId}/planilla`,
+    });
+  }
+
+  // Alineado con resultados.engine.js: ningún rubro que suma a comparsa (salvo CARRO) admite más de un sujeto por comparsa.
+  const { rows: fijosMultiples } = await pool.query(
+    `SELECT raiz.id AS rubro_id, raiz.nombre AS rubro_nombre, c.nombre AS comparsa_nombre,
+            count(DISTINCT o.sujeto_id)::int AS cantidad
+       FROM fila_planilla o
+       JOIN rubro_version rv ON rv.id = o.rubro_version_id
+       JOIN rubro_version raiz ON raiz.id = COALESCE(rv.padre_id, rv.id)
+       JOIN sujeto_evaluable s ON s.id = o.sujeto_id
+       JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
+      WHERE rv.version_id = $1 AND o.edicion_id = $2
+        AND NOT o.excluida AND s.activo
+        AND raiz.suma_a_comparsa AND raiz.tipo_sujeto <> 'CARRO'
+      GROUP BY raiz.id, raiz.nombre, raiz.orden, c.id, c.nombre
+     HAVING count(DISTINCT o.sujeto_id) > 1
+      ORDER BY raiz.orden, c.nombre`,
+    [versionId, edicionId],
+  );
+  for (const fila of fijosMultiples) {
+    bloqueantes.push({
+      codigo: "rubro_fijo_multiples_sujetos",
+      elementoId: fila.rubro_id,
+      mensaje: `«${fila.rubro_nombre}» tiene ${fila.cantidad} sujetos activos en ${fila.comparsa_nombre} y solo admite uno por comparsa.`,
       enlace: `/ediciones/${edicionId}/versiones/${versionId}/planilla`,
     });
   }

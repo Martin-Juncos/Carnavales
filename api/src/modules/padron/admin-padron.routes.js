@@ -107,7 +107,10 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
 
   // Participantes
   router.get("/:edicionId/participantes", ruta(async (request, response) => {
-    response.status(200).json(await listarParticipantes(pool, request.params.edicionId));
+    const comparsaId = typeof request.query.comparsaId === "string" && request.query.comparsaId !== ""
+      ? request.query.comparsaId
+      : undefined;
+    response.status(200).json(await listarParticipantes(pool, request.params.edicionId, { comparsaId }));
   }));
   router.post("/:edicionId/participantes", json, ruta(async (request, response) => {
     const participante = await crearParticipante(pool, {

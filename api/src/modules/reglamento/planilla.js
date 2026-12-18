@@ -169,7 +169,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
-           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO')
+           AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
             SELECT 1 FROM fila_planilla o
@@ -205,9 +205,9 @@ export async function nominarSujeto(pool, { edicionId, versionId, rubroId, actor
     const rubro = await exigirRubroDeVersion(client, { edicionId, versionId, rubroId });
     const admiteNominacion = rubro.tipo_rubro === "ALEATORIO"
        || ((rubro.tipo_rubro === "NOMINATIVO" || rubro.tipo_rubro === null)
-         && ["PERSONA", "PAREJA", "GRUPO"].includes(rubro.tipo_sujeto));
+         && ["PERSONA", "PAREJA", "GRUPO", "TRAJE"].includes(rubro.tipo_sujeto));
     if (!admiteNominacion) {
-      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona, pareja o grupo.");
+      throw new ErrorConfiguracion("rubro_no_aleatorio", "Solo se nominan sujetos en rubros aleatorios o de tipo persona, pareja, grupo o traje.");
     }
     const { rows: [sujeto] } = await client.query(
       `SELECT s.id FROM sujeto_evaluable s JOIN comparsa c ON c.id = s.comparsa_id
@@ -312,8 +312,8 @@ function normalizarCandidatura(datos) {
     nombre = normalizarNombre(sujeto.nombre);
   }
   let integrantes = [];
-  if (sujeto.tipoSujeto === "GRUPO") {
-    if (!Array.isArray(sujeto.integrantes) || !sujeto.integrantes.length || sujeto.integrantes.length > 100) {
+  if (sujeto.tipoSujeto === "GRUPO" && sujeto.integrantes !== undefined) {
+    if (!Array.isArray(sujeto.integrantes) || sujeto.integrantes.length > 100) {
       throw new ErrorConfiguracion("candidatura_invalida", "Los integrantes del grupo deben ser una lista de hasta 100 nombres.");
     }
     integrantes = sujeto.integrantes.map(normalizarNombre);
@@ -323,6 +323,44 @@ function normalizarCandidatura(datos) {
     }
   }
   return { sujetoTipo: sujeto.tipoSujeto, persona, nombre, representacion, integrantes, rubroIds };
+}
+
+// Reutiliza un participante existente de la misma comparsa (p. ej. cargado antes como integrante de grupo)
+// para evitar duplicar identidades dentro de la comparsa.
+async function buscarParticipanteEnComparsa(
+  client,
+  { edicionId, comparsaId, nombreCompleto, soloSinSujetoPersona = false },
+) {
+  const { rows: [existente] } = await client.query(
+    `SELECT p.id
+       FROM participante p
+      WHERE p.edicion_id = $1
+        AND p.activo
+        AND lower(btrim(p.nombre_completo)) = lower(btrim($3))
+        AND (
+          EXISTS (
+            SELECT 1 FROM sujeto_evaluable s
+             WHERE s.edicion_id = p.edicion_id AND s.comparsa_id = $2 AND s.participante_id = p.id
+          )
+          OR EXISTS (
+            SELECT 1
+              FROM integrante_grupo ig
+              JOIN sujeto_evaluable sg ON sg.id = ig.sujeto_id AND sg.edicion_id = ig.edicion_id
+             WHERE ig.edicion_id = p.edicion_id AND sg.comparsa_id = $2 AND ig.participante_id = p.id
+          )
+        )
+        AND (
+          NOT $4::boolean
+          OR NOT EXISTS (
+            SELECT 1 FROM sujeto_evaluable sp
+             WHERE sp.edicion_id = p.edicion_id AND sp.comparsa_id = $2 AND sp.participante_id = p.id
+          )
+        )
+      ORDER BY p.id
+      LIMIT 1`,
+    [edicionId, comparsaId, nombreCompleto, soloSinSujetoPersona],
+  );
+  return existente?.id ?? null;
 }
 
 // Registra una fila del formulario tipo planilla de forma atómica:
@@ -362,7 +400,7 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
         `SELECT 1 FROM rubro_version rv
           WHERE rv.version_id=$1 AND rv.edicion_id=$2 AND rv.tipo_sujeto=$3
             AND (rv.tipo_rubro='NOMINATIVO' OR rv.tipo_rubro IS NULL)
-            AND rv.tipo_sujeto NOT IN ('PERSONA','PAREJA','GRUPO')
+            AND rv.tipo_sujeto NOT IN ('PERSONA','PAREJA','GRUPO','TRAJE')
             AND NOT EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id=rv.id)
           LIMIT 1`,
         [versionId, edicionId, candidatura.sujetoTipo],
@@ -387,7 +425,9 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
       }
       rubros = rows;
       const admiteNominacion = candidatura.sujetoTipo === "PERSONA"
-        || candidatura.sujetoTipo === "PAREJA" || candidatura.sujetoTipo === "GRUPO";
+        || candidatura.sujetoTipo === "PAREJA"
+        || candidatura.sujetoTipo === "GRUPO"
+        || candidatura.sujetoTipo === "TRAJE";
       for (const rubro of rows) {
         if (rubro.tipo_sujeto !== candidatura.sujetoTipo || rubro.tiene_hijos
             || !(rubro.tipo_rubro === "ALEATORIO"
@@ -401,6 +441,14 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
     }
 
     let participanteId = sujetoExistente?.participante_id ?? candidatura.persona?.id ?? null;
+    if (candidatura.persona && !participanteId) {
+      participanteId = await buscarParticipanteEnComparsa(client, {
+        edicionId,
+        comparsaId,
+        nombreCompleto: candidatura.persona.nombreCompleto,
+        soloSinSujetoPersona: true,
+      });
+    }
     if (candidatura.persona && !participanteId) {
       const { rows: [participante] } = await client.query(
         `INSERT INTO participante (edicion_id,nombre_completo,es_menor)
@@ -442,18 +490,27 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
       });
     }
     for (const nombreIntegrante of candidatura.integrantes) {
-      const { rows: [integrante] } = await client.query(
-        `INSERT INTO participante (edicion_id,nombre_completo) VALUES ($1,$2) RETURNING id`,
-        [edicionId, nombreIntegrante],
-      );
-      await client.query(
-        "INSERT INTO integrante_grupo (edicion_id,sujeto_id,participante_id) VALUES ($1,$2,$3)",
-        [edicionId, sujeto.id, integrante.id],
-      );
-      await registrarAuditoria(client, {
-        actorId, edicionId, operacion: "participante_creado",
-        entidadTipo: "participante", entidadId: integrante.id,
+      let integranteId = await buscarParticipanteEnComparsa(client, {
+        edicionId,
+        comparsaId,
+        nombreCompleto: nombreIntegrante,
+        soloSinSujetoPersona: false,
       });
+      if (!integranteId) {
+        const { rows: [integrante] } = await client.query(
+          `INSERT INTO participante (edicion_id,nombre_completo) VALUES ($1,$2) RETURNING id`,
+          [edicionId, nombreIntegrante],
+        );
+        integranteId = integrante.id;
+        await registrarAuditoria(client, {
+          actorId, edicionId, operacion: "participante_creado",
+          entidadTipo: "participante", entidadId: integranteId,
+        });
+      }
+      await client.query(
+        "INSERT INTO integrante_grupo (edicion_id,sujeto_id,participante_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        [edicionId, sujeto.id, integranteId],
+      );
       await registrarAuditoria(client, {
         actorId, edicionId, operacion: "integrante_grupo_agregado",
         entidadTipo: "sujeto_evaluable", entidadId: sujeto.id,
