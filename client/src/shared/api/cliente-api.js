@@ -106,9 +106,11 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches/${encodeURIComponent(nocheId)}`, {
         metodo: "DELETE",
       }),
-    abrirNoche: (id, nocheId, claveOperacion) =>
+    abrirNoche: (id, nocheId, claveOperacion, opciones = {}) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches/${encodeURIComponent(nocheId)}/apertura`, {
-        cuerpo: { claveOperacion },
+        cuerpo: opciones?.versionId
+          ? { claveOperacion, versionId: opciones.versionId }
+          : { claveOperacion },
       }),
     listarEspecialidadesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/especialidades`, { metodo: "GET", cache: "no-store", signal }),
