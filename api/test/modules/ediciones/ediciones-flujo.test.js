@@ -14,7 +14,7 @@ const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
 const secret = "un-secreto-de-prueba-de-al-menos-32-caracteres";
 const datos = { name: "Admin", email: "admin@example.test", password: "contraseña-de-prueba" };
 
-test("un administrador con sesión real crea una edición, recibe conflicto por año repetido y la ve listada", { skip }, async () => {
+test("un administrador con sesión real crea múltiples ediciones sin año y las ve listadas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const port = await puertoLibre();
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -33,39 +33,40 @@ test("un administrador con sesión real crea una edición, recibe conflicto por 
       const alta = await fetch(`${baseUrl}/api/admin/ediciones`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: sesion },
-        body: JSON.stringify({ nombre: "Carnaval 2027", anio: 2027 }),
+        body: JSON.stringify({ nombre: "Carnaval 2027" }),
       });
       assert.equal(alta.status, 201);
       const creada = await alta.json();
+      assert.equal(creada.anio, 2027);
       assert.equal(creada.estado, "CONFIGURING");
       assert.deepEqual(creada.version, { numero: 1, estado: "BORRADOR" });
 
-      const repetida = await fetch(`${baseUrl}/api/admin/ediciones`, {
+      const segunda = await fetch(`${baseUrl}/api/admin/ediciones`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: sesion },
-        body: JSON.stringify({ nombre: "Otra", anio: 2027 }),
+        body: JSON.stringify({ nombre: "Ensayo Carnaval 2027" }),
       });
-      assert.equal(repetida.status, 409);
-      const conflicto = await repetida.json();
-      assert.equal(conflicto.error, "anio_existente");
-      assert.equal(conflicto.mensaje, "Ya existe una edición para ese año.");
+      assert.equal(segunda.status, 201);
+      const creadaSegunda = await segunda.json();
+      assert.equal(creadaSegunda.anio, 2027);
 
       const listado = await fetch(`${baseUrl}/api/admin/ediciones`, { headers: { cookie: sesion } });
       assert.equal(listado.status, 200);
       const { items } = await listado.json();
-      assert.equal(items.length, 1);
-      assert.equal(items[0].nombre, "Carnaval 2027");
+      assert.equal(items.length, 2);
+      assert.deepEqual(items.map((item) => item.nombre).sort(), ["Carnaval 2027", "Ensayo Carnaval 2027"]);
     } finally {
       await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
     }
 
-    // Persistencia: una edición y una versión, creadas por el administrador de la sesión.
+    // Persistencia: dos ediciones y dos versiones, creadas por el administrador de la sesión.
     const { rows: [admin] } = await pool.query("SELECT id FROM usuario WHERE correo = $1", [datos.email]);
     const { rows } = await pool.query(
       `SELECT e.creada_por, e.estado, v.numero, v.estado AS version_estado
          FROM edicion e JOIN version_reglamento v ON v.edicion_id = e.id`,
     );
     assert.deepEqual(rows, [
+      { creada_por: admin.id, estado: "CONFIGURING", numero: 1, version_estado: "BORRADOR" },
       { creada_por: admin.id, estado: "CONFIGURING", numero: 1, version_estado: "BORRADOR" },
     ]);
   });

@@ -135,6 +135,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0046` | `GOYA_2027_V1`: detalle exacto por rubro y sujeto, selección del mejor traje infantil y validación de sus trajes antes de publicar. Ver [resultados](../docs/voting/resultados-api.md). |
 | `0047` | 2027: apertura explícita de escrutinio, PDF de custodia solo desde el cierre de la jornada y auditoría de entregas. Una edición 2027 ya cerrada requiere apertura expresa para leer resultados previos. |
 | `0055` | Permite fijos individuales como premios propios sin aporte a la comparsa; Reina Infantil queda fuera del puntaje general. |
+| `0056` | Elimina la restricción única de `edicion.anio` para permitir múltiples eventos/ediciones en un mismo año. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

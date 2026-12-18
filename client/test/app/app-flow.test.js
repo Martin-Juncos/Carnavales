@@ -228,7 +228,7 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
       listarUsuarios: async () => ({ ok: true, status: 200, cuerpo: { items: [], total: 0 } }),
       listarInvitaciones: async () => ({ ok: true, status: 200, cuerpo: { items: [], total: 0 } }),
       listarEdiciones: async () => ({ ok: true, status: 200, cuerpo: { items: ediciones.map((e) => ({ ...e })) } }),
-      crearEdicion: async (nombre, anio) => {
+      crearEdicion: async (nombre, anio = 2027) => {
         const edicion = {
           id: `edicion-${ediciones.length + 1}`,
           nombre,
@@ -247,8 +247,11 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
     await clicarBoton(seccion, "Nuevo evento");
     const dialogo = dom.window.document.querySelector('[role="dialog"]');
     assert.ok(dialogo, "falta el diálogo Nuevo evento");
+    assert.equal(
+      [...dialogo.querySelectorAll("label")].some((l) => l.textContent.trim() === "Año"),
+      false,
+    );
     await escribirCampo(dialogo, "Nombre", "Carnaval 2027");
-    await escribirCampo(dialogo, "Año", "2027");
     await enviarFormulario(dialogo.querySelector("form"));
 
     assert.equal(dom.window.document.querySelector('[role="dialog"]'), null);
@@ -258,15 +261,15 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
     assert.match(tarjeta.textContent, /2027/);
     assert.match(tarjeta.textContent, /Carnaval 2027/);
     assert.match(tarjeta.textContent, /En preparación/);
-    assert.ok(tarjeta.querySelector('button[aria-label="Administrar evento Carnaval 2027 2027"]'));
+    assert.ok(tarjeta.querySelector('button[aria-label="Administrar evento Carnaval 2027"]'));
     await clicarBoton(tarjeta, "Más opciones");
-    assert.ok(tarjeta.querySelector('button[aria-label="Eliminar definitivamente Carnaval 2027 2027"]'));
+    assert.ok(tarjeta.querySelector('button[aria-label="Eliminar definitivamente Carnaval 2027"]'));
   } finally {
     await app.unmount();
   }
 });
 
-test("un año repetido muestra el mensaje de conflicto que devuelve la API", async () => {
+test("un error al crear una edición muestra el mensaje que devuelve la API", async () => {
   const app = await renderApp({
     url: "/",
     user: { name: "Ana", email: "ana@example.test" },
@@ -277,8 +280,8 @@ test("un año repetido muestra el mensaje de conflicto que devuelve la API", asy
       listarEdiciones: async () => ({ ok: true, status: 200, cuerpo: { items: [] } }),
       crearEdicion: async () => ({
         ok: false,
-        status: 409,
-        cuerpo: { error: "anio_existente", mensaje: "Ya existe una edición para ese año." },
+        status: 400,
+        cuerpo: { error: "nombre_invalido", mensaje: "El nombre de la edición es obligatorio." },
       }),
     },
   });
@@ -288,11 +291,10 @@ test("un año repetido muestra el mensaje de conflicto que devuelve la API", asy
     await clicarBoton(seccion, "Nuevo evento");
     const dialogo = dom.window.document.querySelector('[role="dialog"]');
     assert.ok(dialogo, "falta el diálogo Nuevo evento");
-    await escribirCampo(dialogo, "Nombre", "Repetida");
-    await escribirCampo(dialogo, "Año", "2027");
+    await escribirCampo(dialogo, "Nombre", "   ");
     await enviarFormulario(dialogo.querySelector("form"));
 
-    assert.match(dialogo.textContent, /Ya existe una edición para ese año\./);
+    assert.match(dialogo.textContent, /El nombre de la edición es obligatorio\./);
     assert.equal(seccion.querySelectorAll("article").length, 0);
     assert.doesNotMatch(dialogo.textContent, /Edición creada\./);
   } finally {

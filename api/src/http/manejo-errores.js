@@ -31,7 +31,6 @@ const estadosDeError = {
   // Ediciones
   nombre_invalido: 400,
   anio_invalido: 400,
-  anio_existente: 409,
   edicion_inexistente: 404,
   edicion_no_borrable: 409,
   edicion_en_votacion: 409,

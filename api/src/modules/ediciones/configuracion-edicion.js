@@ -78,6 +78,15 @@ export function normalizarBooleano(valor, codigo) {
   return valor;
 }
 
+function normalizarCuentaParaPuntaje(valor) {
+  if (valor === undefined) return true;
+  const booleano = normalizarBooleano(valor, "cuenta_para_puntaje_invalido");
+  if (!booleano) {
+    throw new ErrorConfiguracion("cuenta_para_puntaje_invalido", "Todas las noches cuentan para puntaje.");
+  }
+  return true;
+}
+
 // Devuelve true si la edición tiene alguna noche que ya no está en DRAFT.
 // El bloqueo FOR SHARE serializa la comprobación con una apertura concurrente.
 async function padronCongelado(client, edicionId) {
@@ -153,10 +162,7 @@ export async function crearNoche(pool, { edicionId, actorId, datos }) {
   const orden = normalizarOrden(datos?.orden);
   const fecha = normalizarFecha(datos?.fecha);
   const tipo = normalizarTipo(datos?.tipo);
-  const cuentaParaPuntaje =
-    datos?.cuentaParaPuntaje === undefined
-      ? true
-      : normalizarBooleano(datos.cuentaParaPuntaje, "cuenta_para_puntaje_invalido");
+  const cuentaParaPuntaje = normalizarCuentaParaPuntaje(datos?.cuentaParaPuntaje);
 
   const client = await pool.connect();
   try {
@@ -197,7 +203,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
   if (Object.hasOwn(datos ?? {}, "fecha")) cambios.fecha = normalizarFecha(datos.fecha);
   if (Object.hasOwn(datos ?? {}, "tipo")) cambios.tipo = normalizarTipo(datos.tipo);
   if (Object.hasOwn(datos ?? {}, "cuentaParaPuntaje")) {
-    cambios.cuenta_para_puntaje = normalizarBooleano(datos.cuentaParaPuntaje, "cuenta_para_puntaje_invalido");
+    cambios.cuenta_para_puntaje = normalizarCuentaParaPuntaje(datos.cuentaParaPuntaje);
   }
   if (Object.keys(cambios).length === 0) {
     throw new ErrorConfiguracion("sin_cambios", "No se recibió ningún campo para actualizar.");
