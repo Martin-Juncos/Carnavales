@@ -9,7 +9,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 - [Reglamento 2027](reglamento-2027/spec.md): aprobación parcial. La
   [auditoría](reglamento-2027/auditoria-proyecto-2027.md) contrasta el tramo aprobado
   con `24b349a`. Desde «Procedimiento para la puntuación del jurado» sigue en borrador.
-  [Plan P0: cálculo y secreto del voto](reglamento-2027/plan-p0.md): modalidades, motor y apertura del escrutinio (`0045`–`0047`); [ensayo con carros](reglamento-2027/ensayo-2027.md). Pendientes otros fijos con varios sujetos y ensayo físico de custodia.
+  [Plan P0: cálculo y secreto del voto](reglamento-2027/plan-p0.md): modalidades, motor y apertura del escrutinio (`0045`–`0047`); [ensayo con carros](reglamento-2027/ensayo-2027.md). Aclarado que ningún rubro infantil aporta al total de comparsa (`R12`). Pendientes otros fijos con varios sujetos y ensayo físico de custodia.
 - [Decisiones funcionales](../voting/decision-questions.md): fuente de verdad para
   reglas abiertas y confirmadas.
 - La creación de una edición conserva un pendiente de verificación de extremo
@@ -21,7 +21,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 | --- | --- |
 | [Crear edición](crear-edicion/spec.md) | Creación de una edición vacía implementada. El [ticket original](crear-edicion/issues/01-crear-consultar-edicion.md) conserva su pendiente de verificación de extremo a extremo. |
 | [Configurar edición](configurar-edicion/spec.md) | Configuración, publicación y apertura implementadas dentro del [contrato vigente](../voting/configuracion-api.md). |
-| [Plantilla Goya](plantilla-goya/spec.md) | [Precarga del proyecto 2027](plantilla-goya/issues/03-proyecto-2027.md) para borradores vacíos y carga unificada de participantes. Modalidades infantiles pendientes de configuración. |
+| [Plantilla Goya](plantilla-goya/spec.md) | [Precarga del proyecto 2027](plantilla-goya/issues/03-proyecto-2027.md) para borradores vacíos y carga unificada de participantes. Infantiles como premios individuales sin aporte a comparsa. |
 | [Asignar jurados](asignaciones-jurado/spec.md) | Asignaciones y suplencias implementadas, incluido el traspaso de borradores. Consultar la [API vigente](../voting/asignaciones-api.md). |
 | [Votación sin conexión](votacion-offline/spec.md) | Confirmación local y recepción oficial idempotente implementadas. No hay excepción aprobada para dispositivos que no pueden sincronizar. |
 | [Cierre y resultados](cierre-resultados/spec.md) | Cierre de noche (P5), cierre total irreversible (P6A), penalizaciones digitales (P6B), cálculo/empates/publicación (P6C) y actas oficiales PDF/CSV con SHA-256 (P6D) implementados. |

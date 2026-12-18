@@ -50,20 +50,20 @@ function crearApi() {
   return api;
 }
 
-function montar(api, { cola = 0 } = {}) {
+function montar(api, { cola = 0, soloLectura = false, sinRed = false } = {}) {
   render(<Documentos api={api} jornada={{ id: "n", nombre: "Primera noche" }}
-    pasada={{ id: "p", comparsa: "Aramí" }} cola={cola} volver={vi.fn()} />);
+    pasada={{ id: "p", comparsa: "Aramí" }} cola={cola} soloLectura={soloLectura} sinRed={sinRed} volver={vi.fn()} />);
 }
 
 test("si se pierde el acuse, reintentar desde el diálogo conserva el UUID", async () => {
   const api = crearApi();
   api.emitirDocumentoComisario.mockRejectedValueOnce(new Error("red"));
   montar(api);
-  fireEvent.click(await screen.findByRole("button", { name: "Emitir muestra" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Emitir planilla" }));
   const dialogo = within(screen.getByRole("dialog"));
-  fireEvent.click(dialogo.getByText("Emitir muestra"));
+  fireEvent.click(dialogo.getByRole("button", { name: "Emitir planilla" }));
   await dialogo.findByRole("alert");
-  fireEvent.click(dialogo.getByText("Emitir muestra"));
+  fireEvent.click(dialogo.getByRole("button", { name: "Emitir planilla" }));
   await screen.findByText(/Muestra emitida: versión 1/);
   const [primera, segunda] = api.emitirDocumentoComisario.mock.calls;
   expect(segunda[2].operationId).toEqual(primera[2].operationId);
@@ -73,7 +73,7 @@ test("bloquea la emisión mientras haya registros locales sin acuse", async () =
   const api = crearApi();
   montar(api, { cola: 2 });
   expect(await screen.findByText(/Hay 2 registros locales sin acuse del servidor/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Emitir muestra" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Emitir planilla" })).toBeDisabled();
   expect(api.listarDocumentosComisario).toHaveBeenCalledWith("n", "p");
 });
 
@@ -83,11 +83,11 @@ test("muestra los pendientes y exige motivo al rectificar sin sobrescribir la ve
   expect(await screen.findByText("Sin marca de salida.")).toBeVisible();
   expect(screen.getByText(/Muestra para validación · documento no oficial/)).toBeVisible();
 
-  fireEvent.click(screen.getByRole("button", { name: "Emitir muestra" }));
+  fireEvent.click(screen.getByRole("button", { name: "Emitir planilla" }));
   const modal = screen.getByRole("dialog");
   expect(within(modal).getByText("Sin marca de salida.")).toBeVisible();
   expect(within(modal).queryByLabelText(/Motivo de la rectificación/)).not.toBeInTheDocument();
-  fireEvent.click(within(modal).getByRole("button", { name: "Emitir muestra" }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Emitir planilla" }));
 
   expect(await screen.findByText("Muestra emitida: versión 1. Guardá el PDF y verificá su hash.")).toBeVisible();
   expect(api.emitirDocumentoComisario).toHaveBeenCalledWith("n", "p",
@@ -96,7 +96,7 @@ test("muestra los pendientes y exige motivo al rectificar sin sobrescribir la ve
 
   fireEvent.click(await screen.findByRole("button", { name: "Rectificar · versión 2" }));
   const rectificacion = screen.getByRole("dialog");
-  const boton = within(rectificacion).getByRole("button", { name: "Emitir nueva versión" });
+  const boton = within(rectificacion).getByRole("button", { name: "Rectificar planilla" });
   expect(boton).toBeDisabled();
   fireEvent.change(within(rectificacion).getByLabelText(/Motivo de la rectificación/),
     { target: { value: "Se agregó la marca de salida" } });
@@ -112,6 +112,45 @@ test("muestra los pendientes y exige motivo al rectificar sin sobrescribir la ve
   fireEvent.click(botonVersion2);
   expect(botonVersion2).toHaveAttribute("aria-expanded", "true");
   expect(await screen.findByText("Reemplaza una versión anterior. Motivo: Se agregó la marca de salida.")).toBeVisible();
+});
+
+test("el modal de rectificación enfoca el motivo, explica el bloqueo, cuenta caracteres y solo se cierra con la X", async () => {
+  const api = crearApi();
+  montar(api);
+  await emitirPrimera();
+  fireEvent.click(await screen.findByRole("button", { name: "Rectificar · versión 2" }));
+  const modal = within(screen.getByRole("dialog"));
+
+  const textarea = modal.getByLabelText(/Motivo de la rectificación/);
+  expect(textarea).toHaveFocus();
+  const submit = modal.getByRole("button", { name: "Rectificar planilla" });
+  expect(submit).toBeDisabled();
+  expect(modal.getByText(/Escribí el motivo de la rectificación/)).toBeVisible();
+  expect(modal.getByText("0/2000")).toBeVisible();
+  expect(modal.queryByRole("button", { name: /Cancelar/ })).not.toBeInTheDocument();
+  expect(modal.getAllByRole("button", { name: "Cerrar" })).toHaveLength(1);
+
+  fireEvent.change(textarea, { target: { value: "Motivo" } });
+  expect(modal.getByText("6/2000")).toBeVisible();
+  expect(submit).toBeEnabled();
+
+  fireEvent.click(modal.getByRole("button", { name: "Cerrar" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("bloquea emitir en jornada en solo consulta o sin conexión", async () => {
+  const api = crearApi();
+  const { unmount } = render(<Documentos api={api} jornada={{ id: "n", nombre: "Primera noche" }}
+    pasada={{ id: "p", comparsa: "Aramí" }} soloLectura volver={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Emitir planilla" })).toBeDisabled();
+  expect(screen.getByText(/Jornada cerrada o suspendida · solo consulta/)).toBeVisible();
+  unmount();
+
+  const otraApi = crearApi();
+  render(<Documentos api={otraApi} jornada={{ id: "n", nombre: "Primera noche" }}
+    pasada={{ id: "p", comparsa: "Aramí" }} sinRed volver={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Emitir planilla" })).toBeDisabled();
+  expect(await screen.findByText(/Sin conexión\. No se puede emitir/)).toBeVisible();
 });
 
 test("descarga el PDF y verifica el hash almacenado contra el recalculado", async () => {
@@ -169,7 +208,7 @@ test("las tarjetas de emisión están colapsadas por defecto y muestran solo tí
 });
 
 async function emitirPrimera() {
-  fireEvent.click(await screen.findByRole("button", { name: "Emitir muestra" }));
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Emitir muestra" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Emitir planilla" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Emitir planilla" }));
   await screen.findByText(/Muestra emitida: versión 1/);
 }

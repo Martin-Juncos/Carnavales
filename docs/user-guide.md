@@ -64,16 +64,19 @@ designación**, comprobá los datos y confirmá. Si ya hay un Comisario activo,
 verás el equipo registrado. Los ayudantes no reciben acceso.
 
 **Comisario** dispone de un [panel de control del desfile](voting/comisario-api.md).
-Elegí la tarjeta de la edición y jornada para ver el orden programado, los horarios
-disponibles y los ayudantes. Usá **Actualizar** para volver a consultar o **Volver
-a jornadas** para cambiar de noche. El rol solo no asigna jornadas.
+Elegí la tarjeta de la edición y jornada para entrar al espacio de trabajo, con
+las secciones **Programa**, **Comparsa en curso**, **Incidentes**, **Informe
+nocturno** y **Equipo** en la barra lateral. Usá **Actualizar** para volver a
+consultar o **Volver a jornadas** para cambiar de noche. El rol solo no asigna
+jornadas.
 
 ### Preparar la jornada y trabajar sin conexión
 
 1. Antes del desfile, abrí la PWA con conexión en el dispositivo que vas a usar.
-   Elegí la jornada y esperá **Jornada preparada para trabajar sin conexión**.
+   Elegí la jornada y esperá que se prepare para trabajar sin conexión; con
+   conexión y sin pendientes verás **Sincronizado**.
 2. Si se corta la red, podés cambiar de comparsa y seguir registrando. Cada
-   operación queda **Pendiente de recepción** hasta que la API la confirme.
+   operación queda pendiente de envío hasta que la API la confirme.
    Solo se conservan los datos que registraste, no los formularios a medio llenar.
 3. Si reiniciás sin red, abrí la misma PWA en el mismo dispositivo y perfil.
    Se recupera la jornada activa. Si ya tenés red, elegí la jornada con pendientes.
@@ -84,33 +87,35 @@ a jornadas** para cambiar de noche. El rol solo no asigna jornadas.
    No vuelvas a cargar el hecho. Si aparece un conflicto, conservá el dispositivo
    y consultá a la organización. No borres los datos del navegador.
 
-Antes de preparar un informe, verificá que **Pendientes de recepción** esté en
-cero. La copia local no es un documento oficial.
+Antes de preparar un informe, verificá que no queden pendientes de envío. La
+copia local no es un documento oficial.
 
 ### Cronometraje de una comparsa
 
-1. Pulsá **Cronometraje** junto a la comparsa. Verificá el horario previsto y el
-   desfase estimado del dispositivo con respecto al servidor antes de registrar.
-2. Marcá presencia en concentración e ingreso al circuito en el momento observado.
+1. Pulsá **Abrir** junto a la comparsa o entrá a **Comparsa en curso**. Verificá
+   el horario previsto y el desfase estimado del dispositivo con respecto al
+   servidor antes de registrar.
+2. Marcá presencia en concentración y **Iniciar desfile** en el momento observado.
    El cronómetro del desfile comienza con el ingreso.
-3. Registrá el primer pitazo y el fin del show de batería. Si hay una interrupción,
-   marcá su inicio y la reanudación. Ambos relojes siguen contando.
-4. Registrá la salida del último integrante. En **Volver al programa** se muestra
-   el orden observado por ingreso, separado del programado.
+3. Usá **Iniciar show de batería** y **Finalizar show de batería**. Si hay una
+   interrupción, marcá su inicio y la reanudación. Ambos relojes siguen contando.
+4. Usá **Detener desfile** para registrar la salida del último integrante. En
+   **Programa** se muestra el orden observado por ingreso, separado del programado.
 
 Cada pulsación registra una marca inmutable. El reintento conserva la hora original.
 Los tiempos son orientativos: no descuentan puntos ni sustituyen al reloj oficial.
 
 ### Conteo e incidentes
 
-En la jornada, usá **Incidentes de la jornada** si el hecho afecta a todo el
-desfile. Para una comparsa específica, elegí **Conteo e incidentes** en su fila.
+En la sección **Incidentes**, elegí **Jornada general** en el ámbito si el hecho
+afecta a todo el desfile o seleccioná una comparsa. Desde **Comparsa en curso**
+también podés usar el **Registro rápido** de esa comparsa.
 
 - **Conteo:** compará la planilla declarada con lo observado desde el pitido hasta
   el ingreso del último integrante. La diferencia es observado menos declarado:
   `−1` indica una persona menos. Indicá si consultaste la lista de buena fe.
-  Pulsá **Registrar conteo** y revisá las alertas de primera categoría en
-  **Historial de registros** después de la recepción. Cada recuento conserva los anteriores.
+  Pulsá **Registrar conteo**; las alertas de primera categoría se muestran en la
+  tarjeta de conteo. Cada recuento conserva los anteriores.
 - **Incidente:** describí lo ocurrido, indicá el momento en Goya o dejalo vacío
   para tomar la hora actual. Podés registrar participantes, la referencia de una
   evidencia, avisos al servicio y a la COC, el descargo y la resolución.
@@ -120,10 +125,12 @@ desfile. Para una comparsa específica, elegí **Conteo e incidentes** en su fil
 
 ### Planillas e informe nocturno del Comisario
 
-1. Con conexión y **Pendientes de recepción: 0**, elegí **Planilla** junto a la
-   comparsa o **Informe nocturno** para toda la jornada, incluso sin novedades.
-2. Pulsá **Emitir muestra**. Revisá los faltantes en el diálogo: si confirmás,
-   quedarán impresos. Esta acción no cierra la votación ni aplica sanciones.
+1. Con conexión y sin pendientes de envío, entrá a **Informe nocturno** y elegí
+   el alcance: una planilla por comparsa o la jornada completa, incluso sin
+   novedades.
+2. Pulsá **Emitir planilla** o **Emitir informe**. Revisá los faltantes en el
+   diálogo: si confirmás, quedarán impresos. Esta acción no cierra la votación
+   ni aplica sanciones.
 3. Usá **Descargar PDF** para imprimir. **Verificar hash** comprueba la copia del
    servidor. Para verificar el archivo descargado, compará su SHA-256 con el
    almacenado; en Windows usá `Get-FileHash -Algorithm SHA256 "archivo.pdf"`.
@@ -131,8 +138,8 @@ desfile. Para una comparsa específica, elegí **Conteo e incidentes** en su fil
    quién firmó y dónde está el ejemplar de esa versión. La referencia no firma
    el documento. La recepción del Escribano solo figura en el modelo impreso.
 5. Para incluir una ampliación posterior, sincronizá, volvé a la planilla o al
-   informe y elegí **Rectificar**. Indicá el motivo y confirmá. Podés descargar
-   cualquier versión anterior.
+   informe y elegí **Rectificar planilla** o **Rectificar informe**. Indicá el
+   motivo y confirmá. Podés descargar cualquier versión anterior.
 
 Son muestras no oficiales hasta validar modelos y circuito con COC y Escribano.
 
@@ -253,8 +260,8 @@ lineal en 4 etapas:
    escala hasta publicar. Incluye 7 fijos generales con 24 subrubros, 13 fijos
    individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos
    2 y 3 de Reina del Carnaval. Pulsá el título de cada categoría para plegarla.
-   **Antes de publicar**, elegí la modalidad de cada rubro infantil. Verificá
-   las especialidades fuera de los generales (precargadas con Baile y Vestuario,
+   **Antes de publicar**, verificá las especialidades fuera de los generales
+   (precargadas con Baile y Vestuario,
    más Batería en Reina del Carnaval, Rey del Carnaval y Mejor Presentador/a) y
    la doble presencia de Comisión de Frente: fijo individual de grupo y subrubro de
    Coreografía. Cada aleatorio admite hasta 3 nominaciones por comparsa;
@@ -265,10 +272,11 @@ lineal en 4 etapas:
    la plantilla ya estaba aplicada, podés reintentar y se recargan los datos.
    **Reina Infantil:** elegí Persona y Fijo individual, marcá la opción
    **Reina Infantil** y creá los subrubros de tipo Persona «Traje 1» y,
-   si se usa, «Traje 2». Asigná las especialidades a los trajes. En
+   si se usa, «Traje 2». Es un premio propio de la Categoría Infantil y no
+   suma al puntaje general de comparsa. Asigná las especialidades a los trajes. En
    Comparsas y participantes registrá una sola candidata por comparsa y marcá
    los trajes que usa. Incluí esas filas en cada noche puntuable. El
-   mejor promedio de la niña cuenta una vez para el premio y la general.
+   mejor promedio de la niña cuenta para el premio.
    El espaldar fijo del carro no se califica como vestuario.
 3. **Comparsas y participantes:** primero administrá
     comparsas (`PRIMERA` / `AGRUPACION`, con logo visual opcional PNG/JPEG/WebP

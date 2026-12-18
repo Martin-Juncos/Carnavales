@@ -230,7 +230,10 @@ test("la plantilla respeta las categorías, los tipos y los puestos del catálog
       assert.equal(porCodigo.get("mejor_traje_femenino").tipo_sujeto, "TRAJE");
       assert.equal(porCodigo.get("mejor_grupo").tipo_sujeto, "GRUPO");
       assert.equal(porCodigo.has("rubro_aleatorio"), false);
-      assert.equal(rows.filter(r => r.categoria === "Categoría infantil" && r.modalidad_calculo === null).length, 9);
+      const infantiles = rows.filter(r => r.categoria === "Categoría infantil");
+      assert.equal(infantiles.length, 9);
+      assert.ok(infantiles.every(r => r.modalidad_calculo === "FIJO_INDIVIDUAL"
+        && r.tipo_rubro === "NOMINATIVO" && r.suma_a_comparsa === false));
     });
   });
 });
@@ -395,7 +398,7 @@ test("la plantilla reutiliza especialidades existentes de la edición", { skip }
   });
 });
 
-test("el checklist pide decidir las modalidades infantiles en 2027 sin los nueve adicionales anteriores", { skip }, async () => {
+test("el checklist no bloquea por modalidad infantil y conserva el aviso de aleatorios sin nominados", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appReglamento(pool), async (base) => {
@@ -404,7 +407,7 @@ test("el checklist pide decidir las modalidades infantiles en 2027 sin los nueve
 
       const checklist = await pedir(base, checklistRuta);
       assert.equal(checklist.status, 200);
-      assert.deepEqual(checklist.cuerpo.bloqueantes.map(item => item.codigo), Array(9).fill("rubro_sin_modalidad_calculo"));
+      assert.ok(checklist.cuerpo.bloqueantes.every(item => item.codigo !== "rubro_sin_modalidad_calculo"));
       assert.ok(checklist.cuerpo.advertencias.some(item => item.codigo === "plantilla_goya_sin_nominados"));
       const advertencia = checklist.cuerpo.advertencias.find(
         (item) => item.codigo === "plantilla_goya_pendiente_revision",

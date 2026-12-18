@@ -71,6 +71,15 @@ no aprueban el borrador posterior ni sustituyen las decisiones históricas de v1
   Edad de 4 a 11 años (categoría 2016), criterios artísticos y permanencia
   sobre el carro son condiciones del texto; el motor no verifica esas condiciones.
 
+## Aclaración posterior · Categoría Infantil
+
+El responsable del proyecto aclaró que la Categoría Infantil es un apartado
+propio y que **ninguno de sus rubros aporta al puntaje general de comparsa**,
+incluida Reina Infantil. Esto contradice la frase del §417 que indica que el
+mejor traje de Reina Infantil se suma al puntaje final de comparsa. Para el
+cálculo del sistema prevalece la aclaración recibida; se recomienda corregir el
+texto del reglamento para eliminar la contradicción.
+
 ## Reglas confirmadas que este cuestionario respeta
 
 - Para Carnavales 2027 se adoptó la escala de `1` a `5`; `No se presentó` es una

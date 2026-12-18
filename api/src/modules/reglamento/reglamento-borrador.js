@@ -167,13 +167,16 @@ const rubro = {
       throw new ErrorConfiguracion("reina_infantil_invalida", "Reina Infantil requiere una raíz fija individual de tipo persona.");
     }
     const aleatorio = modalidad === "ALEATORIO";
-    const aporte = booleanoOpcional(datos.sumaAComparsa, !aleatorio, "suma_a_comparsa_invalida");
+    const aporteSolicitado = booleanoOpcional(datos.sumaAComparsa, !aleatorio, "suma_a_comparsa_invalida");
+    const aporte = reinaInfantil ? false : aporteSolicitado;
     if (modalidad !== null && (
       padreId || !["FIJO_GENERAL", "FIJO_INDIVIDUAL", "ALEATORIO"].includes(modalidad)
-      || aleatorio !== (tipoRubro === "ALEATORIO") || aporte === aleatorio
+      || aleatorio !== (tipoRubro === "ALEATORIO")
+      || (modalidad === "FIJO_GENERAL" && !aporte)
+      || (aleatorio && aporte)
     )) {
       throw new ErrorConfiguracion("modalidad_calculo_invalida",
-        "Solo las raíces tienen modalidad. Los fijos suman a comparsa y los aleatorios no.");
+        "Solo las raíces tienen modalidad. Los fijos generales suman a comparsa; los aleatorios y los fijos individuales configurados como premios propios no.");
     }
     const nominadosMaximos = enteroOpcional(datos.nominadosMaximos, "nominados_invalidos", "Los nominados deben ser un entero positivo.");
     const nominadosMaximosPorComparsa = enteroOpcional(

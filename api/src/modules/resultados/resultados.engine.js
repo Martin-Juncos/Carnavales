@@ -119,7 +119,8 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
       if (!raiz) incompleto();
     }
     if (!["FIJO_INDIVIDUAL", "FIJO_GENERAL", "ALEATORIO"].includes(raiz.modalidadCalculo)
-        || raiz.sumaAComparsa !== (raiz.modalidadCalculo !== "ALEATORIO")) incompleto();
+        || (raiz.modalidadCalculo === "FIJO_GENERAL" && !raiz.sumaAComparsa)
+        || (raiz.modalidadCalculo === "ALEATORIO" && raiz.sumaAComparsa)) incompleto();
     if (raiz.sumaAComparsa && (estructuras.has(raiz.tipoSujeto) || estructuras.has(rubro.tipoSujeto))
         && (raiz.modalidadCalculo !== "FIJO_GENERAL" || rubro.tipoSujeto !== raiz.tipoSujeto)) seleccionPendiente();
     if (raiz.reinaInfantil && (raiz.modalidadCalculo !== "FIJO_INDIVIDUAL" || rubro.tipoSujeto !== "PERSONA"
@@ -132,6 +133,7 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
   const grupos = new Map();
   const sujetosPorRubro = new Map();
   const fijos = new Map();
+  const reinasInfantiles = new Map();
   for (const p of puntajes) {
     const hoja = rubroPorId.get(p.rubroVersionId);
     const sujeto = sujetoPorId.get(p.sujetoId);
@@ -140,9 +142,14 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
     if (indice < 0 || !hoja?.evaluable || hijosPorPadre.has(hoja.id) || !sujeto
         || !Number.isInteger(valor) || valor < 0 || valor > 5 || (valor === 0) !== p.noPresentado) incompleto();
     const raiz = raizPorId.get(hoja.id);
+    if (raiz.reinaInfantil) {
+      const clave = `${raiz.id}:${sujeto.comparsaId}`;
+      if (sujeto.tipoSujeto !== "PERSONA"
+          || (reinasInfantiles.has(clave) && reinasInfantiles.get(clave) !== sujeto.id)) incompleto();
+      reinasInfantiles.set(clave, sujeto.id);
+    }
     if (raiz.sumaAComparsa) {
       const clave = `${raiz.id}:${sujeto.comparsaId}`;
-      if (raiz.reinaInfantil && (sujeto.tipoSujeto !== "PERSONA" || (fijos.has(clave) && fijos.get(clave) !== sujeto.id))) incompleto();
       if ((estructuras.has(raiz.tipoSujeto) || estructuras.has(sujeto.tipoSujeto))
           && sujeto.tipoSujeto !== raiz.tipoSujeto) incompleto();
       if (raiz.tipoSujeto !== "CARRO" && fijos.has(clave) && fijos.get(clave) !== sujeto.id) seleccionPendiente();
@@ -301,7 +308,8 @@ function clasificar({ comparsas, rubros, sujetoPorId, hijosPorPadre, sujetosPorR
 
   // 5. Resultado general de comparsas (D24 + A10 + D14)
   const rubrosRaizComparsa = rubros.filter(
-    (r) => !r.padreId && r.sumaAComparsa && r.tipoRubro !== "ALEATORIO" && (r.evaluable || hijosPorPadre.has(r.id)),
+    (r) => !r.padreId && r.sumaAComparsa && !r.reinaInfantil
+      && r.tipoRubro !== "ALEATORIO" && (r.evaluable || hijosPorPadre.has(r.id)),
   );
   const categoriasElegibles = new Set(parametros.categoriasGenerales);
   const comparsasElegibles = comparsas.filter((c) => categoriasElegibles.has(c.categoria));

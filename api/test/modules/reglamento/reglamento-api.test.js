@@ -125,13 +125,16 @@ test("modalidad independiente de nominación, coherente con aporte y jerarquía"
       const cambio = await editar({ modalidadCalculo: "FIJO_INDIVIDUAL" });
       assert.equal(cambio.cuerpo.tipoRubro, "NOMINATIVO");
       assert.equal((await editar({ nombre: "Nuevo" })).cuerpo.modalidadCalculo, "FIJO_INDIVIDUAL");
+      assert.equal((await editar({ sumaAComparsa: false })).cuerpo.sumaAComparsa, false);
       const aleatorio = await crearRubro(base, {
         codigo: "R2", orden: 2, tipoRubro: "ALEATORIO", nominadosMaximos: 3, modalidadCalculo: "ALEATORIO",
       });
       assert.equal(aleatorio.sumaAComparsa, false);
       assert.equal((await editar({ padreId: aleatorio.id })).cuerpo.error, "modalidad_calculo_invalida");
       assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "TRAJE" })).cuerpo.error, "reina_infantil_invalida");
-      assert.equal((await editar({ reinaInfantil: true, tipoSujeto: "PERSONA" })).cuerpo.reinaInfantil, true);
+      const reina = await editar({ reinaInfantil: true, tipoSujeto: "PERSONA" });
+      assert.equal(reina.cuerpo.reinaInfantil, true);
+      assert.equal(reina.cuerpo.sumaAComparsa, false);
       await assert.rejects(pool.query("UPDATE rubro_version SET suma_a_comparsa = true WHERE id = $1", [aleatorio.id]),
         { code: "23514" });
     });

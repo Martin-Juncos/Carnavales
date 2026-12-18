@@ -195,3 +195,90 @@
 
   --color-glass-card: var(--color-slate-dark);
 }
+
+/*
+ * Comisario de Corsos: tema oscuro de uso nocturno.
+ * Paleta derivada de la identidad del portal; el verde se reserva para
+ * "Abierta" y "Sincronizado". Las clases de este módulo consumen solo estos
+ * tokens para evitar colores literales en CSS Modules.
+ */
+:root {
+  --comisario-bg: #12161e;
+  --comisario-bg-sidebar: #171c27;
+  --comisario-surface: #1c222e;
+  --comisario-surface-2: #252d3c;
+  --comisario-surface-3: #303a4c;
+  --comisario-surface-glass: rgba(18, 22, 30, 0.86);
+  --comisario-border: rgba(255, 255, 255, 0.1);
+  --comisario-border-strong: rgba(255, 255, 255, 0.22);
+  --comisario-text: #f4f6fb;
+  --comisario-text-2: #c3cbd9;
+  --comisario-text-3: #9aa5b8;
+
+  --comisario-magenta: var(--color-rose);
+  --comisario-magenta-bright: #ff5c8f;
+  --comisario-magenta-pale: #ff8fb0;
+  --comisario-magenta-soft: rgba(233, 30, 99, 0.15);
+  --comisario-magenta-soft-strong: rgba(233, 30, 99, 0.28);
+  --comisario-magenta-border: rgba(233, 30, 99, 0.55);
+  --comisario-magenta-hover: #ff86ab;
+  --comisario-brand-dark: #8e1240;
+  --comisario-brand-echo: #6d0d31;
+  --comisario-focus-ring: rgba(233, 30, 99, 0.3);
+
+  --comisario-indigo: var(--color-blue);
+  --comisario-indigo-hover: #4a5dc9;
+  --comisario-indigo-echo: #232f7a;
+  --comisario-indigo-soft: rgba(63, 81, 181, 0.2);
+  --comisario-indigo-border: rgba(63, 81, 181, 0.6);
+
+  --comisario-coral: var(--color-coral);
+  --comisario-coral-bright: #ff9c9c;
+  --comisario-coral-soft: rgba(255, 82, 82, 0.16);
+  --comisario-coral-border: rgba(255, 82, 82, 0.55);
+  --comisario-coral-echo: #a32929;
+  --comisario-coral-fg: #260808;
+
+  --comisario-yellow: var(--color-yellow);
+  --comisario-yellow-bright: #ffd75e;
+  --comisario-yellow-pale: #ffe08a;
+  --comisario-yellow-soft: rgba(255, 193, 7, 0.14);
+  --comisario-yellow-border: rgba(255, 193, 7, 0.5);
+  --comisario-yellow-echo: #a87c00;
+  --comisario-yellow-fg: #231a00;
+
+  --comisario-green: var(--color-green);
+  --comisario-green-bright: #c0e68a;
+  --comisario-green-soft: rgba(139, 195, 74, 0.16);
+  --comisario-green-border: rgba(139, 195, 74, 0.55);
+
+  --comisario-chip-gray: #9aa5b8;
+  --comisario-chip-gray-soft: rgba(154, 165, 184, 0.16);
+  --comisario-chip-gray-border: rgba(154, 165, 184, 0.42);
+  --comisario-white: var(--color-white);
+  --comisario-white-echo: #8f98a8;
+  --comisario-dark-ink: #131722;
+  --comisario-secondary-hover: #eef1f7;
+  --comisario-hover-white: rgba(255, 255, 255, 0.06);
+  --comisario-fill-white: rgba(255, 255, 255, 0.08);
+  --comisario-overlay: rgba(4, 6, 11, 0.76);
+  --comisario-scrim: rgba(0, 0, 0, 0.78);
+  --comisario-shadow-soft: rgba(0, 0, 0, 0.28);
+  --comisario-shadow-card: rgba(0, 0, 0, 0.4);
+  --comisario-shadow-modal: rgba(0, 0, 0, 0.55);
+  --comisario-scrollbar: rgba(255, 255, 255, 0.2);
+
+  --comisario-radius-btn: 12px;
+  --comisario-radius-field: 14px;
+  --comisario-radius-tile: 16px;
+  --comisario-radius-card: 24px;
+  --comisario-radius-modal: 28px;
+  --comisario-radius-pill: 999px;
+
+  --comisario-echo-y: 3px;
+  --comisario-echo-press: 1px;
+  --comisario-duration-fast: 110ms;
+  --comisario-duration-base: 200ms;
+  --comisario-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --comisario-font: var(--font-sans);
+}

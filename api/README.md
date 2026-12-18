@@ -132,8 +132,9 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0043` | Suspensión auditada de noches competitivas abiertas (`SUSPENDED`) exclusiva de `ESCRIBANO`, conservando custodia en solo lectura y excluyéndolas de cómputo y bloqueo de cierre total. |
 | `0044` | Puestos premiados configurables por rubro raíz (`rubro_version.puestos_premiados` entre `1` y `10`) para podios multi-puesto y empates por puesto. |
 | `0045` | Modalidad de cálculo de raíces en `rubro_version`, coherencia del aporte y bloqueo de publicación de borradores 2027 incompletos. No reclasifica históricos. |
-| `0046` | `GOYA_2027_V1`: detalle exacto por rubro y sujeto, excepción de Reina Infantil y validación de sus trajes antes de publicar. Ver [resultados](../docs/voting/resultados-api.md). |
+| `0046` | `GOYA_2027_V1`: detalle exacto por rubro y sujeto, selección del mejor traje infantil y validación de sus trajes antes de publicar. Ver [resultados](../docs/voting/resultados-api.md). |
 | `0047` | 2027: apertura explícita de escrutinio, PDF de custodia solo desde el cierre de la jornada y auditoría de entregas. Una edición 2027 ya cerrada requiere apertura expresa para leer resultados previos. |
+| `0055` | Permite fijos individuales como premios propios sin aporte a la comparsa; Reina Infantil queda fuera del puntaje general. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

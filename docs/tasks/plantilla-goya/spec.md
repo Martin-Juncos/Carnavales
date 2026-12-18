@@ -12,6 +12,11 @@ La [precarga 2027](issues/03-proyecto-2027.md) sustituye el catálogo inicial
 para nuevas aplicaciones. Los borradores anteriores se conservan. La guía y el
 contrato enlazados arriba describen el flujo vigente.
 
+Los nueve rubros infantiles se precargan como `FIJO_INDIVIDUAL` nominativo y
+`suma_a_comparsa = false`. Son premios propios de la categoría y no contribuyen
+al puntaje general; Reina Infantil conserva la selección del mejor traje solo
+para su premio.
+
 ---
 
 **Historial de la primera versión (`GOYA_BASE_V1`).** Lo que sigue documenta
