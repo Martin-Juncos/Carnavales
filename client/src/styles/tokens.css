@@ -13,6 +13,9 @@
   /* Colores base de identidad y superficie oscura */
   --color-rose: #e91e63;
   --color-blue: #3f51b5;
+  --color-blue-muted: #394b73;
+  --color-theme-pill-light: rgba(63, 81, 181, 0.72);
+  --color-theme-pill-active: rgba(63, 81, 181, 0.18);
   --color-green: #8bc34a;
   --color-coral: #ff5252;
   --color-yellow: #ffc107;
@@ -44,6 +47,9 @@
   --color-login-emblem-border: rgba(255, 255, 255, 0.65);
   --color-login-emblem-bg: rgba(255, 255, 255, 0.16);
   --color-field-focus-ring: rgba(233, 30, 99, 0.3);
+  --color-green-focus-ring: rgba(139, 195, 74, 0.3);
+  --color-blue-focus-ring: rgba(63, 81, 181, 0.3);
+  --color-coral-focus-ring: rgba(255, 82, 82, 0.3);
   --color-focus-outline: var(--color-black);
   --color-overlay: rgba(0, 0, 0, 0.62);
   --color-modal-shadow: rgba(0, 0, 0, 0.32);
@@ -96,6 +102,7 @@
   /* Opacidad ajustable de la tarjeta translúcida */
   --glass-card-alpha: 0.6;
   --color-glass-card: rgba(255, 255, 255, var(--glass-card-alpha));
+  --color-recovery-card: rgba(255, 255, 255, 0.7);
 
   /* Radios siempre en px para que escalen junto con el diseño */
   --radius-card: 50px;
@@ -140,6 +147,7 @@
  * Las plumas del tema se eligen en plumas.js, no desde CSS.
  */
 :root[data-theme="oscuro"] {
+  --color-theme-pill-active: rgba(63, 81, 181, 0.18);
   --color-coral-dark: var(--color-coral);
   --color-blue-dark: var(--color-gray);
 
@@ -155,6 +163,9 @@
 
   --color-glass-border: var(--color-rose);
   --color-field-focus-ring: rgba(233, 30, 99, 0.35);
+  --color-green-focus-ring: rgba(139, 195, 74, 0.4);
+  --color-blue-focus-ring: rgba(63, 81, 181, 0.4);
+  --color-coral-focus-ring: rgba(255, 82, 82, 0.35);
   --color-focus-outline: var(--color-yellow);
   --color-overlay: rgba(0, 0, 0, 0.78);
   --color-modal-shadow: rgba(0, 0, 0, 0.55);
@@ -194,6 +205,7 @@
   --color-field-border: var(--color-gray);
 
   --color-glass-card: var(--color-slate-dark);
+  --color-recovery-card: var(--color-slate-dark);
 }
 
 /*
