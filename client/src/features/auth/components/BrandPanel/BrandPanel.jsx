@@ -18,10 +18,10 @@ export function BrandPanel({ children }) {
         />
         <div className={styles.copy}>
           <h1 id="portal-title" className={styles.title}>
-            Portal de Usuarios
+            Sistema Oficial de Votaciones 
           </h1>
           <p className={styles.subtitle}>
-            Sistema oficial de votaciones
+            Acceso autorizado
           </p>
         </div>
       </div>

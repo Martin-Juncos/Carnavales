@@ -19,11 +19,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: clamp(18px, 4vh, 30px);
   width: 50%;
   min-height: 460px;
-  padding: clamp(24px, 3vw, 40px);
-  --brand-logo-width: clamp(185px, 20vw, 250px);
+  padding: clamp(28px, 4vw, 44px);
+  --brand-logo-width: clamp(185px, 19vw, 236px);
 }
 
 .logotype {
@@ -33,14 +33,16 @@
 
 .copy {
   display: grid;
-  gap: 4px;
+  justify-items: center;
+  gap: 6px;
+  width: min(100%, 300px);
   text-align: center;
 }
 
 .title {
   margin: 0;
   color: var(--color-white);
-  font-size: clamp(1.35rem, 1.8vw, 1.7rem);
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -83,6 +85,7 @@
   }
 
   .brand {
+    gap: 20px;
     width: 100%;
     min-height: 0;
     padding: 28px 24px 20px;

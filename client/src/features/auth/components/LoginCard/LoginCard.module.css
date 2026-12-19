@@ -1,10 +1,10 @@
 /*
 - Estilos de la tarjeta del formulario de acceso (`LoginCard`).
-- Conserva intacta la forma, proporciones, interacciones y modo claro (con el enlace
-- de resultados en `var(--color-blue)`), y unifica en un único bloque el modo oscuro
+- Conserva la forma, proporciones e interacciones, y unifica en un único bloque el modo oscuro
 - (`[data-theme="oscuro"]`) basado en `var(--color-slate-dark)` y `var(--color-rose)`
 - utilizando los design tokens del proyecto.
- */
+*/
+
 
 /* Contenedor principal de la tarjeta en modo claro. */
 .card {
@@ -15,7 +15,8 @@
   width: 100%;
   height: 100%;
   padding: clamp(24px, 3vw, 38px);
-  border: 1px solid var(--color-glass-border);
+  font-family: montserrat, sans-serif;
+  border: 2px solid var(--color-white);
   border-radius: var(--radius-card);
   background: var(--color-glass-card);
   backdrop-filter: blur(8px);
@@ -62,20 +63,15 @@
   display: grid;
   gap: 4px;
 }
-
-/* Etiqueta oculta visualmente pero accesible para lectores de pantalla. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+/* Etiqueta visible sobre cada campo del formulario. */
+.label {
+  display: block;
+  color: var(--color-ink);
+  font-family: montserrat, sans-serif;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  line-height: 1.2;
 }
-
 /* Fila horizontal que mantiene ícono, caja del input y botón alineados. */
 .inputRow {
   display: flex;
@@ -123,6 +119,7 @@
   border-radius: 4px;
   background: var(--color-surface);
   color: var(--color-ink);
+  font-family: var(--font-sans);
   font-size: var(--font-size-xs);
   transition:
     border-color var(--duration-fast) var(--ease-out),
@@ -206,122 +203,88 @@
   font-weight: 700;
   line-height: 1.3;
 }
-
-/* Botón principal "Ingresar": iguala el ancho de los inputs, sin sombra negra. */
+/* Botón principal "Ingresar": azul institucional con elevación suave y transición limpia. */
 .form .submit {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: calc(100% - 30px);
-  min-height: 36px;
-  margin-top: 2px;
+  min-height: 40px;
+  margin-top: 4px;
   margin-left: 30px;
-  border-radius: 4px;
-  background: var(--color-rose);
+  border: 1px solid color-mix(in srgb, var(--color-white) 20%, transparent);
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-blue) 92%, var(--color-white)) 0%,
+    var(--color-blue) 100%
+  );
   color: var(--color-white);
-  font-size: var(--font-size-xs);
+  font-size: 0.875;
   font-weight: 700;
-  box-shadow: none !important;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--color-blue) 28%, transparent);
   transform-origin: center;
   transition:
-    transform var(--duration-fast) var(--ease-out) !important;
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
 }
 
-/* Aumenta parejo en todos sus lados al posicionar el cursor sin agregar sombra. */
+/* Levante sutil y halo azul al pasar el cursor, conservando buen contraste. */
 .form .submit:hover:not(:disabled) {
-  box-shadow: none !important;
-  transform: scale(1.06) !important;
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--color-white) 35%, transparent);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 20px color-mix(in srgb, var(--color-blue) 36%, transparent);
 }
-
-/* Compresión suave centrada al presionar el botón. */
+/* Compresión al presionar sin perder el foco ni el estado. */
 .form .submit:active:not(:disabled) {
-  box-shadow: none !important;
-  transform: scale(0.98) !important;
+  transform: translateY(1px);
+  filter: brightness(0.95);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--color-blue) 24%, transparent);
 }
-
-/* Enlace "¿Olvidaste tu contraseña?": fucsia en modo claro, con píldora y escala al interactuar. */
+/* Enlace "¿Olvidaste tu contraseña?": sobrio en reposo, mismo ancho que el botón Ingresar. */
 .forgot {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  justify-self: center;
-  padding: 4px 12px;
-  border-radius: var(--radius-button);
-  color: var(--color-rose);
-  font-size: var(--font-size-xs);
+  width: calc(100% - 30px);
+  min-height: 36px;
+  margin-left: 30px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-blue);
+  font-family: var(--font-sans);
+  font-size: clamp(0.875rem, 0.8vw, var(--font-size-xs));
   font-weight: 600;
+  text-align: center;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-blue) 45%, transparent);
   text-underline-offset: 3px;
   transform-origin: center;
   transition:
     color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out),
+    text-decoration-color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
-
-/* Alto contraste con fondo fucsia y texto blanco al pasar el cursor o enfocar. */
 .forgot:hover,
 .forgot:focus-visible {
-  color: var(--color-white);
-  background: var(--color-rose);
-  text-decoration: none;
-  transform: scale(1.04);
+  color: var(--color-blue);
+  background: transparent;
+  text-decoration-color: var(--color-blue);
+  transform: scale(1.05);
 }
-
-/* Enfoque accesible por teclado en el enlace de recuperación. */
 .forgot:focus-visible {
   outline: 2px solid var(--color-focus-outline);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
-
-/* Enlace hacia los resultados públicos oficiales: azul en modo claro. */
-.resultsLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  justify-self: center;
-  margin-top: 4px;
-  padding: 4px 12px;
-  border-radius: var(--radius-button);
-  color: var(--color-blue);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  transform-origin: center;
-  transition:
-    color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-
-/* Relleno azul y texto blanco al interactuar en modo claro. */
-.resultsLink:hover,
-.resultsLink:focus-visible {
-  color: var(--color-white);
-  background: var(--color-blue);
-  text-decoration: none;
-  transform: scale(1.04);
-}
-
-/* Enfoque accesible por teclado en el enlace de resultados oficiales. */
-.resultsLink:focus-visible {
-  outline: 2px solid var(--color-focus-outline);
-  outline-offset: 3px;
-}
-
-/* Ajuste tipográfico del ícono de trofeo junto al texto de resultados. */
-.trophy {
-  font-size: 1em;
-  line-height: 1;
-}
-
 /* ==========================================================================
-   Modo Oscuro (`[data-theme="oscuro"]`):
-   Superficie `var(--color-slate-dark)` (`#1e2128`), borde `var(--color-rose)`
-   (`#e91e63`), contraseña en `var(--color-white)` y resultados en `var(--color-yellow)`.
+   Modo Oscuro
    ========================================================================== */
 :global([data-theme="oscuro"]) .card.card {
   background: var(--color-glass-card);
@@ -346,17 +309,7 @@
 :global([data-theme="oscuro"]) .card.card .forgot:hover,
 :global([data-theme="oscuro"]) .card.card .forgot:focus-visible {
   color: var(--color-white);
-  background: var(--color-rose);
-}
-
-:global([data-theme="oscuro"]) .card.card .resultsLink {
-  color: var(--color-yellow);
-}
-
-:global([data-theme="oscuro"]) .card.card .resultsLink:hover,
-:global([data-theme="oscuro"]) .card.card .resultsLink:focus-visible {
-  color: var(--color-slate-dark);
-  background: var(--color-yellow);
+  background: transparent;;
 }
 
 /* Adaptación en pantallas medianas/tablets. */

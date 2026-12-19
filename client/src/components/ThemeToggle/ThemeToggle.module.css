@@ -240,6 +240,7 @@
   border: 0;
 }
 /* Variante solo píldora para el login: únicamente sol y luna clicables. */
+/* Variante solo píldora para el login: únicamente sol y luna clicables. */
 .soloPildora {
   display: inline-flex;
   align-items: center;
@@ -249,26 +250,64 @@
   border-radius: 999px;
   background: transparent;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.soloPildora:hover {
-  transform: scale(1.05);
 }
 
 .soloPildora:focus-visible {
   outline: 3px solid var(--color-focus-outline);
   outline-offset: 3px;
 }
-/* En modo claro la píldora toma el fucsia de la paleta (`--color-rose`). */
+
 .soloPildora .pill {
-  background: var(--color-rose);
-  border: 1.5px solid var(--color-white);
+  transform: scale(0.98);
+  transform-origin: center;
+  background: var(--theme-pill-color, var(--color-rose));
+  border: 1.5px solid var(--theme-pill-border, var(--color-white));
   box-shadow: 0 4px 12px var(--color-card-shadow);
 }
 
-/* En modo oscuro pasa a superficie oscura con borde fucsia. */
-:global([data-theme="oscuro"]) .soloPildora .pill {
-  background: var(--color-slate-dark);
-  border-color: var(--color-rose);
+/* Modo claro: círculo activo blanco, sol activo fucsia */
+.soloPildora .icono {
+  opacity: 1;
 }
+
+.soloPildora .icono img {
+  filter: none;
+}
+
+.soloPildora .icono.activo {
+  background-color: var(--color-white);
+  box-shadow: none;
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.soloPildora:hover .icono.activo {
+  transform: scale(1.02);
+}
+
+/* Sol activo en fucsia (si en tu JSX el sol es el primer hijo de .pill) */
+.soloPildora .pill > .icono.activo:first-child img {
+  filter: brightness(0) saturate(100%) invert(24%) sepia(89%) saturate(4200%) hue-rotate(322deg) brightness(96%) contrast(103%);
+}
+
+/* Modo oscuro: mantiene la inversión opuesta (círculo fucsia / ícono blanco) */
+:global([data-theme="oscuro"]) .soloPildora {
+  --theme-pill-color: var(--color-rose);
+  --theme-pill-border: var(--color-white);
+  --theme-pill-active: var(--color-rose);
+  --theme-pill-marker: var(--color-white);
+}
+
+:global([data-theme="oscuro"]) .soloPildora .pill {
+  border-color: var(--color-white);
+}
+
+:global([data-theme="oscuro"]) .soloPildora .icono.activo {
+  background-color: var(--theme-pill-active);
+  box-shadow: 0 0 0 2px var(--theme-pill-marker);
+}
+
+:global([data-theme="oscuro"]) .soloPildora .icono img {
+  filter: brightness(0) invert(1);
+} 

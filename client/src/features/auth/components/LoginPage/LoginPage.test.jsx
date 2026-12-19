@@ -30,22 +30,21 @@ function renderizar(api = apiFalsa(), props = {}) {
 }
 
 async function fillCredentials(user, { email, password }) {
-  await user.type(screen.getByLabelText('Email'), email);
+  await user.type(screen.getByLabelText('Correo electrónico'), email);
   await user.type(screen.getByLabelText('Contraseña'), password);
   await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 }
 
 describe('LoginPage', () => {
-  it('muestra la identidad del portal, el email de ejemplo y el enlace a resultados públicos', () => {
+  it('muestra la identidad del portal, las etiquetas visibles y solo el enlace de recuperación', () => {
     renderizar();
 
     expect(screen.getByRole('heading', { name: 'Portal de Usuarios' })).toBeInTheDocument();
-    expect(screen.getByText('Sistema oficial de votaciones')).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveAttribute('placeholder', 'Email@example.com');
-    expect(screen.getByRole('link', { name: 'Ver resultados Públicos Oficiales' })).toHaveAttribute(
-      'href',
-      '/resultados',
-    );
+    expect(screen.getByText('Acceso autorizado')).toBeInTheDocument();
+    expect(screen.getByText('Correo electrónico')).toBeInTheDocument();
+    expect(screen.getByText('Contraseña')).toBeInTheDocument();
+    expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('placeholder', 'Email@example.com');
+    expect(screen.queryByRole('link', { name: /resultados/i })).not.toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeInTheDocument();
   });
 
