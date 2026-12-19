@@ -249,26 +249,56 @@
   border-radius: 999px;
   background: transparent;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.soloPildora:hover {
-  transform: scale(1.05);
 }
 
 .soloPildora:focus-visible {
   outline: 3px solid var(--color-focus-outline);
   outline-offset: 3px;
 }
-/* En modo claro la píldora toma el fucsia de la paleta (`--color-rose`). */
+/* En modo claro la píldora usa azul y marca el icono activo en blanco. */
 .soloPildora .pill {
-  background: var(--color-rose);
-  border: 1.5px solid var(--color-white);
+  transform: scale(0.98);
+  transform-origin: center;
+  background: var(--theme-pill-color, var(--color-blue));
+  border: 1.5px solid var(--theme-pill-border, var(--color-white));
   box-shadow: 0 4px 12px var(--color-card-shadow);
 }
 
-/* En modo oscuro pasa a superficie oscura con borde fucsia. */
+.soloPildora .icono img {
+  filter: none;
+}
+
+.soloPildora .icono {
+  opacity: 1;
+}
+
+.soloPildora .icono.activo {
+  background: var(--theme-pill-active, var(--color-theme-pill-active));
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.soloPildora:hover .icono.activo {
+  transform: scale(1.02);
+}
+
+.soloPildora .activo {
+  box-shadow: 0 0 0 2px var(--theme-pill-marker, var(--color-white));
+}
+
+:global([data-theme="oscuro"]) .soloPildora {
+  --theme-pill-color: var(--color-rose);
+  --theme-pill-border: var(--color-white);
+  --theme-pill-active: color-mix(in srgb, var(--color-rose) 18%, transparent);
+  --theme-pill-marker: var(--color-white);
+}
+
 :global([data-theme="oscuro"]) .soloPildora .pill {
-  background: var(--color-slate-dark);
-  border-color: var(--color-rose);
+  border-color: var(--color-white);
+}
+:global([data-theme="oscuro"]) .soloPildora .icono img {
+  filter: brightness(0) invert(1);
+}
+
+:global([data-theme="oscuro"]) .soloPildora .activo {
+  box-shadow: 0 0 0 2px var(--color-white);
 }

@@ -33,10 +33,35 @@
   box-shadow: 0 24px 60px var(--color-card-shadow);
 }
 
+.cardPill,
+.cardRecovery {
+  width: min(440px, 100%);
+  padding: clamp(24px, 3vw, 34px);
+  border: 1px solid var(--color-glass-border);
+  border-radius: var(--radius-card);
+  background: var(--color-glass-card);
+  box-shadow:
+    0 24px 60px var(--color-card-shadow),
+    0 0 0 1px rgba(233, 30, 99, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.cardRecovery {
+  width: min(560px, 100%);
+  background: var(--color-recovery-card);
+}
+
 .isotipo {
   width: clamp(96px, 11vw, 124px);
   height: auto;
   margin: 0 auto 22px;
+}
+
+.recoveryDivider {
+  width: calc(100% + 2 * clamp(24px, 3vw, 34px));
+  height: 1px;
+  margin: 14px 0 18px calc(-1 * clamp(24px, 3vw, 34px));
+  background: var(--color-glass-border);
 }
 
 .title {
@@ -49,12 +74,44 @@
   text-wrap: balance;
 }
 
+.cardRecovery .title {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+}
+
 .description {
   margin: 14px 0 0;
   color: var(--color-ink);
   font-size: var(--font-size-md);
   line-height: 1.6;
   text-align: center;
+}
+
+.recoveryDescription {
+  width: 100%;
+  max-width: none;
+  margin: 14px auto 0;
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+  text-wrap: pretty;
+  text-align: center;
+}
+
+:global([data-theme="oscuro"]) .cardPill,
+:global([data-theme="oscuro"]) .cardRecovery {
+  background: var(--color-glass-card);
+  border: 1px solid var(--color-glass-border);
+  box-shadow: 0 24px 60px var(--color-card-shadow);
+}
+
+:global([data-theme="oscuro"]) .cardRecovery {
+  border-color: var(--color-white);
+}
+
+:global([data-theme="oscuro"]) .cardRecovery .recoveryDivider {
+  background: var(--color-white);
 }
 
 @media (max-width: 520px) {
@@ -66,6 +123,15 @@
   .card {
     margin: auto 0;
     padding: 32px 22px 36px;
+  }
+
+  .cardPill {
+    padding: 24px 16px 28px;
+  }
+
+  .cardRecovery .recoveryDivider {
+    width: calc(100% + 32px);
+    margin-left: -16px;
   }
 
   .isotipo {
