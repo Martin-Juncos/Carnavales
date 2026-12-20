@@ -3,7 +3,7 @@
  * Qué hace y cómo se estructura:
  *   1. Genera identificadores únicos (`useId`) para inputs y mensajes de error accesibles, y mantiene refs (`useRef`) para enfocar el primer campo con error.
  *   2. Gestiona el estado del formulario (`email`, `password`, `showPassword`, `errors`, `submitting`).
- *   3. Valida formato de email y presencia de contraseña en `handleSubmit`, consulta `authenticate` y dispara los callbacks (`onAuthenticated`, `onInvalidCredentials`, `onRecuperar`, `onVerResultados`).
+ *   3. Valida formato de email y presencia de contraseña en `handleSubmit`, consulta `authenticate` y dispara los callbacks (`onAuthenticated`, `onInvalidCredentials`, `onRecuperar`).
  *   4. Renderiza el emblema circular fucsia con silueta de persona ampliada, ambos inputs con el mismo tamaño, el botón de ojo dentro del input de contraseña y las acciones inferiores.
  * Depende de `auth.js`, `Button.jsx` y `LoginCard.module.css`.
  */
@@ -17,7 +17,6 @@ export function LoginCard({
   onAuthenticated,
   onInvalidCredentials,
   onRecuperar,
-  onVerResultados,
 }) {
   // IDs únicos para vincular labels, inputs y mensajes de error accesibles.
   const emailId = useId();
@@ -95,8 +94,8 @@ export function LoginCard({
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
         {/* Bloque del campo de correo electrónico. */}
         <div className={styles.field}>
-          <label htmlFor={emailId} className={styles.srOnly}>
-            Email
+          <label htmlFor={emailId} className={styles.label}>
+            Correo electrónico
           </label>
           <div className={styles.inputRow}>
             {/* Ícono decorativo de sobre a la izquierda del campo. */}
@@ -140,7 +139,7 @@ export function LoginCard({
 
         {/* Bloque del campo de contraseña con el botón de ojo dentro a la derecha. */}
         <div className={styles.field}>
-          <label htmlFor={passwordId} className={styles.srOnly}>
+          <label htmlFor={passwordId} className={styles.label}>
             Contraseña
           </label>
           <div className={styles.inputRow}>
@@ -227,23 +226,6 @@ export function LoginCard({
           }}
         >
           ¿Olvidaste tu contraseña?
-        </a>
-
-        {/* Enlace hacia resultados públicos oficiales. */}
-        <a
-          className={styles.resultsLink}
-          href="/resultados"
-          onClick={
-            onVerResultados
-              ? (evento) => {
-                  evento.preventDefault();
-                  onVerResultados();
-                }
-              : undefined
-          }
-        >
-          <span className={styles.trophy} aria-hidden="true">🏆</span>
-          <span>Ver resultados Públicos Oficiales</span>
         </a>
       </form>
     </section>

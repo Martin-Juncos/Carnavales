@@ -3,6 +3,7 @@
  * contraseña, código OTP y sesión. Depende de LoginCard, AccessCodeModal, ErrorModal y lib/auth.js.
  */
 import { useMemo, useState } from 'react';
+import selloMunicipio from '../../../../assets/icons/Goya_Municipio.png';
 import { ThemeToggle } from '../../../../components/ThemeToggle/ThemeToggle.jsx';
 import { BrandPanel } from '../BrandPanel/BrandPanel.jsx';
 import { FeatherBackground } from '../FeatherBackground/FeatherBackground.jsx';
@@ -39,7 +40,12 @@ export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
       className={styles.page}
     >
       <FeatherBackground />
-      <ThemeToggle variante="soloPildora" className={styles.themeToggle} />
+      <header className={styles.topBar}>
+        <span className={styles.selloMunicipio}>
+          <img src={selloMunicipio} alt="Sello institucional del Municipio de Goya" />
+        </span>
+        <ThemeToggle variante="soloPildora" className={styles.themeToggle} />
+      </header>
       <div className={styles.content}>
         <BrandPanel>
           <LoginCard

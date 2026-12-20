@@ -9,17 +9,41 @@
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: clamp(16px, 2.5vw, 32px);
+  padding: clamp(76px, 9vw, 104px) clamp(16px, 2.5vw, 32px) clamp(16px, 2.5vw, 32px);
   overflow: hidden;
   background: var(--color-app-background);
 }
 
-/* Selector flotante de tema: no interfiere con la tarjeta ni con las plumas. */
-.themeToggle {
+.topBar {
   position: fixed;
   z-index: 4;
   top: clamp(14px, 2vw, 24px);
   right: clamp(14px, 2vw, 24px);
+  left: clamp(14px, 2vw, 24px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.topBar > * {
+  pointer-events: auto;
+}
+
+.selloMunicipio {
+  display: inline-flex;
+  align-items: center;
+}
+
+.selloMunicipio img {
+  display: block;
+  width: auto;
+  height: 60px;
+  object-fit: contain;
+}
+
+.themeToggle {
+  position: static;
 }
 
 .content {
@@ -36,7 +60,7 @@
 
 @media (max-width: 860px) {
   .page {
-    padding: 20px 16px 32px;
+    padding: 76px 16px 32px;
   }
 
   .content {
