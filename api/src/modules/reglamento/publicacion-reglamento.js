@@ -297,17 +297,23 @@ export async function obtenerVistaPrevia(pool, { edicionId, versionId }) {
   const { rows } = await pool.query(
     `SELECT e.id AS especialidad_id, e.codigo AS especialidad_codigo, e.nombre AS especialidad_nombre,
             c.id AS comparsa_id, c.nombre AS comparsa_nombre,
-            o.id AS fila_id, o.sujeto_id, s.nombre AS sujeto_nombre, s.tipo_sujeto,
+            o.id AS fila_id, o.sujeto_id, COALESCE(p.nombre_completo, s.nombre) AS sujeto_nombre, s.tipo_sujeto,
             rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre, rv_padre.nombre AS rubro_padre_nombre,
             rv.evaluable, o.orden
        FROM fila_planilla o
        JOIN rubro_version rv ON rv.id = o.rubro_version_id
        LEFT JOIN rubro_version rv_padre ON rv_padre.id = rv.padre_id
        JOIN sujeto_evaluable s ON s.id = o.sujeto_id
+       LEFT JOIN participante p ON p.id = s.participante_id
        JOIN comparsa c ON c.id = s.comparsa_id
        JOIN especialidad e ON e.id = o.especialidad_id
+       LEFT JOIN orden_desfile_comparsa odc
+         ON odc.version_id = $1
+        AND odc.comparsa_id = c.id
+        AND odc.sujeto_id = o.sujeto_id
+        AND odc.rubro_version_id = o.rubro_version_id
       WHERE rv.version_id = $1 AND o.edicion_id = $2 AND NOT o.excluida
-      ORDER BY e.orden, c.nombre, rv.orden, o.orden`,
+      ORDER BY e.orden, c.nombre, COALESCE(CASE WHEN s.participante_id IS NOT NULL THEN MIN(odc.orden) OVER (PARTITION BY o.sujeto_id) ELSE odc.orden END, 2147483647), CASE WHEN s.participante_id IS NOT NULL THEN MIN(rv.orden) OVER (PARTITION BY o.sujeto_id) ELSE rv.orden END, CASE WHEN s.participante_id IS NOT NULL THEN MIN(o.orden) OVER (PARTITION BY o.sujeto_id) ELSE o.orden END, o.sujeto_id, COALESCE(odc.orden, 2147483647), rv.orden, o.orden`,
     [versionId, edicionId],
   );
 

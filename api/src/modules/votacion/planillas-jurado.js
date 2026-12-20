@@ -172,11 +172,17 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
     const comparsaIds = [...new Set(filas.rows.map((f) => f.comparsa_id))];
     const { rows: comparsasRows } = comparsaIds.length
       ? await client.query(
-          `SELECT id, nombre, logo_data_url, color_primario
-             FROM comparsa
-            WHERE id = ANY($1::uuid[])
-            ORDER BY nombre, id`,
-          [comparsaIds],
+          `SELECT c.id, c.nombre, c.logo_data_url, c.color_primario,
+                  ${versionId
+                    ? `EXISTS (
+                         SELECT 1 FROM orden_desfile_comparsa odc
+                          WHERE odc.version_id = $2 AND odc.comparsa_id = c.id
+                       ) AS orden_desfile_personalizado`
+                    : "false AS orden_desfile_personalizado"}
+             FROM comparsa c
+            WHERE c.id = ANY($1::uuid[])
+            ORDER BY c.nombre, c.id`,
+          versionId ? [comparsaIds, versionId] : [comparsaIds],
         )
       : { rows: [] };
     await client.query("COMMIT");
@@ -202,6 +208,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
       comparsas: comparsasRows.map((c) => ({
         id: c.id,
         nombre: c.nombre,
+        ...(c.orden_desfile_personalizado ? { ordenDesfilePersonalizado: true } : {}),
         ...(c.logo_data_url ? { logoDataUrl: c.logo_data_url } : {}),
         ...(c.color_primario ? { colorPrimario: c.color_primario } : {}),
       })),

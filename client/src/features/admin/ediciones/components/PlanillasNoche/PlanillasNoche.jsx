@@ -236,7 +236,9 @@ export function PlanillasNoche({ edicion, api, planillas }) {
                     {candidatas.map((fila) => (
                       <label key={fila.id} className="admin-casilla">
                         <input type="checkbox" name={`filaPlanilla_${fila.id}`} checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
-                        {fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ` : ""}{fila.rubroNombre} · {fila.comparsaNombre}
+                        {fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ` : ""}{fila.rubroNombre}
+                        {fila.sujetoNombre && fila.sujetoNombre !== fila.comparsaNombre ? ` · ${fila.sujetoNombre}` : ""}
+                        {` · ${fila.comparsaNombre}`}
                       </label>
                     ))}
                   </fieldset>

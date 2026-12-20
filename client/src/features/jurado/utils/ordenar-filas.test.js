@@ -26,4 +26,22 @@ describe("ordenarFilasPorParticipante", () => {
 
     expect(ordenarFilasPorParticipante(filas)).toEqual(filas);
   });
+
+  it("con soloPersonas agrupa filas PERSONA y respeta el orden separado de otros sujetos", () => {
+    const filas = [
+      { id: "aldana-t1", sujeto: { id: "aldana", tipo: "PERSONA" } },
+      { id: "comp-diseno", sujeto: { id: "comparsa", tipo: "COMPARSA" } },
+      { id: "carro", sujeto: { id: "carro-1", tipo: "CARRO" } },
+      { id: "aldana-t2", sujeto: { id: "aldana", tipo: "PERSONA" } },
+      { id: "comp-coreo", sujeto: { id: "comparsa", tipo: "COMPARSA" } },
+    ];
+
+    expect(ordenarFilasPorParticipante(filas, { soloPersonas: true }).map(({ id }) => id)).toEqual([
+      "aldana-t1",
+      "aldana-t2",
+      "comp-diseno",
+      "carro",
+      "comp-coreo",
+    ]);
+  });
 });

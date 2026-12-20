@@ -151,6 +151,9 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   const soloLectura = estadoActual === "CLOSED";
   const congelado = noches.some((n) => n.estado !== "DRAFT");
+  const nochesCompetitivas = noches.filter((n) => n.tipo === "COMPETENCIA");
+  const puedeEditarOrdenDesfile = !soloLectura
+    && (nochesCompetitivas.length === 0 || nochesCompetitivas.some((n) => n.estado === "DRAFT"));
   const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
     && versionActiva.estado !== "BORRADOR"
     && typeof api.crearVersionDesdePublicada === "function";
@@ -327,7 +330,8 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
       {pasoActivo === "comparsas" && (
         <PasoPadron key={versionActiva?.id} edicion={edicion} versionActiva={versionActiva}
-          api={api} especialidades={especialidades} soloLectura={soloLectura || congelado} />
+          api={api} especialidades={especialidades} soloLectura={soloLectura || congelado}
+          puedeEditarOrdenDesfile={puedeEditarOrdenDesfile} />
       )}
 
       {pasoActivo === "habilitacion" && (
