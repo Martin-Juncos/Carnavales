@@ -8,6 +8,7 @@ const desdeCandidatas = `
     JOIN rubro_version r ON r.id = f.rubro_version_id
     LEFT JOIN rubro_version rp ON rp.id = r.padre_id
     JOIN sujeto_evaluable s ON s.id = f.sujeto_id
+    LEFT JOIN participante p ON p.id = s.participante_id
     JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
     JOIN (
       SELECT ce.id AS comparsa_id,
@@ -20,12 +21,18 @@ const desdeCandidatas = `
          AND ope.comparsa_id = ce.id AND ope.estado = 'SCHEDULED'
        WHERE ce.edicion_id = $1 AND ce.activa
     ) op ON op.comparsa_id = c.id
+    LEFT JOIN orden_desfile_comparsa odc
+      ON odc.version_id = $2
+     AND odc.comparsa_id = c.id
+     AND odc.sujeto_id = f.sujeto_id
+     AND odc.rubro_version_id = f.rubro_version_id
    WHERE f.edicion_id = $1 AND r.version_id = $2
      AND f.especialidad_id = $4 AND s.activo AND NOT f.excluida`;
-const filasCandidatas = `SELECT f.id, f.rubro_version_id, op.orden_presentacion, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
+const filasCandidatas = `SELECT f.id, f.rubro_version_id, op.orden_presentacion, odc.orden AS orden_desfile, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
 // Mismas filas que filasCandidatas, con los nombres que muestra el panel.
 const detalleCandidatas = `SELECT f.id, r.nombre AS rubro_nombre, rp.nombre AS rubro_padre_nombre, c.nombre AS comparsa_nombre,
-  op.orden_presentacion, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
+  s.id AS sujeto_id, COALESCE(p.nombre_completo, s.nombre) AS sujeto_nombre, s.representacion AS sujeto_representacion,
+  op.orden_presentacion, odc.orden AS orden_desfile, r.orden AS orden_rubro, f.orden${desdeCandidatas}`;
 
 async function conContexto(pool, { edicionId, versionId, nocheId, especialidadId }, escribir, operacion) {
   const client = await pool.connect();
@@ -64,14 +71,16 @@ const seleccion = "edicion_id = $1 AND version_id = $2 AND noche_id = $3 AND esp
 export async function listarCandidatasPlanillaNoche(pool, contexto) {
   return conContexto(pool, contexto, false, async (client, claves) => {
     const { rows } = await client.query(
-      `${detalleCandidatas} ORDER BY op.orden_presentacion, r.orden, f.orden, f.id`, claves,
+      `${detalleCandidatas} ORDER BY op.orden_presentacion, COALESCE(CASE WHEN s.participante_id IS NOT NULL THEN MIN(odc.orden) OVER (PARTITION BY f.sujeto_id) ELSE odc.orden END, 2147483647), CASE WHEN s.participante_id IS NOT NULL THEN MIN(r.orden) OVER (PARTITION BY f.sujeto_id) ELSE r.orden END, CASE WHEN s.participante_id IS NOT NULL THEN MIN(f.orden) OVER (PARTITION BY f.sujeto_id) ELSE f.orden END, f.sujeto_id, COALESCE(odc.orden, 2147483647), r.orden, f.orden, f.id`, claves,
     );
     return {
-      items: rows.map(({ id, rubro_nombre, rubro_padre_nombre, comparsa_nombre }) => ({
+      items: rows.map(({ id, rubro_nombre, rubro_padre_nombre, comparsa_nombre, sujeto_id, sujeto_nombre }) => ({
         id,
         rubroNombre: rubro_nombre,
         rubroPadreNombre: rubro_padre_nombre ?? null,
         comparsaNombre: comparsa_nombre,
+        sujetoId: sujeto_id,
+        sujetoNombre: sujeto_nombre ?? null,
       })),
     };
   });
@@ -84,7 +93,7 @@ export async function consultarPlanillaNoche(pool, contexto) {
     if (!configurada && estado !== "DRAFT") return { configurada, filaIds: [] };
     const { rows } = await client.query(configurada
       ? `SELECT fila_id AS id FROM configuracion_planilla_noche_fila WHERE ${seleccion} ORDER BY orden`
-      : `${filasCandidatas} ORDER BY op.orden_presentacion, r.orden, f.orden, f.id`, claves);
+      : `${filasCandidatas} ORDER BY op.orden_presentacion, COALESCE(CASE WHEN s.participante_id IS NOT NULL THEN MIN(odc.orden) OVER (PARTITION BY f.sujeto_id) ELSE odc.orden END, 2147483647), CASE WHEN s.participante_id IS NOT NULL THEN MIN(r.orden) OVER (PARTITION BY f.sujeto_id) ELSE r.orden END, CASE WHEN s.participante_id IS NOT NULL THEN MIN(f.orden) OVER (PARTITION BY f.sujeto_id) ELSE f.orden END, f.sujeto_id, COALESCE(odc.orden, 2147483647), r.orden, f.orden, f.id`, claves);
     return { configurada, filaIds: rows.map(({ id }) => id) };
   });
 }

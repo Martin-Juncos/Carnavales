@@ -249,6 +249,14 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/candidaturas`, {
         metodo: "POST", cuerpo,
       }),
+    obtenerOrdenDesfileComparsa: (edicionId, versionId, comparsaId, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
+        metodo: "GET", cache: "no-store", signal,
+      }),
+    guardarOrdenDesfileComparsa: (edicionId, versionId, comparsaId, items) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
+        metodo: "PUT", cuerpo: { items },
+      }),
     listarPlanillaVersion: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/planilla`, {
         metodo: "GET", cache: "no-store", signal,

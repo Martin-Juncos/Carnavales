@@ -146,7 +146,13 @@ test("Etapa 4 (Operación en vivo) permite ordenar comparsas de una jornada DRAF
   fireEvent.click(await screen.findByRole("button", { name: "Orden de pasada de Primera noche" }));
   const secOrden = within(await screen.findByRole("region", { name: "Orden de pasada de Primera noche" }));
   expect(await secOrden.findByText(/1\. Aramí/)).toBeVisible();
-  fireEvent.click(secOrden.getByRole("button", { name: "Subir Aymará" }));
+  expect(secOrden.queryByRole("button", { name: /Subir / })).toBeNull();
+  expect(secOrden.queryByRole("button", { name: /Bajar / })).toBeNull();
+
+  const filas = secOrden.getAllByRole("listitem");
+  fireEvent.dragStart(filas[1]);
+  fireEvent.dragOver(filas[0]);
+  fireEvent.drop(filas[0]);
   expect(secOrden.getByText(/1\. Aymará/)).toBeVisible();
 
   fireEvent.click(secOrden.getByRole("button", { name: "Guardar orden" }));

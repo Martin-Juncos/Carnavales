@@ -574,6 +574,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         nombre: nombreComparsa,
         logoDataUrl: comparsaCatalogada?.logoDataUrl ?? filaActual.sujeto.comparsa.logoDataUrl ?? null,
         colorPrimario: comparsaCatalogada?.colorPrimario ?? filaActual.sujeto.comparsa.colorPrimario ?? null,
+        ordenDesfilePersonalizado: Boolean(comparsaCatalogada?.ordenDesfilePersonalizado),
         filas: [],
         conteoPorRubro: new Map(),
         requeridas: 0,
@@ -592,7 +593,9 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
     }
   }
   for (const grupo of comparsasOrdenadas) {
-    grupo.filas = ordenarFilasPorParticipante(grupo.filas);
+    grupo.filas = ordenarFilasPorParticipante(grupo.filas, {
+      soloPersonas: grupo.ordenDesfilePersonalizado,
+    });
   }
 
   const totalRequeridas = requeridas.size;

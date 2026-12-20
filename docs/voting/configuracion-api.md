@@ -342,7 +342,20 @@ también de las selecciones en borrador que la incluían.
 Para el panel de planillas por noche, dos rutas de lectura de apoyo:
 
 - `GET /api/admin/ediciones/:edicionId/versiones` devuelve `{ "items": [{ "id", "numero", "estado" }] }`, de la versión más nueva a la más antigua. Exige `ADMINISTRADOR`; una edición inexistente responde `404 edicion_inexistente`.
-- `GET /api/admin/ediciones/:edicionId/versiones/:versionId/noches/:nocheId/planilla/:especialidadId/candidatas` devuelve `{ "items": [{ "id", "rubroNombre", "rubroPadreNombre", "comparsaNombre" }] }` en orden de desfile. Lista las filas elegibles aunque ya haya una selección guardada; el `GET` de la planilla por noche no cambia su contrato. Usa los mismos códigos de error que esa ruta (`noche_inexistente`, `version_inexistente`, `especialidad_inexistente`).
+- `GET /api/admin/ediciones/:edicionId/versiones/:versionId/noches/:nocheId/planilla/:especialidadId/candidatas` devuelve `{ "items": [{ "id", "rubroNombre", "rubroPadreNombre", "comparsaNombre", "sujetoId", "sujetoNombre" }] }` en orden de desfile (primero `orden_presentacion` de comparsas y luego `orden_desfile_comparsa` cuando está configurado). Lista las filas elegibles aunque ya haya una selección guardada; el `GET` de la planilla por noche no cambia su contrato. Usa los mismos códigos de error que esa ruta (`noche_inexistente`, `version_inexistente`, `especialidad_inexistente`).
+
+## Orden de desfile por comparsa
+
+Implementación: `api/src/modules/reglamento/orden-desfile.js`, `api/src/modules/reglamento/admin-planilla.routes.js` y migración `0057`.
+Permite definir por comparsa y versión de reglamento la secuencia real en la que pasan los pares `(sujetoId, rubroId)` (por ejemplo, distintos rubros o elementos en diferente posición por comparsa). Los rubros de una misma `PERSONA` siempre se mantienen agrupados contiguamente en su posición de pasada (tanto en el orden por defecto como al normalizar un `PUT`), mientras que distintas personas y los demás sujetos (`COMPARSA`, `CARRO`, `BATERIA`, etc.) pueden ordenarse de forma independiente. Ese orden se proyecta a todas las especialidades evaluadoras y a las jornadas competitivas en `DRAFT`.
+
+| Método | Ruta | Qué hace |
+| --- | --- | --- |
+| `GET` | `/:edicionId/versiones/:versionId/comparsas/:comparsaId/orden-desfile` | Lista los pares `(sujetoId, rubroId)` activos de la comparsa en la versión con su orden actual, `personalizado`, `editable` y especialidades evaluadoras. |
+| `PUT` | `/:edicionId/versiones/:versionId/comparsas/:comparsaId/orden-desfile` | Reemplaza el orden completo `{ "items": [{ "sujetoId", "rubroId" }] }`, propaga atómicamente el reordenamiento a las selecciones ya guardadas de jornadas competitivas en `DRAFT`, audita la operación y devuelve `nochesActualizadas`. |
+
+- **Congelamiento por noche:** toda jornada que ya salió de `DRAFT` (`OPEN`, `CLOSED` o `SUSPENDED`) mantiene intacto su orden en `configuracion_planilla_noche_fila`. La edición sigue habilitada mientras la edición no esté cerrada ni retirada y exista al menos una jornada competitiva en `DRAFT` (o ninguna creada aún).
+- **Códigos de error:** `400 orden_desfile_invalido` (formato inválido o pares repetidos), `404` (`edicion_inexistente`, `version_inexistente`, `comparsa_inexistente`), `409 orden_desfile_congelado` (todas las jornadas competitivas salieron de `DRAFT`), `409 orden_desfile_fuera_de_contexto` (elementos ajenos/excluidos), `409 orden_desfile_incompleto` (faltan pares activos de la comparsa), `409 edicion_cerrada` / `edicion_retirada`.
 
 ## Apertura de noche
 

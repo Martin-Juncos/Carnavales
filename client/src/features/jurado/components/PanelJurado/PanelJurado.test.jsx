@@ -1226,3 +1226,57 @@ test("normaliza prefijos redundantes de representación y muestra siempre Repres
   expect(screen.getByText("Representa: La reina del Nilo.")).toBeVisible();
   expect(screen.getByText((_, node) => node?.tagName === "DIV" && node.textContent === "Representa: Los gladiadores\nen el Imperio Romano.")).toBeVisible();
 });
+
+test("con ordenDesfilePersonalizado agrupa rubros de la misma PERSONA y respeta el orden separado de otros sujetos", async () => {
+  const conOrdenPersonalizado = {
+    ...planilla,
+    comparsas: [{ id: "c-ita", nombre: "Itá Verá", ordenDesfilePersonalizado: true }],
+    filas: [
+      {
+        id: "f-t1",
+        evaluable: true,
+        rubro: { id: "r-t1", nombre: "Reina 1er Traje" },
+        sujeto: { id: "s-reina", tipo: "PERSONA", nombre: "Aldana Centurión", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-diseno",
+        evaluable: true,
+        rubro: { id: "r-dis", nombre: "Diseño e Interpretación" },
+        sujeto: { id: "s-comp", tipo: "COMPARSA", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-carro",
+        evaluable: true,
+        rubro: { id: "r-car", nombre: "Carro Alegórico" },
+        sujeto: { id: "s-car", tipo: "CARRO", nombre: "Carro 1", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-t2",
+        evaluable: true,
+        rubro: { id: "r-t2", nombre: "Reina 2do Traje" },
+        sujeto: { id: "s-reina", tipo: "PERSONA", nombre: "Aldana Centurión", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-coreo",
+        evaluable: true,
+        rubro: { id: "r-cor", nombre: "Coreografía" },
+        sujeto: { id: "s-comp", tipo: "COMPARSA", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+    ],
+  };
+  entorno(conOrdenPersonalizado).montar();
+  await abrir();
+
+  expect(await screen.findByText("Reina 1er Traje")).toBeVisible();
+  const botonesResumen = screen.getAllByRole("button", { name: /Reina|Diseño|Carro|Coreografía/ });
+  const etiquetas = botonesResumen
+    .map((b) => b.textContent)
+    .filter((t) => /Reina 1er Traje|Reina 2do Traje|Diseño e Interpretación|Carro Alegórico|Coreografía/.test(t));
+  const idx = (texto) => etiquetas.findIndex((t) => t.includes(texto));
+  // PERSONA (Aldana) queda junta aunque haya venido separada en la planilla
+  expect(idx("Reina 1er Traje")).toBeLessThan(idx("Reina 2do Traje"));
+  expect(idx("Reina 2do Traje")).toBeLessThan(idx("Diseño e Interpretación"));
+  // Sujetos no PERSONA (COMPARSA/CARRO) conservan su orden separado personalizado
+  expect(idx("Diseño e Interpretación")).toBeLessThan(idx("Carro Alegórico"));
+  expect(idx("Carro Alegórico")).toBeLessThan(idx("Coreografía"));
+});

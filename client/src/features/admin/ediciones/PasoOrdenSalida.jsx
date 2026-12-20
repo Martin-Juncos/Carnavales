@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
+import { moverElemento } from "../../../shared/utils/reordenar-lista.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 export function PasoOrdenSalida({
@@ -21,6 +22,9 @@ export function PasoOrdenSalida({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
+  const [arrastrandoIdx, setArrastrandoIdx] = useState(null);
+  const [destinoIdx, setDestinoIdx] = useState(null);
+  const [anuncioOrden, setAnuncioOrden] = useState("");
 
   // Solo la lista de comparsas se refresca sola, para ofrecer las que agregue otro administrador.
   // El orden que se está editando nunca se pisa: se relee al cambiar de noche o al guardar.
@@ -73,14 +77,28 @@ export function PasoOrdenSalida({
   const mapaComparsas = new Map(comparsas.map((c) => [c.id, c]));
   const disponibles = comparsas.filter((c) => !(ordenIds ?? []).includes(c.id));
 
-  function mover(indice, delta) {
-    setOrdenIds((prev) => {
-      const siguiente = [...prev];
-      const destino = indice + delta;
-      if (destino < 0 || destino >= siguiente.length) return prev;
-      [siguiente[indice], siguiente[destino]] = [siguiente[destino], siguiente[indice]];
-      return siguiente;
-    });
+  function moverAPosicion(desde, hasta, nombre) {
+    if (desde === null || hasta === null || desde === hasta) return;
+    setOrdenIds((prev) => moverElemento(prev, desde, hasta));
+    if (nombre) {
+      setAnuncioOrden(`${nombre} pasó a la posición ${hasta + 1}.`);
+    }
+  }
+
+  function manejarTeclaOrden(evento, idx, nombre) {
+    if (!editable || guardando) return;
+    if (evento.key === "ArrowUp" && idx > 0) {
+      evento.preventDefault();
+      moverAPosicion(idx, idx - 1, nombre);
+    } else if (evento.key === "ArrowDown" && idx < (ordenIds?.length ?? 0) - 1) {
+      evento.preventDefault();
+      moverAPosicion(idx, idx + 1, nombre);
+    }
+  }
+
+  function limpiarArrastre() {
+    setArrastrandoIdx(null);
+    setDestinoIdx(null);
   }
 
   function quitar(id) {
@@ -176,53 +194,100 @@ export function PasoOrdenSalida({
                     : "Todavía no hay comparsas programadas para esta jornada. Agregalas abajo en su orden de pasada."}
                 </p>
               ) : (
-                <ol className={styles.ordenList}>
-                  {ordenIds.map((comparsaId, idx) => {
-                    const comparsa = mapaComparsas.get(comparsaId);
-                    const nombre = comparsa?.nombre ?? comparsaId;
-                    return (
-                      <li key={comparsaId} className={styles.ordenRow}>
-                        <div className={styles.ordenRowIdentity}>
-                          <span className={styles.ordenPos} aria-hidden="true">{idx + 1}</span>
-                          {esLogoDataUrlSeguro(comparsa?.logoDataUrl) && (
-                            <img src={comparsa.logoDataUrl} alt="" className={styles.ordenMiniLogo} />
-                          )}
-                          <span className={styles.ordenNombre}>
-                            {idx + 1}. {nombre}
-                          </span>
-                        </div>
-                        {editable && (
-                          <div className={styles.inlineActions}>
-                            <button
-                              type="button"
-                              aria-label={`Subir ${nombre}`}
-                              disabled={idx === 0 || guardando}
-                              onClick={() => mover(idx, -1)}
-                            >
-                              Subir
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Bajar ${nombre}`}
-                              disabled={idx === ordenIds.length - 1 || guardando}
-                              onClick={() => mover(idx, 1)}
-                            >
-                              Bajar
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Quitar ${nombre}`}
-                              disabled={guardando}
-                              onClick={() => quitar(comparsaId)}
-                            >
-                              Quitar
-                            </button>
+                <>
+                  {editable && ordenIds.length > 1 && (
+                    <p className={styles.itemMeta}>Arrastrá las comparsas para definir el orden de pasada.</p>
+                  )}
+                  <p className={styles.srOnly} aria-live="polite">{anuncioOrden}</p>
+                  <ol className={styles.ordenList}>
+                    {ordenIds.map((comparsaId, idx) => {
+                      const comparsa = mapaComparsas.get(comparsaId);
+                      const nombre = comparsa?.nombre ?? comparsaId;
+                      const puedeArrastrar = editable && !guardando;
+                      const arrastrando = arrastrandoIdx === idx;
+                      const sobreDestino = destinoIdx === idx && arrastrandoIdx !== null && arrastrandoIdx !== idx;
+                      return (
+                        <li
+                          key={comparsaId}
+                          draggable={puedeArrastrar}
+                          onDragStart={(e) => {
+                            if (!puedeArrastrar) return;
+                            setArrastrandoIdx(idx);
+                            setDestinoIdx(idx);
+                            if (e.dataTransfer) {
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", String(idx));
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            if (!puedeArrastrar) return;
+                            e.preventDefault();
+                            if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                            if (destinoIdx !== idx) setDestinoIdx(idx);
+                          }}
+                          onDrop={(e) => {
+                            if (!puedeArrastrar) return;
+                            e.preventDefault();
+                            const bruto = e.dataTransfer?.getData("text/plain");
+                            const origen = arrastrandoIdx ?? (bruto !== undefined && bruto !== "" ? Number(bruto) : null);
+                            if (Number.isInteger(origen)) {
+                              const compOrigen = mapaComparsas.get(ordenIds[origen]);
+                              moverAPosicion(origen, idx, compOrigen?.nombre ?? ordenIds[origen]);
+                            }
+                            limpiarArrastre();
+                          }}
+                          onDragEnd={limpiarArrastre}
+                          className={[
+                            styles.ordenRow,
+                            puedeArrastrar ? styles.ordenRowDraggable : "",
+                            arrastrando ? styles.ordenRowDragging : "",
+                            sobreDestino ? styles.ordenRowDropTarget : "",
+                          ].filter(Boolean).join(" ")}
+                        >
+                          <div className={styles.ordenRowIdentity}>
+                            {puedeArrastrar && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                className={styles.dragHandle}
+                                aria-label={`Reordenar ${nombre} (posición ${idx + 1} de ${ordenIds.length})`}
+                                onKeyDown={(e) => manejarTeclaOrden(e, idx, nombre)}
+                              >
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                  <circle cx="5.5" cy="3.5" r="1.3" />
+                                  <circle cx="10.5" cy="3.5" r="1.3" />
+                                  <circle cx="5.5" cy="8" r="1.3" />
+                                  <circle cx="10.5" cy="8" r="1.3" />
+                                  <circle cx="5.5" cy="12.5" r="1.3" />
+                                  <circle cx="10.5" cy="12.5" r="1.3" />
+                                </svg>
+                              </span>
+                            )}
+                            <span className={styles.ordenPos} aria-hidden="true">{idx + 1}</span>
+                            {esLogoDataUrlSeguro(comparsa?.logoDataUrl) && (
+                              <img src={comparsa.logoDataUrl} alt="" className={styles.ordenMiniLogo} />
+                            )}
+                            <span className={styles.ordenNombre}>
+                              {idx + 1}. {nombre}
+                            </span>
                           </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
+                          {editable && (
+                            <div className={styles.inlineActions}>
+                              <button
+                                type="button"
+                                aria-label={`Quitar ${nombre}`}
+                                disabled={guardando}
+                                onClick={() => quitar(comparsaId)}
+                              >
+                                Quitar
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
               )}
 
               {editable && disponibles.length > 0 && (

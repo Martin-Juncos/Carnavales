@@ -4,6 +4,7 @@ import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
 import { PasoParticipacion } from "./PasoParticipacion.jsx";
+import { OrdenDesfileComparsa } from "./OrdenDesfileComparsa.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 import { IdentidadPareja } from "./IdentidadPareja.jsx";
 import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
@@ -40,7 +41,7 @@ function cupoDeRubro(rubro) {
 }
 
 // Personas y parejas comparten la asignación explícita de rubros.
-export function PasoPadron({ edicion, versionActiva, api, soloLectura, especialidades = [] }) {
+export function PasoPadron({ edicion, versionActiva, api, soloLectura, especialidades = [], puedeEditarOrdenDesfile }) {
   const [menu, setMenu] = useState(null);
 
   const [comparsas, setComparsas] = useState(null);
@@ -48,6 +49,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
   const [filasPlanilla, setFilasPlanilla] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [comparsaActivaId, setComparsaActivaId] = useState(null);
+  const [comparsaOrdenDesfileId, setComparsaOrdenDesfileId] = useState(null);
   const [formularioComparsa, setFormularioComparsa] = useState(false);
   const [comparsaAEditar, setComparsaAEditar] = useState(null);
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
@@ -63,11 +65,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
 
   const versionId = versionActiva?.id ?? null;
   const editableBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
+  const ordenDesfileEditable = puedeEditarOrdenDesfile ?? !soloLectura;
   // Comparsas, integrantes y sujetos se vuelven a pedir solos (cambios de otro administrador);
   // en pausa mientras se guarda o se confirma algo, para no pisar la operación en curso.
   const { pulso } = useActualizacionEnVivo({
     pausado:
       guardando
+      || comparsaOrdenDesfileId !== null
       || comparsaAEditar !== null
       || comparsaAEliminar !== null
       || asignacionAQuitar !== null
@@ -75,6 +79,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       || participanteAEditar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
+  const comparsaOrdenDesfile = (comparsas ?? []).find((c) => c.id === comparsaOrdenDesfileId && c.activa !== false) ?? null;
   const padres = new Set(todosLosRubros.map((r) => r.padreId).filter(Boolean));
   const rubrosPorId = new Map(todosLosRubros.map((r) => [r.id, r]));
   const reina = todosLosRubros.find((r) => r.reinaInfantil);
@@ -668,6 +673,17 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                         onClick={() => { setMensaje(null); setComparsaActivaId(comparsa.id); }}>
                         Participantes <span aria-hidden="true">→</span>
                       </button>}
+                      {comparsa.activa !== false && versionId && typeof api.obtenerOrdenDesfileComparsa === "function" && (
+                        <button
+                          type="button"
+                          className={styles.botonSecundario}
+                          aria-label={`Orden de desfile de ${comparsa.nombre}`}
+                          aria-haspopup="dialog"
+                          onClick={() => { setMensaje(null); setComparsaOrdenDesfileId(comparsa.id); }}
+                        >
+                          Orden de desfile
+                        </button>
+                      )}
                       {!soloLectura && (api.actualizarComparsa || api.eliminarComparsa) && (
                       <div className={styles.opciones}
                         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
@@ -771,6 +787,19 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
           )
         )}
       </section>
+
+      {comparsaOrdenDesfile && (
+        <OrdenDesfileComparsa
+          edicion={edicion}
+          versionActiva={versionActiva}
+          comparsa={comparsaOrdenDesfile}
+          especialidades={especialidades}
+          api={api}
+          editable={ordenDesfileEditable}
+          alCerrar={() => setComparsaOrdenDesfileId(null)}
+          alGuardar={() => setRecargaPlanilla((n) => n + 1)}
+        />
+      )}
 
       {comparsaAEditar && (
         <EditarComparsaModal

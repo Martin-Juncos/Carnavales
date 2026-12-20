@@ -168,6 +168,24 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
       );
     }
 
+    const { rows: ordenesDesfile } = await client.query(
+      `SELECT comparsa_id, sujeto_id, rubro_version_id, orden
+         FROM orden_desfile_comparsa
+        WHERE edicion_id = $1 AND version_id = $2
+        ORDER BY comparsa_id, orden`,
+      [edicionId, fuente.id],
+    );
+    for (const item of ordenesDesfile) {
+      const rubroDestino = rubroIds.get(item.rubro_version_id);
+      if (!rubroDestino) continue;
+      await client.query(
+        `INSERT INTO orden_desfile_comparsa
+           (edicion_id, version_id, comparsa_id, sujeto_id, rubro_version_id, orden)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [edicionId, nueva.id, item.comparsa_id, item.sujeto_id, rubroDestino, item.orden],
+      );
+    }
+
     await registrarAuditoria(client, {
       actorId,
       edicionId,

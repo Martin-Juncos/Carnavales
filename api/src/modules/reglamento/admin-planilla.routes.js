@@ -17,6 +17,10 @@ import {
   guardarPlanillaNoche,
   listarCandidatasPlanillaNoche,
 } from "./planillas-noche.js";
+import {
+  guardarOrdenDesfileComparsa,
+  listarOrdenDesfileComparsa,
+} from "./orden-desfile.js";
 import { crearVersionDesde } from "./versiones-edicion.js";
 
 // Traduce los códigos de la planilla a estados HTTP. Los no listados responden 400.
@@ -51,6 +55,10 @@ const estadosDeError = {
   noche_abierta: 409,
   edicion_cerrada: 409,
   edicion_retirada: 409,
+  orden_desfile_invalido: 400,
+  orden_desfile_congelado: 409,
+  orden_desfile_fuera_de_contexto: 409,
+  orden_desfile_incompleto: 409,
 };
 
 function responderError(response, error, next) {
@@ -133,6 +141,22 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
       ...parametros(request),
       comparsaId: request.params.comparsaId,
       datos: request.body,
+    }));
+  }));
+
+  router.get(`${base}/comparsas/:comparsaId/orden-desfile`, ruta(async (request, response) => {
+    response.status(200).json(await listarOrdenDesfileComparsa(pool, {
+      edicionId: request.params.edicionId,
+      versionId: request.params.versionId,
+      comparsaId: request.params.comparsaId,
+    }));
+  }));
+
+  router.put(`${base}/comparsas/:comparsaId/orden-desfile`, json, ruta(async (request, response) => {
+    response.status(200).json(await guardarOrdenDesfileComparsa(pool, {
+      ...parametros(request),
+      comparsaId: request.params.comparsaId,
+      items: request.body?.items,
     }));
   }));
 
