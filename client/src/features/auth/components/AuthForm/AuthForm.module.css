@@ -18,6 +18,200 @@
   width: 100%;
 }
 
+.formRecovery,
+.recoveryDark {
+  --auth-accent: var(--color-rose);
+  --recovery-button-bg: var(--color-blue);
+  --recovery-success: var(--color-blue);
+}
+
+:global([data-theme="oscuro"]) .formRecovery,
+:global([data-theme="oscuro"]) .recoveryDark {
+  --recovery-button-bg: var(--color-rose);
+  --recovery-success: var(--color-rose);
+}
+
+.formRecovery {
+  row-gap: 8px;
+}
+
+.formRecovery :global([role='alert']) {
+  color: var(--color-coral);
+  text-align: center;
+}
+
+.formRecovery input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1.5px solid #848a96;
+  border-radius: 4px;
+  background: var(--color-white);
+  color: var(--color-black);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+
+.formRecovery input::placeholder {
+  color: #5f6673;
+  opacity: 1;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+}
+
+.formRecovery input[aria-invalid='true'],
+:global([data-theme='oscuro']) .formRecovery input[aria-invalid='true'] {
+  border-color: var(--color-coral);
+}
+
+.formRecovery input[data-valid='true']:focus {
+  box-shadow: 0 0 0 3px var(--color-blue-focus-ring);
+}
+
+:global([data-theme='oscuro']) .formRecovery input[data-valid='true']:focus {
+  box-shadow: 0 0 0 3px var(--color-field-focus-ring);
+}
+
+.submitCarnaval {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: min(260px, 100%);
+  min-height: 40px;
+  justify-self: center;
+  padding: 0 16px;
+  border: 1px solid var(--recovery-button-bg);
+  border-radius: 10px;
+  background: var(--recovery-button-bg);
+  box-shadow:
+    0 10px 24px rgba(30, 33, 40, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--recovery-button-bg) 20%, transparent);
+  color: var(--color-white);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-shadow: none;
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.formRecovery .submitCarnaval {
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  margin-top: 20px;
+  margin-bottom: 16px;
+  border: 0;
+  border-radius: 4px;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+
+.formRecovery .submitCarnaval,
+.recoveryDark .submitCarnaval {
+  font-family: "BAGDHAN", var(--font-sans);
+}
+
+:global([data-theme="oscuro"]) .formRecovery .submitCarnaval {
+  background: var(--color-rose);
+  border-color: var(--color-rose);
+  color: var(--color-white);
+  text-shadow: none;
+}
+
+:global([data-theme="oscuro"]) .recoveryDark .submitCarnaval {
+  color: var(--color-white);
+  text-shadow: none;
+}
+
+.submitCarnaval::after {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% -40%;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-20deg) translateX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.submitCarnaval:hover:not(:disabled):not([aria-disabled='true']),
+.submitCarnaval:focus-visible:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 28px rgba(30, 33, 40, 0.24),
+    0 0 0 1px color-mix(in srgb, var(--recovery-button-bg) 40%, transparent);
+  filter: saturate(1.04) brightness(1.02);
+}
+
+.submitCarnaval:hover:not(:disabled):not([aria-disabled='true'])::after,
+.submitCarnaval:focus-visible:not(:disabled):not([aria-disabled='true'])::after {
+  opacity: 1;
+  animation: recovery-sheen 850ms var(--ease-out);
+}
+
+.submitCarnaval:active:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(0);
+  box-shadow:
+    0 6px 14px rgba(30, 33, 40, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--recovery-button-bg) 32%, transparent);
+}
+
+.submitCarnaval:focus-visible {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 4px;
+}
+
+@keyframes recovery-sheen {
+  from {
+    transform: skewX(-20deg) translateX(0);
+  }
+
+  to {
+    transform: skewX(-20deg) translateX(420%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submitCarnaval,
+  .submitCarnaval::after {
+    transition: none;
+    animation: none !important;
+  }
+
+  .submitCarnaval:hover:not(:disabled):not([aria-disabled='true']),
+  .submitCarnaval:focus-visible:not(:disabled):not([aria-disabled='true']),
+  .submitCarnaval:active:not(:disabled):not([aria-disabled='true']) {
+    transform: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .formRecovery .submitCarnaval {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+
+.formRecovery .submitCarnaval:hover:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(1.02);
+}
+
+.formRecovery .submitCarnaval:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .formRecovery .submitCarnaval:hover:not(:disabled):not([aria-disabled='true']),
+  .formRecovery .submitCarnaval:active:not(:disabled):not([aria-disabled='true']) {
+    transform: none;
+  }
+}
+
 .alert {
   margin: 0;
   padding: 14px 16px;
@@ -91,6 +285,124 @@
   border-radius: 4px;
 }
 
+.recoveryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--font-size-link);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.recoveryLink:hover {
+  color: var(--color-blue-muted);
+  text-decoration-thickness: 2px;
+  transform: none;
+}
+
+.recoveryLink:active {
+  color: var(--color-blue);
+  transform: none;
+}
+
+.recoveryLink:focus-visible {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.recoveryDark .recoveryLink,
+:global([data-theme="oscuro"]) .formRecovery .recoveryLink {
+  color: var(--color-white);
+}
+
+.recoveryDark .recoveryLink:hover,
+.recoveryDark .recoveryLink:active,
+:global([data-theme="oscuro"]) .formRecovery .recoveryLink:hover,
+:global([data-theme="oscuro"]) .formRecovery .recoveryLink:active {
+  color: var(--color-rose);
+}
+
+.recoveryBackLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-blue);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transform-origin: center;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink {
+  color: var(--color-white);
+}
+
+.recoveryBackLink:hover,
+.recoveryBackLink:focus-visible,
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink:hover,
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink:focus-visible {
+  color: var(--color-white);
+  background: var(--recovery-button-bg);
+  text-decoration: none;
+  transform: scale(1.04);
+}
+
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink:hover,
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink:focus-visible {
+  color: var(--color-black);
+}
+
+.recoveryBackLink:focus-visible,
+:global([data-theme="oscuro"]) .formRecovery .recoveryBackLink:focus-visible {
+  outline: 2px solid var(--color-focus-outline);
+  outline-offset: 3px;
+}
+
+.recoveryDark .recoveryBackLink {
+  color: #ffd3e4;
+}
+
+.recoveryDark .recoveryBackLink:hover,
+.recoveryDark .recoveryBackLink:focus-visible {
+  color: var(--color-white);
+  background: var(--recovery-button-bg);
+}
+
+.recoveryDark .successTitle {
+  color: var(--color-ink);
+}
+
+.recoveryDark .successText {
+  color: var(--color-ink);
+}
+
+.recoveryDark .successIcon {
+  border-color: var(--recovery-success);
+  background: color-mix(in srgb, var(--recovery-success) 16%, transparent);
+  color: var(--recovery-success);
+}
+
 .verifying {
   margin: 24px 0 0;
   color: var(--color-admin-muted);
@@ -110,4 +422,92 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
   text-align: center;
+}
+
+:global([data-theme="oscuro"]) .formRecovery input {
+  border-color: #848a96;
+  background: var(--color-white);
+  color: var(--color-black);
+}
+
+:global([data-theme="oscuro"]) .formRecovery input::placeholder {
+  color: #5f6673;
+}
+
+:global([data-theme="oscuro"]) .formRecovery input:hover:not([aria-invalid='true']) {
+  border-color: var(--color-rose);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-rose) 18%, transparent);
+}
+
+:global([data-theme="oscuro"]) .formRecovery input:focus,
+:global([data-theme="oscuro"]) .formRecovery input:focus-visible,
+:global([data-theme="oscuro"]) .formRecovery input:active {
+  border-color: var(--color-rose);
+  background: var(--color-white);
+  color: var(--color-black);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-rose) 28%, transparent),
+    0 0 12px color-mix(in srgb, var(--color-rose) 42%, transparent);
+}
+
+:global([data-theme="oscuro"]) .formRecovery input:focus::placeholder,
+:global([data-theme="oscuro"]) .formRecovery input:focus-visible::placeholder,
+:global([data-theme="oscuro"]) .formRecovery input:active::placeholder {
+  color: #5f6673;
+}
+
+.formRecovery input:focus:not([aria-invalid='true']):not([data-valid='true']),
+:global([data-theme="oscuro"]) .formRecovery input:focus:not([aria-invalid='true']):not([data-valid='true']) {
+  box-shadow: 0 0 0 3px var(--color-blue-focus-ring);
+}
+
+:global([data-theme="oscuro"]) .formRecovery input:focus:not([aria-invalid='true']):not([data-valid='true']),
+:global([data-theme="oscuro"]) .formRecovery input:focus-visible:not([aria-invalid='true']):not([data-valid='true']),
+:global([data-theme="oscuro"]) .formRecovery input:active:not([aria-invalid='true']):not([data-valid='true']) {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-rose) 28%, transparent),
+    0 0 12px color-mix(in srgb, var(--color-rose) 42%, transparent);
+}
+
+.formRecovery input[aria-invalid='true']:focus,
+:global([data-theme="oscuro"]) .formRecovery input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px var(--color-coral-focus-ring);
+}
+
+.formRecovery input[data-valid='true'] {
+  border-color: var(--color-blue);
+}
+
+:global([data-theme="oscuro"]) .formRecovery input[data-valid='true'] {
+  border-color: var(--color-rose);
+}
+
+:global([data-theme="oscuro"]) .formRecovery label {
+  color: var(--color-ink);
+}
+
+/* Borde degradado limitado al botón Enviar instrucciones. */
+.formRecovery .submitCarnaval {
+  background: var(--color-blue);
+  color: var(--color-white);
+  border: 0;
+  box-shadow: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.formRecovery .submitCarnaval::before,
+.formRecovery .submitCarnaval::after {
+  content: none;
+  display: none;
+}
+
+.formRecovery .submitCarnaval:hover:not(:disabled):not([aria-disabled='true']) {
+  box-shadow: none;
+  filter: none;
+}
+
+.formRecovery .submitCarnaval:active:not(:disabled):not([aria-disabled='true']) {
+  box-shadow: none;
+  filter: none;
 }

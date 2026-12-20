@@ -240,7 +240,6 @@
   border: 0;
 }
 /* Variante solo píldora para el login: únicamente sol y luna clicables. */
-/* Variante solo píldora para el login: únicamente sol y luna clicables. */
 .soloPildora {
   display: inline-flex;
   align-items: center;
@@ -310,4 +309,4 @@
 
 :global([data-theme="oscuro"]) .soloPildora .icono img {
   filter: brightness(0) invert(1);
-} 
+}

@@ -31,6 +31,7 @@ export function AuthField({
   value,
   onChange,
   error,
+  valid = false,
   hint,
   autoComplete,
   name,
@@ -67,6 +68,7 @@ export function AuthField({
           disabled={disabled}
           spellCheck={esContrasena ? undefined : false}
           aria-invalid={error ? 'true' : undefined}
+          data-valid={valid && !error ? 'true' : undefined}
           aria-describedby={descritoPor}
         />
         {esContrasena && (
