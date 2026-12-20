@@ -39,13 +39,14 @@ describe('LoginPage', () => {
   it('muestra la identidad del portal, las etiquetas visibles y solo el enlace de recuperación', () => {
     renderizar();
 
-    expect(screen.getByRole('heading', { name: 'Portal de Usuarios' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sistema Oficial de Votaciones' })).toBeInTheDocument();
     expect(screen.getByText('Acceso autorizado')).toBeInTheDocument();
-    expect(screen.getByText('Correo electrónico')).toBeInTheDocument();
-    expect(screen.getByText('Contraseña')).toBeInTheDocument();
+    expect(screen.getByLabelText('Correo electrónico')).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
     expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('placeholder', 'Email@example.com');
     expect(screen.queryByRole('link', { name: /resultados/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('switch')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /modo/i })).toBeInTheDocument();
   });
 
   it('valida el formato del email sin abrir ningún modal ni llamar a la API', async () => {
