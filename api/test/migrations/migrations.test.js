@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { readFile, readdir, mkdtemp, copyFile, rm } from "node:fs/promises";
+import { readFile, readdir, mkdtemp, copyFile, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -136,6 +136,44 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
 
     const segunda = await migrate(pool, migrationsDirectory);
     assert.deepEqual(segunda, [], "una segunda ejecución no debe aplicar nada");
+  });
+});
+
+test("ejecuciones concurrentes aplican cada migración una sola vez", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    const directory = await mkdtemp(join(tmpdir(), "carnavales-migrate-concurrent-"));
+    try {
+      const filename = "0001-concurrente.sql";
+      await writeFile(join(directory, filename),
+        "CREATE TABLE marca_migracion (valor integer NOT NULL); INSERT INTO marca_migracion VALUES (1); SELECT pg_sleep(0.05);");
+      const resultados = await Promise.all([migrate(pool, directory), migrate(pool, directory)]);
+      assert.deepEqual(resultados.flat().sort(), [filename]);
+      assert.equal((await pool.query("SELECT valor FROM marca_migracion")).rowCount, 1);
+      assert.deepEqual((await pool.query("SELECT nombre_archivo FROM migracion")).rows, [
+        { nombre_archivo: filename },
+      ]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+test("migración fallida revierte sus cambios y puede aplicarse al corregir el archivo", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    const directory = await mkdtemp(join(tmpdir(), "carnavales-migrate-restart-"));
+    const filename = "0001-reintentable.sql";
+    try {
+      const path = join(directory, filename);
+      await writeFile(path, "CREATE TABLE marca_migracion (valor integer NOT NULL); SELECT 1 / 0;");
+      await assert.rejects(migrate(pool, directory), { message: `Migration ${filename} failed.` });
+      assert.equal((await pool.query("SELECT to_regclass('marca_migracion') AS tabla")).rows[0].tabla, null);
+      assert.deepEqual((await pool.query("SELECT nombre_archivo FROM migracion")).rows, []);
+      await writeFile(path, "CREATE TABLE marca_migracion (valor integer NOT NULL); INSERT INTO marca_migracion VALUES (7);");
+      assert.deepEqual(await migrate(pool, directory), [filename]);
+      assert.deepEqual((await pool.query("SELECT valor FROM marca_migracion")).rows, [{ valor: 7 }]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
 
