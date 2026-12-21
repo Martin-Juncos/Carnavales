@@ -383,8 +383,8 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
     throw new ErrorConfiguracion("especialidades_invalidas", "Las especialidades deben enviarse como lista.");
   }
   const ids = especialidadIds.map((id) => (typeof id === "string" ? id.trim() : ""));
-  if (ids.some((id) => id === "")) {
-    throw new ErrorConfiguracion("especialidades_invalidas", "Cada especialidad debe ser un identificador.");
+  if (ids.some((id) => !patronUuid.test(id))) {
+    throw new ErrorConfiguracion("especialidades_invalidas", "Cada especialidad debe ser un identificador válido.");
   }
   if (new Set(ids).size !== ids.length) {
     throw new ErrorConfiguracion("especialidades_duplicadas", "Una especialidad aparece más de una vez.");
@@ -452,8 +452,8 @@ export async function reordenarRubros(pool, { edicionId, versionId, actorId, ite
     rubroId: typeof item?.rubroId === "string" ? item.rubroId.trim() : "",
     orden: entero(item?.orden, "orden_invalido", "El orden debe ser un entero positivo."),
   }));
-  if (normalizados.some((item) => item.rubroId === "")) {
-    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita un rubro.");
+  if (normalizados.some((item) => !patronUuid.test(item.rubroId))) {
+    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita un rubro válido.");
   }
   if (new Set(normalizados.map((item) => item.rubroId)).size !== normalizados.length) {
     throw new ErrorConfiguracion("rubros_duplicados", "Un rubro aparece más de una vez en el orden.");

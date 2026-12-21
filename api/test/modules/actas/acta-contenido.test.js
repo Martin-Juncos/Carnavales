@@ -286,3 +286,13 @@ test("derivarPremiosDeSnapshot falla cerrado ante un triple empate multi-puesto 
     /Empate multi-puesto sin resolver/,
   );
 });
+
+test("generarPdf normaliza comillas tipográficas y espacios duros sin convertirlos en ?", async () => {
+  const entrada = datos();
+  entrada.snapshot.comparsas[0].comparsa.nombre = "“Los\u202fRebeldes”… ‘Goya’";
+  const pdf = await generarPdf(construirContenidoActa(entrada));
+  assert.ok(Buffer.isBuffer(pdf));
+  assert.equal(pdf.subarray(0, 5).toString("latin1"), "%PDF-");
+  const doc = await PDFDocument.load(pdf);
+  assert.ok(doc.getPageCount() >= 1);
+});

@@ -312,6 +312,20 @@ test("reordenar rechaza rubros ajenos, posiciones repetidas y versiones publicad
       });
       assert.equal(repetidas.cuerpo.error, "rubros_duplicados");
 
+      const uuidInvalido = await pedir(base, ruta, {
+        metodo: "PUT",
+        cuerpo: { items: [{ rubroId: "no-es-uuid", orden: 1 }] },
+      });
+      assert.equal(uuidInvalido.status, 400);
+      assert.equal(uuidInvalido.cuerpo.error, "orden_invalido");
+
+      const espInvalida = await pedir(base, `${rutaRubros}/${rubro.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: ["no-es-uuid"] },
+      });
+      assert.equal(espInvalida.status, 400);
+      assert.equal(espInvalida.cuerpo.error, "especialidades_invalidas");
+
       const posicionRepetida = await pedir(base, ruta, {
         metodo: "PUT",
         cuerpo: {

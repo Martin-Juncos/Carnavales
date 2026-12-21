@@ -408,3 +408,29 @@ test("crearLlamador aborta peticiones colgadas al vencer timeoutMs", async () =>
 
   await assert.rejects(() => llamar("/api/jurado/contextos"), { name: "AbortError" });
 });
+
+test("descargarDocumentoComisario envía un AbortSignal activo y limpia el timeout al responder", async () => {
+  let recibioSignal = false;
+  let signalRef = null;
+  const api = crearClienteApi(async (_ruta, opciones) => {
+    recibioSignal = opciones.signal instanceof AbortSignal;
+    signalRef = opciones.signal;
+    return new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "content-disposition": 'attachment; filename="doc.pdf"' },
+    });
+  });
+  const res = await api.descargarDocumentoComisario("n-1", "d-1");
+  assert.equal(res.ok, true);
+  assert.equal(res.cuerpo.nombreArchivo, "doc.pdf");
+  assert.equal(recibioSignal, true);
+  assert.equal(signalRef.aborted, false);
+
+  const { crearSenalConTimeout } = await import("../../src/shared/api/http.js");
+  const s = crearSenalConTimeout(undefined, 15);
+  await new Promise((resolve) => {
+    s.signal.addEventListener("abort", resolve, { once: true });
+  });
+  assert.equal(s.signal.aborted, true);
+  s.limpiar();
+});

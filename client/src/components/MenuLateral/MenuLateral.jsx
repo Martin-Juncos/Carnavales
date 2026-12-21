@@ -153,9 +153,14 @@ export function MenuLateral({
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      const otroModalActivo = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
+        .find((el) => el !== drawer);
+      if (!otroModalActivo) {
+        document.body.style.overflow = previousOverflow;
+      }
       const destino = origenFocoRef.current;
       origenFocoRef.current = null;
+      if (otroModalActivo?.contains(document.activeElement)) return;
       if (destino && destino.isConnected && destino !== document.body) {
         destino.focus();
       } else {

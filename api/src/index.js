@@ -21,6 +21,10 @@ export async function startServer({ env = process.env, logger = console } = {}) 
     await pool.query("SELECT 1");
     // Proveedor de correo: con Gmail se crea el transporte SMTP; con consola no hace falta.
     const correo = loadEmailConfig(env);
+    const habilitarRateLimit = env.NODE_ENV === "production" || env.DISABLE_RATE_LIMIT !== "true";
+    if (!habilitarRateLimit) {
+      logger.warn?.("Rate limiting deshabilitado por DISABLE_RATE_LIMIT=true.");
+    }
     const transporte = correo.provider === "gmail" ? crearTransporteGmail(correo) : undefined;
     const enviarRecuperacionCorreo = crearEnviadorRecuperacion({ provider: correo.provider, nodeEnv: env.NODE_ENV, logger, transporte, remitente: correo.remitente });
     // Better Auth con el envío de códigos OTP según EMAIL_PROVIDER.
@@ -38,6 +42,8 @@ export async function startServer({ env = process.env, logger = console } = {}) 
         }),
       sendOTP: crearEnviadorOtp({ provider: correo.provider, nodeEnv: env.NODE_ENV, logger, transporte, remitente: correo.remitente }),
       maximoOtpPorIp: otpLimitConfig.maximoPorIp,
+      habilitarRateLimit,
+      recuperacionAsincrona: true,
     });
     // Envío de enlaces de invitación según EMAIL_PROVIDER.
     const enviarInvitacion = crearEnviadorInvitacion({
@@ -59,6 +65,7 @@ export async function startServer({ env = process.env, logger = console } = {}) 
         baseUrl: authConfig.baseUrl,
         clienteDir: existsSync(join(clienteCompilado, "index.html")) ? clienteCompilado : undefined,
         trustProxy: config.trustProxy,
+        limitarPeticiones: habilitarRateLimit,
       }),
     );
     server.keepAliveTimeout = 5_000;

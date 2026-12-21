@@ -11,6 +11,7 @@ import {
 } from "./documentos.js";
 import { uuid } from "./operacion.js";
 import { requerirAlgunRol } from "../../http/autorizacion.js";
+import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import { ErrorDominio } from "../../shared/errores.js";
 
 const jornada = `n.id, n.nombre, n.estado, json_build_object('id', e.id, 'nombre', e.nombre) AS edicion`;
@@ -40,13 +41,22 @@ function responder(accion) {
   };
 }
 
-export function crearRutasComisario({ pool, obtenerSesion }) {
+export function crearRutasComisario({ pool, obtenerSesion, limitarPeticiones = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
   router.use(requerirAlgunRol({ pool, obtenerSesion, codigos: ["COMISARIO"] }));
+  const limiteDocumentos = crearMiddlewareLimite({
+    pool,
+    prefijo: "comisario-docs",
+    ventanaSegundos: 60,
+    maximo: 30,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
+  const leerJson = json({ limit: "32kb" });
 
   router.get("/noches", async (req, res) => {
     const { rows } = await pool.query(
@@ -85,7 +95,7 @@ export function crearRutasComisario({ pool, obtenerSesion }) {
     if (!detalle) return res.status(404).json({ error: "pasada_no_disponible" });
     res.json(detalle);
   });
-  router.post(ruta, json(), async (req, res) => {
+  router.post(ruta, leerJson, async (req, res) => {
     const { status, cuerpo } = await registrarMarca(pool, req.usuario.id, req.params, req.body);
     res.status(status).json(cuerpo);
   });
@@ -97,7 +107,7 @@ export function crearRutasComisario({ pool, obtenerSesion }) {
     res.status(status).json(cuerpo);
   }
   router.get(controles, atender);
-  router.post(controles, json(), atender);
+  router.post(controles, leerJson, atender);
 
   // Documentos: planilla de control por pasada e informe nocturno.
   const documentosPasada = "/noches/:nocheId/pasadas/:pasadaId/documentos";
@@ -106,11 +116,11 @@ export function crearRutasComisario({ pool, obtenerSesion }) {
 
   router.get(documentosPasada, responder((req) =>
     consultarDocumentos(pool, req.usuario.id, { nocheId: req.params.nocheId, pasadaId: req.params.pasadaId })));
-  router.post(documentosPasada, json(), responder((req) =>
+  router.post(documentosPasada, limiteDocumentos, leerJson, responder((req) =>
     emitirDocumento(pool, req.usuario.id, { nocheId: req.params.nocheId, pasadaId: req.params.pasadaId }, req.body)));
   router.get(documentosNoche, responder((req) =>
     consultarDocumentos(pool, req.usuario.id, { nocheId: req.params.nocheId })));
-  router.post(documentosNoche, json(), responder((req) =>
+  router.post(documentosNoche, limiteDocumentos, leerJson, responder((req) =>
     emitirDocumento(pool, req.usuario.id, { nocheId: req.params.nocheId }, req.body)));
 
   router.get(`${documento}/descargar`, async (req, res, next) => {
@@ -135,7 +145,7 @@ export function crearRutasComisario({ pool, obtenerSesion }) {
     verificarDocumento(pool, req.usuario.id, req.params)));
   router.get(documento, responder((req) =>
     consultarDocumento(pool, req.usuario.id, req.params)));
-  router.post(`${documento}/firmas`, json(), responder((req) =>
+  router.post(`${documento}/firmas`, leerJson, responder((req) =>
     registrarFirma(pool, req.usuario.id, req.params, req.body)));
   return router;
 }

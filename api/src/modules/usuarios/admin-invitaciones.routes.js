@@ -1,5 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
+import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import {
   crearInvitacion,
   listarInvitaciones,
@@ -20,12 +21,20 @@ function responderEntrega(response, { id, entrega, correo }) {
 }
 
 // Rutas de administración de invitaciones. Todas exigen un administrador en cada petición.
-export function crearRutasAdminInvitaciones({ pool, obtenerSesion, appUrl, enviar }) {
+export function crearRutasAdminInvitaciones({ pool, obtenerSesion, appUrl, enviar, limitarPeticiones = false }) {
   const router = express.Router();
   // Antes de cada ruta: verifica sesión y rol ADMINISTRADOR.
   router.use(requerirAdministrador({ pool, obtenerSesion }));
+  const limiteInvitaciones = crearMiddlewareLimite({
+    pool,
+    prefijo: "admin-invitaciones",
+    ventanaSegundos: 60,
+    maximo: 30,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
   // Lee el cuerpo de la petición como JSON.
-  router.use(express.json());
+  router.use(express.json({ limit: "4kb" }));
 
   // GET / — listado paginado de invitaciones, con filtros opcionales por estado y correo.
   router.get("/", async (request, response, next) => {
@@ -44,7 +53,7 @@ export function crearRutasAdminInvitaciones({ pool, obtenerSesion, appUrl, envia
   });
 
   // POST / — crea una invitación para un correo con un rol inicial y envía el enlace.
-  router.post("/", async (request, response, next) => {
+  router.post("/", limiteInvitaciones, async (request, response, next) => {
     try {
       const resultado = await crearInvitacion(pool, {
         correo: request.body?.correo,
@@ -54,14 +63,14 @@ export function crearRutasAdminInvitaciones({ pool, obtenerSesion, appUrl, envia
         appUrl,
         enviar,
       });
-      responderEntrega(response, { ...resultado, correo: request.body.correo.trim().toLowerCase() });
+      responderEntrega(response, resultado);
     } catch (error) {
       next(error);
     }
   });
 
   // POST /:id/reenviar — invalida el enlace anterior y emite uno nuevo con 72 horas de vigencia.
-  router.post("/:id/reenviar", async (request, response, next) => {
+  router.post("/:id/reenviar", limiteInvitaciones, async (request, response, next) => {
     try {
       const resultado = await reenviarInvitacion(pool, {
         id: request.params.id,

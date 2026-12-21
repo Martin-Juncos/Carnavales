@@ -46,7 +46,7 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     }
     const { rows } = await pool.query(
       `SELECT r.id, r.nombre FROM rubro_version r JOIN edicion e ON e.id = r.edicion_id
-        WHERE r.version_id = $1 AND r.edicion_id = $2 AND e.anio = 2027
+        WHERE r.version_id = $1 AND r.edicion_id = $2 AND e.anio >= 2027
           AND r.padre_id IS NULL AND r.modalidad_calculo IS NULL ORDER BY r.orden`,
       [versionId, edicionId],
     );

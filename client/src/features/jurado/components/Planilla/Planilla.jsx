@@ -1128,7 +1128,8 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           dialogLabel="Confirmar votación"
           tone="vote"
           icon="star"
-          onClose={() => setVotoPendiente(null)}
+          closeDisabled={escribiendo}
+          onClose={() => { if (!escribiendo) setVotoPendiente(null); }}
         >
           <div className={styles.modalBody}>
             <div className={styles.voteSummaryBox}>
@@ -1197,7 +1198,14 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
 
       {/* Modal de cierre definitivo (sin subtotales: solo ícono de completo) */}
       {revisar ? (
-        <Modal title="Cierre definitivo de planilla" tone="warning" icon="alert" onClose={() => setRevisar(false)} showCloseButton>
+        <Modal
+          title="Cierre definitivo de planilla"
+          tone="warning"
+          icon="alert"
+          closeDisabled={escribiendo}
+          onClose={() => { if (!escribiendo) setRevisar(false); }}
+          showCloseButton
+        >
           <div className={styles.modalBody}>
             <p className={styles.modalWarningText}>
               Si confirmás, ya no vas a poder editar los puntajes. Quedará pendiente hasta que el servidor confirme la recepción.
@@ -1242,7 +1250,14 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
 
       {/* Modal de traspaso a suplente */}
       {prepararTraspaso ? (
-        <Modal title="Preparar traspaso a suplente" tone="warning" icon="swap" onClose={() => setPrepararTraspaso(false)} showCloseButton>
+        <Modal
+          title="Preparar traspaso a suplente"
+          tone="warning"
+          icon="swap"
+          closeDisabled={escribiendo}
+          onClose={() => { if (!escribiendo) setPrepararTraspaso(false); }}
+          showCloseButton
+        >
           <div className={styles.modalBody}>
             <p className={styles.modalWarningText}>
               Si bloqueás el borrador, ya no vas a poder editarlo ni confirmar la planilla desde este dispositivo.

@@ -7,10 +7,51 @@ function ipDePeticion(request) {
 }
 
 /**
+ * Elimina filas expiradas de `limite_envio_otp` para evitar crecimiento ilimitado.
+ */
+export async function purgarLimitesExpirados(pool, { maxAntiguedadSegundos = 7200, ahora = new Date() } = {}) {
+  const corte = new Date(ahora.getTime() - maxAntiguedadSegundos * 1000);
+  const { rowCount } = await pool.query(
+    `DELETE FROM limite_envio_otp
+      WHERE (ventana_inicio IS NOT NULL AND ventana_inicio < $1)
+         OR (ventana_inicio IS NULL AND ultimo_envio IS NOT NULL AND ultimo_envio < $1)`,
+    [corte],
+  );
+  return rowCount ?? 0;
+}
+
+/**
+ * Consulta si una clave de cuenta ya alcanzó el máximo de intentos fallidos dentro de la ventana,
+ * sin consumir un nuevo cupo.
+ */
+export async function consultarBloqueoCuenta(pool, { clave, ventanaSegundos, maximo, ahora = new Date() }) {
+  const { rows: [fila] } = await pool.query(
+    "SELECT ventana_inicio, envios FROM limite_envio_otp WHERE clave = $1",
+    [clave],
+  );
+  if (!fila?.ventana_inicio) return { bloqueado: false, retryAfter: null };
+  const expiraMs = fila.ventana_inicio.getTime() + ventanaSegundos * 1000;
+  if (expiraMs <= ahora.getTime() || fila.envios < maximo) {
+    return { bloqueado: false, retryAfter: null };
+  }
+  return {
+    bloqueado: true,
+    retryAfter: Math.max(1, Math.ceil((expiraMs - ahora.getTime()) / 1000)),
+  };
+}
+
+export async function limpiarLimite(pool, clave) {
+  await pool.query("DELETE FROM limite_envio_otp WHERE clave = $1", [clave]);
+}
+
+/**
  * Consume un cupo dentro de una ventana deslizante fija en PostgreSQL.
  * Devuelve `{ permitido: true, retryAfter: null }` o `{ permitido: false, retryAfter }`.
  */
 export async function consumirLimite(pool, { clave, ventanaSegundos, maximo, ahora = new Date() }) {
+  if (Math.random() < 0.02) {
+    void purgarLimitesExpirados(pool, { ahora }).catch(() => {});
+  }
   const { rowCount } = await pool.query(
     `INSERT INTO limite_envio_otp (clave, ventana_inicio, envios)
           VALUES ($1, $2, 1)

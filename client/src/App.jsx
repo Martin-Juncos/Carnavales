@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AceptarInvitacion } from "./features/auth/components/AceptarInvitacion/AceptarInvitacion.jsx";
 import { crearClienteApi } from "./shared/api/cliente-api.js";
 import {
+  limpiarSnapshotsSincronizados,
   olvidarAcceso,
   recuperarAcceso,
   tienePendientesComisario,
@@ -9,10 +10,12 @@ import {
 import {
   cacheOfflinePorDefecto,
   guardarPlanillaLocal as almacenamientoJurado,
+  limpiarCacheOfflineUsuario,
   olvidarAccesoJurado,
   recuperarAccesoJurado,
   tienePlanillasPendientes,
 } from "./features/jurado/utils/planilla-local.js";
+import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary.jsx";
 import { RecuperarContrasena } from "./features/auth/components/RecuperarContrasena/RecuperarContrasena.jsx";
 import { RestablecerContrasena } from "./features/auth/components/RestablecerContrasena/RestablecerContrasena.jsx";
 import { SelectorRol } from "./components/SelectorRol/SelectorRol.jsx";
@@ -189,6 +192,11 @@ export function App({
 
   // Cierra la sesión en el servidor y descarta el rol activo, aunque la petición falle.
   async function ejecutarCerrarSesion() {
+    const idPrevio = usuario?.id ?? recuperada?.usuarioId ?? recuperadoJurado?.usuarioId ?? null;
+    if (idPrevio) {
+      limpiarSnapshotsSincronizados(idPrevio);
+      void limpiarCacheOfflineUsuario(idPrevio);
+    }
     olvidarAcceso();
     olvidarAccesoJurado();
     recuperar(null);
@@ -293,10 +301,10 @@ export function App({
   if (recuperada) {
     return (
       <>
-        <Pantalla><Suspense fallback={<p role="status">Recuperando jornada…</p>}>
+        <Pantalla><ErrorBoundary><Suspense fallback={<p role="status">Recuperando jornada…</p>}>
           <PanelComisario api={api} usuarioId={recuperada.usuarioId} nombre="Cuenta del dispositivo"
             recuperada={recuperada} onCerrarSesion={solicitarCerrarSesion} />
-        </Suspense></Pantalla>
+        </Suspense></ErrorBoundary></Pantalla>
         {modalCierreConPendientes}
       </>
     );
@@ -304,7 +312,7 @@ export function App({
   if (recuperadoJurado) {
     return (
       <>
-        <Pantalla><Suspense fallback={<p role="status">Recuperando planilla…</p>}>
+        <Pantalla><ErrorBoundary><Suspense fallback={<p role="status">Recuperando planilla…</p>}>
           <PanelJurado
             key={recuperadoJurado.usuarioId}
             api={api}
@@ -315,7 +323,7 @@ export function App({
             onCerrarSesion={solicitarCerrarSesion}
             onReautenticar={ejecutarCerrarSesion}
           />
-        </Suspense></Pantalla>
+        </Suspense></ErrorBoundary></Pantalla>
         {modalCierreConPendientes}
       </>
     );
@@ -441,46 +449,52 @@ function Panel({
   }
   if (rolActivo === "ADMINISTRADOR") {
     return (
-      <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <PanelAdministracion
-          api={api}
-          nombre={usuario.name || usuario.email}
-          onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
-          onCerrarSesion={onCerrarSesion}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Cargando panel…</p>}>
+          <PanelAdministracion
+            api={api}
+            nombre={usuario.name || usuario.email}
+            onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
+            onCerrarSesion={onCerrarSesion}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
   if (rolActivo === "JURADO") {
     return (
-      <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <PanelJurado
-          key={usuario.id}
-          api={api}
-          juradoId={usuario.id}
-          guardar={guardarPlanillaLocal}
-          cacheOffline={cacheOffline}
-          nombre={usuario.name || usuario.email}
-          onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
-          onCerrarSesion={onCerrarSesion}
-          onReautenticar={onReautenticar}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Cargando panel…</p>}>
+          <PanelJurado
+            key={usuario.id}
+            api={api}
+            juradoId={usuario.id}
+            guardar={guardarPlanillaLocal}
+            cacheOffline={cacheOffline}
+            nombre={usuario.name || usuario.email}
+            onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
+            onCerrarSesion={onCerrarSesion}
+            onReautenticar={onReautenticar}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
   if (rolActivo === "COMISARIO" || rolActivo === "ESCRIBANO") {
     const Panel = rolActivo === "COMISARIO" ? PanelComisario : PanelEscribano;
     return (
-      <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <Panel
-          key={usuario.id}
-          api={api}
-          usuarioId={usuario.id}
-          nombre={usuario.name || usuario.email}
-          onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
-          onCerrarSesion={onCerrarSesion}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<p role="status">Cargando panel…</p>}>
+          <Panel
+            key={usuario.id}
+            api={api}
+            usuarioId={usuario.id}
+            nombre={usuario.name || usuario.email}
+            onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
+            onCerrarSesion={onCerrarSesion}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
   return (

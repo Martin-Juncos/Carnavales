@@ -84,22 +84,12 @@ export function PanelInvitaciones({ api, activo = true }) {
     }
   }
 
-  async function invitar(evento) {
+  function invitar(evento) {
     evento.preventDefault();
     if (enviando) return;
-    setEnviando(true);
-    try {
-      const resultado = await api.crearInvitacion(nuevoCorreo.trim(), nuevoRol);
-      informarEntrega(resultado);
-      if (resultado.ok || resultado.status === 502) {
-        setNuevoCorreo("");
-        setRecargar((n) => n + 1);
-      }
-    } catch {
-      setMensaje("No se pudo enviar la invitación. Revisá la conexión.");
-    } finally {
-      setEnviando(false);
-    }
+    const correoLimpio = nuevoCorreo.trim();
+    if (!correoLimpio) return;
+    setConfirmacion({ tipo: "invitar", correo: correoLimpio, rol: nuevoRol });
   }
 
   async function confirmarOperacion() {
@@ -107,13 +97,21 @@ export function PanelInvitaciones({ api, activo = true }) {
     const { tipo, invitacion } = confirmacion;
     setEnviando(true);
     try {
-      if (tipo === "reenviar") {
+      if (tipo === "invitar") {
+        const resultado = await api.crearInvitacion(confirmacion.correo, confirmacion.rol);
+        informarEntrega(resultado);
+        if (resultado.ok || resultado.status === 502) {
+          setNuevoCorreo("");
+          setRecargar((n) => n + 1);
+        }
+      } else if (tipo === "reenviar") {
         informarEntrega(await api.reenviarInvitacion(invitacion.id));
+        setRecargar((n) => n + 1);
       } else if (tipo === "revocar") {
         const resultado = await api.revocarInvitacion(invitacion.id);
         setMensaje(resultado.ok ? "Invitación revocada." : mensajeDeError(resultado));
+        setRecargar((n) => n + 1);
       }
-      setRecargar((n) => n + 1);
     } catch {
       setMensaje("No se pudo completar la operación. Revisá la conexión.");
     } finally {
@@ -287,7 +285,13 @@ export function PanelInvitaciones({ api, activo = true }) {
       )}
       {confirmacion && (
         <Modal
-          title={confirmacion.tipo === "reenviar" ? "Reenviar invitación" : "Revocar invitación"}
+          title={
+            confirmacion.tipo === "invitar"
+              ? "Enviar invitación"
+              : confirmacion.tipo === "reenviar"
+                ? "Reenviar invitación"
+                : "Revocar invitación"
+          }
           tone={confirmacion.tipo === "revocar" ? "danger" : "warning"}
           closeDisabled={enviando}
           initialFocusRef={cancelarRef}
@@ -309,12 +313,21 @@ export function PanelInvitaciones({ api, activo = true }) {
                 disabled={enviando}
                 onClick={confirmarOperacion}
               >
-                {confirmacion.tipo === "reenviar" ? "Confirmar reenvío" : "Confirmar revocación"}
+                {confirmacion.tipo === "invitar"
+                  ? "Confirmar envío"
+                  : confirmacion.tipo === "reenviar"
+                    ? "Confirmar reenvío"
+                    : "Confirmar revocación"}
               </button>
             </>
           )}
         >
-          {confirmacion.tipo === "reenviar" ? (
+          {confirmacion.tipo === "invitar" ? (
+            <p>
+              Se enviará una invitación por correo a <strong>{confirmacion.correo}</strong> con el rol inicial{" "}
+              <strong>{roles.find((r) => r.codigo === confirmacion.rol)?.etiqueta ?? confirmacion.rol}</strong>.
+            </p>
+          ) : confirmacion.tipo === "reenviar" ? (
             <p>
               Se invalidará el enlace anterior y se enviará uno nuevo por 72 horas a{" "}
               <strong>{confirmacion.invitacion.correo}</strong>.

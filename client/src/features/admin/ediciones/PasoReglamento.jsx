@@ -349,7 +349,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const sinEspecialidad = ordenados.filter(
     (r) => !padresConHijos.has(r.id) && (r.especialidadIds ?? []).length === 0,
   ).length;
-  const sinModalidad = edicion.anio === 2027 && editable
+  const sinModalidad = edicion.anio >= 2027 && editable
     ? ordenados.filter((r) => !r.padreId && !r.modalidadCalculo).length : 0;
 
   async function crearCategoria(evento) {
@@ -413,7 +413,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       orden,
       tipoSujeto: datos.tipoSujeto,
       tipoRubro: datos.tipoRubro || null,
-      ...(edicion.anio === 2027
+      ...(edicion.anio >= 2027
         ? calculoDelRubro(datos, { esInfantil })
         : (esInfantil ? { sumaAComparsa: false } : {})),
       evaluable: true,
@@ -633,7 +633,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 <span className={styles.resumenAlerta}>{" · "}{sinModalidad} sin modalidad de cálculo</span>
               )}
             </p>
-            {edicion.anio === 2027 && (
+            {edicion.anio >= 2027 && (
               <p className={styles.campoAyuda}>
                 Las noches suspendidas no cuentan. Se evalúan todos los carros alegóricos y solo suma el mejor acumulado de cada comparsa. La Carroza de Reina suma aparte. Los demás fijos con varios sujetos por comparsa bloquean el cálculo.
               </p>
@@ -715,7 +715,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           <div className={styles.grupos}>
             {grupos.map((grupo) => (
               <GrupoRubros
-                es2027={edicion.anio === 2027}
+                es2027={edicion.anio >= 2027}
                 key={grupo.clave}
                 grupo={grupo}
                 todosLosRubros={ordenados}
@@ -842,7 +842,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       )}
       {rubroAEditar && (
         <EditarRubroModal
-          es2027={edicion.anio === 2027}
+          es2027={edicion.anio >= 2027}
           rubro={rubroAEditar}
           todosLosRubros={ordenados}
           tieneHijos={padresConHijos.has(rubroAEditar.id)}

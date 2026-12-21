@@ -154,14 +154,14 @@ test("acota reintentos, conserva versiones independientes y permite reintentar m
   const pasada = incidente();
   vi.useFakeTimers();
   try {
-    api.registrarControl.mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error());
+    for (let i = 0; i < 6; i += 1) api.registrarControl.mockRejectedValueOnce(Error());
     local.registrar("items", null, general);
     local.registrar("items", "p", pasada);
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(api.registrarControl).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(api.registrarControl).toHaveBeenCalledTimes(6);
     local.reintentar();
     await vi.advanceTimersByTimeAsync(1);
-    expect(api.registrarControl.mock.calls.slice(3)).toEqual([["n", null, general], ["n", "p", pasada]]);
+    expect(api.registrarControl.mock.calls.slice(6)).toEqual([["n", null, general], ["n", "p", pasada]]);
     expect(local.leer().copia.cola).toHaveLength(0);
   } finally { local.cerrar(); vi.useRealTimers(); }
 });

@@ -410,7 +410,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                   <div>
                     <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
                     <p className={styles.stageDesc}>
-                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {evento?.anio === 2027 && "Luego abrí el escrutinio en Resultados y publicación."}
+                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {evento?.anio >= 2027 && "Luego abrí el escrutinio en Resultados y publicación."}
                     </p>
                   </div>
                 </div>
@@ -848,7 +848,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }
             >
               <p>
                 Vas a cerrar definitivamente la votación completa de <strong>{edicion.nombre} ({edicion.anio})</strong>.
-                Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio === 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
+                Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio >= 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
               </p>
               <AvisosInformes avisos={estado?.avisosInformes} />
             </Modal>

@@ -836,6 +836,7 @@ test("actas excluyen penalizaciones de noches no puntuables, serializan operatio
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx1.edicionId, escribano]);
 
     await abrirEscrutinio(pool, { edicionId: ctx1.edicionId, actorId: escribano });
+    await abrirEscrutinio(pool, { edicionId: ctx2.edicionId, actorId: escribano });
     const calculo1 = await crearSnapshot(pool, ctx1);
     const calculo2 = await crearSnapshot(pool, ctx2);
 

@@ -86,7 +86,11 @@ export async function guardarPlanillaLocal(clave, actualizar) {
       let siguiente;
       let fallo;
       tx.oncomplete = () => resolve(siguiente);
+      tx.onerror = () => reject(fallo ?? tx.error ?? new Error("Error al guardar en el dispositivo"));
       tx.onabort = () => reject(fallo ?? tx.error ?? new Error("Transacción cancelada"));
+      lectura.onerror = () => {
+        fallo = lectura.error ?? new Error("No se pudo leer la planilla local");
+      };
       lectura.onsuccess = () => {
         try {
           siguiente = actualizar(lectura.result);
@@ -158,6 +162,7 @@ export const cacheOfflinePorDefecto = {
         const tx = base.transaction("cache", "readwrite");
         tx.objectStore("cache").put(valor, clave);
         tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
         tx.onabort = () => resolve();
       });
     } catch {
@@ -167,6 +172,37 @@ export const cacheOfflinePorDefecto = {
     }
   },
 };
+
+// Elimina únicamente las copias de lectura en caché del usuario que cierra sesión;
+// nunca toca `carnavales-planillas` (borradores o confirmaciones pendientes).
+export async function limpiarCacheOfflineUsuario(juradoId) {
+  if (!juradoId || typeof indexedDB === "undefined") return;
+  let base;
+  try {
+    base = await abrirBaseCacheOffline();
+    await new Promise((resolve) => {
+      const tx = base.transaction("cache", "readwrite");
+      const almacen = tx.objectStore("cache");
+      const cursorReq = almacen.openCursor();
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor) return;
+        if (Array.isArray(cursor.key) && cursor.key[0] === juradoId) {
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+      cursorReq.onerror = () => resolve();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // Ignora fallos al limpiar el caché de solo lectura.
+  } finally {
+    base?.close();
+  }
+}
 
 const CLAVE_ACCESO_JURADO = "jurado:activa:v1";
 

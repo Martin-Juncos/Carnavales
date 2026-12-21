@@ -6,6 +6,30 @@ export function olvidarAcceso() {
   try { localStorage.removeItem(activa); } catch { /* Almacenamiento deshabilitado. */ }
 }
 
+export function limpiarSnapshotsSincronizados(usuarioId) {
+  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return;
+  try {
+    const prefijo = "comisario:v1:";
+    const aBorrar = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(prefijo)) continue;
+      let copia;
+      try {
+        copia = JSON.parse(localStorage.getItem(k));
+      } catch {
+        continue;
+      }
+      if (copia?.usuarioId === usuarioId && Array.isArray(copia?.cola) && copia.cola.length === 0) {
+        aBorrar.push(k);
+      }
+    }
+    for (const k of aBorrar) localStorage.removeItem(k);
+  } catch {
+    // Almacenamiento deshabilitado.
+  }
+}
+
 export function tienePendientesComisario(usuarioId) {
   if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return false;
   try {
@@ -186,7 +210,12 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
       if (e.status === 409 || e.status === 400) guardar({ ...copia, conflicto: true });
       else {
         sinRed = true;
-        if (intentos < 2) temporizador = setTimeout(sincronizar, [2000, 6000][intentos++]);
+        const esperasBase = [1_000, 2_500, 6_000, 15_000, 30_000];
+        if (intentos < esperasBase.length) {
+          const base = esperasBase[intentos++];
+          const espera = base + Math.round(Math.random() * Math.min(base * 0.5, 5_000));
+          temporizador = setTimeout(sincronizar, espera);
+        }
       }
     } finally {
       enviando = false;
@@ -220,6 +249,9 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     }
   }
   async function iniciar() {
+    if (typeof navigator !== "undefined" && typeof navigator.storage?.persist === "function") {
+      void navigator.storage.persist().catch(() => {});
+    }
     let anterior;
     try { anterior = leer(acceso); } catch { return detener("almacenamiento"); }
     let nueva;

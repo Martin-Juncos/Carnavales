@@ -71,7 +71,7 @@ async function leerEdicionCerrada(client, edicionId, paraLectura = false) {
 
 export async function exigirEdicionCerrada(client, edicionId, { paraLectura = false } = {}) {
   const edicion = await leerEdicionCerrada(client, edicionId, paraLectura);
-  if (edicion.anio === 2027) {
+  if (edicion.anio >= 2027) {
     const { rowCount } = await client.query(
       "SELECT 1 FROM auditoria WHERE edicion_id = $1 AND operacion = 'escrutinio_abierto'", [edicion.id],
     );
@@ -87,7 +87,7 @@ export async function abrirEscrutinio(pool, { edicionId, actorId }) {
   try {
     await client.query("BEGIN");
     const edicion = await leerEdicionCerrada(client, edicionId);
-    if (edicion.anio !== 2027) {
+    if (edicion.anio < 2027) {
       throw new ErrorResultado("apertura_no_aplicable", "Esta edición no requiere apertura de escrutinio.", 409);
     }
     await client.query(
@@ -273,7 +273,7 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     }
     const versionId = versiones[0].version_id;
     const noches = versiones.map((v) => v.id);
-    const es2027 = edicion.anio === 2027;
+    const es2027 = edicion.anio >= 2027;
     if (es2027) parametros.maxCarrosComparsa = 1;
     const algoritmo = es2027 ? "GOYA_2027_V1" : "GOYA_2026_V1";
 
@@ -521,7 +521,7 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
       return snap;
     }
 
-    if (edicion.anio === 2027 && calc.algoritmo !== "GOYA_2027_V1") {
+    if (edicion.anio >= 2027 && calc.algoritmo !== "GOYA_2027_V1") {
       throw new ErrorResultado("calculo_desactualizado", "Volvé a calcular con el motor 2027 antes de publicar.", 409);
     }
     const { rowCount: otroPublicado } = await client.query(

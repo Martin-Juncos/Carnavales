@@ -110,14 +110,25 @@ export function createApp({
     }
 
     const referer = typeof request.headers.referer === "string" ? request.headers.referer : "";
-    if (request.headers.cookie && referer) {
-      let origenReferer = "";
-      try {
-        origenReferer = new URL(referer).origin;
-      } catch {
-        origenReferer = "";
+    if (request.headers.cookie) {
+      if (referer) {
+        let origenReferer = "";
+        try {
+          origenReferer = new URL(referer).origin;
+        } catch {
+          origenReferer = "";
+        }
+        if (!origenReferer || !permitidos.has(origenReferer)) {
+          response.status(403).json({
+            error: "origen_no_permitido",
+            mensaje: "Origen de la petición no permitido.",
+          });
+          return;
+        }
+        next();
+        return;
       }
-      if (!origenReferer || !permitidos.has(origenReferer)) {
+      if (secFetchSite !== "same-origin") {
         response.status(403).json({
           error: "origen_no_permitido",
           mensaje: "Origen de la petición no permitido.",
@@ -141,13 +152,6 @@ export function createApp({
     prefijo: "health",
     ventanaSegundos: 60,
     maximo: 60,
-    habilitado: limitarPeticiones,
-  });
-  const limitePesado = crearMiddlewareLimite({
-    pool,
-    prefijo: "pesado",
-    ventanaSegundos: 60,
-    maximo: 20,
     habilitado: limitarPeticiones,
   });
 
@@ -183,14 +187,12 @@ export function createApp({
       crearRutasJurado({
         pool,
         obtenerSesion,
+        limitarPeticiones,
       }),
     );
 
-    app.post("/api/escribano/ediciones/:edicionId/noches/:nocheId/actas/lote", limitePesado);
-    app.post("/api/escribano/ediciones/:edicionId/resultados/calcular", limitePesado);
-    app.post("/api/escribano/ediciones/:edicionId/resultados/:calculoId/actas", limitePesado);
-    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
-    app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion }));
+    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones }));
+    app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion, limitarPeticiones }));
     app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
 
     // Administración de usuarios. La sesión se lee con las cabeceras de la petición.
@@ -264,6 +266,7 @@ export function createApp({
         appUrl,
         enviar: enviarInvitacion,
         obtenerSesion,
+        limitarPeticiones,
       }),
     );
   }

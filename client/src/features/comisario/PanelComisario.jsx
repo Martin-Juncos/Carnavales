@@ -616,19 +616,19 @@ function Jornada({ api, acceso, nombre, recuperar, onVolver, onCerrarSesion, onA
 
           <div className={styles.hdrRight}>
             {sinRed && (
-              <span className={`${styles.chip} ${styles.chipOffline}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipOffline}`}>
                 <Icono nombre="offline" clase={styles.iconSm} />
                 Sin conexión
               </span>
             )}
             {cola.length > 0 && (
-              <span className={`${styles.chip} ${styles.chipPending}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipPending}`}>
                 <Icono nombre="pendiente" clase={styles.iconSm} />
                 {`${cola.length} pendientes de envío`}
               </span>
             )}
             {!sinRed && cola.length === 0 && (
-              <span className={`${styles.chip} ${styles.chipSync}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipSync}`}>
                 <Icono nombre="sync" clase={styles.iconSm} />
                 Sincronizado
               </span>

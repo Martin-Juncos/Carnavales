@@ -812,6 +812,15 @@ test("relevo de suplente: emite acta válida con múltiples autores y firmas", {
          VALUES ($1, $2, $3, $4, $5)`,
         [planillaRelevo, randomUUID(), asigSuplente, ctx.versionId, "c".repeat(64)],
       );
+      await client.query(
+        "INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id) VALUES ($1, $2, 0, true, $3)",
+        [ctx.planilla2, ctx.fila2, jurado2],
+      );
+      await client.query(
+        `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [ctx.planilla2, randomUUID(), ctx.asig2, ctx.versionId, "b".repeat(64)],
+      );
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
@@ -819,6 +828,8 @@ test("relevo de suplente: emite acta válida con múltiples autores y firmas", {
     } finally {
       client.release();
     }
+
+    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheId, escribano]);
 
     await conServidor(pool, async (base) => {
       const res = await pedir(
@@ -845,7 +856,7 @@ test("relevo de suplente: emite acta válida con múltiples autores y firmas", {
 test("lote devuelve 409 sin_planillas_recibidas si la jornada no tiene planillas recibidas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararActores(pool);
-    const ctx = await prepararEscenario(pool, { anio: 2028, conPlanillas: false, nocheEstado: "OPEN" });
+    const ctx = await prepararEscenario(pool, { anio: 2026, conPlanillas: false, nocheEstado: "OPEN" });
 
     await conServidor(pool, async (base) => {
       const res = await pedir(base, `/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheId}/actas/lote`, {
@@ -990,8 +1001,8 @@ test("cargarItemsPlanilla resuelve COMPARSA, PERSONA y GRUPO con integrantes cor
 test("concurrencia: mismo operationId entre ediciones responde 409 y lotes concurrentes no duplican actas", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararActores(pool);
-    const ctx1 = await prepararEscenario(pool, { anio: 2031, conPlanillas: true, nocheEstado: "OPEN" });
-    const ctx2 = await prepararEscenario(pool, { anio: 2032, conPlanillas: true, nocheEstado: "OPEN" });
+    const ctx1 = await prepararEscenario(pool, { anio: 2031, conPlanillas: true, nocheEstado: "CLOSED" });
+    const ctx2 = await prepararEscenario(pool, { anio: 2032, conPlanillas: true, nocheEstado: "CLOSED" });
 
     await conServidor(pool, async (base) => {
       const opCompartido = randomUUID();

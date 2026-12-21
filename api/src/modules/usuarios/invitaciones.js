@@ -26,7 +26,10 @@ function generarToken() {
 
 // Limpia el correo (sin espacios, en minúsculas) y valida que tenga forma de correo.
 function normalizarCorreo(correo) {
-  const limpio = String(correo ?? "").trim().toLowerCase();
+  if (typeof correo !== "string") {
+    throw new ErrorInvitacion("correo_invalido", "El correo no es válido.");
+  }
+  const limpio = correo.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio)) {
     throw new ErrorInvitacion("correo_invalido", "El correo no es válido.");
   }
@@ -135,7 +138,7 @@ export async function crearInvitacion(pool, { correo, rolCodigo, creadaPor, ahor
 
   // La entrega se hace fuera de la transacción: el envío no debe revertir la invitación.
   const entrega = await entregar(enviar, correoNormalizado, enlace);
-  return { id, entrega };
+  return { id, entrega, correo: correoNormalizado };
 }
 
 // Reenvía una invitación pendiente o vencida: revoca la anterior (si sigue pendiente) y emite una nueva.
@@ -331,12 +334,21 @@ export async function aceptarInvitacion(pool, { token, nombre, contrasena, ahora
       throw new ErrorInvitacion("invitacion_invalida", mensajeInvitacionInvalida);
     }
 
+    // Validar y limpiar el nombre antes de crear la cuenta (se refleja en actas oficiales).
+    if (typeof nombre !== "string") {
+      throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
+    }
+    const nombreLimpio = nombre.trim();
+    if (nombreLimpio.length < 1 || nombreLimpio.length > 120 || /[\u0000-\u001f\u007f]/.test(nombreLimpio)) {
+      throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
+    }
+
     // Alta con el flujo de Better Auth: aplica la política de contraseñas y el hash.
     const auth = createAuth({ pool, secret, baseUrl, allowSignUp: true });
     let usuario;
     try {
       ({ user: usuario } = await auth.api.signUpEmail({
-        body: { name: nombre, email: invitacion.correo_invitado, password: contrasena },
+        body: { name: nombreLimpio, email: invitacion.correo_invitado, password: contrasena },
       }));
     } catch {
       // Contraseña o datos que no cumplen la política: mensaje genérico sin detalles internos.

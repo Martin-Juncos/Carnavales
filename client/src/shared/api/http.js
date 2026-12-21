@@ -11,7 +11,7 @@ export async function leerJson(respuesta) {
 }
 
 // Crea una señal abortada si el llamador la cancela o si vence el timeout HTTP.
-function crearSenalConTimeout(padre, ms) {
+export function crearSenalConTimeout(padre, ms) {
   const hijo = new AbortController();
   const abortar = () => hijo.abort();
   if (padre?.aborted) {

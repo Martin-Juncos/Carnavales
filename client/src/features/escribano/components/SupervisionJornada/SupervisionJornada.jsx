@@ -198,7 +198,7 @@ export function SupervisionJornada({
 
     setRefrescando(true);
     const estadoActual = datosRef.current?.noche?.estado ?? nocheActiva.estado;
-    const admiteActas = (estado) => evento.anio === 2027 ? estado === "CLOSED" : estado !== "DRAFT";
+    const admiteActas = (estado) => evento.anio >= 2027 ? estado === "CLOSED" : estado !== "DRAFT";
     const consultoActas = admiteActas(estadoActual) && typeof api.listarActasJornada === "function";
     const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal);
     const promesaActas = consultoActas
@@ -458,7 +458,7 @@ export function SupervisionJornada({
 
   const estadoNoche = ESTADO_NOCHE[datos?.noche?.estado ?? nocheActiva.estado] ?? ESTADO_NOCHE.DRAFT;
   const planillas = datos?.planillas ?? [];
-  const pdfHabilitado = evento?.anio !== 2027 || datos?.noche?.estado === "CLOSED";
+  const pdfHabilitado = !(evento?.anio >= 2027) || datos?.noche?.estado === "CLOSED";
   const resumen = datos?.resumen ?? {
     enCarga: 0,
     confirmadas: 0,

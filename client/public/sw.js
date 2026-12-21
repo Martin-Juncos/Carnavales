@@ -31,6 +31,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -45,23 +51,15 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const tipo = response.headers.get("content-type") ?? "";
-          if (response.ok && tipo.includes("text/html")) {
-            const copia = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copia)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(async () => {
-          const enCache = (await caches.match("/index.html")) || (await caches.match("/"));
-          if (enCache) return enCache;
-          return new Response(
-            "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Sin conexión</title><body><p>Sin conexión. Volvé a intentarlo cuando tengas red.</p></body></html>",
-            { status: 503, headers: { "content-type": "text/html; charset=utf-8" } },
-          );
-        }),
+      fetch(request).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const enCache = (await cache.match("/index.html")) || (await cache.match("/"));
+        if (enCache) return enCache;
+        return new Response(
+          "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Sin conexión</title><body><p>Sin conexión. Volvé a intentarlo cuando tengas red.</p></body></html>",
+          { status: 503, headers: { "content-type": "text/html; charset=utf-8" } },
+        );
+      }),
     );
     return;
   }
@@ -72,13 +70,14 @@ self.addEventListener("fetch", (event) => {
     || url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      caches.open(CACHE_NAME).then((cache) => cache.match(request).then((cached) => {
         if (cached) return cached;
         return fetch(request)
           .then((response) => {
             if (response.ok && response.type === "basic") {
               const copia = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copia)).catch(() => {});
+              const guardar = cache.put(request, copia).catch(() => {});
+              if (typeof event.waitUntil === "function") event.waitUntil(guardar);
             }
             return response;
           })
@@ -86,7 +85,7 @@ self.addEventListener("fetch", (event) => {
             status: 503,
             headers: { "content-type": "text/plain; charset=utf-8" },
           }));
-      }),
+      })),
     );
   }
 });

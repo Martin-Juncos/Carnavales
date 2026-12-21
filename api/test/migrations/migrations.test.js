@@ -131,6 +131,7 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0056-edicion-sin-anio-unico.sql",
       "0057-orden-desfile-comparsa.sql",
       "0058-endurecer-integridad-auditoria-p0.sql",
+      "0059-endurecer-seguridad-y-reglas-p1.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
@@ -273,5 +274,79 @@ test("0058 agrega índice único de posición en empate_resultado y aplica idemp
         WHERE schemaname = current_schema() AND indexname = 'empate_resultado_posicion_unica_uidx'`,
     );
     assert.equal(rows.length, 1);
+  });
+});
+
+test("0059 extiende reglas a 2028+, endurece validar_entrega_acta y triggers de Comisario", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    await migrate(pool, migrationsDirectory);
+    await pool.query(
+      `INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES
+         ('a1', 'Admin', 'a1@prueba.test', true),
+         ('c1', 'Comisario', 'c1@prueba.test', true),
+         ('x1', 'Ajeno', 'x1@prueba.test', true)`,
+    );
+    await pool.query(
+      `INSERT INTO edicion (id, nombre, anio, estado, creada_por)
+       VALUES ('e0000000-0000-4000-8000-000000000028', 'Carnaval 2028', 2028, 'CONFIGURING', 'a1')`,
+    );
+    await pool.query(
+      `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
+       VALUES ('f0000000-0000-4000-8000-000000000028', 'e0000000-0000-4000-8000-000000000028', 1, 'BORRADOR', 'Base', 'a1')`,
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (edicion_id, version_id, codigo, nombre, tipo_sujeto, orden, modalidad_calculo)
+       VALUES ('e0000000-0000-4000-8000-000000000028', 'f0000000-0000-4000-8000-000000000028', 'R1', 'Rubro', 'COMPARSA', 1, NULL)`,
+    );
+    await assert.rejects(
+      pool.query(
+        `UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = 'a1', publicada_en = now()
+          WHERE id = 'f0000000-0000-4000-8000-000000000028'`,
+      ),
+      { code: "23514" },
+    );
+
+    // validar_entrega_acta cubre documento_comisario_descargado.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO auditoria (actor_id, edicion_id, operacion, entidad_tipo, entidad_id)
+         VALUES ('c1', 'e0000000-0000-4000-8000-000000000099', 'documento_comisario_descargado', 'documento_comisario', 'd1')`,
+      ),
+      { code: "23514", message: "EDICION_INEXISTENTE" },
+    );
+
+    // Triggers de marca_desfile y control_desfile exigen designación activa y noche operativa.
+    const ed = "e0000000-0000-4000-8000-000000000028";
+    const noche = "10000000-0000-4000-8000-000000000028";
+    const comp = "20000000-0000-4000-8000-000000000028";
+    const pas = "30000000-0000-4000-8000-000000000028";
+    await pool.query("INSERT INTO noche (id, edicion_id, orden, nombre, tipo) VALUES ($1, $2, 1, 'N1', 'COMPETENCIA')", [noche, ed]);
+    await pool.query("INSERT INTO comparsa (id, edicion_id, categoria, nombre) VALUES ($1, $2, 'PRIMERA', 'Alfa')", [comp, ed]);
+    await pool.query("INSERT INTO orden_presentacion (id, edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, $4, 1)", [pas, ed, noche, comp]);
+    await pool.query("INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes) VALUES ($1, $2, 'c1', ARRAY['A','B','C'])", [ed, noche]);
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO marca_desfile (operacion_id, edicion_id, pasada_id, comparsa_id, actor_id, version, tipo, observada_en)
+         VALUES ('40000000-0000-4000-8000-000000000001', $1, $2, $3, 'x1', 1, 'PRESENCIA', now())`,
+        [ed, pas, comp],
+      ),
+      { code: "23514", message: "MARCA_REQUIERE_COMISARIO" },
+    );
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO control_desfile (operacion_id, edicion_id, noche_id, pasada_id, actor_id, version, tipo, observada_en, datos)
+         VALUES ('40000000-0000-4000-8000-000000000002', $1, $2, $3, 'x1', 1, 'INCIDENTE', now(), '{"descripcion":"Prueba"}')`,
+        [ed, noche, pas],
+      ),
+      { code: "23514", message: "CONTROL_REQUIERE_COMISARIO" },
+    );
+
+    const { rows: idxs } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE schemaname = current_schema()
+          AND indexname IN ('limite_envio_otp_ventana_idx', 'limite_envio_otp_ultimo_envio_idx')`,
+    );
+    assert.equal(idxs.length, 2);
   });
 });
