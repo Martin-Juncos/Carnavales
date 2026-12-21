@@ -2,7 +2,12 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { HEADER_IP_INTERNA, contextoPeticion } from "../../http/contexto-peticion.js";
-import { crearStorageRateLimitAuth } from "../../http/limite-peticiones.js";
+import {
+  consultarBloqueoCuenta,
+  consumirLimite,
+  crearStorageRateLimitAuth,
+  limpiarLimite,
+} from "../../http/limite-peticiones.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { registrarEnvioOtp } from "./limite-envio-otp.js";
 
@@ -58,6 +63,8 @@ export function createAuth({
   maximoOtpPorIp,
   // Rate limiting de Better Auth respaldado por PostgreSQL (activo en producción por defecto).
   habilitarRateLimit = process.env.NODE_ENV === "production",
+  // En producción despacha el correo de recuperación en segundo plano para evitar enumeración temporal.
+  recuperacionAsincrona = false,
 }) {
   const topeNat = Math.max(30, maximoOtpPorIp ?? 30);
   return betterAuth({
@@ -94,6 +101,26 @@ export function createAuth({
           });
         }
         const peticion = contextoPeticion.getStore();
+        if (ctx.path === rutaInicioSesion) {
+          if (habilitarRateLimit) {
+            const correo = typeof ctx.body?.email === "string" ? ctx.body.email.trim().toLowerCase() : "";
+            if (peticion && correo) peticion.correoLogin = correo;
+            if (correo) {
+              const bloqueo = await consultarBloqueoCuenta(pool, {
+                clave: `rl:login-fallo:${correo}`,
+                ventanaSegundos: 900,
+                maximo: 5,
+              });
+              if (bloqueo.bloqueado) {
+                throw APIError.from("TOO_MANY_REQUESTS", {
+                  message: "Demasiados intentos fallidos para esta cuenta. Intentá nuevamente en unos minutos.",
+                  code: "CUENTA_BLOQUEADA_TEMPORALMENTE",
+                });
+              }
+            }
+          }
+          return;
+        }
         if (ctx.path === rutaVerificarOtp) {
           if (ctx.body?.trustDevice) {
             throw APIError.from("BAD_REQUEST", {
@@ -156,6 +183,23 @@ export function createAuth({
         const peticion = contextoPeticion.getStore();
         const fallo = ctx.context.returned instanceof APIError || ctx.context.returned instanceof Error;
 
+        if (ctx.path === rutaInicioSesion && habilitarRateLimit) {
+          const correo = peticion?.correoLogin
+            ?? (typeof ctx.body?.email === "string" ? ctx.body.email.trim().toLowerCase() : "");
+          if (correo) {
+            const codigoRetorno = ctx.context.returned?.body?.code;
+            const statusRetorno = ctx.context.returned?.statusCode;
+            if (fallo && statusRetorno !== 429 && codigoRetorno !== "CUENTA_BLOQUEADA_TEMPORALMENTE") {
+              await consumirLimite(pool, {
+                clave: `rl:login-fallo:${correo}`,
+                ventanaSegundos: 900,
+                maximo: 5,
+              });
+            } else if (!fallo) {
+              await limpiarLimite(pool, `rl:login-fallo:${correo}`);
+            }
+          }
+        }
         if (ctx.path === rutaEnvioOtp) {
           if (peticion?.entregaFallida) {
             throw APIError.from("SERVICE_UNAVAILABLE", {
@@ -324,15 +368,24 @@ export function createAuth({
       // El enlace de recuperación vence a los 60 minutos.
       resetPasswordTokenExpiresIn: 60 * 60,
       sendResetPassword: async ({ user, token }) => {
-        await enviarRecuperacion({ user, token });
-        if (user?.id) {
-          await registrarAuditoria(pool, {
-            actorId: user.id,
-            operacion: "recuperacion_solicitada",
-            entidadTipo: "autenticacion",
-            entidadId: user.id,
+        const tarea = async () => {
+          await enviarRecuperacion({ user, token });
+          if (user?.id) {
+            await registrarAuditoria(pool, {
+              actorId: user.id,
+              operacion: "recuperacion_solicitada",
+              entidadTipo: "autenticacion",
+              entidadId: user.id,
+            });
+          }
+        };
+        if (recuperacionAsincrona) {
+          Promise.resolve().then(tarea).catch(() => {
+            console.error("[error] No se pudo despachar el correo de recuperación.");
           });
+          return;
         }
+        await tarea();
       },
       onPasswordReset: async ({ user }) => {
         if (user?.id) {

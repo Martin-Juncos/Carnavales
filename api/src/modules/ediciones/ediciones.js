@@ -32,20 +32,32 @@ function normalizarAnio(anio) {
   return valor;
 }
 
+function normalizarNochesPuntuables(valor, anio) {
+  if (anio < 2027 || valor === undefined) return 3;
+  if (typeof valor !== "number" || !Number.isInteger(valor) || valor < 1 || valor > 3) {
+    throw new ErrorEdicion(
+      "noches_puntuables_invalidas",
+      "La cantidad de noches puntuables debe ser un número entero entre 1 y 3.",
+    );
+  }
+  return valor;
+}
+
 // Crea una edición vacía: estado CONFIGURING y una primera versión de reglamento en BORRADOR.
 // Ambas filas se escriben en una sola transacción para que no quede nada a medias.
-export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
+export async function crearEdicion(pool, { nombre, anio, nochesPuntuables: nochesSolicitadas, creadaPor }) {
   const nombreLimpio = normalizarNombre(nombre);
   const anioValido = normalizarAnio(anio);
+  const nochesPuntuables = normalizarNochesPuntuables(nochesSolicitadas, anioValido);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const { rows: [edicion] } = await client.query(
-      `INSERT INTO edicion (nombre, anio, estado, creada_por)
-       VALUES ($1, $2, 'CONFIGURING', $3)
-       RETURNING id, nombre, anio, estado`,
-      [nombreLimpio, anioValido, creadaPor],
+      `INSERT INTO edicion (nombre, anio, noches_puntuables, estado, creada_por)
+       VALUES ($1, $2, $3, 'CONFIGURING', $4)
+       RETURNING id, nombre, anio, noches_puntuables, estado`,
+      [nombreLimpio, anioValido, nochesPuntuables, creadaPor],
     );
     const { rows: [version] } = await client.query(
       `INSERT INTO version_reglamento (edicion_id, numero, estado, fuente, creada_por)
@@ -66,6 +78,7 @@ export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
       nombre: edicion.nombre,
       anio: edicion.anio,
       estado: edicion.estado,
+      ...(edicion.anio >= 2027 ? { nochesPuntuables: edicion.noches_puntuables } : {}),
       version: { numero: version.numero, estado: version.estado },
     };
   } catch (error) {
@@ -79,15 +92,15 @@ export async function crearEdicion(pool, { nombre, anio, creadaPor }) {
 // Lista todas las ediciones, de la más reciente a la más antigua, con la versión de reglamento más nueva.
 export async function listarEdiciones(pool, { retiradas = false } = {}) {
   const { rows } = await pool.query(
-    `SELECT e.id, e.nombre, e.anio, e.estado, e.retirada_en, e.cerrada_en,
+    `SELECT e.id, e.nombre, e.anio, e.noches_puntuables, e.estado, e.retirada_en, e.cerrada_en,
             EXISTS (
               SELECT 1 FROM auditoria a
                WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
             ) AS escrutinio_abierto,
-            v.numero AS version_numero, v.estado AS version_estado
+            v.id AS version_id, v.numero AS version_numero, v.estado AS version_estado
        FROM edicion e
        LEFT JOIN LATERAL (
-         SELECT numero, estado
+         SELECT id, numero, estado
            FROM version_reglamento
           WHERE edicion_id = e.id
           ORDER BY numero DESC
@@ -101,10 +114,11 @@ export async function listarEdiciones(pool, { retiradas = false } = {}) {
     nombre: fila.nombre,
     anio: fila.anio,
     estado: fila.estado,
+    ...(fila.anio >= 2027 ? { nochesPuntuables: fila.noches_puntuables } : {}),
     escrutinioAbierto: Boolean(fila.escrutinio_abierto),
     ...(fila.cerrada_en ? { cerradaEn: fila.cerrada_en.toISOString() } : {}),
     ...(retiradas ? { retiradaEn: fila.retirada_en.toISOString() } : {}),
-    version: fila.version_numero === null ? null : { numero: fila.version_numero, estado: fila.version_estado },
+    version: fila.version_numero === null ? null : { id: fila.version_id, numero: fila.version_numero, estado: fila.version_estado },
   }));
 }
 

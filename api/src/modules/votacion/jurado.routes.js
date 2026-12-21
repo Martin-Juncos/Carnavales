@@ -1,5 +1,6 @@
 import express from "express";
 import { requerirJurado } from "../../http/autorizacion.js";
+import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import { manejarErrores } from "../../http/manejo-errores.js";
 import { listarContextosJurado, obtenerPlanillaJurado } from "./planillas-jurado.js";
 import { registrarAvancePlanillaJurado } from "./avance-jurado.js";
@@ -12,9 +13,17 @@ import {
 
 // Rutas del Jurado. La identidad y el rol se derivan de la sesión en
 // cada petición; ninguna ruta acepta un jurado o un rol enviado por el cliente.
-export function crearRutasJurado({ pool, obtenerSesion }) {
+export function crearRutasJurado({ pool, obtenerSesion, limitarPeticiones = false }) {
   const router = express.Router();
   router.use(requerirJurado({ pool, obtenerSesion }));
+  const limiteReportes = crearMiddlewareLimite({
+    pool,
+    prefijo: "jurado-reportes",
+    ventanaSegundos: 60,
+    maximo: 10,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
 
   // GET /contextos — noches y especialidades con asignación activa del jurado.
   router.get("/contextos", async (request, response, next) => {
@@ -53,7 +62,7 @@ export function crearRutasJurado({ pool, obtenerSesion }) {
   });
 
   // POST /reportes-problema — reporte simple de un problema operativo.
-  router.post("/reportes-problema", express.json({ limit: "16kb" }), async (request, response, next) => {
+  router.post("/reportes-problema", limiteReportes, express.json({ limit: "16kb" }), async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try {
       const reporte = await registrarReporteProblema(pool, {

@@ -23,6 +23,22 @@ test("envía JSON con cookies del mismo origen y devuelve estado y cuerpo", asyn
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { twoFactorRedirect: true } });
 });
 
+test("crear edición envía el conteo de noches si se configura y conserva la petición anterior si se omite", async () => {
+  const cuerpos = [];
+  const api = crearClienteApi(async (_ruta, opciones) => {
+    cuerpos.push(JSON.parse(opciones.body));
+    return respuesta(201, {});
+  });
+
+  await api.crearEdicion("Carnaval");
+  await api.crearEdicion("Carnaval 2027", 2027, 2);
+
+  assert.deepEqual(cuerpos, [
+    { nombre: "Carnaval" },
+    { nombre: "Carnaval 2027", anio: 2027, nochesPuntuables: 2 },
+  ]);
+});
+
 test("registra una candidatura por fila con POST al contexto de edición, versión y comparsa", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {
@@ -407,4 +423,30 @@ test("crearLlamador aborta peticiones colgadas al vencer timeoutMs", async () =>
   );
 
   await assert.rejects(() => llamar("/api/jurado/contextos"), { name: "AbortError" });
+});
+
+test("descargarDocumentoComisario envía un AbortSignal activo y limpia el timeout al responder", async () => {
+  let recibioSignal = false;
+  let signalRef = null;
+  const api = crearClienteApi(async (_ruta, opciones) => {
+    recibioSignal = opciones.signal instanceof AbortSignal;
+    signalRef = opciones.signal;
+    return new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "content-disposition": 'attachment; filename="doc.pdf"' },
+    });
+  });
+  const res = await api.descargarDocumentoComisario("n-1", "d-1");
+  assert.equal(res.ok, true);
+  assert.equal(res.cuerpo.nombreArchivo, "doc.pdf");
+  assert.equal(recibioSignal, true);
+  assert.equal(signalRef.aborted, false);
+
+  const { crearSenalConTimeout } = await import("../../src/shared/api/http.js");
+  const s = crearSenalConTimeout(undefined, 15);
+  await new Promise((resolve) => {
+    s.signal.addEventListener("abort", resolve, { once: true });
+  });
+  assert.equal(s.signal.aborted, true);
+  s.limpiar();
 });

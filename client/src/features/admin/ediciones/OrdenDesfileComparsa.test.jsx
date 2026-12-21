@@ -103,7 +103,7 @@ function apiBase({ noches, estadoEdicion = "CONFIGURING", ordenEditable = true, 
   };
 }
 
-test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especialidad, reordenar por drag and drop sin Subir/Bajar y guardar con modal", async () => {
+test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especialidad, reordenar con drag-and-drop o Subir/Bajar y guardar con modal", async () => {
   const guardarOrdenDesfileComparsa = vi.fn(async (_e, _v, _c, ordenados) => ({
     ok: true,
     cuerpo: {
@@ -118,6 +118,7 @@ test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especia
       })),
     },
   }));
+  const generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 0 } }));
 
   render(
     <ConfiguracionEdicion
@@ -129,10 +130,13 @@ test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especia
         version: { id: "v1", numero: 1, estado: "BORRADOR" },
       }}
       alVolver={() => {}}
-      api={apiBase({
-        noches: [{ id: "n1", orden: 1, nombre: "Noche 1", tipo: "COMPETENCIA", estado: "DRAFT" }],
-        guardarOrdenDesfileComparsa,
-      })}
+      api={{
+        ...apiBase({
+          noches: [{ id: "n1", orden: 1, nombre: "Noche 1", tipo: "COMPETENCIA", estado: "DRAFT" }],
+          guardarOrdenDesfileComparsa,
+        }),
+        generarPlanillaVersion,
+      }}
     />,
   );
 
@@ -147,8 +151,15 @@ test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especia
   expect(sec.getByText("Reina 1er Traje")).toBeVisible();
   expect(sec.getByText("Reina 2do Traje")).toBeVisible();
   expect(sec.getByText(/2\. Batería › Armonía/)).toBeVisible();
-  expect(sec.queryByRole("button", { name: /Subir/i })).toBeNull();
-  expect(sec.queryByRole("button", { name: /Bajar/i })).toBeNull();
+  expect(sec.getByRole("button", { name: /Subir Batería/i })).toBeVisible();
+  expect(sec.getByRole("button", { name: /Bajar Aldana/i })).toBeVisible();
+
+  // Generar filas automáticas exige confirmación en modal antes de llamar a la API.
+  fireEvent.click(sec.getByRole("button", { name: "Generar filas automáticas" }));
+  expect(generarPlanillaVersion).not.toHaveBeenCalled();
+  const modalGen = await screen.findByRole("dialog", { name: "Generar filas automáticas" });
+  fireEvent.click(within(modalGen).getByRole("button", { name: "Cancelar" }));
+  expect(generarPlanillaVersion).not.toHaveBeenCalled();
 
   // Vista previa filtrada por especialidad
   fireEvent.change(sec.getByLabelText("Vista previa por especialidad"), { target: { value: "esp3" } });
@@ -156,16 +167,35 @@ test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especia
   expect(sec.queryByText(/Reina 1er Traje/)).toBeNull();
   expect(sec.getByText(/Volvé a «Todas» para reordenar/)).toBeVisible();
 
-  // Volver a Todas y arrastrar Batería encima de Aldana (los 2 rubros de Aldana bajan juntos)
+  // Volver a Todas, ignorar drop externo y arrastrar Batería encima de Aldana (los 2 rubros de Aldana bajan juntos)
   fireEvent.change(sec.getByLabelText("Vista previa por especialidad"), { target: { value: "TODAS" } });
   const filas = sec.getAllByRole("listitem").filter((el) => el.hasAttribute("draggable"));
   expect(filas).toHaveLength(2);
+  fireEvent.drop(filas[0], { dataTransfer: { getData: () => "1" } });
+  expect(sec.getByText(/1\. Aldana Centurión/)).toBeVisible();
+
   fireEvent.dragStart(filas[1]);
   fireEvent.dragOver(filas[0]);
   fireEvent.drop(filas[0]);
 
   expect(sec.getByText(/1\. Batería › Armonía/)).toBeVisible();
   expect(sec.getByText(/2\. Aldana Centurión/)).toBeVisible();
+
+  // También funciona con botones táctiles/accesibles Subir/Bajar
+  fireEvent.click(sec.getByRole("button", { name: /Subir Aldana/i }));
+  expect(sec.getByText(/1\. Aldana Centurión/)).toBeVisible();
+  fireEvent.click(sec.getByRole("button", { name: /Bajar Aldana/i }));
+  expect(sec.getByText(/1\. Batería › Armonía/)).toBeVisible();
+
+  // Reordenamiento por teclado (ArrowUp / ArrowDown / Home / End) manteniendo foco en el asa.
+  const asaAldana = sec.getByRole("button", { name: /Reordenar Aldana Centurión/i });
+  asaAldana.focus();
+  fireEvent.keyDown(asaAldana, { key: "Home" });
+  expect(sec.getByText(/1\. Aldana Centurión/)).toBeVisible();
+  expect(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i })).toHaveFocus();
+  fireEvent.keyDown(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i }), { key: "End" });
+  expect(sec.getByText(/1\. Batería › Armonía/)).toBeVisible();
+  expect(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i })).toHaveFocus();
 
   fireEvent.click(sec.getByRole("button", { name: "Guardar orden de desfile" }));
   const modal = await screen.findByRole("dialog", { name: "Confirmar orden de desfile" });

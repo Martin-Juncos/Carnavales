@@ -141,6 +141,110 @@ test("modalidad independiente de nominación, coherente con aporte y jerarquía"
   });
 });
 
+test("categoría marcada esInfantil impide sumar a comparsa en raíces, subrubros, pendientes y movimientos", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const rutaCategorias = `/${edicion}/versiones/${versionBorrador}/categorias`;
+      const catInf = (await pedir(base, rutaCategorias, {
+        metodo: "POST",
+        cuerpo: { nombre: "Menores", orden: 1, esInfantil: true },
+      })).cuerpo;
+      const catGen = (await pedir(base, rutaCategorias, {
+        metodo: "POST",
+        cuerpo: { nombre: "General", orden: 2, esInfantil: false },
+      })).cuerpo;
+
+      const omitido = await crearRubro(base, {
+        codigo: "INF1", orden: 1, tipoSujeto: "PERSONA", categoriaId: catInf.id, modalidadCalculo: "FIJO_INDIVIDUAL",
+      });
+      assert.equal(omitido.sumaAComparsa, false);
+
+      const pendiente = await crearRubro(base, {
+        codigo: "INF_PEND", orden: 2, tipoSujeto: "PERSONA", categoriaId: catInf.id, modalidadCalculo: null,
+      });
+      assert.equal(pendiente.sumaAComparsa, false);
+
+      const sumaExplicita = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "INF_BAD", nombre: "Bad", tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO",
+          orden: 3, categoriaId: catInf.id, modalidadCalculo: "FIJO_INDIVIDUAL", sumaAComparsa: true,
+        },
+      });
+      assert.equal(sumaExplicita.status, 400);
+      assert.equal(sumaExplicita.cuerpo.error, "rubro_infantil_invalido");
+
+      const fijoGeneral = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "INF_FG", nombre: "FG", tipoSujeto: "COMPARSA", tipoRubro: "NOMINATIVO",
+          orden: 4, categoriaId: catInf.id, modalidadCalculo: "FIJO_GENERAL",
+        },
+      });
+      assert.equal(fijoGeneral.status, 400);
+      assert.equal(fijoGeneral.cuerpo.error, "rubro_infantil_invalido");
+
+      const subEnInf = await crearRubro(base, {
+        codigo: "INF_SUB", orden: 5, tipoSujeto: "PERSONA", categoriaId: catInf.id, padreId: omitido.id,
+      });
+      assert.equal(subEnInf.sumaAComparsa, false);
+
+      const subBajoPadreInf = await crearRubro(base, {
+        codigo: "INF_SUB2", orden: 6, tipoSujeto: "PERSONA", categoriaId: catGen.id, padreId: omitido.id,
+      });
+      assert.equal(subBajoPadreInf.sumaAComparsa, false);
+
+      const subSumaBad = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "INF_SUB_BAD", nombre: "Sub bad", tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO",
+          orden: 7, categoriaId: catGen.id, padreId: omitido.id, sumaAComparsa: true,
+        },
+      });
+      assert.equal(subSumaBad.status, 400);
+      assert.equal(subSumaBad.cuerpo.error, "rubro_infantil_invalido");
+
+      const editBad = await pedir(base, `${rutaRubros}/${omitido.id}`, {
+        metodo: "PATCH",
+        cuerpo: { sumaAComparsa: true },
+      });
+      assert.equal(editBad.status, 400);
+      assert.equal(editBad.cuerpo.error, "rubro_infantil_invalido");
+
+      // Mover un fijo individual con subrubro que suma a comparsa hacia una categoría infantil ajusta el subárbol.
+      const raizInd = await crearRubro(base, {
+        codigo: "IND_MOV", orden: 8, tipoSujeto: "PERSONA", categoriaId: catGen.id,
+        modalidadCalculo: "FIJO_INDIVIDUAL", sumaAComparsa: true,
+      });
+      const hijoInd = await crearRubro(base, {
+        codigo: "IND_HIJO", orden: 9, tipoSujeto: "PERSONA", categoriaId: catGen.id,
+        padreId: raizInd.id, sumaAComparsa: true,
+      });
+      const movido = await pedir(base, `${rutaRubros}/${raizInd.id}`, {
+        metodo: "PATCH",
+        cuerpo: { categoriaId: catInf.id },
+      });
+      assert.equal(movido.status, 200);
+      assert.equal(movido.cuerpo.sumaAComparsa, false);
+      const listado = await pedir(base, rutaRubros);
+      assert.equal(listado.cuerpo.items.find((r) => r.id === hijoInd.id).sumaAComparsa, false);
+
+      // Mover un FIJO_GENERAL a una categoría infantil se rechaza.
+      const raizFg = await crearRubro(base, {
+        codigo: "FG_MOV", orden: 10, tipoSujeto: "COMPARSA", categoriaId: catGen.id,
+        modalidadCalculo: "FIJO_GENERAL", sumaAComparsa: true,
+      });
+      const moverFg = await pedir(base, `${rutaRubros}/${raizFg.id}`, {
+        metodo: "PATCH",
+        cuerpo: { categoriaId: catInf.id },
+      });
+      assert.equal(moverFg.status, 400);
+      assert.equal(moverFg.cuerpo.error, "rubro_infantil_invalido");
+    });
+  });
+});
+
 test("un rubro se crea, se lista y se modifica conservando el resto de sus datos", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -311,6 +415,20 @@ test("reordenar rechaza rubros ajenos, posiciones repetidas y versiones publicad
         },
       });
       assert.equal(repetidas.cuerpo.error, "rubros_duplicados");
+
+      const uuidInvalido = await pedir(base, ruta, {
+        metodo: "PUT",
+        cuerpo: { items: [{ rubroId: "no-es-uuid", orden: 1 }] },
+      });
+      assert.equal(uuidInvalido.status, 400);
+      assert.equal(uuidInvalido.cuerpo.error, "orden_invalido");
+
+      const espInvalida = await pedir(base, `${rutaRubros}/${rubro.id}/especialidades`, {
+        metodo: "PUT",
+        cuerpo: { especialidadIds: ["no-es-uuid"] },
+      });
+      assert.equal(espInvalida.status, 400);
+      assert.equal(espInvalida.cuerpo.error, "especialidades_invalidas");
 
       const posicionRepetida = await pedir(base, ruta, {
         metodo: "PUT",

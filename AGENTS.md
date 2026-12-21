@@ -10,6 +10,7 @@ Actores principales:
 
 * **Jurado:** registra puntuaciones y cierra su planilla.
 * **Escribano:** supervisa el desarrollo de la votación, cierra la noche y la votación completa, consulta resultados, certifica actas y participa en penalizaciones/auditoría. No se crea el rol `FISCAL`.
+* **Comisario de Corsos:** registra marcas de pasada, controles e informes de la jornada sin acceder a notas de jurados, actas ni resultados.
 * **Administrador:** configura el concurso, usuarios, comparsas, rubros y operación general.
 
 El sistema debe priorizar:
@@ -179,11 +180,14 @@ Una anomalía o impugnación debe resolverse mediante mecanismos auditables, nun
 No existe descarte automático de nota máxima o mínima en las reglas actualmente confirmadas.
 
 El total de un ítem entre jurados es la suma de las puntuaciones correspondientes.
-Para 2027, se puntúa la participación de las tres primeras noches oficiales,
-aunque el reglamento base compromete a las comparsas a participar durante cuatro
-noches. El resultado general de comparsa debe respetar las reglas específicas
-confirmadas de la edición; no se debe reducir automáticamente a una suma plana
-si hay rubros nominativos o carros con reglas de cómputo particulares.
+Para 2027+, cada edición guarda al crearla cuántas noches puntuables tendrá
+(entre una y tres, por defecto tres). Puntúan las primeras N noches
+`COMPETENCIA` por orden; las posteriores se conservan sin puntuar y una noche
+suspendida no promueve otra. El reglamento base compromete a las comparsas a
+participar durante cuatro noches. El resultado general de comparsa debe respetar
+las reglas específicas confirmadas de la edición; no se debe reducir
+automáticamente a una suma plana si hay rubros nominativos o carros con reglas
+de cómputo particulares.
 
 Los ítems padre se calculan mediante la suma de sus subítems.
 

@@ -153,9 +153,9 @@ test("una edición retirada bloquea cambios en categoria_rubro e integrante_grup
       "SELECT id FROM version_reglamento WHERE edicion_id = $1",
       [edicionId],
     );
-    const { rows: [categoria] } = await pool.query(
+    await pool.query(
       `INSERT INTO categoria_rubro (edicion_id, version_id, nombre, orden)
-       VALUES ($1, $2, 'General', 1) RETURNING id`,
+       VALUES ($1, $2, 'General', 1)`,
       [edicionId, version.id],
     );
     const { rows: [comparsa] } = await pool.query(

@@ -496,6 +496,71 @@ test("rate limit compatible con NAT, CSRF en rutas Express, Cache-Control no-sto
       });
       assert.equal(excedidoHttp.status, 429);
       assert.equal((await excedidoHttp.json()).error, "demasiadas_peticiones");
+
+      // CSRF fail-closed cuando viaja Cookie sin Origin, Referer ni Sec-Fetch-Site same-origin.
+      const sinOrigenNiFetch = await fetch(`${url}/api/recuperacion/validar`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: "sesion=abc" },
+        body: JSON.stringify({ token: "x" }),
+      });
+      assert.equal(sinOrigenNiFetch.status, 403);
+      assert.equal((await sinOrigenNiFetch.json()).error, "origen_no_permitido");
+
+      const refererAjeno = await fetch(`${url}/api/recuperacion/validar`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: "sesion=abc", referer: "https://evil.example.test/page" },
+        body: JSON.stringify({ token: "x" }),
+      });
+      assert.equal(refererAjeno.status, 403);
+
+      const sameOrigin = await fetch(`${url}/api/invitaciones/consultar`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: "sesion=abc", "sec-fetch-site": "same-origin" },
+        body: JSON.stringify({ token: "inventado" }),
+      });
+      assert.notEqual(sameOrigin.status, 403);
+    });
+  });
+});
+
+test("bloqueo por cuenta tras 5 contraseñas incorrectas y purga de límites vencidos", { skip }, async () => {
+  const { purgarLimitesExpirados } = await import("../../../src/http/limite-peticiones.js");
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const port = await puertoLibre();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    await bootstrapFirstAdmin({ pool, secret, baseUrl, ...datos });
+    const auth = createAuth({
+      pool,
+      secret,
+      baseUrl,
+      habilitarRateLimit: true,
+      maximoOtpPorIp: 100,
+    });
+    const app = createApp({ pool, auth, baseUrl, limitarPeticiones: true });
+    await conServidor(app, port, async (url) => {
+      for (let i = 0; i < 5; i++) {
+        const fallo = await fetch(`${url}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: url },
+          body: JSON.stringify({ email: datos.email, password: "incorrecta-123" }),
+        });
+        assert.equal(fallo.status, 401);
+      }
+      const bloqueada = await fetch(`${url}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: url },
+        body: JSON.stringify({ email: datos.email, password: datos.password }),
+      });
+      assert.equal(bloqueada.status, 429);
+      assert.equal((await bloqueada.json()).code, "CUENTA_BLOQUEADA_TEMPORALMENTE");
+
+      // purgarLimitesExpirados elimina filas vencidas sin tocar las vigentes.
+      await pool.query(
+        "INSERT INTO limite_envio_otp (clave, ventana_inicio, envios) VALUES ('rl:vieja', now() - interval '3 hours', 1)",
+      );
+      const borradas = await purgarLimitesExpirados(pool, { maxAntiguedadSegundos: 7200 });
+      assert.ok(borradas >= 1);
+      assert.equal((await pool.query("SELECT 1 FROM limite_envio_otp WHERE clave = 'rl:vieja'")).rowCount, 0);
     });
   });
 });

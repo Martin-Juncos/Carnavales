@@ -20,7 +20,7 @@ La organización principal es por funcionalidad, no por tipo de archivo:
 
 ```text
 src/
-├── features/    Acceso, administración, jurado, escribano y resultados
+├── features/    Acceso, administración, jurado, comisario, escribano y resultados
 ├── components/  Elementos de interfaz reutilizables
 ├── shared/      Cliente HTTP y utilidades generales
 ├── assets/      Recursos gráficos
@@ -64,20 +64,23 @@ datos de una planilla.
 
 ## Relación con la API
 
-En **Categorías y rubros** el editor de 2027 guarda `modalidadCalculo` por raíz,
+En **Categorías y rubros** el editor de ediciones `2027+` guarda `modalidadCalculo` por raíz,
 muestra la operación prevista y su aporte, e identifica pendientes de publicación.
 El progreso exige especialidades en las hojas y modalidad en cada raíz del borrador.
-Reina Infantil admite uno o dos subrubros de persona para sus trajes. Resultados
-muestra el desglose nocturno del servidor y los totales del snapshot publicado o calculado.
-Ver el [contrato de configuración](../docs/voting/configuracion-api.md).
+Cada categoría admite la marca explícita **Categoría infantil** (`esInfantil`, migración
+`0061`): ningún rubro ni subrubro dentro de ella puede aportar al puntaje general de
+comparsa (`sumaAComparsa: false`) ni usar `FIJO_GENERAL`. Reina Infantil admite uno o
+dos subrubros de persona para sus trajes. Resultados muestra el desglose nocturno del
+servidor y los totales del snapshot publicado o calculado. Ver el
+[contrato de configuración](../docs/voting/configuracion-api.md).
 
 En la misma etapa, con un borrador sin categorías ni rubros, el botón **Aplicar plantilla Goya
-(base 2026)** carga las categorías, rubros, subrubros, premiaciones y
-especialidades de referencia tras confirmación en modal. La plantilla es
-editable hasta publicar; el resumen de la respuesta señala los 9 rubros «A
-revisar» como pendientes de decisión, sin adjudicar premios. Un `409` de
-`version_no_borrador` se muestra como error y no simula una aplicación
-correcta.
+(proyecto 2027)** carga de una vez el catálogo editable `GOYA_PROYECTO_2027_V1` tras
+confirmación en modal: 4 categorías (incluida **Categoría infantil** con `esInfantil: true`),
+7 fijos generales con 24 subrubros, 13 fijos individuales, 8 aleatorios y 9 infantiles
+(`FIJO_INDIVIDUAL`, `sumaAComparsa: false`), sin rubros «A revisar». Todo lo cargado es
+editable antes de publicar. Un `409` de `version_no_borrador` se muestra como error y no
+simula una aplicación correcta.
 
 En **Participación por comparsa** se marcan los rubros raíz en que compite cada
 comparsa —los subrubros se muestran agrupados bajo su padre— y se cargan los
@@ -116,14 +119,25 @@ reintentos conservan el identificador original para no duplicar el envío. Un
 conflicto no habilita una edición silenciosa de la planilla.
 
 Este almacenamiento vive en IndexedDB dentro del perfil del navegador (`carnavales-planillas`
-y `carnavales-cache-offline` para la última copia leída de contextos y planilla, además
-del Service Worker `public/sw.js` con precaching de compilación en `vite.config.js` y
-`manifest.webmanifest`). Las peticiones HTTP (`src/shared/api/http.js`) aplican un
-timeout de 15 segundos para activar el respaldo offline cuando la red se cuelga o responde `5xx`.
-El panel raíz cuenta con `ErrorBoundary`, carga diferida por rol mediante `React.lazy`,
-y un diálogo de confirmación si un jurado intenta cerrar sesión con planillas pendientes de recepción.
-Cambiar de dispositivo o borrar los datos del sitio deja inaccesible una copia pendiente,
-por lo que debe conservarse el mismo perfil hasta recibir confirmación oficial (`Recibida`).
+y `carnavales-cache-offline` para la última copia leída de contextos y planilla), mientras
+que la cola local del Comisario usa `localStorage` con exclusión entre pestañas (Web Locks
+o reserva auxiliar en IndexedDB). El Service Worker `public/sw.js` precarga los recursos
+de compilación (`vite.config.js` y `manifest.webmanifest`), retiene temporalmente la caché
+anterior mientras existan pestañas sin `CLIENT_READY`, sirve el shell guardado ante fallos
+de navegación `5xx` y bloquea con `503` respuestas `5xx`/`404`/`text/html` en `/assets/*`
+para evitar envenenar la caché. El coordinador `src/shared/pwa/actualizacion-sw.js`
+detecta nuevas versiones, coordina pestañas vía `BroadcastChannel` y aplica `SKIP_WAITING`
+solo tras confirmar en el botón manual **Actualizar** (`AvisoActualizacion`), sin recargas
+automáticas; si hay votación en curso, pendientes de Jurado/Comisario o un estado
+`NO_VERIFICABLE`, exige confirmación en modal. `ErrorBoundary` reconoce fallos de carga
+diferida de recursos para ofrecer recuperación. Las peticiones HTTP (`src/shared/api/http.js`)
+aplican un timeout de 15 segundos (45 segundos en descargas binarias de PDF/CSV).
+`RecepcionPlanilla` sincroniza estados entre pestañas con `BroadcastChannel("carnavales-planillas")`,
+y al cerrar sesión se espera la limpieza de `carnavales-cache-offline` sin borrar las
+planillas locales pendientes. El cierre voluntario consulta operaciones pendientes en modo
+triestado (`PENDIENTES`, `SIN_PENDIENTES`, `NO_VERIFICABLE`) y pide confirmación cuando
+corresponde. Cambiar de dispositivo o borrar los datos del sitio deja inaccesible una copia
+pendiente, por lo que debe conservarse el mismo perfil hasta recibir confirmación oficial (`Recibida`).
 
 Para modificar este flujo, consultá primero el
 [contrato del Jurado](../docs/voting/jurado-api.md). Un cambio de carpetas no
@@ -131,7 +145,7 @@ debe cambiar las claves ni el formato de los datos guardados.
 
 ## Resultados y actas
 
-En 2027, después del cierre total el Escribano debe abrir el escrutinio en
+En ediciones `anio >= 2027`, después del cierre total el Escribano debe abrir el escrutinio en
 **Resultados y publicación** para habilitar el cálculo y la consulta de notas.
 Los PDF de custodia se habilitan por jornada cerrada; cada descarga se audita.
 El Escribano puede emitir un acta sobre una versión publicada; el servidor genera
@@ -161,6 +175,7 @@ bootstrap o invitación.
 
 | Comando | Qué comprueba o produce |
 |---|---|
+| `npm run lint` | Ejecuta ESLint sobre el cliente y sus pruebas. |
 | `npm test` | Ejecuta Vitest y después las pruebas de node:test. |
 | `npm run test:watch` | Mantiene Vitest en ejecución durante el desarrollo. |
 | `npm run build` | Compila el cliente en `dist/`. |

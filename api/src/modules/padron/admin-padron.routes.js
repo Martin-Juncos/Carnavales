@@ -1,7 +1,7 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { manejarErrores } from "../../http/manejo-errores.js";
 import {
   actualizarComparsa,
   actualizarParticipante,
@@ -21,54 +21,23 @@ import {
   quitarIntegranteGrupo,
 } from "./padron-evento.js";
 
-// Traduce los códigos del padrón a estados HTTP. Los no listados responden 400.
-const estadosDeError = {
-  nombre_existente: 409,
-  edicion_inexistente: 404,
-  comparsa_inexistente: 404,
-  participante_inexistente: 404,
-  sujeto_inexistente: 404,
-  noche_inexistente: 404,
-  referencia_inexistente: 404,
-  noche_no_editable: 409,
-  padron_congelado: 409,
-  comparsa_con_padron: 409,
-  comparsa_inactiva: 409,
-  participante_ya_en_comparsa: 409,
-  orden_existente: 409,
-  con_dependencias: 409,
-  sujeto_no_grupo: 409,
-  integrante_ya_en_grupo: 409,
-  integrante_inexistente: 404,
-  representacion_invalida: 400,
-};
-
-// Responde un error de dominio; los que no lo son pasan al manejador general.
-function responderError(response, error, next) {
-  if (error instanceof ErrorConfiguracion) {
-    response
-      .status(estadosDeError[error.codigo] ?? 400)
-      .json({ error: error.codigo, mensaje: error.message });
-    return;
-  }
-  next(error);
-}
-
-// Envuelve un manejador asíncrono: responde el resultado o traduce el error.
+// Envuelve un manejador asíncrono: responde el resultado o delega el error al middleware común.
 function ruta(manejar) {
   return async (request, response, next) => {
     try {
       await manejar(request, response);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   };
 }
 
-export function crearRutasAdminPadron({ pool, obtenerSesion }) {
+export function crearRutasAdminPadron({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
   const json = express.json();
   const jsonConLogo = express.json({ limit: "512kb" });
 
@@ -216,5 +185,6 @@ export function crearRutasAdminPadron({ pool, obtenerSesion }) {
     );
   }));
 
+  router.use(manejarErrores);
   return router;
 }

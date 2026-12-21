@@ -448,3 +448,79 @@ test("crearVersionDesde copia orden_desfile_comparsa y eliminar_edicion_completa
     });
   });
 });
+
+test("comparsa con padrón no se desactiva y crearVersionDesde preserva orden de comparsas activas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararBase(pool);
+    await conServidor(pool, async (base) => {
+      const urlAlfa = `${base}/${edicion}/versiones/${version}/comparsas/${alfa}/orden-desfile`;
+      const put = await fetch(urlAlfa, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje2 },
+            { sujetoId: sujBatAlfa, rubroId: rubroBateria },
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje1 },
+          ],
+        }),
+      });
+      assert.equal(put.status, 200);
+
+      // El trigger de BD impide desactivar una comparsa con padrón.
+      await assert.rejects(
+        pool.query("UPDATE comparsa SET activa = false WHERE id = $1", [alfa]),
+        { code: "23514", message: "COMPARSA_CON_PADRON" },
+      );
+
+      // Una comparsa activa con orden se copia intacta en la nueva versión.
+      const nueva = await crearVersionDesde(pool, {
+        edicionId: edicion, fuenteVersionId: version, actorId: admin,
+      });
+      assert.ok(nueva.id);
+      const { rowCount } = await pool.query(
+        "SELECT 1 FROM orden_desfile_comparsa WHERE version_id = $1 AND comparsa_id = $2",
+        [nueva.id, alfa],
+      );
+      assert.equal(rowCount, 3);
+    });
+  });
+});
+
+test("guardarOrdenDesfileComparsa y abrirNoche concurrentes no generan deadlock 40P01", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararBase(pool);
+    const cand1 = await listarCandidatasPlanillaNoche(pool, {
+      edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
+    });
+    await guardarPlanillaNoche(pool, {
+      edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
+      actorId: admin, filaIds: cand1.items.map((i) => i.id),
+    });
+    await conServidor(pool, async (base) => {
+      const urlAlfa = `${base}/${edicion}/versiones/${version}/comparsas/${alfa}/orden-desfile`;
+      const [putRes, abrirRes] = await Promise.allSettled([
+        fetch(urlAlfa, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            items: [
+              { sujetoId: sujReinaAlfa, rubroId: rubroTraje2 },
+              { sujetoId: sujBatAlfa, rubroId: rubroBateria },
+              { sujetoId: sujReinaAlfa, rubroId: rubroTraje1 },
+            ],
+          }),
+        }),
+        abrirNoche(pool, {
+          edicionId: edicion,
+          nocheId: noche1,
+          claveOperacion: "dddddddd-0000-4000-8000-000000000001",
+          actorId: admin,
+        }),
+      ]);
+      assert.equal(putRes.status, "fulfilled");
+      assert.notEqual(putRes.value.status, 500);
+      assert.equal(abrirRes.status, "fulfilled");
+    });
+  });
+});

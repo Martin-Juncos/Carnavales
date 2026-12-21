@@ -1,5 +1,6 @@
+import "../../test/bloqueos-comisario.js";
 import { beforeEach, expect, test, vi } from "vitest";
-import { abrirJornada, historial, recuperarAcceso } from "./jornada-local.js";
+import { abrirJornada, historial, recuperarAcceso, limpiarSnapshotsSincronizados, tienePendientesComisario } from "./jornada-local.js";
 
 const acceso = { usuarioId: "ana", edicionId: "e", nocheId: "n" };
 const ok = cuerpo => ({ ok: true, status: 200, cuerpo });
@@ -9,7 +10,7 @@ const incidente = () => ({ operationId: crypto.randomUUID(), version: 0, tipo: "
 function servidor() {
   return {
     obtenerSesion: vi.fn(async () => ok({ user: { id: "ana" } })),
-    obtenerNocheComisario: async () => ok({ id: "n", edicion: { id: "e" }, pasadas: [{ id: "p" }] }),
+    obtenerNocheComisario: async () => ok({ id: "n", estado: "OPEN", edicion: { id: "e" }, pasadas: [{ id: "p" }] }),
     consultarControles: async () => ok({ items: [] }),
     consultarMarcas: async () => ok({ marcas: [] }),
     registrarControl: vi.fn(async (_, __, r) => ok({ items: [{ ...r, version: 1 }] })),
@@ -24,6 +25,151 @@ async function abrir(api, contexto = acceso) {
 }
 
 beforeEach(() => localStorage.clear());
+
+test("sin Web Locks solo el titular de la reserva IndexedDB escribe y al salir libera la jornada", async () => {
+  let version = 0;
+  let titular = false;
+  vi.stubGlobal("navigator", { onLine: true });
+  vi.stubGlobal("indexedDB", {
+    open(nombre, solicitada) {
+      const req = {};
+      queueMicrotask(() => {
+        if (solicitada && titular) return req.onblocked();
+        const exclusiva = solicitada > version;
+        version = solicitada ?? (version || 1);
+        req.result = { version, close() { if (exclusiva) titular = false; } };
+        if (exclusiva) {
+          titular = true;
+          req.onupgradeneeded();
+        }
+        req.onsuccess();
+      });
+      return req;
+    },
+  });
+  const api = servidor();
+  const primera = await abrir(api);
+  window.dispatchEvent(new Event("offline"));
+  const registro = incidente();
+  try {
+    const aviso = vi.fn();
+    const otra = abrirJornada(api, acceso, aviso, true);
+    await vi.waitFor(() => expect(aviso).toHaveBeenCalledWith(expect.objectContaining({ status: "ocupada" })));
+    expect(otra.registrar("items", null, incidente())).toBe(false);
+    expect(primera.registrar("items", null, registro)).toBe(true);
+  } finally { primera.cerrar(); }
+  vi.stubGlobal("navigator", { onLine: false });
+  const vuelta = await abrir(api);
+  expect(vuelta.leer().copia.cola.map(p => p.registro)).toEqual([registro]);
+  vuelta.cerrar();
+});
+
+test("explica el rechazo de la reserva sin modificar la copia", async () => {
+  const api = servidor();
+  const local = await abrir(api);
+  local.cerrar();
+  const anterior = JSON.stringify(localStorage);
+  vi.stubGlobal("navigator", {
+    onLine: true,
+    locks: { request: async () => { throw new DOMException("Denied", "SecurityError"); } },
+  });
+  let estado;
+  const gestor = abrirJornada(api, acceso, valor => { estado = valor; });
+  try {
+    await vi.waitFor(() => expect(estado?.status).toBe("sinBloqueo"));
+    expect(gestor.registrar("items", null, incidente())).toBe(false);
+    expect(JSON.stringify(localStorage)).toBe(anterior);
+  } finally { gestor.cerrar(); }
+});
+
+test("conserva dos incidentes durante un GET con suspensión y conflicto", async () => {
+  const api = servidor();
+  const local = await abrir(api);
+  try {
+    const jornada = (await api.obtenerNocheComisario()).cuerpo;
+    const espera = Promise.withResolvers();
+    api.obtenerNocheComisario = vi.fn(() => espera.promise);
+    api.registrarControl.mockResolvedValue({ ok: false, status: 409 });
+    local.reintentar();
+    await vi.waitFor(() => expect(api.obtenerNocheComisario).toHaveBeenCalledOnce());
+    const registros = [incidente(), { ...incidente(), version: 1 }];
+    for (const registro of registros) expect(local.registrar("items", null, registro)).toBe(true);
+    espera.resolve(ok({ ...jornada, estado: "SUSPENDED" }));
+    await vi.waitFor(() => expect(local.leer().enviando).toBe(false));
+    const { copia } = local.leer();
+    expect(copia.jornada.estado).toBe("SUSPENDED");
+    expect(copia.conflicto).toBe(true);
+    expect(copia.cola.map(p => p.registro)).toEqual(registros);
+    expect(api.registrarControl).toHaveBeenCalledOnce();
+  } finally { local.cerrar(); }
+});
+
+test.each(["CLOSED", "SUSPENDED"])("sincroniza %s y bloquea nuevos registros", async estado => {
+  const api = servidor();
+  const local = await abrir(api);
+  try {
+    const jornada = (await api.obtenerNocheComisario()).cuerpo;
+    api.obtenerNocheComisario = async () => ok({ ...jornada, estado });
+    local.reintentar();
+    await vi.waitFor(() => expect(local.leer().enviando).toBe(false));
+    expect(local.leer().copia.jornada.estado).toBe(estado);
+    expect(local.registrar("items", null, incidente())).toBe(false);
+    expect(api.registrarControl).not.toHaveBeenCalled();
+  } finally { local.cerrar(); }
+  vi.stubGlobal("navigator", { locks: navigator.locks, onLine: false });
+  const vuelta = await abrir(api);
+  expect(vuelta.leer().copia.jornada.estado).toBe(estado);
+  vuelta.cerrar();
+});
+
+test("un conflicto actualiza la jornada sin descartar el registro", async () => {
+  const api = servidor();
+  const local = await abrir(api);
+  const original = incidente();
+  try {
+    const jornada = (await api.obtenerNocheComisario()).cuerpo;
+    api.obtenerNocheComisario = async () => ok({ ...jornada, estado: "CLOSED" });
+    api.registrarControl.mockResolvedValue({ ok: false, status: 409 });
+    expect(local.registrar("items", null, original)).toBe(true);
+    await vi.waitFor(() => expect(local.leer().enviando).toBe(false));
+    expect(local.leer().copia).toMatchObject({
+      conflicto: true, jornada: { estado: "CLOSED" }, cola: [{ registro: original }],
+    });
+    expect(api.registrarControl).toHaveBeenCalledOnce();
+  } finally { local.cerrar(); }
+});
+
+test("sin exclusión dos pestañas no pueden sobrescribir una cola offline", async () => {
+  const api = servidor();
+  const local = await abrir(api);
+  window.dispatchEvent(new Event("offline"));
+  const original = incidente();
+  expect(local.registrar("items", null, original)).toBe(true);
+  local.cerrar();
+  const { locks } = navigator;
+  vi.stubGlobal("navigator", { onLine: false });
+  const avisos = vi.fn();
+  const ventanas = [1, 2].map(() => abrirJornada(api, acceso, avisos, true));
+  try {
+    await vi.waitFor(() => expect(avisos).toHaveBeenCalledTimes(2));
+    expect(ventanas.map(v => v.registrar("items", "p", incidente()))).toEqual([false, false]);
+    expect(avisos.mock.calls.map(([e]) => e.status)).toEqual(["sinBloqueo", "sinBloqueo"]);
+  } finally { ventanas.forEach(v => v.cerrar()); }
+  vi.stubGlobal("navigator", { onLine: false, locks });
+  const vuelta = await abrir(api);
+  expect(vuelta.leer().copia.cola.map(p => p.registro)).toEqual([original]);
+  vuelta.cerrar();
+});
+
+test("la limpieza de otra pestaña respeta la reserva de la jornada", async () => {
+  const local = await abrir(servidor());
+  try {
+    await limpiarSnapshotsSincronizados("ana");
+    expect(recuperarAcceso()).toEqual(acceso);
+  } finally { local.cerrar(); }
+  await limpiarSnapshotsSincronizados("ana");
+  expect(recuperarAcceso()).toBeNull();
+});
 
 test("un remontaje espera la liberación local sin ignorar otra pestaña", async () => {
   let ocupado = false;
@@ -55,6 +201,18 @@ test("un remontaje espera la liberación local sin ignorar otra pestaña", async
     actual?.cerrar();
     vi.unstubAllGlobals();
   }
+});
+
+test("distingue pendientes de almacenamiento inaccesible", () => {
+  localStorage.setItem(`comisario:v1:${JSON.stringify(["ana", "e", "n"])}`,
+    JSON.stringify({ usuarioId: "ana", cola: [{ registro: incidente() }] }));
+  expect(tienePendientesComisario("ana")).toBe("PENDIENTES");
+  const longitud = vi.spyOn(Storage.prototype, "length", "get").mockImplementation(() => {
+    throw Error("denegado");
+  });
+  try {
+    expect(tienePendientesComisario("ana")).toBe("NO_VERIFICABLE");
+  } finally { longitud.mockRestore(); }
 });
 
 test.each([["sesión expirada", null], ["cambio de cuenta", { user: { id: "bea" } }]])(
@@ -154,14 +312,14 @@ test("acota reintentos, conserva versiones independientes y permite reintentar m
   const pasada = incidente();
   vi.useFakeTimers();
   try {
-    api.registrarControl.mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error());
+    for (let i = 0; i < 6; i += 1) api.registrarControl.mockRejectedValueOnce(Error());
     local.registrar("items", null, general);
     local.registrar("items", "p", pasada);
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(api.registrarControl).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(api.registrarControl).toHaveBeenCalledTimes(6);
     local.reintentar();
     await vi.advanceTimersByTimeAsync(1);
-    expect(api.registrarControl.mock.calls.slice(3)).toEqual([["n", null, general], ["n", "p", pasada]]);
+    expect(api.registrarControl.mock.calls.slice(6)).toEqual([["n", null, general], ["n", "p", pasada]]);
     expect(local.leer().copia.cola).toHaveLength(0);
   } finally { local.cerrar(); vi.useRealTimers(); }
 });

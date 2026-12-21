@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import estilos from "./PlanillasNoche.module.css";
 
@@ -37,8 +37,14 @@ export function PlanillasNoche({ edicion, api, planillas }) {
   const [confirmacion, setConfirmacion] = useState(null);
   const cancelar = useRef(null);
 
-  const competencias = noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [];
-  const activas = especialidades?.filter((especialidad) => especialidad.activa) ?? [];
+  const competencias = useMemo(
+    () => noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [],
+    [noches],
+  );
+  const activas = useMemo(
+    () => especialidades?.filter((especialidad) => especialidad.activa) ?? [],
+    [especialidades],
+  );
   const noche = competencias.find((item) => item.id === nocheId);
   const especialidad = activas.find((item) => item.id === especialidadId);
   const editable = edicion.estado !== "CLOSED" && noche?.estado === "DRAFT";
@@ -112,10 +118,11 @@ export function PlanillasNoche({ edicion, api, planillas }) {
     if (!especialidadId && activas.length > 0) setEspecialidadId(activas[0].id);
   }, [activas, especialidadId]);
 
-  // Solo se guardan las filas que siguen siendo candidatas: una fila vieja se descarta en vez de romper el guardado.
+  // Solo se guardan las filas que siguen siendo candidatas y en su orden canónico.
   const idsCandidatas = new Set(candidatas.map(({ id }) => id));
-  const seleccionValida = marcadas.filter((id) => idsCandidatas.has(id));
-  const quitadasPorCambio = marcadas.length - seleccionValida.length;
+  const marcadasSet = new Set(marcadas);
+  const seleccionValida = candidatas.filter(({ id }) => marcadasSet.has(id)).map(({ id }) => id);
+  const quitadasPorCambio = marcadas.filter((id) => !idsCandidatas.has(id)).length;
 
   function alternar(id) {
     setMarcadas((actuales) => (actuales.includes(id) ? actuales.filter((item) => item !== id) : [...actuales, id]));

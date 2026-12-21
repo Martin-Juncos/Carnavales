@@ -6,6 +6,7 @@ import test from "node:test";
 import express from "express";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
 import { crearRutasResultados } from "../../../src/modules/resultados/resultados.routes.js";
+import { crearRutasConsultaActas } from "../../../src/modules/actas/actas-resultados.routes.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
@@ -53,7 +54,7 @@ async function prepararActores(pool) {
   }
 }
 
-async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
+async function prepararEdicion(pool, { estado = "OPEN", anio = 2027, nochesPuntuables = 3 } = {}) {
   const edicionId = randomUUID();
   const versionId = randomUUID();
   const especialidadId = randomUUID();
@@ -69,8 +70,8 @@ async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
   const planillaId = randomUUID();
 
   await pool.query(
-    "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval de prueba', $2, 'CONFIGURING', $3)",
-    [edicionId, anio, admin],
+    "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Carnaval de prueba', $2, $3, 'CONFIGURING', $4)",
+    [edicionId, anio, nochesPuntuables, admin],
   );
   await pool.query(
     `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
@@ -308,7 +309,7 @@ async function conApp(pool, run) {
     return id ? { user: { id } } : null;
   };
   app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
-  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
+  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }), crearRutasConsultaActas({ pool, obtenerSesion }));
   app.use(manejarErrores);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -756,7 +757,7 @@ test("API de actas: RBAC, precondiciones, idempotencia, descarga, verificación 
 test("actas excluyen penalizaciones de noches no puntuables, serializan operationId entre ediciones y neutralizan CSV", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararActores(pool);
-    const ctx1 = await prepararEdicion(pool, { estado: "OPEN", anio: 2027 });
+    const ctx1 = await prepararEdicion(pool, { estado: "OPEN", anio: 2027, nochesPuntuables: 1 });
     const ctx2 = await prepararEdicion(pool, { estado: "CLOSED", anio: 2028 });
 
     // Noche no puntuable (4.ª noche) en ctx1 creada en DRAFT, cerrada válidamente y con penalización activa.
@@ -836,6 +837,7 @@ test("actas excluyen penalizaciones de noches no puntuables, serializan operatio
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx1.edicionId, escribano]);
 
     await abrirEscrutinio(pool, { edicionId: ctx1.edicionId, actorId: escribano });
+    await abrirEscrutinio(pool, { edicionId: ctx2.edicionId, actorId: escribano });
     const calculo1 = await crearSnapshot(pool, ctx1);
     const calculo2 = await crearSnapshot(pool, ctx2);
 

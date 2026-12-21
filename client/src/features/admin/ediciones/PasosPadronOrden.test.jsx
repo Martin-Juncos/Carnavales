@@ -146,10 +146,14 @@ test("Etapa 4 (Operación en vivo) permite ordenar comparsas de una jornada DRAF
   fireEvent.click(await screen.findByRole("button", { name: "Orden de pasada de Primera noche" }));
   const secOrden = within(await screen.findByRole("region", { name: "Orden de pasada de Primera noche" }));
   expect(await secOrden.findByText(/1\. Aramí/)).toBeVisible();
-  expect(secOrden.queryByRole("button", { name: /Subir / })).toBeNull();
-  expect(secOrden.queryByRole("button", { name: /Bajar / })).toBeNull();
+  expect(secOrden.getByRole("button", { name: "Subir Aymará" })).toBeVisible();
+  expect(secOrden.getByRole("button", { name: "Bajar Aramí" })).toBeVisible();
 
   const filas = secOrden.getAllByRole("listitem");
+  // Drop externo sin dragStart no reordena.
+  fireEvent.drop(filas[0], { dataTransfer: { getData: () => "1" } });
+  expect(secOrden.getByText(/1\. Aramí/)).toBeVisible();
+
   fireEvent.dragStart(filas[1]);
   fireEvent.dragOver(filas[0]);
   fireEvent.drop(filas[0]);
@@ -349,7 +353,7 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
 });
 
 test("el alta unificada no usa operaciones parciales de participante y nominación", async () => {
-  const filasPlanilla = [];
+  let filasPlanilla = [];
   const crearParticipante = vi.fn(async (_e, cuerpo) => ({
     ok: true,
     cuerpo: { ...cuerpo, id: "p-ana", activo: true },

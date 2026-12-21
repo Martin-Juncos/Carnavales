@@ -1,6 +1,7 @@
 import express from "express";
 import { requerirEscribano } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
 import { avisosInformes } from "./informes-comisario.js";
 import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
@@ -26,10 +27,26 @@ import {
   verificarActaJornada,
 } from "../actas/actas-jornada.js";
 
-export function crearRutasEscribano({ pool, obtenerSesion }) {
+export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = false }) {
   const router = express.Router();
   router.use(requerirEscribano({ pool, obtenerSesion }));
   validarIdentificadores(router, codigosDeIdentificador);
+  const limitePesado = crearMiddlewareLimite({
+    pool,
+    prefijo: "pesado",
+    ventanaSegundos: 60,
+    maximo: 20,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
+  const limiteDescargas = crearMiddlewareLimite({
+    pool,
+    prefijo: "escribano-descargas",
+    ventanaSegundos: 60,
+    maximo: 60,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
 
   router.get("/ediciones", async (_request, response, next) => {
     try {
@@ -179,7 +196,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
 
   router.post("/ediciones/:edicionId/escrutinio", express.json({ limit: "1kb" }), async (request, response, next) => {
     response.set("Cache-Control", "no-store");
-    if (request.body?.confirmar !== true) {
+    if (!request.is("application/json") || request.body?.confirmar !== true) {
       return response.status(400).json({ error: "confirmacion_requerida", mensaje: "Confirmá la apertura del escrutinio." });
     }
     try {
@@ -191,6 +208,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
 
   router.post(
     "/ediciones/:edicionId/resultados/calcular",
+    limitePesado,
     express.json({ limit: "2kb" }),
     async (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -256,6 +274,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
 
   router.post(
     "/ediciones/:edicionId/resultados/:calculoId/actas",
+    limitePesado,
     express.json({ limit: "1kb" }),
     async (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -337,6 +356,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
 
   router.post(
     "/ediciones/:edicionId/noches/:nocheId/planillas/:planillaId/actas",
+    limitePesado,
     express.json({ limit: "1kb" }),
     async (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -363,6 +383,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
 
   router.post(
     "/ediciones/:edicionId/noches/:nocheId/actas/lote",
+    limitePesado,
     express.json({ limit: "1kb" }),
     async (request, response, next) => {
       response.set("Cache-Control", "no-store");
@@ -391,7 +412,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
     },
   );
 
-  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/descargar", async (request, response, next) => {
+  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/descargar", limiteDescargas, async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try {
       const archivo = await descargarActaJornada(pool, {
@@ -441,7 +462,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       }
       const avance = await consultarAvancePlanillas(pool, noche.id);
       response.json({ nocheId: noche.id, puedeCerrar: noche.motivo === null, motivo: noche.motivo,
-        ...(noche.retirada_en ? { cerradaEn: noche.cerrada_en.toISOString() } : {}),
+        ...(noche.retirada_en && noche.cerrada_en ? { cerradaEn: noche.cerrada_en.toISOString() } : {}),
         ...(avance ? { avance } : {}),
       });
     } catch (error) {

@@ -193,7 +193,7 @@ async function emitirActaParaPlanilla(client, { edicion, noche, planilla, actorI
 }
 
 function exigirCustodia(anio, estado) {
-  if (anio === 2027 && estado !== "CLOSED") {
+  if (anio >= 2027 && estado !== "CLOSED") {
     throw new ErrorActaJornada("noche_no_habilitada", "Los PDF de custodia requieren una jornada cerrada.", 409);
   }
 }
@@ -343,7 +343,7 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
 
   const { rows: [fila] } = await pool.query(
     `SELECT a.id, a.numero, a.hash_sha256, a.content_type, e.anio, n.estado,
-            CASE WHEN e.anio <> 2027 OR n.estado = 'CLOSED' THEN a.contenido END AS contenido
+            CASE WHEN e.anio < 2027 OR n.estado = 'CLOSED' THEN a.contenido END AS contenido
        FROM acta_planilla_jornada a
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion e ON e.id = a.edicion_id

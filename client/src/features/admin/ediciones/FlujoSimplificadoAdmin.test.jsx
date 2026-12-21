@@ -96,8 +96,12 @@ test("ConfiguracionEdicion renders 5 clear stages and lets the admin prepare she
       obtenerVistaPreviaVersion: async () => ({
         ok: true,
         cuerpo: {
-          especialidades: [
-            { nombre: "Música", comparsas: [{ nombre: "Aramí", filas: [{ id: "f1", rubroNombre: "Batería" }] }] },
+          grupos: [
+            {
+              especialidad: { id: "esp1", codigo: "MUS", nombre: "Música" },
+              comparsa: { id: "c1", nombre: "Aramí" },
+              filas: [{ id: "f1", rubro: "Batería", rubroPadre: null, sujeto: "Aramí", evaluable: true, orden: 1 }],
+            },
           ],
         },
       }),
@@ -132,6 +136,9 @@ test("ConfiguracionEdicion renders 5 clear stages and lets the admin prepare she
   expect(secFinal.getByText("Lista para abrir")).toBeVisible();
   expect(generarPlanillaVersion).toHaveBeenCalledWith("e1", "v1");
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp1", ["f1"]);
+  expect(secFinal.getByText("Vista previa de planillas")).toBeVisible();
+  expect(secFinal.getByText("Música")).toBeVisible();
+  expect(secFinal.getByText(/Batería · Aramí/)).toBeVisible();
 
   // Ajustar excepciones está plegado por defecto y se puede abrir si hace falta
   expect(secFinal.queryByText("Planillas por noche")).toBeNull();

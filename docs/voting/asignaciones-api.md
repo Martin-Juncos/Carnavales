@@ -33,7 +33,7 @@ La comparten el listado y las respuestas de creación, revocación y reemplazo:
 }
 ```
 
-`jurado.activo` indica si el usuario conserva actualmente el rol `JURADO` en `usuario_rol`; `estado` es el de la asignación (`ACTIVA`/`REVOCADA`) y `noche.estado` es `DRAFT`, `OPEN` o `CLOSED`. `revocadaEn` es `null` mientras la asignación está activa.
+`jurado.activo` indica si el usuario conserva actualmente el rol `JURADO` en `usuario_rol`; `estado` es el de la asignación (`ACTIVA`/`REVOCADA`) y `noche.estado` es `DRAFT`, `OPEN`, `CLOSED` o `SUSPENDED`. `revocadaEn` es `null` mientras la asignación está activa.
 
 ## `GET /api/admin/asignaciones`
 

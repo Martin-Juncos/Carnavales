@@ -288,3 +288,107 @@ test("Informe sin novedades: una jornada sin incidentes admite emisión", { skip
     assert.equal((await res.json()).contenido.totales.incidentes, 0);
   });
 });
+
+test("0058 bloquea emisión y firma de documentos del Comisario en edición CLOSED o RETIRADA", { skip: !url }, async () => {
+  await conNoche(async ({ pool, json, edicion, otraNoche, sesion }) => {
+    sesion("c");
+    await pool.query(`INSERT INTO designacion_comisario (edicion_id,noche_id,usuario_id,ayudantes)
+      VALUES ($1,$2,'c',ARRAY['Eva','Luz','Leo'])`, [edicion, otraNoche]);
+    const opInicial = randomUUID();
+    const emitido = await json(`/${otraNoche}/documentos`, { operationId: opInicial, confirmar: true });
+    assert.equal(emitido.status, 201);
+    const doc = await emitido.json();
+
+    // Preparar cierre total válido de la edición: una noche CLOSED con planilla recibida y las otras dos SUSPENDED.
+    await pool.query(
+      `INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES
+         ('e', 'Escribano', 'e@example.test', true),
+         ('j', 'Jurado', 'j@example.test', true);
+       INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por)
+       SELECT u.id, r.id, 'admin' FROM usuario u JOIN rol r
+         ON r.codigo = CASE WHEN u.id = 'e' THEN 'ESCRIBANO' ELSE 'JURADO' END`,
+    );
+    const [versionId, espId, rubroId, sujId, filaId, asigId, instId, planillaId] = Array.from({ length: 8 }, () => randomUUID());
+    const { rows: comparsas } = await pool.query("SELECT id FROM comparsa WHERE edicion_id = $1 LIMIT 1", [edicion]);
+    const compId = comparsas[0].id;
+    await pool.query("INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'Base', 'admin')", [versionId, edicion]);
+    await pool.query("INSERT INTO especialidad (id, edicion_id, codigo, nombre, orden) VALUES ($1, $2, 'E1', 'Vestuario', 1)", [espId, edicion]);
+    await pool.query("INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, $3, 'COMPARSA', 'Aramí')", [sujId, edicion, compId]);
+    await pool.query("INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo) VALUES ($1, $2, $3, 'R1', 'Desfile', 'COMPARSA', 'NOMINATIVO', 1, true, 'FIJO_GENERAL')", [rubroId, edicion, versionId]);
+    await pool.query("INSERT INTO rubro_especialidad (edicion_id, rubro_version_id, especialidad_id) VALUES ($1, $2, $3)", [edicion, rubroId, espId]);
+    await pool.query("INSERT INTO fila_planilla (id, edicion_id, especialidad_id, rubro_version_id, sujeto_id, orden, origen) VALUES ($1, $2, $3, $4, $5, 1, 'GENERADA')", [filaId, edicion, espId, rubroId, sujId]);
+    await pool.query("INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1)", [edicion, otraNoche, compId]);
+    await pool.query("INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id) VALUES ($1, $2, $3, $4)", [edicion, versionId, otraNoche, espId]);
+    await pool.query("INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden) VALUES ($1, $2, $3, $4, $5, $6, 1)", [edicion, versionId, otraNoche, espId, filaId, rubroId]);
+    await pool.query("INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por) VALUES ($1, $2, 'j', $3, $4, 'admin')", [asigId, edicion, otraNoche, espId]);
+    await pool.query("UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = 'admin', publicada_en = now() WHERE id = $1", [versionId]);
+    await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_por = 'admin', abierta_en = now() WHERE id = $1", [edicion]);
+    await pool.query("UPDATE version_reglamento SET estado = 'CONGELADA', congelada_en = now() WHERE id = $1", [versionId]);
+    await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = now() WHERE edicion_id = $1 AND tipo = 'COMPETENCIA'", [edicion]);
+    await pool.query("UPDATE noche SET estado = 'SUSPENDED', suspendida_por = 'e', motivo_suspension = 'Lluvia', referencia_acta_suspension = 'ACT-S' WHERE edicion_id = $1 AND id <> $2", [edicion, otraNoche]);
+    await pool.query("INSERT INTO instantanea_planillas_esperadas (id, edicion_id, noche_id, version_id, congelada_en, filas_configuradas) VALUES ($1, $2, $3, $4, now(), true)", [instId, edicion, otraNoche, versionId]);
+    await pool.query("INSERT INTO instantanea_planilla_esperada_detalle (instantanea_id, edicion_id, noche_id, asignacion_id) VALUES ($1, $2, $3, $4)", [instId, edicion, otraNoche, asigId]);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id) VALUES ($1, $2, 5, false, 'j')", [planillaId, filaId]);
+      await client.query("INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido) VALUES ($1, $2, $3, $4, $5)", [planillaId, randomUUID(), asigId, versionId, "d".repeat(64)]);
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = 'e' WHERE id = $1", [otraNoche]);
+    await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = 'e' WHERE id = $1", [edicion]);
+
+    const replay = await json(`/${otraNoche}/documentos`, { operationId: opInicial, confirmar: true });
+    assert.equal(replay.status, 200);
+
+    const nuevaEmision = await json(`/${otraNoche}/documentos`, {
+      operationId: randomUUID(),
+      confirmar: true,
+      reemplazaId: doc.id,
+      motivoRectificacion: "Rectificación tardía",
+    });
+    assert.equal(nuevaEmision.status, 409);
+    assert.equal((await nuevaEmision.json()).error, "edicion_cerrada");
+
+    const nuevaFirma = await json(`/${otraNoche}/documentos/${doc.id}/firmas`, {
+      operationId: randomUUID(),
+      firmante: "COMISARIO",
+      referencia: "Ejemplar tardío",
+      confirmar: true,
+    });
+    assert.equal(nuevaFirma.status, 409);
+    assert.equal((await nuevaFirma.json()).error, "edicion_cerrada");
+
+    // Trigger de BD también bloquea inserción directa en firma_documento_comisario cuando está CLOSED.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO firma_documento_comisario (documento_id, edicion_id, firmante, referencia, operacion_id, registrada_por)
+         VALUES ($1, $2, 'COMISARIO', 'Directa', $3, 'c')`,
+        [doc.id, edicion, randomUUID()],
+      ),
+      { code: "23514", message: "FIRMA_EDICION_NO_OPERATIVA" },
+    );
+  });
+
+  // Trigger de BD también bloquea firma en edición RETIRADA (cuando no está cerrada).
+  await conNoche(async ({ pool, json, edicion, otraNoche, sesion }) => {
+    sesion("c");
+    await pool.query(`INSERT INTO designacion_comisario (edicion_id,noche_id,usuario_id,ayudantes)
+      VALUES ($1,$2,'c',ARRAY['Eva','Luz','Leo'])`, [edicion, otraNoche]);
+    const emitido = await json(`/${otraNoche}/documentos`, { operationId: randomUUID(), confirmar: true });
+    assert.equal(emitido.status, 201);
+    const doc = await emitido.json();
+
+    await pool.query("UPDATE edicion SET retirada_en = now(), retirada_por = 'admin' WHERE id = $1", [edicion]);
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO firma_documento_comisario (documento_id, edicion_id, firmante, referencia, operacion_id, registrada_por)
+         VALUES ($1, $2, 'COMISARIO', 'Retirada', $3, 'c')`,
+        [doc.id, edicion, randomUUID()],
+      ),
+      { code: "23514", message: "FIRMA_EDICION_NO_OPERATIVA" },
+    );
+  });
+});

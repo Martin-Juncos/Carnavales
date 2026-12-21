@@ -1,6 +1,6 @@
 // Precarga editable del proyecto de reglamento de Goya 2027. No modifica versiones anteriores.
 
-import { ErrorConfiguracion, exigirEdicion, normalizarNombre } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion, exigirEdicion, normalizarNombre } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { traducirErrorReglamento } from "./reglamento-borrador.js";
 
@@ -45,10 +45,10 @@ const especialidadesPorHoja = {
 };
 export const CATALOGO_GOYA = {
   categorias: [
-    { nombre: CATEGORIA_GENERALES, orden: 1 },
-    { nombre: CATEGORIA_INDIVIDUALES, orden: 2 },
-    { nombre: CATEGORIA_ALEATORIOS, orden: 3 },
-    { nombre: CATEGORIA_INFANTIL, orden: 4 },
+    { nombre: CATEGORIA_GENERALES, orden: 1, esInfantil: false },
+    { nombre: CATEGORIA_INDIVIDUALES, orden: 2, esInfantil: false },
+    { nombre: CATEGORIA_ALEATORIOS, orden: 3, esInfantil: false },
+    { nombre: CATEGORIA_INFANTIL, orden: 4, esInfantil: true },
   ],
   rubrosGenerales: [
     {
@@ -176,9 +176,9 @@ async function insertarCategorias(client, edicionId, versionId) {
   const ids = new Map();
   for (const categoria of CATALOGO_GOYA.categorias) {
     const { rows: [fila] } = await client.query(
-      `INSERT INTO categoria_rubro (edicion_id, version_id, nombre, orden)
-       VALUES ($1, $2, $3, $4) RETURNING id`,
-      [edicionId, versionId, normalizarNombre(categoria.nombre), categoria.orden],
+      `INSERT INTO categoria_rubro (edicion_id, version_id, nombre, orden, es_infantil)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [edicionId, versionId, normalizarNombre(categoria.nombre), categoria.orden, Boolean(categoria.esInfantil)],
     );
     ids.set(categoria.nombre, fila.id);
   }

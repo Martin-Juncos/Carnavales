@@ -1,4 +1,7 @@
 import express from "express";
+import { requerirAdministrador } from "../../http/autorizacion.js";
+import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { manejarErrores } from "../../http/manejo-errores.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const candidatos = `FROM usuario u
@@ -9,9 +12,11 @@ function validar(datos) {
   const { usuarioId, ayudantes, operationId } = datos;
   if (typeof operationId !== "string" || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(operationId)
       || typeof usuarioId !== "string" || !usuarioId.trim() || usuarioId.includes("\0")
-      || !Array.isArray(ayudantes) || ayudantes.length < 3
+      || !Array.isArray(ayudantes) || ayudantes.length < 3 || ayudantes.length > 50
+      // eslint-disable-next-line no-control-regex
       || ayudantes.some(n => typeof n !== "string" || !n.trim() || /[\u0000-\u001f]/.test(n))) return null;
   const nombres = ayudantes.map(n => n.normalize().trim().replace(/\s+/g, " "));
+  if (nombres.some(n => n.length > 200)) return null;
   if (new Set(nombres.map(n => n.toLowerCase())).size !== nombres.length) return null;
   return { usuarioId, ayudantes: nombres, operationId: operationId.toLowerCase() };
 }
@@ -22,10 +27,11 @@ async function designar(pool, { edicionId, nocheId, actorId, usuarioId, ayudante
   try {
     await client.query("BEGIN");
     const jornada = await client.query(
-      `SELECT n.id FROM noche n JOIN edicion e ON e.id = n.edicion_id
+      `SELECT n.id, e.estado AS edicion_estado FROM noche n JOIN edicion e ON e.id = n.edicion_id
         WHERE n.id = $1 AND e.id = $2 AND e.retirada_en IS NULL FOR SHARE OF n, e`, [nocheId, edicionId],
     );
     if (!jornada.rowCount) return { status: 404, error: "noche_inexistente" };
+    if (jornada.rows[0].edicion_estado === "CLOSED") return { status: 409, error: "edicion_cerrada" };
     const rol = await client.query(`SELECT 1 ${candidatos} WHERE u.id = $1 FOR SHARE OF ur`, [usuarioId]);
     if (!rol.rowCount) return { status: 422, error: "comisario_invalido" };
 
@@ -55,6 +61,18 @@ async function designar(pool, { edicionId, nocheId, actorId, usuarioId, ayudante
   }
 }
 
+// Router independiente para designación administrativa de comisarios.
+export function crearRutasAdminComisarios({ pool, obtenerSesion, autenticar = true }) {
+  const router = express.Router();
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
+  validarIdentificadores(router, codigosDeIdentificador);
+  registrarRutasDesignacion(router, pool);
+  router.use(manejarErrores);
+  return router;
+}
+
 // Se registra en el router de ediciones después de requerirAdministrador.
 export function registrarRutasDesignacion(router, pool) {
   router.get("/comisarios/contexto", async (_req, res) => {
@@ -70,7 +88,7 @@ export function registrarRutasDesignacion(router, pool) {
     res.set("Cache-Control", "no-store").json({ noches: noches.rows, comisarios: comisarios.rows });
   });
 
-  router.post("/:edicionId/noches/:nocheId/comisario", express.json(), async (req, res) => {
+  router.post("/:edicionId/noches/:nocheId/comisario", express.json({ limit: "8kb" }), async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (req.body?.confirmar !== true) return res.status(400).json({ error: "confirmacion_requerida" });
     const datos = validar(req.body);

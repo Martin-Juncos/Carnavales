@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
-import panelStyles from "../../../escribano/PanelEscribano.module.css";
+import panelStyles from "../../../../shared/styles/PanelEscenario.module.css";
 import styles from "./ResultadosEdicion.module.css";
 
 function fmt(valor) {
@@ -55,10 +55,6 @@ function estadoComparsaPrimero(activo) {
   return { ganadora: null, empatadas: lideres, resuelta: false };
 }
 
-function comparsaGanadora(activo) {
-  return estadoComparsaPrimero(activo).ganadora;
-}
-
 function estadoRubroPuesto(bloque, activo, puesto = 1) {
   const resuelta = ganadorEmpate(activo, "RUBRO", bloque.rubro.id, puesto);
   if (resuelta) {
@@ -107,7 +103,7 @@ export function SeccionResultadosEscribano({ api, edicion, onEscrutinioAbierto }
         <p>Elegí un evento para consultar sus resultados.</p>
       ) : edicion.estado !== "CLOSED" ? (
         <p role="status" className={`${panelStyles.statusBanner} ${panelStyles.statusWarn}`}>
-          Cierra la votación completa de la edición para {edicion.anio === 2027 ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
+          Cierra la votación completa de la edición para {edicion.anio >= 2027 ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
         </p>
       ) : (
         <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar onEscrutinioAbierto={onEscrutinioAbierto} />
@@ -415,7 +411,7 @@ function TablaRubros({ rubros, activo }) {
   );
 }
 
-function Escrutinio({ api, edicion, onCargar, cargando, error, puntajes }) {
+function Escrutinio({ api, onCargar, cargando, error, puntajes }) {
   if (typeof api.obtenerPuntajesDetallados !== "function") return null;
   return (
     <section aria-label="Puntajes detallados" className={`${styles.bloque} ${styles.escrutinio}`}>
@@ -491,6 +487,8 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   const [errorEmision, setErrorEmision] = useState("");
   const [estados, setEstados] = useState({});
   const actasRef = useRef(null);
+  const descargandoRef = useRef(new Set());
+  const verificandoRef = useRef(new Set());
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 15_000, pausado: confirmarEmision || enviando });
 
   useEffect(() => {
@@ -565,7 +563,18 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   }
 
   async function descargar(acta, formato) {
-    cambiarEstado(acta.id, { descarga: "", errorDescarga: "" });
+    const clave = `${acta.id}:${formato}`;
+    if (descargandoRef.current.has(clave)) return;
+    descargandoRef.current.add(clave);
+    setEstados((prev) => ({
+      ...prev,
+      [acta.id]: {
+        ...prev[acta.id],
+        descarga: "",
+        errorDescarga: "",
+        descargandoFormatos: { ...prev[acta.id]?.descargandoFormatos, [formato]: true },
+      },
+    }));
     try {
       const res = await api.descargarActa(edicion.id, acta.id, formato);
       if (!res.ok) {
@@ -579,11 +588,22 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
       cambiarEstado(acta.id, { descarga: guardado ? `Descarga del ${formato} iniciada.` : `Descarga del ${formato} lista.` });
     } catch {
       cambiarEstado(acta.id, { errorDescarga: `No se pudo descargar el ${formato}. Revisá la conexión.` });
+    } finally {
+      descargandoRef.current.delete(clave);
+      setEstados((prev) => ({
+        ...prev,
+        [acta.id]: {
+          ...prev[acta.id],
+          descargandoFormatos: { ...prev[acta.id]?.descargandoFormatos, [formato]: false },
+        },
+      }));
     }
   }
 
   async function verificar(acta) {
-    cambiarEstado(acta.id, { verificacion: null, errorVerificacion: "" });
+    if (verificandoRef.current.has(acta.id)) return;
+    verificandoRef.current.add(acta.id);
+    cambiarEstado(acta.id, { verificando: true, verificacion: null, errorVerificacion: "" });
     try {
       const resultados = await Promise.all((acta.representaciones ?? []).map(async (representacion) => {
         const formato = representacion.formato;
@@ -598,6 +618,9 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
       });
     } catch {
       cambiarEstado(acta.id, { errorVerificacion: "No se pudo verificar la integridad. Revisá la conexión." });
+    } finally {
+      verificandoRef.current.delete(acta.id);
+      cambiarEstado(acta.id, { verificando: false });
     }
   }
 
@@ -639,8 +662,8 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                     <h5 className={styles.actaTitulo}>Acta #{acta.numero}</h5>
                     <p className={styles.bloqueSubtitulo}>Generada: {formatearFecha(acta.generadaEn)}</p>
                   </div>
-                  <button type="button" onClick={() => void verificar(acta)}>
-                    Verificar integridad
+                  <button type="button" disabled={Boolean(estado.verificando)} onClick={() => void verificar(acta)}>
+                    {estado.verificando ? "Verificando…" : "Verificar integridad"}
                   </button>
                 </div>
                 <ul className={styles.listaRepresentaciones}>
@@ -652,8 +675,14 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                         <code className={styles.hash}>SHA-256: {representacion.sha256}</code>
                         <span className={styles.bloqueSubtitulo}>{representacion.tamanioBytes} bytes</span>
                       </div>
-                      <button type="button" onClick={() => void descargar(acta, representacion.formato)}>
-                        Descargar {representacion.formato}
+                      <button
+                        type="button"
+                        disabled={Boolean(estado.descargandoFormatos?.[representacion.formato])}
+                        onClick={() => void descargar(acta, representacion.formato)}
+                      >
+                        {estado.descargandoFormatos?.[representacion.formato]
+                          ? "Descargando…"
+                          : `Descargar ${representacion.formato}`}
                       </button>
                     </li>
                   ))}
@@ -730,7 +759,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [cargandoPuntajes, setCargandoPuntajes] = useState(false);
   const [errorPuntajes, setErrorPuntajes] = useState("");
   const datosRef = useRef(null);
-  const esperaAperturaConocida = edicion.anio === 2027
+  const esperaAperturaConocida = edicion.anio >= 2027
     && edicion.escrutinioAbierto === false
     && !escrutinioLocalAbierto
     && !forzarConsulta;

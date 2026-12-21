@@ -405,6 +405,7 @@ function Jornada({ api, acceso, nombre, recuperar, onVolver, onCerrarSesion, onA
       403: "Tu cuenta ya no tiene permiso para consultar esta jornada.",
       404: "La jornada o una pasada ya no está disponible. Verificá la designación.",
       ocupada: "La jornada está abierta en otra pestaña. Cerrala y actualizá.",
+      sinBloqueo: "No se pudo reservar la jornada en una sola pestaña. Para evitar perder registros, la edición está bloqueada. Verificá los permisos de almacenamiento y la conexión HTTPS.",
       almacenamiento: "No se pudo leer o guardar la copia local. Verificá el espacio y actualizá antes de continuar.",
     };
     return (
@@ -415,6 +416,11 @@ function Jornada({ api, acceso, nombre, recuperar, onVolver, onCerrarSesion, onA
           </div>
           <div className={`${styles.card} ${styles.secStack}`}>
             <p role="alert">{mensajes[status] ?? "No se pudo preparar la jornada. Verificá la conexión."}</p>
+            {onCerrarSesion && (
+              <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={onCerrarSesion}>
+                Cerrar sesión
+              </button>
+            )}
             {onVolver && (
               <div>
                 <button
@@ -616,19 +622,19 @@ function Jornada({ api, acceso, nombre, recuperar, onVolver, onCerrarSesion, onA
 
           <div className={styles.hdrRight}>
             {sinRed && (
-              <span className={`${styles.chip} ${styles.chipOffline}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipOffline}`}>
                 <Icono nombre="offline" clase={styles.iconSm} />
                 Sin conexión
               </span>
             )}
             {cola.length > 0 && (
-              <span className={`${styles.chip} ${styles.chipPending}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipPending}`}>
                 <Icono nombre="pendiente" clase={styles.iconSm} />
                 {`${cola.length} pendientes de envío`}
               </span>
             )}
             {!sinRed && cola.length === 0 && (
-              <span className={`${styles.chip} ${styles.chipSync}`}>
+              <span aria-live="polite" className={`${styles.chip} ${styles.chipSync}`}>
                 <Icono nombre="sync" clase={styles.iconSm} />
                 Sincronizado
               </span>

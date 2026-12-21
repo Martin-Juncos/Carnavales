@@ -17,7 +17,9 @@ ejecutan migraciones al arrancar la API.
 | `0002-endurecer-tablas-better-auth.sql` | Unicidad proveedor/cuenta, defaults y nulabilidad; una configuración 2FA por usuario. |
 | `0003-roles.sql` | Catálogo inicial, asignaciones y protección del primer administrador mediante índices y triggers. |
 | `0004-invitaciones.sql` | Invitaciones, estados coherentes, normalización de correo y una pendiente por correo. |
-| `0005-limites-envio-otp.sql` | Contadores PostgreSQL para la espera por cuenta y el límite por IP. |
+| `0005-limites-envio-otp.sql` | Contadores PostgreSQL para la espera por cuenta y el límite por IP (base también de rate limiting general y bloqueo de login). |
+| `0042-endurecimiento-autenticacion.sql` | Backfill de `doble_factor` para cuentas con OTP activo y `DEFAULT true` en `usuario.doble_factor_habilitado`. |
+| `0059-endurecer-seguridad-y-reglas-p1.sql` | Índices parciales en `limite_envio_otp` para purga eficiente de ventanas vencidas (junto con el endurecimiento de reglas `anio >= 2027` y Comisario). |
 
 Las pruebas de migración e integración requieren `TEST_DATABASE_URL` dirigido a
 una base descartable. No ejecutes migraciones de prueba contra producción.
@@ -30,12 +32,11 @@ una base descartable. No ejecutes migraciones de prueba contra producción.
 |---|---|
 | `usuario` | Identidad, correo único, nombre, verificación y marca `doble_factor_habilitado`. El primer administrador no se puede borrar. |
 | `cuenta` | Cuenta/proveedor y credencial. `hash_contrasena` contiene el hash gestionado por Better Auth, nunca la contraseña en claro. La pareja (`id_proveedor`, `id_cuenta`) es única. |
-| `sesion` | Sesiones con token único, expiración, IP y agente de usuario opcionales. Se eliminan en cascada con el usuario. Better Auth configura 12 horas de expiración y actualización cada 10 minutos; al crear una sesión, el hook de la API elimina las anteriores de esa cuenta. |
+| `sesion` | Sesiones con token único, expiración, IP y agente de usuario opcionales. Se eliminan en cascada con el usuario. Better Auth configura 12 horas de expiración y actualización cada 10 minutos; la sesión única se aplica en `hooks.after` de `/two-factor/verify-otp` al completar el 2FA, evitando cerrar sesiones activas antes de verificar el OTP. |
 | `verificacion` | Valores temporales de Better Auth. El OTP por correo se guarda cifrado; también se usa para el flujo de recuperación de contraseña. |
 | `doble_factor` | Tabla requerida por el plugin de Better Auth para la configuración 2FA y códigos de respaldo. Hay como máximo una fila por usuario. El inicio de sesión de la aplicación usa OTP por correo; la interfaz no configura TOTP. |
 
-Los nombres canónicos de Better Auth se mapean en `api/src/modules/auth/auth.js`. La tabla
-base no contiene una bitácora administrativa append-only.
+Los nombres canónicos de Better Auth se mapean en `api/src/modules/auth/auth.js`. Los eventos de autenticación y gestión de cuentas se registran en la tabla `auditoria` append-only (endurecida por las migraciones `0054` y `0058`).
 
 ### Roles
 
@@ -72,21 +73,24 @@ La aceptación bloquea la invitación y crea la cuenta, asigna el rol inicial y
 consume el enlace. Si la entrega por correo falla al crear o reenviar, la
 invitación permanece pendiente y la API comunica el fallo.
 
-### Límites de envío OTP
+### Límites de envío OTP y rate limiting
 
 `limite_envio_otp` persiste contadores compartidos entre instancias: espera de
-30 segundos por cuenta y hasta 5 solicitudes por IP en una ventana de 10
-minutos. Ambos límites se verifican y actualizan en una transacción. El código
-OTP y su vencimiento los administra Better Auth en `verificacion`.
+30 segundos por cuenta y límite por IP en una ventana de 10 minutos para envíos
+OTP (verificados y actualizados en una transacción). Además respalda el
+`rateLimit.customStorage` de Better Auth, los middlewares HTTP de rutas
+públicas y sensibles (`api/src/http/limite-peticiones.js`), y el bloqueo
+temporal por cuenta tras 5 contraseñas incorrectas en 15 minutos
+(`rl:login-fallo:<correo>`). Las filas vencidas se eliminan con
+`purgarLimitesExpirados` aprovechando los índices parciales agregados en `0059`.
+El código OTP y su vencimiento los administra Better Auth en `verificacion`.
 
 ## Límites conocidos
 
-- Esta página cubre el esquema de autenticación. Las planillas, suplencias y el
-  cierre de noche usan migraciones separadas; consultar el [índice de
-  documentación vigente](../README.md#vigente-cómo-usar-y-mantener-el-sistema).
-  No hay tablas de resultados implementadas.
-- La auditoría append-only de votación no equivale a un registro completo de
-  todos los cambios administrativos de cuentas.
+- Esta página cubre el esquema de autenticación. El esquema completo de
+  votación, auditoría append-only, resultados, actas y Comisario está
+  indexado en [`api/README.md`](../../api/README.md) y en el
+  [índice de documentación vigente](../README.md#vigente-cómo-usar-y-mantener-el-sistema).
 - La garantía de sesión única y los límites se probaron en el alcance de las
   pruebas existentes; no hay validación operativa de producción o de una
   topología con varias instancias.

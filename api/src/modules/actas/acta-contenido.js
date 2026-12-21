@@ -159,6 +159,10 @@ export function derivarPremiosDeSnapshot(snapshot) {
           });
           if (remanentesPrevios.length === 1) {
             elegido = remanentesPrevios[0];
+          } else if (remanentesPrevios.length > 1) {
+            throw new Error(
+              `Empate multi-puesto sin resolver completamente para el puesto ${puesto} del rubro ${rubro.nombre ?? rubro.codigo ?? rubro.id}.`,
+            );
           }
         }
       }
@@ -411,6 +415,11 @@ const COLOR_WHITE = rgb(1, 1, 1);
 function paraPdf(valor) {
   return celdaTexto(valor)
     .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\u201c\u201d]/g, "\"")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\u2026/g, "...")
+    .replace(/[\u202f\u00a0]/g, " ")
+    .replace(/[—–]/g, "-")
     .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "?");
 }
 
@@ -552,12 +561,14 @@ export async function generarPdf(contenido) {
     const relleno = 4;
     const altoLinea = tamano * 1.28;
     const anchos = anchosDeColumna(encabezados);
-    const altoEncabezado = altoLinea + relleno * 2;
 
     function lineasDeFila(celdas, fuenteUsada, tamanoUsado) {
       return celdas.map((celda, indice) =>
         partirTexto(celda, Math.max(anchos[indice] - relleno * 2, 8), tamanoUsado, fuenteUsada));
     }
+
+    const lineasEncabezado = lineasDeFila(encabezados, fuenteNegrita, tamano);
+    const altoEncabezado = Math.max(1, ...lineasEncabezado.map((l) => l.length)) * altoLinea + relleno * 2;
 
     function dibujarEncabezado() {
       asegurarEspacio(altoEncabezado);
@@ -569,8 +580,7 @@ export async function generarPdf(contenido) {
         color: COLOR_ROSE,
       });
       let x = MARGEN_LATERAL;
-      encabezados.forEach((encabezado, indice) => {
-        const lineas = partirTexto(encabezado, Math.max(anchos[indice] - relleno * 2, 8), tamano, fuenteNegrita);
+      lineasEncabezado.forEach((lineas, indice) => {
         lineas.forEach((linea, lineaIndice) => {
           pagina.drawText(linea, {
             x: x + relleno,

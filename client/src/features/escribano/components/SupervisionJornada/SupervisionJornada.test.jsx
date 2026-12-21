@@ -558,3 +558,66 @@ test("permite suspender una jornada abierta con motivo y referencia de acta y mu
   expect(screen.queryByRole("button", { name: "Suspender jornada (no computable)" })).toBeNull();
   expect(onNocheSuspendida).toHaveBeenCalledTimes(1);
 });
+
+test("re-consulta supervisión y actas cuando cambia el estado de la noche activa (F1)", async () => {
+  const consultarSupervisionNoche = vi.fn()
+    .mockResolvedValueOnce({ ok: true, cuerpo: supervisionEnVivo })
+    .mockResolvedValueOnce({
+      ok: true,
+      cuerpo: { ...supervisionEnVivo, noche: { ...supervisionEnVivo.noche, estado: "CLOSED" } },
+    });
+  const listarActasJornada = vi.fn().mockResolvedValue({ ok: true, cuerpo: { items: [] } });
+
+  const { rerender } = render(
+    <SupervisionJornada
+      api={{ consultarSupervisionNoche, listarActasJornada }}
+      evento={evento}
+      noches={noches}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  await screen.findByRole("tabpanel");
+  expect(consultarSupervisionNoche).toHaveBeenCalledTimes(1);
+  expect(listarActasJornada).not.toHaveBeenCalled();
+
+  rerender(
+    <SupervisionJornada
+      api={{ consultarSupervisionNoche, listarActasJornada }}
+      evento={evento}
+      noches={[{ id: "n-1", nombre: "Noche inaugural", estado: "CLOSED" }, noches[1]]}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  await vi.waitFor(() => {
+    expect(consultarSupervisionNoche).toHaveBeenCalledTimes(2);
+    expect(listarActasJornada).toHaveBeenCalledTimes(1);
+  });
+});
+
+test("informa errores al listar actas aunque la supervisión sea exitosa (F2)", async () => {
+  const consultarSupervisionNoche = vi.fn().mockResolvedValue({
+    ok: true,
+    cuerpo: { ...supervisionEnVivo, noche: { ...supervisionEnVivo.noche, estado: "CLOSED" } },
+  });
+  const listarActasJornada = vi.fn().mockRejectedValue(new TypeError("Offline"));
+
+  render(
+    <SupervisionJornada
+      api={{ consultarSupervisionNoche, listarActasJornada }}
+      evento={evento}
+      noches={[{ id: "n-1", nombre: "Noche inaugural", estado: "CLOSED" }, noches[1]]}
+      nocheSeleccionadaId="n-1"
+      onSeleccionarNoche={vi.fn()}
+      onIrACierre={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("tabpanel")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudieron consultar las actas/i);
+});

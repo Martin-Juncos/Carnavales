@@ -134,8 +134,10 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [ediciones, setEdiciones] = useState(null);
   const [eventoId, setEventoId] = useState(null);
   const [nocheId, setNocheId] = useState(null);
-  const [error, setError] = useState("");
-  const [avisoRefresco, setAvisoRefresco] = useState("");
+  const [errorNoches, setErrorNoches] = useState("");
+  const [errorEdiciones, setErrorEdiciones] = useState("");
+  const [avisoRefrescoNoches, setAvisoRefrescoNoches] = useState("");
+  const [avisoRefrescoEdiciones, setAvisoRefrescoEdiciones] = useState("");
   const [intento, setIntento] = useState(0);
   const [revisionNoches, setRevisionNoches] = useState(0);
   const [revisionEdiciones, setRevisionEdiciones] = useState(0);
@@ -156,16 +158,16 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
       if (vigente) {
         nochesRef.current = cuerpo.items;
-        setError("");
-        setAvisoRefresco("");
+        setErrorNoches("");
+        setAvisoRefrescoNoches("");
         setNoches(cuerpo.items);
       }
     }).catch(() => {
       if (!vigente) return;
-      if (nochesRef.current !== null || edicionesRef.current !== null) {
-        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      if (nochesRef.current !== null) {
+        setAvisoRefrescoNoches("No se pudo actualizar las noches en este intento. Se conservan los últimos datos recibidos.");
       } else {
-        setError("No se pudieron consultar las noches.");
+        setErrorNoches("No se pudieron consultar las noches.");
       }
     });
     return () => { vigente = false; };
@@ -178,20 +180,23 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
       if (!ok || !Array.isArray(cuerpo?.items)) throw new Error();
       if (vigente) {
         edicionesRef.current = cuerpo.items;
-        setError("");
-        setAvisoRefresco("");
+        setErrorEdiciones("");
+        setAvisoRefrescoEdiciones("");
         setEdiciones(cuerpo.items);
       }
     }).catch(() => {
       if (!vigente) return;
-      if (edicionesRef.current !== null || nochesRef.current !== null) {
-        setAvisoRefresco("No se pudo actualizar en este intento. Se conservan los últimos datos recibidos.");
+      if (edicionesRef.current !== null) {
+        setAvisoRefrescoEdiciones("No se pudo actualizar los eventos en este intento. Se conservan los últimos datos recibidos.");
       } else {
-        setError("No se pudieron consultar los eventos.");
+        setErrorEdiciones("No se pudieron consultar los eventos.");
       }
     });
     return () => { vigente = false; };
   }, [api, tieneCierreTotal, intento, pulso, revisionNoches, revisionEdiciones]);
+
+  const error = [errorNoches, errorEdiciones].filter(Boolean).join(" ");
+  const avisoRefresco = [avisoRefrescoNoches, avisoRefrescoEdiciones].filter(Boolean).join(" ");
 
   const eventos = listarEventos(ediciones, noches);
   // Por defecto, el primer evento con la votación sin cerrar: es en el que se trabaja durante el carnaval.
@@ -297,7 +302,11 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
             <button
               type="button"
               className={styles.btnSecondary}
-              onClick={() => { setError(""); setIntento(intento + 1); }}
+              onClick={() => {
+                setErrorNoches("");
+                setErrorEdiciones("");
+                setIntento(intento + 1);
+              }}
             >
               Reintentar
             </button>
@@ -410,7 +419,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                   <div>
                     <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
                     <p className={styles.stageDesc}>
-                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {evento?.anio === 2027 && "Luego abrí el escrutinio en Resultados y publicación."}
+                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {evento?.anio >= 2027 && "Luego abrí el escrutinio en Resultados y publicación."}
                     </p>
                   </div>
                 </div>
@@ -848,7 +857,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }
             >
               <p>
                 Vas a cerrar definitivamente la votación completa de <strong>{edicion.nombre} ({edicion.anio})</strong>.
-                Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio === 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
+                Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio >= 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
               </p>
               <AvisosInformes avisos={estado?.avisosInformes} />
             </Modal>

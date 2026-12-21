@@ -9,10 +9,11 @@ desde la [API del Escribano](cierre-noche-api.md).
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes. |
+| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes; `version` incluye `{ id, numero, estado }` (o `null`). |
 | `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`. |
 
 - `POST /api/admin/ediciones` requiere `nombre` (`400 nombre_invalido` si falta o está vacío). `anio` es opcional (`2027` por defecto); si se informa explícitamente, debe ser un entero positivo (`400 anio_invalido`). Se admite crear más de una edición con el mismo año (migración `0056`).
+- Para `anio >= 2027`, `nochesPuntuables` acepta un entero de `1` a `3` y usa `3` por defecto. El valor se guarda en la edición al crearla y se devuelve tanto en la respuesta como en su listado. Un valor inválido responde `400 noches_puntuables_invalidas`. Para ediciones anteriores a 2027 se conserva el comportamiento legado y no se devuelve este campo.
 
 ## Retirar una edición
 
@@ -85,16 +86,17 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 | `PATCH` / `DELETE` | `requisitos/:requisitoId` | Modifica o borra un requisito. |
 | `GET` / `POST` | `premios` | Lista o crea un premio. |
 | `PATCH` / `DELETE` | `premios/:premioId` | Modifica o borra un premio. |
-| `GET` / `POST` | `categorias` | Lista o crea una categoría de agrupación de rubros (`{ "nombre", "orden" }`), migración `0033`. |
-| `PATCH` / `DELETE` | `categorias/:categoriaId` | Modifica nombre u orden, o borra una categoría sin rubros asignados. |
+| `GET` / `POST` | `categorias` | Lista o crea una categoría de agrupación de rubros (`{ "nombre", "orden", "esInfantil"? }`), migraciones `0033` y `0061`. |
+| `PATCH` / `DELETE` | `categorias/:categoriaId` | Modifica nombre, orden o `esInfantil`, o borra una categoría sin rubros asignados. |
 
 - Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo);
   un rubro `ALEATORIO` exige `nominadosMaximosPorComparsa` o `nominadosMaximos` (R7: configurable). La interfaz web configura `nominadosMaximosPorComparsa` (migración `0030`).
 - `GET`, `POST` y `PATCH` de rubros incluyen `modalidadCalculo` (`0045`). Solo las raíces pueden declararla. Los subrubros llevan `null` y se suman a su padre. Al convertir una raíz en hija, enviar también `modalidadCalculo: null`.
-  - `FIJO_INDIVIDUAL` (promedio de tres noches) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`, `sumaAComparsa: true`.
+  - `FIJO_INDIVIDUAL` (promedio de noches puntuables válidas, `1..nochesPuntuables`) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`. `FIJO_GENERAL` suma a comparsa; `FIJO_INDIVIDUAL` admite `sumaAComparsa: false` (`0055`), obligatorio en categorías infantiles (`0061`).
   - `ALEATORIO` (promedio de tres noches): `tipoRubro: "ALEATORIO"`, `sumaAComparsa: false`.
   - Al crear con modalidad, el aporte se completa si se omite. `PATCH` conserva campos omitidos: al cambiar entre fijo y aleatorio enviar juntos modalidad, tipo, aporte y cupo correspondiente. Valores o combinaciones incompatibles: `400 modalidad_calculo_invalida`.
-  - Se admite `null` en borrador. Para `edicion.anio = 2027` el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - Se admite `null` en borrador. Para `edicion.anio >= 2027` (`0059`) el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - Los rubros pertenecientes a la categoría **Infantil** (`esInfantil` en la UI) se configuran con `sumaAComparsa: false` para no aportar al puntaje general de comparsa (ver aclaración en [decision-questions.md](decision-questions.md#aclaración-posterior--categoría-infantil)).
   - El [motor 2027](resultados-api.md) divide por las noches válidas si hay suspensión.
   - `reinaInfantil` (`0046`, booleano, por defecto `false`) identifica la excepción
     del §417. Solo una raíz `FIJO_INDIVIDUAL` de `PERSONA` puede activarla
@@ -104,7 +106,7 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
     El checklist informa `reina_infantil_invalida` si la estructura es incorrecta.
     Cada traje se promedia aparte; se toma el mejor en lugar de sumarlos.
 - Jerarquía padre-hijo y puestos premiados (migraciones `0014` y `0044`): un rubro puede referenciar opcionalmente a otro de la misma versión vía `padreId` (`null` en rubros raíz). Un rubro con filas ya generadas en planilla no puede recibir sub-rubros (`409 rubro_con_filas`), se rechazan auto-referencias (`400 rubro_padre_invalido`) y ciclos (`409 rubro_jerarquia_ciclica`). Los rubros padre con sub-rubros no admiten especialidades directas (`409 rubro_con_subitems`) y suman sus hijos en el cálculo. Los rubros raíz definen `puestosPremiados` entero entre `1` y `10` (por defecto `1`; p. ej. `3` para Reina y Princesas), validado con `400 puestos_premiados_invalidos`.
-- En 2027 la única escala por versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
+- La escala admitida por la API en toda versión es `minimo: 1, maximo: 5`. Otro rango devuelve `400 escala_invalida`.
 - Cada rubro define `evaluable` (por defecto `true`). Todas sus filas heredan ese valor.
 - Las especialidades de un rubro deben pertenecer a la misma edición.
 - Al guardar especialidades se conservan los vínculos que siguen seleccionados:
@@ -127,7 +129,16 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   y la propuesta de vinculación en
   [actas-diseno.md §2.1](actas-diseno.md#21-vinculación-de-premios-a-resultados-propuesta-técnica).
 - Un rubro admite `categoriaId` opcional (nulo por defecto), referido a una categoría de la misma
-  versión y edición; un valor inválido o vacío responde `400 categoria_invalida`. El reordenamiento
+  versión y edición; un valor inválido o vacío responde `400 categoria_invalida`.
+- Cada categoría incluye `esInfantil` (booleano, `false` por defecto; migración `0061`). Un valor
+  no booleano responde `400 es_infantil_invalido`. Al clonar una versión publicada se conserva
+  `esInfantil`, y la plantilla Goya marca `esInfantil: true` en «Categoría infantil».
+- Todo rubro raíz o subrubro perteneciente a una categoría con `esInfantil: true` (o descendiente
+  de una raíz infantil / `reinaInfantil`) tiene prohibido sumar al puntaje general de comparsa
+  y usar modalidad `FIJO_GENERAL`: si se omite `sumaAComparsa` el servidor guarda `false`, y si
+  se envía `sumaAComparsa: true` o `modalidadCalculo: "FIJO_GENERAL"` responde
+  `400 rubro_infantil_invalido`. Marcar `esInfantil: true` en una categoría que ya contiene rubros
+  (o descendientes) incompatibles responde `409 categoria_infantil_con_rubros_incompatibles`. El reordenamiento
   y el borrado de rubros no cambian por tener categoría.
 - Nombre y orden de categoría son únicos por versión: `409 nombre_existente` / `409 orden_existente`.
   Borrar una categoría con rubros asignados responde `409 categoria_con_rubros`; hay que quitarles
@@ -317,9 +328,12 @@ pueden generar o excluir mientras la versión está en `BORRADOR`.
 - `POST /:edicionId/versiones/:versionId/publicar` publica solo si no hay bloqueantes, cambia la
   versión activa anterior a `SUPERSEDIDA` y audita en la misma transacción. Errores: `409
   publicacion_con_bloqueantes` o `version_no_borrador`.
-- Para 2027 configurar Carro Alegórico (`CARRO`) y Carroza de Reina
+- Para ediciones `anio >= 2027` configurar Carro Alegórico (`CARRO`) y Carroza de Reina
   (`CARROZA_REINA`) como fijos generales separados. Registrar cada carro
-  como sujeto de la misma raíz, no como rubro adicional. El [motor](resultados-api.md)
+  como sujeto de la misma raíz, no como rubro adicional. El checklist de publicación
+  y apertura valida las precondiciones estructurales compartidas
+  (`api/src/modules/resultados/precondiciones-calculo.js`: raíz `FIJO_GENERAL` única
+  por tipo contribuyente y subrubros del mismo tipo), y el [motor](resultados-api.md)
   aplica D24 al calcular; el checklist no valida parámetros del algoritmo.
 
 ## Planilla por noche y especialidad
@@ -432,9 +446,8 @@ Cuerpo de creación:
 
 - `orden` es un entero positivo y único por edición.
 - `fecha` es opcional, con formato `AAAA-MM-DD`.
-- `tipo` acepta `COMPETENCIA` o `PREMIACION`, los valores ya aplicados en la
-  migración `0007`. Su confirmación funcional para 2027 sigue pendiente.
-- `cuentaParaPuntaje` vale siempre `true` al crear o modificar una noche; enviar `false` o un valor no booleano responde `400 cuenta_para_puntaje_invalido`.
+- `tipo` acepta `COMPETENCIA` o `PREMIACION` (migración `0007`). Para 2027+ solo las primeras `nochesPuntuables` noches `COMPETENCIA`, según su campo `orden`, aportan al cálculo; `PREMIACION` nunca puntúa.
+- `cuentaParaPuntaje` sigue siendo `true` al crear o modificar una noche; enviar `false` o un valor no booleano responde `400 cuenta_para_puntaje_invalido`. Para 2027+, el límite de puntuación lo determina el conteo guardado en la edición, no este campo.
 - La noche nace en `DRAFT`; esta API no abre ni cierra noches.
 - Una noche que no está en `DRAFT` no se modifica ni se borra.
 - El borrado se bloquea si la noche tiene asignaciones de jurado.

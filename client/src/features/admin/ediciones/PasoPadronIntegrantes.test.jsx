@@ -58,3 +58,53 @@ test("el paso unificado gestiona comparsas y guarda participantes con varias com
   }));
   expect(await screen.findByText(/Fila guardada/)).toBeVisible();
 });
+
+test("no repite listarSujetosComparsa al abrir una comparsa, informa errores de carga y oculta edición sin participanteId (F5/F6)", async () => {
+  const listarSujetosComparsa = vi.fn(async () => ({ ok: true, cuerpo: { items: [] } }));
+  render(<ConfiguracionEdicion edicion={edicion} alVolver={() => {}} api={{
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [{ id: "esp1", nombre: "Coreografía" }] } }),
+    listarComparsas: async () => ({
+      ok: true,
+      cuerpo: {
+        items: [
+          { id: "c1", nombre: "Poramba", categoria: "PRIMERA", activa: true },
+          { id: "c2", nombre: "Itá Verá", categoria: "PRIMERA", activa: true },
+        ],
+      },
+    }),
+    listarRubros: async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "r1", nombre: "Reina", tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", especialidadIds: ["esp1"] }] },
+    }),
+    listarPlanillaVersion: async () => ({
+      ok: true,
+      cuerpo: {
+        items: [{
+          id: "f1",
+          comparsaId: "c1",
+          rubroId: "r1",
+          sujetoId: "s-sin-id",
+          sujetoNombre: "Sin Id",
+          excluida: false,
+        }],
+      },
+    }),
+    listarCategoriasRubro: async () => ({ ok: false, cuerpo: { mensaje: "Error cargando categorías." } }),
+    listarParticipantes: async () => ({ ok: true, cuerpo: { items: [] } }),
+    listarSujetosComparsa,
+  }} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
+  const comparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  await waitFor(() => expect(listarSujetosComparsa).toHaveBeenCalledTimes(2));
+  expect(await comparsas.findByRole("alert")).toHaveTextContent("Error cargando categorías.");
+
+  fireEvent.click(comparsas.getByRole("button", { name: "Participantes de Poramba" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Poramba — Cargar participante" }));
+  fireEvent.click(dialogo.getByText(/Participación base y exclusiones/));
+  expect(await dialogo.findByText(/Sin Id/)).toBeVisible();
+  expect(dialogo.queryByRole("button", { name: "Editar participante" })).toBeNull();
+  const llamadasC2 = listarSujetosComparsa.mock.calls.filter(([, comparsaId]) => comparsaId === "c2");
+  expect(llamadasC2).toHaveLength(1);
+});

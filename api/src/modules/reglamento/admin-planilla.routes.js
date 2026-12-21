@@ -1,7 +1,7 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { manejarErrores } from "../../http/manejo-errores.js";
 import {
   actualizarFilaPlanilla,
   eliminarNominacion,
@@ -23,68 +23,22 @@ import {
 } from "./orden-desfile.js";
 import { crearVersionDesde } from "./versiones-edicion.js";
 
-// Traduce los códigos de la planilla a estados HTTP. Los no listados responden 400.
-const estadosDeError = {
-  rubro_con_subitems: 409,
-  edicion_inexistente: 404,
-  version_inexistente: 404,
-  comparsa_inexistente: 404,
-  participante_inexistente: 404,
-  rubro_inexistente: 404,
-  fila_inexistente: 404,
-  noche_inexistente: 404,
-  especialidad_inexistente: 404,
-  noche_no_editable: 409,
-  filas_fuera_de_contexto: 409,
-  referencia_inexistente: 404,
-  padron_congelado: 409,
-  version_no_borrador: 409,
-  candidatura_invalida: 400,
-  rubros_fuera_de_contexto: 409,
-  rubro_no_nominable: 409,
-  rubro_sin_especialidad: 409,
-  sujeto_no_corresponde: 409,
-  especialidad_no_corresponde: 409,
-  nominados_excedidos: 409,
-  nominados_comparsa_excedidos: 409,
-  fila_existente: 409,
-  rubro_no_aleatorio: 409,
-  solo_manual_se_borra: 409,
-  fuente_invalida: 400,
-  borrador_existente: 409,
-  noche_abierta: 409,
-  edicion_cerrada: 409,
-  edicion_retirada: 409,
-  orden_desfile_invalido: 400,
-  orden_desfile_congelado: 409,
-  orden_desfile_fuera_de_contexto: 409,
-  orden_desfile_incompleto: 409,
-};
-
-function responderError(response, error, next) {
-  if (error instanceof ErrorConfiguracion) {
-    response
-      .status(estadosDeError[error.codigo] ?? 400)
-      .json({ error: error.codigo, mensaje: error.message });
-    return;
-  }
-  next(error);
-}
-
 function ruta(manejar) {
   return async (request, response, next) => {
     try {
       await manejar(request, response);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   };
 }
 
-export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
+export function crearRutasAdminPlanilla({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
   const json = express.json();
 
   const base = "/:edicionId/versiones/:versionId";
@@ -185,5 +139,6 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     response.status(204).end();
   }));
 
+  router.use(manejarErrores);
   return router;
 }

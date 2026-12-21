@@ -220,7 +220,7 @@ test("keeps draft in BORRADOR when opening a night fails with 409, and warns whe
           },
         },
       }),
-      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { grupos: [] } }),
       abrirNoche,
     }}
   />);

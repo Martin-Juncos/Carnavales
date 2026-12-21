@@ -141,7 +141,7 @@ test("una apertura válida conserva su prioridad sobre el alta simultánea de ot
     const conPausa = { connect: async () => ({
       query: async (sql, parametros) => {
         // Pausar la lectura del checklist independientemente de las columnas solicitadas.
-        if (/^SELECT\b.*\bFROM version_reglamento WHERE id\b/i.test(sql)) {
+        if (/^SELECT\b.*\bFROM version_reglamento(?:\s|$)/i.test(sql)) {
           notificar();
           await pausa;
         }

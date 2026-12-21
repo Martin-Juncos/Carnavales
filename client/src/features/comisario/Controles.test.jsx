@@ -1,3 +1,4 @@
+import "../../test/bloqueos-comisario.js";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import PanelComisario from "./PanelComisario.jsx";

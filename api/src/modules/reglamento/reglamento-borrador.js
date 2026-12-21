@@ -2,7 +2,7 @@
 // rubro, requisitos de presentación y premios. Las migraciones 0006 y 0010 solo permiten
 // escribir mientras la versión está en BORRADOR; aquí se traducen esos errores de la base.
 
-import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { tiposDeSujeto } from "../padron/padron-evento.js";
 
@@ -24,6 +24,18 @@ export function traducirErrorReglamento(error, { esBorrado = false } = {}) {
     }
     if (mensaje.includes("RUBRO_JERARQUIA_CICLICA")) {
       return new ErrorConfiguracion("rubro_jerarquia_ciclica", "La jerarquía de rubros no puede formar ciclos.");
+    }
+    if (mensaje.includes("RUBRO_INFANTIL_NO_SUMA_A_COMPARSA")) {
+      return new ErrorConfiguracion(
+        "rubro_infantil_invalido",
+        "Los rubros de una categoría infantil no pueden sumar al puntaje general de comparsa ni usar modalidad fijo general.",
+      );
+    }
+    if (mensaje.includes("CATEGORIA_INFANTIL_CON_RUBROS_INCOMPATIBLES")) {
+      return new ErrorConfiguracion(
+        "categoria_infantil_con_rubros_incompatibles",
+        "La categoría tiene rubros configurados para sumar a comparsa o con modalidad fijo general. Ajustalos antes de marcarla como infantil.",
+      );
     }
   }
   if (error.code === "23505") {
@@ -166,6 +178,9 @@ const rubro = {
     if (reinaInfantil && (padreId || tipoSujeto !== "PERSONA" || modalidad !== "FIJO_INDIVIDUAL")) {
       throw new ErrorConfiguracion("reina_infantil_invalida", "Reina Infantil requiere una raíz fija individual de tipo persona.");
     }
+    if (reinaInfantil && datos.sumaAComparsa === true) {
+      throw new ErrorConfiguracion("rubro_infantil_invalido", "Reina Infantil no puede sumar al puntaje general de comparsa.");
+    }
     const aleatorio = modalidad === "ALEATORIO";
     const aporteSolicitado = booleanoOpcional(datos.sumaAComparsa, !aleatorio, "suma_a_comparsa_invalida");
     const aporte = reinaInfantil ? false : aporteSolicitado;
@@ -223,16 +238,23 @@ const rubro = {
   },
 };
 
-// Categoría del reglamento: agrupa rubros de la misma versión. No afecta puntajes ni cupos.
+// Categoría del reglamento: agrupa rubros de la misma versión. Cuando es infantil,
+// sus rubros y subrubros no pueden sumar al puntaje general de comparsa.
 const categoria = {
   tabla: "categoria_rubro",
   nombre: "categoría",
   noEncontrado: "categoria_inexistente",
-  seleccion: "t.id, t.nombre, t.orden",
-  aDominio: (fila) => ({ id: fila.id, nombre: fila.nombre, orden: fila.orden }),
+  seleccion: "t.id, t.nombre, t.orden, t.es_infantil",
+  aDominio: (fila) => ({
+    id: fila.id,
+    nombre: fila.nombre,
+    orden: fila.orden,
+    esInfantil: Boolean(fila.es_infantil),
+  }),
   normalizar: (datos) => ({
     nombre: normalizarNombre(datos.nombre),
     orden: entero(datos.orden, "orden_invalido", "El orden debe ser un entero positivo."),
+    es_infantil: booleanoOpcional(datos.esInfantil, false, "es_infantil_invalido"),
   }),
 };
 
@@ -307,10 +329,97 @@ export async function listarElementos(pool, { edicionId, versionId, entidad }) {
   return { items: rows.map(entidad.aDominio) };
 }
 
+async function esRubroInfantilEnVersion(client, { edicionId, versionId, categoriaId, padreId, reinaInfantil }) {
+  if (reinaInfantil) return true;
+  if (categoriaId) {
+    const { rows: [cat] } = await client.query(
+      "SELECT es_infantil FROM categoria_rubro WHERE id = $1 AND version_id = $2 AND edicion_id = $3",
+      [categoriaId, versionId, edicionId],
+    );
+    if (cat?.es_infantil) return true;
+  }
+  if (!padreId) return false;
+  const { rows: [ancestro] } = await client.query(
+    `WITH RECURSIVE ancestros AS (
+       SELECT rv.id, rv.padre_id, rv.reina_infantil, rv.categoria_id
+         FROM rubro_version rv
+        WHERE rv.id = $1 AND rv.version_id = $2 AND rv.edicion_id = $3
+       UNION
+       SELECT p.id, p.padre_id, p.reina_infantil, p.categoria_id
+         FROM rubro_version p
+         JOIN ancestros a ON a.padre_id = p.id
+        WHERE p.version_id = $2 AND p.edicion_id = $3
+     )
+     SELECT EXISTS (
+       SELECT 1
+         FROM ancestros a
+         LEFT JOIN categoria_rubro c ON c.id = a.categoria_id
+        WHERE a.reina_infantil OR COALESCE(c.es_infantil, false)
+     ) AS infantil`,
+    [padreId, versionId, edicionId],
+  );
+  return Boolean(ancestro?.infantil);
+}
+
+async function aplicarReglasInfantiles(client, { edicionId, versionId, valores, datos, rubroId = null }) {
+  const infantil = await esRubroInfantilEnVersion(client, {
+    edicionId,
+    versionId,
+    categoriaId: valores.categoria_id,
+    padreId: valores.padre_id,
+    reinaInfantil: valores.reina_infantil,
+  });
+  if (!infantil) return;
+  if (datos?.sumaAComparsa === true) {
+    throw new ErrorConfiguracion(
+      "rubro_infantil_invalido",
+      "Los rubros infantiles no pueden sumar al puntaje general de comparsa.",
+    );
+  }
+  if (datos?.modalidadCalculo === "FIJO_GENERAL" || valores.modalidad_calculo === "FIJO_GENERAL") {
+    throw new ErrorConfiguracion(
+      "rubro_infantil_invalido",
+      "Los rubros infantiles no pueden usar modalidad fijo general porque no suman a comparsa.",
+    );
+  }
+  valores.suma_a_comparsa = false;
+  if (rubroId) {
+    const { rowCount: hijosFijosGenerales } = await client.query(
+      `WITH RECURSIVE descendientes AS (
+         SELECT id, modalidad_calculo FROM rubro_version WHERE padre_id = $1
+         UNION
+         SELECT h.id, h.modalidad_calculo FROM rubro_version h JOIN descendientes d ON h.padre_id = d.id
+       )
+       SELECT 1 FROM descendientes WHERE modalidad_calculo = 'FIJO_GENERAL' LIMIT 1`,
+      [rubroId],
+    );
+    if (hijosFijosGenerales > 0) {
+      throw new ErrorConfiguracion(
+        "rubro_infantil_invalido",
+        "Los rubros infantiles no pueden tener descendientes con modalidad fijo general.",
+      );
+    }
+    await client.query(
+      `WITH RECURSIVE descendientes AS (
+         SELECT id FROM rubro_version WHERE padre_id = $1
+         UNION
+         SELECT h.id FROM rubro_version h JOIN descendientes d ON h.padre_id = d.id
+       )
+       UPDATE rubro_version
+          SET suma_a_comparsa = false
+        WHERE id IN (SELECT id FROM descendientes) AND suma_a_comparsa = true`,
+      [rubroId],
+    );
+  }
+}
+
 export async function crearElemento(pool, { edicionId, versionId, entidad, actorId, datos }) {
   const valores = entidad.normalizar(datos ?? {});
   return transaccion(pool, async (client) => {
     await exigirVersion(client, edicionId, versionId);
+    if (entidad === rubro) {
+      await aplicarReglasInfantiles(client, { edicionId, versionId, valores, datos });
+    }
     const { columnas, marcadores, valores: lista } = asignacionesDe(valores, 3);
     const { rows: [fila] } = await client.query(
       `INSERT INTO ${entidad.tabla} (edicion_id, version_id, ${columnas.join(", ")})
@@ -340,6 +449,34 @@ export async function actualizarElemento(pool, { edicionId, versionId, elementoI
       throw new ErrorConfiguracion(entidad.noEncontrado, `El ${entidad.nombre} no existe en la versión.`);
     }
     const valores = entidad.normalizar({ ...actual, ...datos });
+    if (entidad === rubro) {
+      await aplicarReglasInfantiles(client, { edicionId, versionId, valores, datos, rubroId: elementoId });
+    }
+    if (entidad === categoria && valores.es_infantil && !actual.esInfantil) {
+      const { rowCount: incompatibles } = await client.query(
+        `WITH RECURSIVE arbol AS (
+           SELECT id, suma_a_comparsa, modalidad_calculo
+             FROM rubro_version
+            WHERE categoria_id = $1 AND version_id = $2 AND edicion_id = $3
+           UNION
+           SELECT h.id, h.suma_a_comparsa, h.modalidad_calculo
+             FROM rubro_version h
+             JOIN arbol a ON h.padre_id = a.id
+            WHERE h.version_id = $2 AND h.edicion_id = $3
+         )
+         SELECT 1
+           FROM arbol
+          WHERE suma_a_comparsa OR modalidad_calculo = 'FIJO_GENERAL'
+          LIMIT 1`,
+        [elementoId, versionId, edicionId],
+      );
+      if (incompatibles > 0) {
+        throw new ErrorConfiguracion(
+          "categoria_infantil_con_rubros_incompatibles",
+          "La categoría tiene rubros configurados para sumar a comparsa o con modalidad fijo general. Ajustalos antes de marcarla como infantil.",
+        );
+      }
+    }
     const { asignaciones, valores: lista } = asignacionesDe(valores);
     await client.query(
       `UPDATE ${entidad.tabla} SET ${asignaciones.join(", ")}
@@ -383,8 +520,8 @@ export async function guardarEspecialidadesDeRubro(pool, { edicionId, versionId,
     throw new ErrorConfiguracion("especialidades_invalidas", "Las especialidades deben enviarse como lista.");
   }
   const ids = especialidadIds.map((id) => (typeof id === "string" ? id.trim() : ""));
-  if (ids.some((id) => id === "")) {
-    throw new ErrorConfiguracion("especialidades_invalidas", "Cada especialidad debe ser un identificador.");
+  if (ids.some((id) => !patronUuid.test(id))) {
+    throw new ErrorConfiguracion("especialidades_invalidas", "Cada especialidad debe ser un identificador válido.");
   }
   if (new Set(ids).size !== ids.length) {
     throw new ErrorConfiguracion("especialidades_duplicadas", "Una especialidad aparece más de una vez.");
@@ -452,8 +589,8 @@ export async function reordenarRubros(pool, { edicionId, versionId, actorId, ite
     rubroId: typeof item?.rubroId === "string" ? item.rubroId.trim() : "",
     orden: entero(item?.orden, "orden_invalido", "El orden debe ser un entero positivo."),
   }));
-  if (normalizados.some((item) => item.rubroId === "")) {
-    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita un rubro.");
+  if (normalizados.some((item) => !patronUuid.test(item.rubroId))) {
+    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita un rubro válido.");
   }
   if (new Set(normalizados.map((item) => item.rubroId)).size !== normalizados.length) {
     throw new ErrorConfiguracion("rubros_duplicados", "Un rubro aparece más de una vez en el orden.");

@@ -1,6 +1,6 @@
 # API de cierre total de la votación (P6A)
 
-En 2027 `CLOSED` finaliza la votación. El acceso a puntajes y resultados
+En ediciones `anio >= 2027` (`0059`), `CLOSED` finaliza la votación. El acceso a puntajes y resultados
 requiere la [apertura expresa del escrutinio](resultados-api.md) por el
 Escribano (`0047`), una acción posterior e independiente.
 
@@ -35,13 +35,18 @@ requisitos; de lo contrario es:
 
 No se devuelven puntajes ni conteos de votación (`D15`).
 
-Condiciones verificadas (`D10` y migración `0043`): debe existir al menos una
-noche `COMPETENCIA` con `cuenta_para_puntaje = true` y estado `CLOSED`, todas
-las noches `COMPETENCIA` con `cuenta_para_puntaje = true` deben estar en
-`CLOSED` o `SUSPENDED`, y ninguna noche `COMPETENCIA` de la edición puede estar
-en `OPEN`. Las noches en `SUSPENDED` no bloquean el cierre total (aunque si
-todas las noches puntuables quedan suspendidas, bloquea con
-`sin_noches_puntuables`). Las noches `PREMIACION` no bloquean el cierre total.
+Condiciones para 2027+ (`D10` y migración `0060`): se consideran puntuables las
+primeras N noches `COMPETENCIA` por `(orden, id)`, donde N es la configuración
+persistida en la edición. La marca individual `cuenta_para_puntaje` no cambia
+esta selección. Debe existir al menos una noche seleccionada en estado `CLOSED`;
+cualquier noche seleccionada que siga en `DRAFT` bloquea con
+`noches_puntuables_pendientes`. Una seleccionada en `SUSPENDED` no bloquea y no
+promueve otra noche posterior; si no queda ninguna seleccionada `CLOSED`, el
+motivo es `sin_noches_puntuables`. Ninguna noche `COMPETENCIA` puede estar en
+`OPEN`, incluso si queda fuera de las primeras N. Las noches posteriores a N no
+bloquean como pendientes de puntuación. Para ediciones anteriores a 2027 se
+mantiene el comportamiento legado basado en `cuenta_para_puntaje`. Las noches
+`PREMIACION` no bloquean el cierre total.
 
 Esta consulta no modifica ni cierra la edición.
 

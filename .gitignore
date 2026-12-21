@@ -2,10 +2,14 @@
 node_modules/
 .vite/
 .env
+.env.*
+!.env.example
 cookies.txt
-client/dist/
-api/dist/ensayo-2027/
-client/node_modules/
+dist/
+build/
+coverage/
+*.log
+odd/
 .agents/
 .codex/
 .claude/

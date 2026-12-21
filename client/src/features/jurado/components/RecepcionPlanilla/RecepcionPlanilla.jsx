@@ -1,27 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import { crearSenalConTimeout } from "../../../../shared/api/http.js";
 import { guardarRespuestaRecepcion } from "../../utils/planilla-local.js";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
-const transitorios = new Set([429, 502, 503, 504]);
+const transitorios = new Set([408, 429, 500, 502, 503, 504]);
 const maxIntentos = 5;
 const esperasBaseMs = [500, 2_000, 6_000, 15_000];
 
-function crearSenalConTimeout(padre, ms) {
-  const hijo = new AbortController();
-  const abortar = () => hijo.abort();
-  if (padre.aborted) {
-    hijo.abort();
-    return { signal: hijo.signal, limpiar: () => {} };
+function notificarCambioPlanilla(juradoId, asignacionId) {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const canal = new BroadcastChannel("carnavales-planillas");
+    canal.postMessage([juradoId, asignacionId]);
+    canal.close();
+  } catch {
+    // Entorno sin soporte completo de BroadcastChannel.
   }
-  padre.addEventListener("abort", abortar, { once: true });
-  const id = setTimeout(abortar, ms);
-  return {
-    signal: hijo.signal,
-    limpiar: () => {
-      clearTimeout(id);
-      padre.removeEventListener("abort", abortar);
-    },
-  };
 }
 
 function acuseValido(cuerpo, envio) {
@@ -97,6 +91,7 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
             (actual) => guardarRespuestaRecepcion(actual, local.operationId, conflicto ? null : respuesta.cuerpo),
           );
           if (!controlador.signal.aborted && siguiente) {
+            notificarCambioPlanilla(juradoId, asignacionId);
             setCarga((previa) => ({ ...previa, local: siguiente }));
           }
         } catch {
@@ -162,7 +157,7 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         </p>
 
         {!verificable ? (
-          <p className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
+          <p role="alert" className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
             No se puede enviar una planilla sin una versión verificable y una selección congelada.
           </p>
         ) : esConflicto ? (
@@ -172,7 +167,7 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         ) : (
           <>
             {estado === "error" ? (
-              <p className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
+              <p role="status" className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
                 No se pudo obtener el acuse del servidor.
               </p>
             ) : null}
@@ -182,7 +177,7 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
               </p>
             ) : null}
             {estado === "almacenamiento" ? (
-              <p className={`${styles.banner} ${styles.bannerAlert} ${styles.receiptAlert}`}>
+              <p role="alert" className={`${styles.banner} ${styles.bannerAlert} ${styles.receiptAlert}`}>
                 No se pudo guardar el acuse en este dispositivo.
               </p>
             ) : null}

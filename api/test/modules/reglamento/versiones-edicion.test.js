@@ -62,8 +62,9 @@ async function preparar(pool) {
     [sujeto, edicion, comparsa],
   );
   await pool.query(
-    `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden)
-     VALUES ($1, $2, $3, 'Batería', 1)`,
+    `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden, es_infantil)
+     VALUES ($1, $2, $3, 'Batería', 1, false),
+            ('50000000-0000-0000-0000-000000000098', $2, $3, 'Menores', 2, true)`,
     [categoria, publicada, edicion],
   );
   await pool.query(
@@ -157,6 +158,14 @@ test(
       assert.notEqual(rubros[0].id, rubro);
       assert.equal(rubros[0].modalidad_calculo, "FIJO_GENERAL");
       assert.notEqual(rubros[0].categoria_id, categoria);
+      const { rows: catsCopiadas } = await pool.query(
+        "SELECT nombre, es_infantil FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
+        [nueva.id],
+      );
+      assert.deepEqual(catsCopiadas, [
+        { nombre: "Batería", es_infantil: false },
+        { nombre: "Menores", es_infantil: true },
+      ]);
       const { rows: filas } = await pool.query(
         "SELECT id FROM fila_planilla WHERE rubro_version_id = $1", [rubros[0].id],
       );

@@ -1,8 +1,9 @@
 # Carnavales 2027
 
 Sistema web para organizar la competencia y registrar la evaluación de las
-comparsas. Acompaña el trabajo de Administración, Jurado y Escribano: desde la
-configuración de una edición hasta el cierre y la publicación de resultados.
+comparsas. Acompaña el trabajo de Administración, Jurado, Escribano y
+Comisario de Corsos: desde la configuración de una edición hasta el cierre y la
+publicación de resultados.
 
 El proyecto incluye autenticación, administración, planillas con guardado local,
 recepción de votos, suplencias, cierres, penalizaciones y resultados versionados.
@@ -37,7 +38,9 @@ ayuda a evitar errores, pero no reemplaza esas comprobaciones del servidor.
 confirmarse localmente sin conexión. En ese caso queda bloqueada y pendiente de
 recepción: recién el acuse de la API confirma que fue recibida oficialmente.
 Hasta entonces, no se deben borrar los datos del navegador que conserva la copia.
-El guardado local no implica que toda la aplicación pueda iniciarse sin conexión.
+La PWA precarga la aplicación mediante Service Worker (`sw.js`), ofrece respaldo
+del shell ante fallos `5xx` y aplica actualizaciones únicamente mediante el botón
+manual **Actualizar**, sin recargas automáticas durante la votación.
 
 **Reintentar no debe duplicar una operación.** Una interrupción puede ocurrir
 después de que el servidor guardó la planilla y antes de que llegue su respuesta.
@@ -51,7 +54,8 @@ y no ofrece una edición ordinaria de votos confirmados.
 ## Preparar el entorno de desarrollo
 
 Necesitás Git, npm, PostgreSQL y una versión de Node.js compatible con el campo
-`engines` de [client/package.json](client/package.json). Usá bases y cuentas de
+`engines` de [api/package.json](api/package.json) y
+[client/package.json](client/package.json). Usá bases y cuentas de
 desarrollo; no copies credenciales de producción.
 
 1. Copiá `api/.env.example` como `api/.env` y completá la configuración siguiendo

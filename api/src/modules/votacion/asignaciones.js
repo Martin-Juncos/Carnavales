@@ -175,7 +175,7 @@ async function exigirNocheDraft(client, nocheId) {
     [nocheId],
   );
   if (!noche) {
-    throw new ErrorAsignacion("noche_inexistente", "La noche no existe.");
+    throw new ErrorAsignacion("noche_inexistente", "La noche no existe.", 400);
   }
   if (noche.estado !== "DRAFT") {
     throw new ErrorAsignacion("noche_abierta", "La noche ya está abierta o cerrada; no se admiten altas.");

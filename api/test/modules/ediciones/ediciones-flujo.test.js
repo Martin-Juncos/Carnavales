@@ -32,7 +32,7 @@ test("un administrador con sesión real crea múltiples ediciones sin año y las
       const sesion = await iniciarSesion(baseUrl, headersConOrigen, codigos, datos);
       const alta = await fetch(`${baseUrl}/api/admin/ediciones`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sesion },
+        headers: { "content-type": "application/json", origin: baseUrl, cookie: sesion },
         body: JSON.stringify({ nombre: "Carnaval 2027" }),
       });
       assert.equal(alta.status, 201);
@@ -43,7 +43,7 @@ test("un administrador con sesión real crea múltiples ediciones sin año y las
 
       const segunda = await fetch(`${baseUrl}/api/admin/ediciones`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sesion },
+        headers: { "content-type": "application/json", origin: baseUrl, cookie: sesion },
         body: JSON.stringify({ nombre: "Ensayo Carnaval 2027" }),
       });
       assert.equal(segunda.status, 201);

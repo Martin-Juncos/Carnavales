@@ -105,7 +105,7 @@ test("un administrador crea una noche en DRAFT con sus valores por defecto", { s
       "SELECT id, orden, nombre, fecha::text AS fecha, tipo, cuenta_para_puntaje, estado FROM noche",
     );
     assert.deepEqual(
-      rows.map(({ id, ...resto }) => resto),
+      rows.map(({ id: _id, ...resto }) => resto),
       [
         {
           orden: 1,
@@ -319,6 +319,33 @@ test("una noche en DRAFT sin asignaciones se borra, pero con asignaciones no", {
 
     const { rows: restantes } = await pool.query("SELECT nombre FROM noche");
     assert.deepEqual(restantes, [{ nombre: "Con jurado" }]);
+  });
+});
+
+test("una noche en DRAFT con orden_presentacion devuelve 409 noche_con_dependencias (no 500)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [noche] } = await pool.query(
+      "INSERT INTO noche (edicion_id, orden, nombre, tipo) VALUES ($1, 1, 'Con orden', 'COMPETENCIA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, categoria, nombre) VALUES ($1, 'PRIMERA', 'Ita Vera') RETURNING id",
+      [edicion],
+    );
+    await pool.query(
+      "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1)",
+      [edicion, noche.id, comparsa.id],
+    );
+
+    await conServidor(appEdiciones(pool), async (base) => {
+      const bloqueado = await pedir(base, `/${edicion}/noches/${noche.id}`, {
+        metodo: "DELETE",
+        usuario: admin,
+      });
+      assert.equal(bloqueado.status, 409);
+      assert.equal(bloqueado.cuerpo.error, "noche_con_dependencias");
+    });
   });
 });
 

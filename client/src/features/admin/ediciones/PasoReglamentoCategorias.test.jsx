@@ -258,3 +258,34 @@ test("soporta jerarquía padre-hijo, tipoRubro Fijo (null), puestosPremiados y o
     puestosPremiados: 3,
   }));
 });
+
+test("permite crear una categoría infantil explícita y hereda sumaAComparsa false en subrubros", async () => {
+  const api = renderPaso({
+    categoriasIniciales: [{ id: "cat-men", nombre: "Semillero", orden: 1, esInfantil: true }],
+    rubrosIniciales: [
+      { id: "r-inf", nombre: "Reina Infantil", codigo: "RI", orden: 1, tipoSujeto: "PERSONA", tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_INDIVIDUAL", sumaAComparsa: false, categoriaId: "cat-men", padreId: null, especialidadIds: [] },
+    ],
+  });
+
+  const alta = within(await screen.findByRole("region", { name: "Nueva categoría" }));
+  fireEvent.change(alta.getByLabelText("Nombre de la categoría"), { target: { value: "Menores" } });
+  fireEvent.click(alta.getByLabelText(/Categoría infantil/i));
+  fireEvent.click(alta.getByRole("button", { name: "Agregar categoría" }));
+
+  await waitFor(() => expect(api.crearCategoriaRubro).toHaveBeenCalledWith(
+    "e1", "v1", { nombre: "Menores", orden: 2, esInfantil: true },
+  ));
+
+  fireEvent.click(screen.getByRole("button", { name: "Agregar rubro en Semillero" }));
+  const form = within(screen.getByRole("form", { name: "Nuevo rubro en Semillero" }));
+  fireEvent.change(form.getByLabelText("Nombre del rubro"), { target: { value: "Traje 1" } });
+  fireEvent.change(form.getByLabelText("Rubro padre (opcional)"), { target: { value: "r-inf" } });
+  expect(form.getByText(/no suman al puntaje general de la comparsa/i)).toBeVisible();
+  fireEvent.click(form.getByRole("button", { name: "Guardar rubro" }));
+
+  await waitFor(() => expect(api.crearRubro).toHaveBeenCalledWith("e1", "v1", expect.objectContaining({
+    nombre: "Traje 1",
+    padreId: "r-inf",
+    sumaAComparsa: false,
+  })));
+});

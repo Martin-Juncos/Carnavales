@@ -67,6 +67,10 @@ function texto(valor) {
 function paraPdf(valor) {
   return texto(valor)
     .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\u201c\u201d]/g, "\"")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\u2026/g, "...")
+    .replace(/[\u202f\u00a0]/g, " ")
     .replace(/[—–]/g, "-")
     .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "?");
 }

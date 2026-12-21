@@ -79,7 +79,6 @@ async function prepararEscenarioSuspension(pool, { conSegundaNocheCerrada = fals
   const asigUno = randomUUID();
   const asigPendiente = randomUUID();
   const asigDos = randomUUID();
-  const planillaUno = randomUUID();
   const opUno = randomUUID();
 
   await pool.query(
@@ -498,5 +497,81 @@ test("si todas las noches puntuables quedan suspendidas, el cierre total bloquea
       assert.equal(cierre.status, 409);
       assert.equal((await cierre.json()).error, "sin_noches_puntuables");
     });
+  });
+});
+
+test("GET /cierre en noche SUSPENDED de edición retirada responde 200 sin cerradaEn (no 500)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const ctx = await prepararEscenarioSuspension(pool, { conSegundaNocheCerrada: true });
+    await conApp(pool, async (base) => {
+      const susp = await fetch(
+        `${base}/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheUno}/suspender`,
+        {
+          method: "POST",
+          headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+          body: JSON.stringify({ confirmar: true, motivo: "Lluvia", referenciaActa: "Acta-Susp-Ret" }),
+        },
+      );
+      assert.equal(susp.status, 200);
+
+      await pool.query("UPDATE edicion SET retirada_en = now(), retirada_por = $2 WHERE id = $1", [ctx.edicionId, admin]);
+
+      const res = await fetch(
+        `${base}/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheUno}/cierre`,
+        { headers: { "x-usuario-prueba": escribano } },
+      );
+      assert.equal(res.status, 200);
+      const cuerpo = await res.json();
+      assert.equal(cuerpo.nocheId, ctx.nocheUno);
+      assert.equal("cerradaEn" in cuerpo, false);
+    });
+  });
+});
+
+test("concurrencia: cerrarNoche y suspenderNoche sobre la misma noche nunca producen deadlock y dejan un único ganador", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const { cerrarNoche, suspenderNoche } = await import("../../../src/modules/escribano/cierres.js");
+    const ctx = await prepararEscenarioSuspension(pool, { conSegundaNocheCerrada: false });
+
+    // Completar la única planilla faltante para que la noche sea simultáneamente cerrable y suspendible.
+    await recibirPlanilla(pool, jurado, {
+      operationId: randomUUID(),
+      asignacionId: ctx.asigPendiente,
+      versionId: ctx.versionId,
+      puntajes: [{ filaId: ctx.filaPendienteId, valor: 4, noPresentado: false }],
+    });
+
+    const [cierre, suspension] = await Promise.all([
+      cerrarNoche(pool, { edicionId: ctx.edicionId, nocheId: ctx.nocheUno, actorId: escribano }),
+      suspenderNoche(pool, {
+        edicionId: ctx.edicionId,
+        nocheId: ctx.nocheUno,
+        actorId: escribano,
+        motivo: "Lluvia simultánea al cierre",
+        referenciaActa: "Acta-Carrera-01",
+      }),
+    ]);
+
+    const ganadores = [cierre.estado === "cerrada" ? "cerrada" : null, suspension.estado === "suspendida" ? "suspendida" : null]
+      .filter(Boolean);
+    assert.equal(ganadores.length, 1);
+
+    const { rows: [nocheFinal] } = await pool.query("SELECT estado FROM noche WHERE id = $1", [ctx.nocheUno]);
+    const { rows: eventos } = await pool.query(
+      `SELECT operacion FROM auditoria
+        WHERE entidad_tipo = 'noche' AND entidad_id = $1 AND operacion IN ('noche_cerrada', 'noche_suspendida')`,
+      [ctx.nocheUno],
+    );
+
+    if (ganadores[0] === "cerrada") {
+      assert.equal(suspension.estado, "bloqueada");
+      assert.equal(suspension.motivo, "noche_cerrada");
+      assert.equal(nocheFinal.estado, "CLOSED");
+      assert.deepEqual(eventos.map((e) => e.operacion), ["noche_cerrada"]);
+    } else {
+      assert.equal(cierre.estado, "bloqueada");
+      assert.equal(nocheFinal.estado, "SUSPENDED");
+      assert.deepEqual(eventos.map((e) => e.operacion), ["noche_suspendida"]);
+    }
   });
 });

@@ -7,6 +7,7 @@ import { crearRutasComisario } from "../../../src/modules/comisario/comisario.ro
 import { crearRutasJurado } from "../../../src/modules/votacion/jurado.routes.js";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
 import { crearRutasResultados } from "../../../src/modules/resultados/resultados.routes.js";
+import { crearRutasConsultaActas } from "../../../src/modules/actas/actas-resultados.routes.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
@@ -48,7 +49,7 @@ async function conApp(pool, run) {
   app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion }));
   app.use("/api/jurado", crearRutasJurado({ pool, obtenerSesion }));
   app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
-  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
+  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }), crearRutasConsultaActas({ pool, obtenerSesion }));
   app.use(manejarErrores);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");

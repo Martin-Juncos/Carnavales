@@ -3,11 +3,11 @@ import { ErrorDominio } from "../shared/errores.js";
 // Un único lugar para traducir los códigos de dominio a estados HTTP. Antes cada
 // router tenía su propia tabla, con el riesgo de que el mismo código respondiera
 // distinto según la ruta.
-const estadosDeError = {
+export const estadosDeError = {
   // Asignaciones
   campos_invalidos: 400,
   jurado_invalido: 400,
-  noche_inexistente: 400,
+  noche_inexistente: 404,
   especialidad_invalida: 400,
   noche_abierta: 409,
   asignacion_duplicada: 409,
@@ -28,15 +28,79 @@ const estadosDeError = {
   puntajes_invalidos: 422,
   filas_avance_invalidas: 422,
   planilla_inexistente: 404,
-  // Ediciones
+  // Ediciones, configuración y apertura
   nombre_invalido: 400,
   anio_invalido: 400,
+  clave_operacion_invalida: 400,
+  version_invalida: 400,
   edicion_inexistente: 404,
+  version_inexistente: 404,
+  especialidad_inexistente: 404,
   edicion_no_borrable: 409,
   edicion_en_votacion: 409,
   edicion_con_dependencias: 409,
   edicion_retirada: 409,
   edicion_cerrada: 409,
+  clave_reutilizada: 409,
+  edicion_ya_abierta: 409,
+  noche_ya_abierta: 409,
+  apertura_con_bloqueantes: 409,
+  version_no_publicada: 409,
+  version_no_disponible: 409,
+  version_congelada: 409,
+  noche_no_editable: 409,
+  orden_existente: 409,
+  codigo_existente: 409,
+  nombre_existente: 409,
+  noche_con_dependencias: 409,
+  especialidad_con_dependencias: 409,
+  padron_congelado: 409,
+  // Padrón
+  representacion_invalida: 400,
+  participante_inexistente: 404,
+  sujeto_inexistente: 404,
+  referencia_inexistente: 404,
+  integrante_inexistente: 404,
+  comparsa_con_padron: 409,
+  comparsa_inactiva: 409,
+  participante_ya_en_comparsa: 409,
+  con_dependencias: 409,
+  sujeto_no_grupo: 409,
+  integrante_ya_en_grupo: 409,
+  // Reglamento y planilla
+  candidatura_invalida: 400,
+  fuente_invalida: 400,
+  orden_desfile_invalido: 400,
+  categoria_invalida: 400,
+  rubro_padre_invalido: 400,
+  rubro_inexistente: 404,
+  fila_inexistente: 404,
+  requisito_inexistente: 404,
+  premio_inexistente: 404,
+  categoria_inexistente: 404,
+  rubro_con_subitems: 409,
+  filas_fuera_de_contexto: 409,
+  version_no_borrador: 409,
+  rubros_fuera_de_contexto: 409,
+  rubro_no_nominable: 409,
+  rubro_sin_especialidad: 409,
+  sujeto_no_corresponde: 409,
+  especialidad_no_corresponde: 409,
+  nominados_excedidos: 409,
+  nominados_comparsa_excedidos: 409,
+  fila_existente: 409,
+  rubro_no_aleatorio: 409,
+  solo_manual_se_borra: 409,
+  borrador_existente: 409,
+  orden_desfile_congelado: 409,
+  orden_desfile_fuera_de_contexto: 409,
+  orden_desfile_incompleto: 409,
+  plantilla_no_vacia: 409,
+  publicacion_con_bloqueantes: 409,
+  categoria_con_rubros: 409,
+  categoria_infantil_con_rubros_incompatibles: 409,
+  rubro_con_filas: 409,
+  rubro_jerarquia_ciclica: 409,
   // Penalizaciones
   confirmacion_requerida: 400,
   penalizacion_invalida: 422,
@@ -116,7 +180,9 @@ export function manejarErrores(error, request, response, next) {
   }
 
   if (esErrorDeDominio(error)) {
-    response.status(error.status ?? estadosDeError[error.codigo] ?? 400).json({ error: error.codigo, mensaje: error.message });
+    response
+      .status(error.status ?? estadosDeError[error.codigo] ?? 400)
+      .json({ error: error.codigo, mensaje: error.message, ...(error.detalles ?? {}) });
     return;
   }
 

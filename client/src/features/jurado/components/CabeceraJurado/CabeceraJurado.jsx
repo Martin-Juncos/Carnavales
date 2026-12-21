@@ -67,7 +67,11 @@ export function CabeceraJurado({
       </div>
 
       <div className={styles.topBarRight}>
-        <span className={`${styles.connPill} ${enLinea ? styles.connOnline : styles.connOffline}`}>
+        <span
+          role="status"
+          aria-live="polite"
+          className={`${styles.connPill} ${enLinea ? styles.connOnline : styles.connOffline}`}
+        >
           <span className={styles.connDot} aria-hidden="true" />
           {enLinea ? "Con conexión" : "Sin conexión"}
         </span>

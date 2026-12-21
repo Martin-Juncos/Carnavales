@@ -1,27 +1,18 @@
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import {
+  ErrorConfiguracion,
+  exigirEdicion,
+  normalizarBooleano,
+  normalizarNombre,
+  normalizarOrden,
+} from "../../shared/configuracion.js";
+
+export { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden };
 // Configuración administrativa de una edición: noches y especialidades.
 // La API es la autoridad funcional; la base valida integridad y congelación.
 // Las operaciones sensibles se registran en `auditoria` dentro de la misma transacción.
 
-// Error de dominio con un código que la ruta traduce a un estado HTTP.
-export class ErrorConfiguracion extends Error {
-  constructor(codigo, mensaje = codigo, detalles) {
-    super(mensaje);
-    this.codigo = codigo;
-    this.detalles = detalles;
-  }
-}
-
-const ordenMaximo = 2147483647;
 const tiposDeNoche = new Set(["COMPETENCIA", "PREMIACION"]);
-
-export function normalizarNombre(nombre) {
-  const limpio = typeof nombre === "string" ? nombre.trim() : "";
-  if (limpio === "") {
-    throw new ErrorConfiguracion("nombre_invalido", "El nombre es obligatorio.");
-  }
-  return limpio;
-}
 
 function normalizarCodigo(codigo) {
   const limpio = typeof codigo === "string" ? codigo.trim() : "";
@@ -29,15 +20,6 @@ function normalizarCodigo(codigo) {
     throw new ErrorConfiguracion("codigo_invalido", "El código es obligatorio.");
   }
   return limpio;
-}
-
-export function normalizarOrden(orden) {
-  const texto = typeof orden === "number" ? String(orden) : typeof orden === "string" ? orden.trim() : "";
-  const valor = /^\d+$/.test(texto) ? Number(texto) : NaN;
-  if (!Number.isInteger(valor) || valor < 1 || valor > ordenMaximo) {
-    throw new ErrorConfiguracion("orden_invalido", "El orden debe ser un número entero positivo.");
-  }
-  return valor;
 }
 
 // Fecha de calendario en formato YYYY-MM-DD, o null para dejarla sin definir.
@@ -71,13 +53,6 @@ function normalizarTipo(tipo) {
   return tipo;
 }
 
-export function normalizarBooleano(valor, codigo) {
-  if (typeof valor !== "boolean") {
-    throw new ErrorConfiguracion(codigo, "El valor debe ser booleano.");
-  }
-  return valor;
-}
-
 function normalizarCuentaParaPuntaje(valor) {
   if (valor === undefined) return true;
   const booleano = normalizarBooleano(valor, "cuenta_para_puntaje_invalido");
@@ -90,22 +65,12 @@ function normalizarCuentaParaPuntaje(valor) {
 // Devuelve true si la edición tiene alguna noche que ya no está en DRAFT.
 // El bloqueo FOR SHARE serializa la comprobación con una apertura concurrente.
 async function padronCongelado(client, edicionId) {
-  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 FOR SHARE", [edicionId]);
+  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 ORDER BY id FOR SHARE", [edicionId]);
   const { rows } = await client.query(
     "SELECT 1 FROM noche WHERE edicion_id = $1 AND estado <> 'DRAFT' LIMIT 1",
     [edicionId],
   );
   return rows.length > 0;
-}
-
-export async function exigirEdicion(client, edicionId, { proteger = false } = {}) {
-  const { rows } = await client.query(
-    proteger ? "SELECT 1 FROM edicion WHERE id = $1 FOR KEY SHARE" : "SELECT 1 FROM edicion WHERE id = $1",
-    [edicionId],
-  );
-  if (rows.length === 0) {
-    throw new ErrorConfiguracion("edicion_inexistente", "La edición no existe.");
-  }
 }
 
 
@@ -274,13 +239,17 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
       `SELECT 1 FROM asignacion_jurado WHERE noche_id = $1
        UNION ALL
        SELECT 1 FROM designacion_comisario WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM orden_presentacion WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM reporte_problema_jurado WHERE noche_id = $1
        LIMIT 1`,
       [nocheId],
     );
     if (dependencias.length > 0) {
       throw new ErrorConfiguracion(
         "noche_con_dependencias",
-        "La noche tiene asignaciones de jurado o designaciones de comisario y no puede borrarse.",
+        "La noche tiene asignaciones, designaciones, orden de presentación o reportes asociados y no puede borrarse.",
       );
     }
     await client.query("DELETE FROM configuracion_planilla_noche_fila WHERE noche_id = $1", [nocheId]);
@@ -296,6 +265,12 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error.code === "23001" || error.code === "23503") {
+      throw new ErrorConfiguracion(
+        "noche_con_dependencias",
+        "La noche tiene dependencias asociadas y no puede borrarse.",
+      );
+    }
     throw error;
   } finally {
     client.release();
@@ -326,10 +301,12 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await exigirEdicion(client, edicionId, { proteger: true });
+    // Orden canónico de bloqueos: verificar existencia sin lock, luego noche FOR SHARE -> edición FOR KEY SHARE.
+    await exigirEdicion(client, edicionId);
     if (await padronCongelado(client, edicionId)) {
       throw new ErrorConfiguracion("padron_congelado", "El padrón está congelado: hay una noche abierta.");
     }
+    await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [especialidad] } = await client.query(
       `INSERT INTO especialidad (edicion_id, nombre, codigo, orden)
        VALUES ($1, $2, $3, $4)

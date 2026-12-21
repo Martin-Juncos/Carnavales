@@ -1,3 +1,5 @@
+import { analizarEstructuraCalculo } from "./precondiciones-calculo.js";
+
 // Motor puro. La capa de aplicación traduce los bloqueos al contrato HTTP.
 export class ErrorCalculo extends Error {
   constructor(codigo, mensaje) {
@@ -105,28 +107,10 @@ export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, n
   const sujetoPorId = new Map(sujetos.map((s) => [s.id, s]));
   const raices = rubros.filter((r) => !r.padreId);
   const estructuras = new Set(["CARRO", "CARROZA_REINA"]);
-  for (const tipo of estructuras) {
-    if (raices.filter((r) => r.sumaAComparsa && r.tipoSujeto === tipo).length > 1) seleccionPendiente();
-  }
-  const raizPorId = new Map();
-  for (const rubro of rubros) {
-    let raiz = rubro;
-    const vistos = new Set();
-    while (raiz.padreId) {
-      if (vistos.has(raiz.id)) incompleto();
-      vistos.add(raiz.id);
-      raiz = rubroPorId.get(raiz.padreId);
-      if (!raiz) incompleto();
-    }
-    if (!["FIJO_INDIVIDUAL", "FIJO_GENERAL", "ALEATORIO"].includes(raiz.modalidadCalculo)
-        || (raiz.modalidadCalculo === "FIJO_GENERAL" && !raiz.sumaAComparsa)
-        || (raiz.modalidadCalculo === "ALEATORIO" && raiz.sumaAComparsa)) incompleto();
-    if (raiz.sumaAComparsa && (estructuras.has(raiz.tipoSujeto) || estructuras.has(rubro.tipoSujeto))
-        && (raiz.modalidadCalculo !== "FIJO_GENERAL" || rubro.tipoSujeto !== raiz.tipoSujeto)) seleccionPendiente();
-    if (raiz.reinaInfantil && (raiz.modalidadCalculo !== "FIJO_INDIVIDUAL" || rubro.tipoSujeto !== "PERSONA"
-        || !hijosPorPadre.has(raiz.id) || hijosPorPadre.get(raiz.id).length > 2
-        || (rubro !== raiz && rubro.padreId !== raiz.id))) incompleto();
-    raizPorId.set(rubro.id, raiz);
+  const { hallazgos, raizPorId } = analizarEstructuraCalculo(rubros);
+  if (hallazgos.length) {
+    if (hallazgos[0].codigo === "seleccion_pendiente") seleccionPendiente();
+    incompleto();
   }
 
   const filas = new Map();

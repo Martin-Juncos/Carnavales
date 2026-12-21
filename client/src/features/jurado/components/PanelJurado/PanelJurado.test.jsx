@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
@@ -22,10 +22,19 @@ const planilla = {
   filas: [fila("1", "Traje"), fila("2", "Tocado"), fila("3", "Informativa", false)],
 };
 
+afterEach(() => {
+  window.localStorage.clear();
+});
+
 function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso, contextoDevuelto = contexto) {
   let conectado = true;
   let usuario = "jurado-1";
   const registros = new Map();
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
   const peticiones = [];
   const api = crearClienteApi(async (url, opciones) => {
     peticiones.push([url, opciones.method, opciones.cache]);
@@ -58,7 +67,7 @@ function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.js
     return siguiente;
   });
   return {
-    montar: () => render(<App api={api} guardarPlanillaLocal={guardar} />),
+    montar: () => render(<App api={api} guardarPlanillaLocal={guardar} cacheOffline={cacheOffline} />),
     guardar,
     registros,
     peticiones,
@@ -133,7 +142,7 @@ async function buscarGrupo(rubroRegex) {
   return screen.findByRole("group", { name: rubroRegex });
 }
 
-async function puntuarEnGrupo(grupo, valor, nombre = null) {
+async function puntuarEnGrupo(grupo, valor) {
   const etiqueta = valor === 0 ? /No se presentó/ : new RegExp(`^${valor}$`);
   fireEvent.click(within(grupo).getByRole("button", { name: etiqueta }));
   const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });
@@ -296,8 +305,8 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
 
   vista.unmount();
   const sinRed = entornoP3.montar();
-  await screen.findByRole("region", { name: "Iniciar sesión" });
-  expect(screen.queryByText("Pendiente de recepción")).not.toBeInTheDocument();
+  await abrir();
+  expect(await screen.findByText("Pendiente de recepción")).toBeInTheDocument();
   sinRed.unmount();
 
   entornoP3.conectar(true);
@@ -537,8 +546,9 @@ test("volver a la pestaña no reinicia el envío de la misma planilla", async ()
   try {
     await abrir();
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    const lecturasAntesDeVolver = fixture.guardar.mock.calls.length;
     await act(async () => { fireEvent(document, new Event("visibilitychange")); });
-    await vi.waitFor(() => expect(fixture.guardar).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fixture.guardar.mock.calls.length).toBeGreaterThan(lecturasAntesDeVolver));
     const [{ asignacionId, operationId }] = post.mock.calls[0];
     deliver(Response.json({
       estado: "RECIBIDA",
@@ -886,6 +896,179 @@ test("RecepcionPlanilla informa sesión vencida ante 401, no reintenta al recone
   expect(registros.get(claveLocal)).toEqual(confirmada);
 });
 
+test("401 al listar contextos ofrece reautenticación y no muestra la caché como autorizada", async () => {
+  const onReautenticar = vi.fn();
+  const cacheOffline = {
+    leer: vi.fn(async () => ({ items: [contexto] })),
+    escribir: vi.fn(),
+  };
+  const api = { listarContextosJurado: async () => ({ ok: false, status: 401 }) };
+  const guardar = vi.fn(async () => undefined);
+
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={guardar}
+      cacheOffline={cacheOffline}
+      onReautenticar={onReautenticar}
+    />,
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(cacheOffline.leer).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(onReautenticar).toHaveBeenCalledTimes(1);
+});
+
+test("401 al abrir una planilla ofrece reautenticación y conserva la confirmación local pendiente", async () => {
+  const onReautenticar = vi.fn();
+  const local = { ...confirmada };
+  const registros = new Map([[claveLocal, local]]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+  const api = {
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [contexto] } }),
+    obtenerPlanillaJurado: async () => ({ ok: false, status: 401 }),
+  };
+
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={guardar}
+      onReautenticar={onReautenticar}
+    />,
+  );
+  await abrir();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(onReautenticar).toHaveBeenCalledTimes(1);
+  expect(registros.get(claveLocal)).toEqual(local);
+});
+
+test("401 al abrir edición de una planilla ofrece reautenticación y conserva el borrador", async () => {
+  const onReautenticar = vi.fn();
+  const local = { estado: "borrador", versionId: "version-1", puntajes: { 1: 5 } };
+  const registros = new Map([[claveLocal, local]]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const siguiente = actualizar(registros.get(id));
+    if (siguiente !== undefined) registros.set(id, siguiente);
+    return siguiente;
+  });
+  const api = {
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [contexto] } }),
+    obtenerPlanillaJurado: async () => ({
+      ok: true,
+      cuerpo: { ...planilla, requiereDispositivo: true },
+    }),
+    abrirEdicionPlanillaJurado: async () => ({ ok: false, status: 401 }),
+  };
+
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={guardar}
+      onReautenticar={onReautenticar}
+    />,
+  );
+  await abrir();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(onReautenticar).toHaveBeenCalledTimes(1);
+  expect(registros.get(claveLocal)).toEqual(local);
+});
+
+test("al reconectar revalida la sesión antes de volver a consultar contextos", async () => {
+  const eventos = [];
+  const api = {
+    obtenerSesion: vi.fn(async () => {
+      eventos.push("sesion");
+      return { ok: true, cuerpo: { user: { id: "jurado-1" } } };
+    }),
+    listarContextosJurado: vi.fn(async () => {
+      eventos.push("contextos");
+      return { ok: true, cuerpo: { items: [contexto] } };
+    }),
+  };
+  const cacheOffline = { leer: vi.fn(async () => null), escribir: vi.fn(async () => {}) };
+
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={vi.fn(async () => undefined)}
+      cacheOffline={cacheOffline}
+    />,
+  );
+  await screen.findByRole("button", { name: /Primera noche.*Vestuario/ });
+  expect(api.listarContextosJurado).toHaveBeenCalledTimes(1);
+
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  await vi.waitFor(() => expect(api.listarContextosJurado).toHaveBeenCalledTimes(2));
+  expect(api.obtenerSesion).toHaveBeenCalledTimes(1);
+  expect(eventos.slice(-2)).toEqual(["sesion", "contextos"]);
+});
+
+test("al reconectar sin una sesión válida no vuelve a consultar ni mostrar contextos", async () => {
+  const onReautenticar = vi.fn();
+  const api = {
+    obtenerSesion: vi.fn(async () => ({ ok: true, cuerpo: { user: null } })),
+    listarContextosJurado: vi.fn(async () => ({ ok: true, cuerpo: { items: [contexto] } })),
+  };
+  const cacheOffline = { leer: vi.fn(async () => null), escribir: vi.fn(async () => {}) };
+
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={vi.fn(async () => undefined)}
+      cacheOffline={cacheOffline}
+      onReautenticar={onReautenticar}
+    />,
+  );
+  await screen.findByRole("button", { name: /Primera noche.*Vestuario/ });
+
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(api.listarContextosJurado).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: /Primera noche.*Vestuario/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(onReautenticar).toHaveBeenCalledTimes(1);
+});
+
+test("no permite consultar contextos tras reconectar con otra cuenta", async () => {
+  const api = {
+    obtenerSesion: vi.fn(async () => ({ ok: true, cuerpo: { user: { id: "otro-jurado" } } })),
+    listarContextosJurado: vi.fn(async () => ({ ok: true, cuerpo: { items: [contexto] } })),
+  };
+  render(
+    <PanelJurado
+      api={api}
+      juradoId="jurado-1"
+      guardar={vi.fn(async () => undefined)}
+      cacheOffline={{ leer: vi.fn(async () => null), escribir: vi.fn(async () => {}) }}
+      onReautenticar={vi.fn()}
+    />,
+  );
+  await screen.findByRole("button", { name: /Primera noche.*Vestuario/ });
+
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(api.listarContextosJurado).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: /Primera noche.*Vestuario/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Volver a consultar" })).not.toBeInTheDocument();
+});
+
 test("ante 503 del servidor carga contextos y planilla desde cacheOffline, sin usarlo ante 409", async () => {
   const caches = new Map();
   const cacheOffline = {
@@ -1094,7 +1277,7 @@ test("oculta noches pasadas y ya votadas y muestra agradecimiento si no quedan p
   const pasada = {
     ...contexto,
     asignacionId: "asignacion-pasada",
-    noche: { ...noche, id: "n-pasada", fecha: "2000-01-01" },
+    noche: { ...noche, id: "n-pasada", estado: "CLOSED", fecha: "2000-01-01" },
   };
   const api = crearClienteApi(async (url) => {
     if (url === "/api/jurado/contextos") {
@@ -1113,6 +1296,55 @@ test("oculta noches pasadas y ya votadas y muestra agradecimiento si no quedan p
   expect(within(nav).queryByRole("button", { name: "Reglamento" })).not.toBeInTheDocument();
   expect(within(nav).getByRole("button", { name: "Reportar un problema" })).toBeVisible();
   expect(within(nav).getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+});
+
+test("mantiene visibles noches OPEN pasadas y planillas locales pendientes, sin mostrar cierres ya recibidos", async () => {
+  const contexts = [
+    {
+      ...contexto,
+      asignacionId: "open-pasada",
+      noche: { ...noche, id: "n-open", nombre: "Noche abierta", fecha: "2000-01-01" },
+    },
+    {
+      ...contexto,
+      asignacionId: "closed-pendiente",
+      noche: { ...noche, id: "n-pendiente", nombre: "Noche pendiente", estado: "CLOSED", fecha: "2000-01-01" },
+    },
+    {
+      ...contexto,
+      asignacionId: "closed-recibida",
+      noche: { ...noche, id: "n-recibida", nombre: "Noche recibida", estado: "CLOSED", fecha: "2000-01-01" },
+    },
+    {
+      ...contexto,
+      asignacionId: "suspended",
+      noche: { ...noche, id: "n-suspendida", nombre: "Noche suspendida", estado: "SUSPENDED", fecha: "2000-01-01" },
+    },
+    {
+      ...contexto,
+      asignacionId: "draft",
+      noche: { ...noche, id: "n-borrador", nombre: "Noche en preparación", estado: "DRAFT", fecha: "2000-01-01" },
+    },
+  ];
+  const api = crearClienteApi(async (url) => (
+    url === "/api/jurado/contextos"
+      ? Response.json({ items: contexts })
+      : Response.json({}, { status: 404 })
+  ));
+  const registros = new Map([[
+    JSON.stringify(["j-fechas", "closed-pendiente"]),
+    { estado: "pendiente", operationId: "op-pendiente" },
+  ]]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+
+  render(<PanelJurado api={api} juradoId="j-fechas" guardar={guardar} />);
+
+  expect(await screen.findByRole("button", { name: /Noche abierta.*Vestuario/ })).toBeVisible();
+  expect(await screen.findByRole("button", { name: /Noche pendiente.*Vestuario/ })).toBeVisible();
+  expect(screen.getByText("Confirmación local pendiente")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Noche recibida.*Vestuario/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Noche suspendida.*Vestuario/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Noche en preparación.*Vestuario/ })).not.toBeInTheDocument();
 });
 
 test("el menú del jurado ofrece las secciones en orden, resalta la activa y permite orden, reglamento y reporte", async () => {

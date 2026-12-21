@@ -5,7 +5,7 @@
 // y el administrador debe volver a sincronizarlas.
 
 import { randomUUID } from "node:crypto";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,16 +69,16 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
     );
 
     const { rows: categorias } = await client.query(
-      "SELECT id, nombre, orden FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
+      "SELECT id, nombre, orden, es_infantil FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
       [fuente.id],
     );
     const categoriaIds = new Map();
     for (const categoria of categorias) {
       const id = randomUUID();
       await client.query(
-        `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [id, nueva.id, edicionId, categoria.nombre, categoria.orden],
+        `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden, es_infantil)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, nueva.id, edicionId, categoria.nombre, categoria.orden, Boolean(categoria.es_infantil)],
       );
       categoriaIds.set(categoria.id, id);
     }
@@ -169,10 +169,11 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
     }
 
     const { rows: ordenesDesfile } = await client.query(
-      `SELECT comparsa_id, sujeto_id, rubro_version_id, orden
-         FROM orden_desfile_comparsa
-        WHERE edicion_id = $1 AND version_id = $2
-        ORDER BY comparsa_id, orden`,
+      `SELECT odc.comparsa_id, odc.sujeto_id, odc.rubro_version_id, odc.orden
+         FROM orden_desfile_comparsa odc
+         JOIN comparsa c ON c.id = odc.comparsa_id AND c.edicion_id = odc.edicion_id AND c.activa
+        WHERE odc.edicion_id = $1 AND odc.version_id = $2
+        ORDER BY odc.comparsa_id, odc.orden`,
       [edicionId, fuente.id],
     );
     for (const item of ordenesDesfile) {

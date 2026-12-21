@@ -1,7 +1,7 @@
 // Cliente HTTP de la API de autenticación. Usa fetch inyectable para poder probarlo sin red.
 // Las cookies de sesión viajan solas porque el cliente y la API comparten origen.
 
-import { crearLlamador, leerJson } from "./http.js";
+import { crearLlamador, crearSenalConTimeout, leerJson } from "./http.js";
 
 function rutaControles(nocheId, pasadaId) {
   const pasada = pasadaId ? `/pasadas/${encodeURIComponent(pasadaId)}` : "";
@@ -33,7 +33,7 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
 
   // Descarga binaria con cookies del mismo origen. Devuelve el blob y el nombre de archivo;
   // nunca incluye credenciales, tokens ni secretos en el valor devuelto.
-  const llamarBinario = async (ruta, { metodo = "GET", cuerpo } = {}) => {
+  const llamarBinario = async (ruta, { metodo = "GET", cuerpo, signal, timeoutMs = 45_000 } = {}) => {
     const opciones = {
       method: metodo,
       credentials: "same-origin",
@@ -43,18 +43,30 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       opciones.headers = { "Content-Type": "application/json" };
       opciones.body = JSON.stringify(cuerpo);
     }
-    const respuesta = await fetchImpl(ruta, opciones);
-    if (!respuesta.ok) {
-      return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
+    const peticion = Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? crearSenalConTimeout(signal, timeoutMs)
+      : null;
+    if (peticion) {
+      opciones.signal = peticion.signal;
+    } else if (signal) {
+      opciones.signal = signal;
     }
-    return {
-      ok: true,
-      status: respuesta.status,
-      cuerpo: {
-        blob: await respuesta.blob(),
-        nombreArchivo: nombreDeContentDisposition(respuesta.headers.get("content-disposition")),
-      },
-    };
+    try {
+      const respuesta = await fetchImpl(ruta, opciones);
+      if (!respuesta.ok) {
+        return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
+      }
+      return {
+        ok: true,
+        status: respuesta.status,
+        cuerpo: {
+          blob: await respuesta.blob(),
+          nombreArchivo: nombreDeContentDisposition(respuesta.headers.get("content-disposition")),
+        },
+      };
+    } finally {
+      peticion?.limpiar();
+    }
   };
 
   return {
@@ -75,8 +87,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Listado administrativo de ediciones (GET), de la más reciente a la más antigua.
     listarEdiciones: () => llamar("/api/admin/ediciones", { metodo: "GET" }),
     // Crea una edición vacía con nombre (año opcional).
-    crearEdicion: (nombre, anio) => llamar("/api/admin/ediciones", {
-      cuerpo: anio === undefined || anio === null || anio === "" ? { nombre } : { nombre, anio },
+    crearEdicion: (nombre, anio, nochesPuntuables) => llamar("/api/admin/ediciones", {
+      cuerpo: {
+        nombre,
+        ...(anio !== undefined && anio !== null && anio !== "" ? { anio } : {}),
+        ...(nochesPuntuables !== undefined ? { nochesPuntuables } : {}),
+      },
     }),
     retirarEdicion: (id) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/retiro`, {
@@ -478,11 +494,11 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/abrir-edicion`, { cuerpo: { dispositivoId }, cache: "no-store" }),
     congelarBorradorTraspaso: (id, cuerpo) =>
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/borrador-traspaso`, {
-        cuerpo, cache: "no-store", signal: AbortSignal.timeout(6000),
+        cuerpo, cache: "no-store", timeoutMs: 6000,
       }),
     confirmarAcuseTraspaso: (id, cuerpo) =>
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/confirmar-traspaso`, {
-        cuerpo, cache: "no-store", signal: AbortSignal.timeout(6000),
+        cuerpo, cache: "no-store", timeoutMs: 6000,
       }),
     recibirPlanillaJurado: (cuerpo, signal) =>
       llamar("/api/jurado/planillas", { cuerpo, cache: "no-store", signal }),

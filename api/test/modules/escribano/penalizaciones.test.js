@@ -54,7 +54,7 @@ async function prepararEscenario(pool) {
   const planillaId = randomUUID();
 
   await pool.query(
-    "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 'CONFIGURING', $2)",
+    "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 1, 'CONFIGURING', $2)",
     [edicionId, admin],
   );
   await pool.query(

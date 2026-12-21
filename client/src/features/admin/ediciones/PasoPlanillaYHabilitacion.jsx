@@ -55,8 +55,10 @@ export function PasoPlanillaYHabilitacion({
         : Promise.resolve({ ok: true, cuerpo: null }),
     ]).then(([resCheck, resPrev]) => {
       if (controlador.signal.aborted) return;
+      if (resCheck.ok && resPrev.ok) setError("");
+      else if (!resCheck.ok) setError(resCheck.cuerpo?.mensaje ?? "No se pudo consultar el estado de la planilla.");
+      else setError(resPrev.cuerpo?.mensaje ?? "No se pudo cargar la vista previa de planillas.");
       if (resCheck.ok) setChecklist(resCheck.cuerpo);
-      else setError(resCheck.cuerpo?.mensaje ?? "No se pudo consultar el estado de la planilla.");
       if (resPrev.ok) setVistaPrevia(resPrev.cuerpo);
     }).catch(() => {
       if (!controlador.signal.aborted) setError("No se pudo cargar la revisión. Revisá la conexión.");
@@ -100,7 +102,28 @@ export function PasoPlanillaYHabilitacion({
 
   const bloqueantes = checklist?.bloqueantes ?? [];
   const advertencias = checklist?.advertencias ?? [];
-  const especialidadesPrev = vistaPrevia?.especialidades ?? [];
+  const especialidadesPrev = (() => {
+    const gruposApi = vistaPrevia?.grupos;
+    if (!Array.isArray(gruposApi)) return vistaPrevia?.especialidades ?? [];
+    const mapa = new Map();
+    for (const grupo of gruposApi) {
+      const espId = grupo?.especialidad?.id ?? grupo?.especialidad?.nombre;
+      if (!espId) continue;
+      if (!mapa.has(espId)) {
+        mapa.set(espId, {
+          id: grupo.especialidad.id,
+          nombre: grupo.especialidad.nombre,
+          comparsas: [],
+        });
+      }
+      mapa.get(espId).comparsas.push({
+        id: grupo.comparsa?.id,
+        nombre: grupo.comparsa?.nombre,
+        filas: grupo.filas ?? [],
+      });
+    }
+    return [...mapa.values()];
+  })();
   const sinRubrosIds = new Set(
     advertencias.filter((item) => item.codigo === "especialidad_sin_rubros").map((item) => item.elementoId),
   );
@@ -210,8 +233,8 @@ export function PasoPlanillaYHabilitacion({
                     {(comp.filas ?? []).map((fila, k) => (
                       <li key={fila.id ?? k}>
                         {fila.rubroPadre ? `${fila.rubroPadre} › ` : ""}
-                        {fila.rubroNombre ?? fila.rubro?.nombre}
-                        {fila.sujetoNombre ? ` · ${fila.sujetoNombre}` : ""}
+                        {fila.rubro ?? fila.rubroNombre ?? ""}
+                        {(fila.sujeto ?? fila.sujetoNombre) ? ` · ${fila.sujeto ?? fila.sujetoNombre}` : ""}
                       </li>
                     ))}
                   </ul>

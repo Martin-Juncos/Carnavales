@@ -245,6 +245,26 @@
   font-weight: 600;
 }
 
+.filaAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.botonesOrden {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.botonesOrden button {
+  padding: 0.25rem 0.55rem;
+  font-size: var(--font-size-xs);
+  border-radius: 6px;
+}
+
 .pieAcciones {
   display: flex;
   flex-wrap: wrap;

@@ -81,9 +81,14 @@ export function OrdenDesfileComparsa({
   const [destinoIdx, setDestinoIdx] = useState(null);
   const [anuncioOrden, setAnuncioOrden] = useState("");
   const [confirmar, setConfirmar] = useState(false);
+  const [confirmarGenerar, setConfirmarGenerar] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const cancelarRef = useRef(null);
+  const cancelarGenerarRef = useRef(null);
+  const ayudaOrdenId = useRef(`ayuda-orden-${comparsa.id}`).current;
+  const asasRef = useRef(new Map());
+  const enfocarClaveRef = useRef(null);
 
   useEffect(() => {
     if (!versionId || typeof api.obtenerOrdenDesfileComparsa !== "function") {
@@ -149,8 +154,9 @@ export function OrdenDesfileComparsa({
       .filter((bloque) => bloque.items.length > 0);
   const puedeArrastrar = editable && vistaTodas && !guardando && !generando;
 
-  function moverAPosicion(desde, hasta, bloque) {
+  function moverAPosicion(desde, hasta, bloque, { enfocar = false } = {}) {
     if (desde === null || hasta === null || desde === hasta) return;
+    if (enfocar && bloque?.clave) enfocarClaveRef.current = bloque.clave;
     setItems((prev) => aplanarBloques(moverElemento(agruparEnBloques(prev), desde, hasta)));
     setAviso("");
     const nombre = bloque
@@ -161,14 +167,27 @@ export function OrdenDesfileComparsa({
     setAnuncioOrden(`${nombre} pasó a la posición ${hasta + 1}.`);
   }
 
+  useEffect(() => {
+    const clave = enfocarClaveRef.current;
+    if (!clave) return;
+    enfocarClaveRef.current = null;
+    asasRef.current.get(clave)?.focus?.();
+  }, [items]);
+
   function manejarTeclaOrden(evento, idx, bloque) {
     if (!puedeArrastrar) return;
     if (evento.key === "ArrowUp" && idx > 0) {
       evento.preventDefault();
-      moverAPosicion(idx, idx - 1, bloque);
+      moverAPosicion(idx, idx - 1, bloque, { enfocar: true });
     } else if (evento.key === "ArrowDown" && idx < bloques.length - 1) {
       evento.preventDefault();
-      moverAPosicion(idx, idx + 1, bloque);
+      moverAPosicion(idx, idx + 1, bloque, { enfocar: true });
+    } else if (evento.key === "Home" && idx > 0) {
+      evento.preventDefault();
+      moverAPosicion(idx, 0, bloque, { enfocar: true });
+    } else if (evento.key === "End" && idx < bloques.length - 1) {
+      evento.preventDefault();
+      moverAPosicion(idx, bloques.length - 1, bloque, { enfocar: true });
     }
   }
 
@@ -199,6 +218,7 @@ export function OrdenDesfileComparsa({
       setError("No se pudieron generar las filas automáticas. Revisá la conexión.");
     } finally {
       setGenerando(false);
+      setConfirmarGenerar(false);
     }
   }
 
@@ -296,7 +316,7 @@ export function OrdenDesfileComparsa({
                   <Button
                     variant="secondary"
                     disabled={generando || guardando}
-                    onClick={generarFilasAutomaticas}
+                    onClick={() => setConfirmarGenerar(true)}
                   >
                     {generando ? "Generando…" : "Generar filas automáticas"}
                   </Button>
@@ -309,8 +329,8 @@ export function OrdenDesfileComparsa({
                 </p>
               )}
               {puedeArrastrar && bloques.length > 1 && (
-                <p className={styles.ayuda}>
-                  Arrastrá las filas para ordenar el desfile. Los rubros de una misma persona se mueven juntos en un solo bloque. El mismo orden se proyectará a todas las especialidades y jornadas en borrador.
+                <p id={ayudaOrdenId} className={styles.ayuda}>
+                  Arrastrá las filas, usá las teclas ↑/↓/Inicio/Fin con el teclado o los botones Subir y Bajar para ordenar el desfile. Los rubros de una misma persona se mueven juntos en un solo bloque. El mismo orden se proyectará a todas las especialidades y jornadas en borrador.
                 </p>
               )}
 
@@ -356,13 +376,9 @@ export function OrdenDesfileComparsa({
                           if (destinoIdx !== idx) setDestinoIdx(idx);
                         }}
                         onDrop={(e) => {
-                          if (!puedeArrastrar) return;
+                          if (!puedeArrastrar || arrastrandoIdx === null) return;
                           e.preventDefault();
-                          const bruto = e.dataTransfer?.getData("text/plain");
-                          const origen = arrastrandoIdx ?? (bruto !== undefined && bruto !== "" ? Number(bruto) : null);
-                          if (Number.isInteger(origen)) {
-                            moverAPosicion(origen, idx, bloques[origen]);
-                          }
+                          moverAPosicion(arrastrandoIdx, idx, bloques[arrastrandoIdx]);
                           limpiarArrastre();
                         }}
                         onDragEnd={limpiarArrastre}
@@ -376,10 +392,15 @@ export function OrdenDesfileComparsa({
                         <div className={styles.filaIdentidad}>
                           {puedeArrastrar && (
                             <span
+                              ref={(el) => {
+                                if (el) asasRef.current.set(bloque.clave, el);
+                                else asasRef.current.delete(bloque.clave);
+                              }}
                               role="button"
                               tabIndex={0}
                               className={styles.asa}
                               aria-label={ariaReordenar}
+                              aria-describedby={bloques.length > 1 ? ayudaOrdenId : undefined}
                               onKeyDown={(e) => manejarTeclaOrden(e, idx, bloque)}
                             >
                               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -431,15 +452,37 @@ export function OrdenDesfileComparsa({
                             )}
                           </div>
                         </div>
-                        {!esMultiple && itemUnico.especialidades?.length > 0 && (
-                          <div className={styles.especialidades}>
-                            {itemUnico.especialidades.map((esp) => (
-                              <span key={esp.id} className={styles.espBadge} title={esp.nombre}>
-                                {esp.codigo ?? esp.nombre}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                        <div className={styles.filaAcciones}>
+                          {!esMultiple && itemUnico.especialidades?.length > 0 && (
+                            <div className={styles.especialidades}>
+                              {itemUnico.especialidades.map((esp) => (
+                                <span key={esp.id} className={styles.espBadge} title={esp.nombre}>
+                                  {esp.codigo ?? esp.nombre}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {puedeArrastrar && bloques.length > 1 && (
+                            <div className={styles.botonesOrden}>
+                              <button
+                                type="button"
+                                aria-label={`Subir ${nombrePrincipal}`}
+                                disabled={idx === 0 || guardando || generando}
+                                onClick={() => moverAPosicion(idx, idx - 1, bloque)}
+                              >
+                                Subir
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Bajar ${nombrePrincipal}`}
+                                disabled={idx === bloques.length - 1 || guardando || generando}
+                                onClick={() => moverAPosicion(idx, idx + 1, bloque)}
+                              >
+                                Bajar
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </li>
                     );
                   })}
@@ -486,6 +529,29 @@ export function OrdenDesfileComparsa({
             Vas a guardar el orden de desfile de <strong>{comparsa.nombre}</strong> ({items.length}{" "}
             {items.length === 1 ? "elemento" : "elementos"}). Las jornadas ya abiertas o cerradas conservan su orden
             congelado; las jornadas en borrador adoptarán este orden.
+          </p>
+        </Modal>
+      )}
+      {confirmarGenerar && (
+        <Modal
+          title="Generar filas automáticas"
+          closeDisabled={generando}
+          initialFocusRef={cancelarGenerarRef}
+          onClose={() => { if (!generando) setConfirmarGenerar(false); }}
+          footer={(
+            <>
+              <Button ref={cancelarGenerarRef} variant="secondary" disabled={generando} onClick={() => setConfirmarGenerar(false)}>
+                Cancelar
+              </Button>
+              <Button variant="primary" disabled={generando} onClick={generarFilasAutomaticas}>
+                {generando ? "Generando…" : "Confirmar generación"}
+              </Button>
+            </>
+          )}
+        >
+          <p>
+            Esta acción genera las filas automáticas pendientes en la planilla base para{" "}
+            <strong>todas las comparsas activas</strong> de la versión borrador {versionActiva?.numero}.
           </p>
         </Modal>
       )}

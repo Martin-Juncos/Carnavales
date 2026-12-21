@@ -12,8 +12,8 @@ Sesión con `ADMINISTRADOR` obligatoria (`401` sin sesión, `403` sin rol).
   es el UUID y `edicion` es el nombre en texto, no un objeto anidado.
   `designacion` es `{ nombre, ayudantes }` si está activa o `null`.
   Cada cuenta de `comisarios` contiene `{ id, nombre, correo }`.
-- `POST /api/admin/ediciones/:edicionId/noches/:nocheId/comisario`: JSON con `confirmar: true`, `operationId` UUID, `usuarioId` de la cuenta y `ayudantes` como lista de al menos tres nombres no vacíos y distinguibles al normalizar espacios y mayúsculas. No se crean cuentas para ayudantes.
-- `201 { id }` al crear. El UUID identifica la designación y permite reenvío equivalente del mismo administrador (`200`) sin duplicar auditoría. El alta y `comisario_designado` se confirman en una transacción. `400` sin confirmación o datos inválidos, `404` jornada ajena, retirada o inexistente, `422` cuenta sin rol, `409` jornada ocupada o UUID en conflicto. No hay reemplazo implícito.
+- `POST /api/admin/ediciones/:edicionId/noches/:nocheId/comisario`: JSON (hasta `8 KB`) con `confirmar: true`, `operationId` UUID, `usuarioId` de la cuenta y `ayudantes` como lista de entre `3` y `50` nombres (hasta `200` caracteres cada uno) no vacíos y distinguibles al normalizar espacios y mayúsculas. No se crean cuentas para ayudantes.
+- `201 { id }` al crear. El UUID identifica la designación y permite reenvío equivalente del mismo administrador (`200`) sin duplicar auditoría. El alta y `comisario_designado` se confirman en una transacción. `400` sin confirmación o datos inválidos, `404` jornada ajena, retirada o inexistente, `422` cuenta sin rol, `409` edición cerrada (`edicion_cerrada`), jornada ocupada o UUID en conflicto. No hay reemplazo implícito.
 
 ## Acceso del Comisario
 
@@ -32,7 +32,16 @@ La API revalida rol y designación en cada consulta, con `Cache-Control: no-stor
 El cliente prepara el programa, las marcas y los controles de cada pasada y
 los incidentes generales. Guarda una instantánea y una cola en `localStorage`
 (formato v1 por usuario, edición y noche). Cada registro lleva su ámbito y
-versión original. En navegadores con Web Locks se reserva una pestaña por jornada.
+versión original. Se reserva una pestaña por cuenta, edición y jornada. Se usa
+Web Locks cuando está disponible y una conexión exclusiva por cambio de versión
+de una base auxiliar de IndexedDB cuando existe esa API. Esta última permite
+operar sin Web Locks y no contiene registros ni datos de la jornada.
+Si el navegador no permite reservarla, se bloquea la apertura local sin tocar
+la cola. Usar HTTPS y un navegador compatible en el mismo perfil para recuperar
+pendientes. La limpieza también necesita la reserva y omite las copias en uso.
+Al sincronizar, incluso con la cola vacía o en conflicto, se vuelve a consultar
+el estado de la jornada. Solo `OPEN` permite agregar registros. Un cierre o
+suspensión no descarta pendientes ni sustituye el acuse de recepción.
 El service worker precarga los recursos de la aplicación y excluye las rutas API.
 
 Si la consulta inicial de sesión falla por red o error del servidor, el cliente
@@ -40,6 +49,10 @@ puede abrir la jornada activa del perfil local, sin crear una sesión. La copia
 no contiene credenciales y requiere custodia del dispositivo: quien tenga acceso
 al perfil puede leer sus datos locales. Salir de la jornada o cerrar sesión
 quita la referencia de recuperación automática, no la cola de la cuenta.
+La verificación de pendientes antes de cerrar sesión o actualizar la PWA usa
+estado triestado (`PENDIENTES`, `SIN_PENDIENTES`, `NO_VERIFICABLE`): ante un
+error de lectura de almacenamiento local se advierte al usuario y se impide el
+cierre silencioso.
 
 La escritura local precede al envío. Las versiones avanzan por separado para
 marcas, controles de pasada y controles generales. Antes de cada POST el cliente
@@ -89,7 +102,10 @@ Ejemplo de `POST` al registrar la primera marca:
 - `201` con el detalle actualizado o `200` al repetir el mismo UUID con igual actor,
   pasada, versión, tipo y hora. `400` formato inválido; `404` fuera de contexto;
   `409` conflicto de versión, operación, secuencia o nueva marca tras cierre o
-  suspensión. Las marcas confirmadas se conservan hasta la eliminación completa.
+  suspensión. La migración `0059` refuerza esta invariante en PostgreSQL
+  validando que la noche no esté `CLOSED` ni `SUSPENDED` y que el actor tenga
+  una designación activa de `COMISARIO`. Las marcas confirmadas se conservan
+  hasta la eliminación completa.
 - Sin cuenta regresiva oficial, tolerancias ni sanción automática. El reloj de
   referencia, el protocolo de sincronización y la captura de premiación posterior
   al cierre total requieren definición antes de su uso oficial.
@@ -131,7 +147,9 @@ Ejemplo de `POST` para una pasada:
   `evidencia` (referencia), `servicio`, `coc`, `descargo`, `resolucion`.
 - `AMPLIACION`: `datos.incidenteId` es el `operationId` del incidente del mismo
   ámbito. Requiere al menos uno de los campos opcionales anteriores. Todos
-  los textos suministrados deben ser no vacíos y de hasta 2000 caracteres.
+  los textos suministrados deben ser no vacíos y de hasta 2000 caracteres. La
+  migración `0059` refuerza en PostgreSQL el estado operativo de la noche, la
+  designación activa del `COMISARIO` y el rechazo de ampliaciones vacías.
 
 `version` enviada es la cantidad de registros recibidos en el ámbito. La API
 guarda `observadaEn` (UTC con milisegundos), actor de sesión y recepción,
@@ -175,8 +193,13 @@ firmas digitales. La línea de recepción del Escribano es solo para papel.
 Ambos POST exigen `operationId` UUID: `201` al crear, `200` al repetir la misma
 operación, `400` ante datos inválidos, `404` fuera de contexto y `409` ante UUID
 incompatible, versión obsoleta o referencia duplicada. Se auditan emisión,
-descarga y alta de referencia. Las versiones y referencias son inmutables salvo
-la eliminación completa autorizada de la edición.
+descarga (`documento_comisario_descargado`, validada por el trigger
+`validar_entrega_acta` desde `0059`) y alta de referencia. Las rutas de
+documentos aplican rate limiting de `30/min` por usuario en emisión y `60/min`
+en descarga (`/descargar`) en PostgreSQL (siempre activo en producción y por
+defecto fuera de ella salvo `DISABLE_RATE_LIMIT=true`). Las
+versiones y referencias son inmutables salvo la eliminación completa autorizada
+de la edición.
 
 Las versiones del informe nocturno quedan disponibles para consulta del
 Escribano en [Penalizaciones](penalizaciones-api.md). La consulta no equivale a

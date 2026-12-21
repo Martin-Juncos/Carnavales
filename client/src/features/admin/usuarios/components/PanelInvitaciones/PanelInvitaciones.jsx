@@ -39,6 +39,7 @@ export function PanelInvitaciones({ api, activo = true }) {
   const [datos, setDatos] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
   const [nuevoCorreo, setNuevoCorreo] = useState("");
   const [nuevoRol, setNuevoRol] = useState(roles[1].codigo);
   const [confirmacion, setConfirmacion] = useState(null);
@@ -57,11 +58,19 @@ export function PanelInvitaciones({ api, activo = true }) {
           setSinPermiso(true);
           return;
         }
-        if (resultado.ok) setDatos(resultado.cuerpo);
-        else setMensaje(mensajeDeError(resultado));
+        if (resultado.ok) {
+          setDatos(resultado.cuerpo);
+          setError("");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
       })
       .catch(() => {
-        if (!cancelado) setMensaje("No se pudo cargar el listado de invitaciones. Intentá de nuevo.");
+        if (!cancelado) {
+          setMensaje("");
+          setError("No se pudo cargar el listado de invitaciones. Intentá de nuevo.");
+        }
       });
     return () => {
       cancelado = true;
@@ -76,30 +85,23 @@ export function PanelInvitaciones({ api, activo = true }) {
   // Muestra el resultado de una alta o reenvío: si el correo no salió, la invitación queda y se puede reenviar.
   function informarEntrega(resultado) {
     if (resultado.ok && resultado.cuerpo?.entrega === "enviada") {
+      setError("");
       setMensaje("Invitación enviada.");
     } else if (resultado.status === 502) {
-      setMensaje("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
+      setMensaje("");
+      setError("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
     } else {
-      setMensaje(mensajeDeError(resultado));
+      setMensaje("");
+      setError(mensajeDeError(resultado));
     }
   }
 
-  async function invitar(evento) {
+  function invitar(evento) {
     evento.preventDefault();
     if (enviando) return;
-    setEnviando(true);
-    try {
-      const resultado = await api.crearInvitacion(nuevoCorreo.trim(), nuevoRol);
-      informarEntrega(resultado);
-      if (resultado.ok || resultado.status === 502) {
-        setNuevoCorreo("");
-        setRecargar((n) => n + 1);
-      }
-    } catch {
-      setMensaje("No se pudo enviar la invitación. Revisá la conexión.");
-    } finally {
-      setEnviando(false);
-    }
+    const correoLimpio = nuevoCorreo.trim();
+    if (!correoLimpio) return;
+    setConfirmacion({ tipo: "invitar", correo: correoLimpio, rol: nuevoRol });
   }
 
   async function confirmarOperacion() {
@@ -107,15 +109,30 @@ export function PanelInvitaciones({ api, activo = true }) {
     const { tipo, invitacion } = confirmacion;
     setEnviando(true);
     try {
-      if (tipo === "reenviar") {
+      if (tipo === "invitar") {
+        const resultado = await api.crearInvitacion(confirmacion.correo, confirmacion.rol);
+        informarEntrega(resultado);
+        if (resultado.ok || resultado.status === 502) {
+          setNuevoCorreo("");
+          setRecargar((n) => n + 1);
+        }
+      } else if (tipo === "reenviar") {
         informarEntrega(await api.reenviarInvitacion(invitacion.id));
+        setRecargar((n) => n + 1);
       } else if (tipo === "revocar") {
         const resultado = await api.revocarInvitacion(invitacion.id);
-        setMensaje(resultado.ok ? "Invitación revocada." : mensajeDeError(resultado));
+        if (resultado.ok) {
+          setError("");
+          setMensaje("Invitación revocada.");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
+        setRecargar((n) => n + 1);
       }
-      setRecargar((n) => n + 1);
     } catch {
-      setMensaje("No se pudo completar la operación. Revisá la conexión.");
+      setMensaje("");
+      setError("No se pudo completar la operación. Revisá la conexión.");
     } finally {
       setEnviando(false);
       setConfirmacion(null);
@@ -200,6 +217,7 @@ export function PanelInvitaciones({ api, activo = true }) {
         <button type="submit">Filtrar</button>
       </form>
 
+      {error && <p className={styles.avisoError} role="alert">{error}</p>}
       {mensaje && <p className={styles.avisoExito} role="status">{mensaje}</p>}
 
       {datos && (
@@ -287,7 +305,13 @@ export function PanelInvitaciones({ api, activo = true }) {
       )}
       {confirmacion && (
         <Modal
-          title={confirmacion.tipo === "reenviar" ? "Reenviar invitación" : "Revocar invitación"}
+          title={
+            confirmacion.tipo === "invitar"
+              ? "Enviar invitación"
+              : confirmacion.tipo === "reenviar"
+                ? "Reenviar invitación"
+                : "Revocar invitación"
+          }
           tone={confirmacion.tipo === "revocar" ? "danger" : "warning"}
           closeDisabled={enviando}
           initialFocusRef={cancelarRef}
@@ -309,12 +333,21 @@ export function PanelInvitaciones({ api, activo = true }) {
                 disabled={enviando}
                 onClick={confirmarOperacion}
               >
-                {confirmacion.tipo === "reenviar" ? "Confirmar reenvío" : "Confirmar revocación"}
+                {confirmacion.tipo === "invitar"
+                  ? "Confirmar envío"
+                  : confirmacion.tipo === "reenviar"
+                    ? "Confirmar reenvío"
+                    : "Confirmar revocación"}
               </button>
             </>
           )}
         >
-          {confirmacion.tipo === "reenviar" ? (
+          {confirmacion.tipo === "invitar" ? (
+            <p>
+              Se enviará una invitación por correo a <strong>{confirmacion.correo}</strong> con el rol inicial{" "}
+              <strong>{roles.find((r) => r.codigo === confirmacion.rol)?.etiqueta ?? confirmacion.rol}</strong>.
+            </p>
+          ) : confirmacion.tipo === "reenviar" ? (
             <p>
               Se invalidará el enlace anterior y se enviará uno nuevo por 72 horas a{" "}
               <strong>{confirmacion.invitacion.correo}</strong>.

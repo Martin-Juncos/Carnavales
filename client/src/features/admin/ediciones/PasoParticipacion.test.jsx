@@ -117,7 +117,7 @@ test("un sujeto existente puede recibir una competencia adicional sin volver a c
 });
 
 test("informa el rechazo del servidor y no presenta la fila como guardada", async () => {
-  const api = montar({ registrar: async () => ({
+  montar({ registrar: async () => ({
     ok: false, status: 409, cuerpo: { error: "nominados_comparsa_excedidos", mensaje: "cupo excedido" },
   }) });
   const formulario = within(await screen.findByRole("region", { name: "Carga de participantes de Comparsa Uno" }));

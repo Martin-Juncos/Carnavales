@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { crearRutasAdminEdiciones } from "../../../src/modules/ediciones/admin-ediciones.routes.js";
+import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
+import { eliminarEdicion } from "../../../src/modules/ediciones/ediciones.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
 // Necesita TEST_DATABASE_URL, igual que las demás pruebas de base de datos.
@@ -184,7 +187,13 @@ test("solo Administración elimina una edición tras confirmarla y no deja una c
       assert.equal((await borrar(jurado)).status, 403);
       assert.deepEqual(await borrar(admin), { status: 204, cuerpo: null });
       assert.equal((await borrar(admin)).status, 404);
-      assert.deepEqual((await pedir(base, { usuario: admin })).cuerpo.items, [{ ...b, escrutinioAbierto: false }]);
+      const { cuerpo: { items } } = await pedir(base, { usuario: admin });
+      assert.equal(items.length, 1);
+      assert.match(items[0].version.id, /^[0-9a-f-]{36}$/i);
+      assert.deepEqual(
+        { ...items[0], version: { numero: items[0].version.numero, estado: items[0].version.estado } },
+        { ...b, escrutinioAbierto: false },
+      );
       assert.equal(await contar(pool, "version_reglamento"), 1);
       assert.equal(await pool.query(
         "SELECT 1 FROM auditoria WHERE operacion = 'edicion_eliminada'",
@@ -635,6 +644,75 @@ test("crear ediciones sin año asigna 2027 por defecto y permite repetir el mism
   });
 });
 
+test("la creación de ediciones 2027 configura entre una y tres noches puntuables", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appEdiciones(pool), async (base) => {
+      const predeterminada = await pedir(base, {
+        metodo: "POST", usuario: admin, cuerpo: { nombre: "Predeterminada", anio: 2027 },
+      });
+      assert.equal(predeterminada.status, 201);
+      assert.equal(predeterminada.cuerpo.nochesPuntuables, 3);
+
+      const configurada = await pedir(base, {
+        metodo: "POST", usuario: admin, cuerpo: { nombre: "Dos noches", anio: 2027, nochesPuntuables: 2 },
+      });
+      assert.equal(configurada.status, 201);
+      assert.equal(configurada.cuerpo.nochesPuntuables, 2);
+      const listado = await pedir(base, { usuario: admin });
+      assert.equal(
+        listado.cuerpo.items.find((edicion) => edicion.nombre === "Dos noches").nochesPuntuables,
+        2,
+      );
+
+      for (const nochesPuntuables of [0, 4, 1.5, "2"]) {
+        const respuesta = await pedir(base, {
+          metodo: "POST",
+          usuario: admin,
+          cuerpo: { nombre: `Inválida ${nochesPuntuables}`, anio: 2027, nochesPuntuables },
+        });
+        assert.equal(respuesta.status, 400, `cantidad ${JSON.stringify(nochesPuntuables)}`);
+        assert.equal(respuesta.cuerpo.error, "noches_puntuables_invalidas");
+      }
+
+      const legado = await pedir(base, {
+        metodo: "POST", usuario: admin, cuerpo: { nombre: "Legado", anio: 2026 },
+      });
+      assert.equal(legado.status, 201);
+      assert.equal(legado.cuerpo.nochesPuntuables, undefined);
+      const { rows: [edicion] } = await pool.query("SELECT id FROM edicion WHERE nombre = 'Dos noches'");
+      await assert.rejects(
+        pool.query("UPDATE edicion SET noches_puntuables = 4 WHERE id = $1", [edicion.id]),
+        { code: "23514", constraint: "edicion_noches_puntuables_valido" },
+      );
+    });
+  });
+});
+
+test("rechaza valores explícitos nulos o vacíos para noches puntuables sin persistir", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appEdiciones(pool), async (base) => {
+      for (const nochesPuntuables of [null, ""]) {
+        const { rows: [antes] } = await pool.query(
+          "SELECT md5(coalesce(string_agg(row_to_json(e)::text, ',' ORDER BY id), '')) AS hash FROM edicion e",
+        );
+        const respuesta = await pedir(base, {
+          metodo: "POST",
+          usuario: admin,
+          cuerpo: { nombre: "Inválida", anio: 2027, nochesPuntuables },
+        });
+        const { rows: [despues] } = await pool.query(
+          "SELECT md5(coalesce(string_agg(row_to_json(e)::text, ',' ORDER BY id), '')) AS hash FROM edicion e",
+        );
+        assert.equal(respuesta.status, 400);
+        assert.equal(respuesta.cuerpo.error, "noches_puntuables_invalidas");
+        assert.equal(despues.hash, antes.hash);
+      }
+    });
+  });
+});
+
 test("un año explícito que no es entero positivo se rechaza sin crear nada", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -680,13 +758,16 @@ test("el listado muestra cada edición con su estado y su versión vigente, de l
           anio: item.anio,
           nombre: item.nombre,
           estado: item.estado,
-          version: item.version,
+          version: { numero: item.version.numero, estado: item.version.estado },
         })),
         [
           { anio: 2027, nombre: "Carnaval 2027", estado: "CONFIGURING", version: { numero: 1, estado: "BORRADOR" } },
           { anio: 2026, nombre: "Carnaval 2026", estado: "CONFIGURING", version: { numero: 1, estado: "BORRADOR" } },
         ],
       );
+      for (const item of respuesta.cuerpo.items) {
+        assert.match(item.version.id, /^[0-9a-f-]{36}$/i);
+      }
     });
   });
 });
@@ -707,5 +788,291 @@ test("sin rol de administrador no se crean ni se listan ediciones", { skip }, as
 
     assert.equal(await contar(pool, "edicion"), 0);
     assert.equal(await contar(pool, "version_reglamento"), 0);
+  });
+});
+
+test("eliminación completa con rol no-superusuario limpia tablas 0001-0061, desvincula copia y conserva auditoría ambigua", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const comisario = "u-comisario-p4";
+    await pool.query(
+      "INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES ($1, 'Comisario', 'comisario-p4@example.test', true)",
+      [comisario],
+    );
+    await pool.query(
+      `INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial)
+       SELECT $1, id, $2, false FROM rol WHERE codigo = 'COMISARIO'`,
+      [comisario, admin],
+    );
+
+    const edObjetivo = randomUUID();
+    const edHermana = randomUUID();
+    const verObjetivo = randomUUID();
+    const verHermana = randomUUID();
+    const nocheId = randomUUID();
+    const comparsaId = randomUUID();
+    const participanteId = randomUUID();
+    const sujetoId = randomUUID();
+    const catInfId = randomUUID();
+    const rubroPadreId = randomUUID();
+    const rubroHijoId = randomUUID();
+    const pasadaId = randomUUID();
+    const docId = randomUUID();
+    const hash = "a".repeat(64);
+    const pdf = Buffer.from("%PDF-1.4\n%p4\n");
+
+    await pool.query(
+      "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por, abierta_en, abierta_por) VALUES ($1, 'Objetivo P4', 2027, 2, 'OPEN', $2, now(), $2)",
+      [edObjetivo, admin],
+    );
+    await pool.query(
+      "INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'Base', $3)",
+      [verObjetivo, edObjetivo, admin],
+    );
+    await pool.query(
+      "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Hermana P4', 2028, 3, 'CONFIGURING', $2)",
+      [edHermana, admin],
+    );
+    await pool.query(
+      "INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por, copiada_de_id) VALUES ($1, $2, 1, 'BORRADOR', 'Copia', $3, $4)",
+      [verHermana, edHermana, admin, verObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden, es_infantil) VALUES ($1, $2, $3, 'Infantil', 1, true)",
+      [catInfId, verObjetivo, edObjetivo],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, modalidad_calculo)
+       VALUES ($1, $2, $3, 'INF_P', 'Padre Infantil', 'PERSONA', false, 1, $4, 'FIJO_INDIVIDUAL')`,
+      [rubroPadreId, verObjetivo, edObjetivo, catInfId],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, padre_id)
+       VALUES ($1, $2, $3, 'INF_H', 'Hijo Infantil', 'PERSONA', false, 2, $4, $5)`,
+      [rubroHijoId, verObjetivo, edObjetivo, catInfId, rubroPadreId],
+    );
+    await pool.query(
+      "INSERT INTO comparsa (id, edicion_id, categoria, nombre) VALUES ($1, $2, 'PRIMERA', 'Comparsa P4')",
+      [comparsaId, edObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO participante (id, edicion_id, nombre_completo, es_menor) VALUES ($1, $2, 'Persona P4', true)",
+      [participanteId, edObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, participante_id) VALUES ($1, $2, $3, 'PERSONA', $4)",
+      [sujetoId, edObjetivo, comparsaId, participanteId],
+    );
+    await pool.query(
+      "INSERT INTO noche (id, edicion_id, orden, nombre, tipo, estado) VALUES ($1, $2, 1, 'Noche 1', 'COMPETENCIA', 'DRAFT')",
+      [nocheId, edObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO orden_presentacion (id, edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, $4, 1)",
+      [pasadaId, edObjetivo, nocheId, comparsaId],
+    );
+    await pool.query(
+      `INSERT INTO orden_desfile_comparsa (edicion_id, version_id, comparsa_id, sujeto_id, rubro_version_id, orden)
+       VALUES ($1, $2, $3, $4, $5, 1)`,
+      [edObjetivo, verObjetivo, comparsaId, sujetoId, rubroHijoId],
+    );
+    await pool.query(
+      "INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes) VALUES ($1, $2, $3, ARRAY['Uno','Dos','Tres'])",
+      [edObjetivo, nocheId, comisario],
+    );
+    await pool.query(
+      `INSERT INTO marca_desfile (operacion_id, edicion_id, pasada_id, comparsa_id, actor_id, version, tipo, observada_en)
+       VALUES ($1, $2, $3, $4, $5, 1, 'PRESENCIA', now())`,
+      [randomUUID(), edObjetivo, pasadaId, comparsaId, comisario],
+    );
+    await pool.query(
+      `INSERT INTO control_desfile (operacion_id, edicion_id, noche_id, pasada_id, actor_id, version, tipo, observada_en, datos)
+       VALUES ($1, $2, $3, $4, $5, 1, 'INCIDENTE', now(), '{"descripcion":"Prueba P4"}')`,
+      [randomUUID(), edObjetivo, nocheId, pasadaId, comisario],
+    );
+    await pool.query(
+      `INSERT INTO documento_comisario (id, edicion_id, noche_id, tipo, version, operacion_id, generado_por, contenido, hash_contenido, contenido_pdf, hash_sha256, tamanio_bytes, content_type)
+       VALUES ($1, $2, $3, 'INFORME_NOCHE', 1, $4, $5, '{}'::jsonb, $6, $7, $6, $8, 'application/pdf')`,
+      [docId, edObjetivo, nocheId, randomUUID(), comisario, hash, pdf, pdf.length],
+    );
+    await pool.query(
+      `INSERT INTO firma_documento_comisario (documento_id, edicion_id, firmante, referencia, operacion_id, registrada_por)
+       VALUES ($1, $2, 'COMISARIO', 'Acta física P4', $3, $4)`,
+      [docId, edObjetivo, randomUUID(), comisario],
+    );
+    await pool.query(
+      "INSERT INTO reporte_problema_jurado (jurado_id, noche_id, edicion_id, descripcion) VALUES ($1, $2, $3, 'Prueba P4')",
+      [jurado, nocheId, edObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO auditoria (actor_id, operacion, entidad_tipo, entidad_id, edicion_id) VALUES ($1, 'evidencia_p4', 'edicion', $2::text, $2::uuid)",
+      [admin, edObjetivo],
+    );
+    await pool.query(
+      "INSERT INTO auditoria (actor_id, operacion, entidad_tipo, entidad_id) VALUES ($1, 'ambigua_p4', 'legacy', 'sin-edicion')",
+      [admin],
+    );
+
+    const rolEjecutor = `carnavales_p4_del_${randomBytes(6).toString("hex")}`;
+    await pool.query(`CREATE ROLE ${rolEjecutor} NOLOGIN IN ROLE carnavales_servicio_eliminar_edicion`);
+    await pool.query(`DO $$ BEGIN EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${rolEjecutor}', current_schema()); END $$`);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL ROLE ${rolEjecutor}`);
+      await client.query("SELECT eliminar_edicion_completa($1::uuid, $2::text)", [edObjetivo, admin]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+      await pool.query(`DO $$ BEGIN EXECUTE format('REVOKE USAGE ON SCHEMA %I FROM ${rolEjecutor}', current_schema()); END $$`).catch(() => {});
+      await pool.query(`DROP ROLE IF EXISTS ${rolEjecutor}`).catch(() => {});
+    }
+
+    for (const tabla of [
+      "categoria_rubro", "rubro_version", "comparsa", "participante", "sujeto_evaluable",
+      "orden_presentacion", "orden_desfile_comparsa", "designacion_comisario",
+      "marca_desfile", "control_desfile", "documento_comisario",
+      "firma_documento_comisario", "reporte_problema_jurado", "noche",
+    ]) {
+      assert.equal(await contar(pool, tabla), 0, `${tabla} no debe conservar filas de la edición eliminada`);
+    }
+    const { rows: [hermana] } = await pool.query(
+      "SELECT copiada_de_id, fuente FROM version_reglamento WHERE id = $1",
+      [verHermana],
+    );
+    assert.deepEqual(hermana, { copiada_de_id: null, fuente: "Copia" });
+    assert.deepEqual(
+      (await pool.query("SELECT operacion, edicion_id FROM auditoria ORDER BY operacion")).rows,
+      [{ operacion: "ambigua_p4", edicion_id: null }],
+    );
+    await assert.rejects(
+      pool.query("UPDATE auditoria SET operacion = 'alterada' WHERE operacion = 'ambigua_p4'"),
+      { code: "23514", message: "AUDITORIA_NO_MODIFICABLE" },
+    );
+    await assert.rejects(
+      pool.query("DELETE FROM auditoria WHERE operacion = 'ambigua_p4'"),
+      { code: "23514", message: "AUDITORIA_NO_MODIFICABLE" },
+    );
+    await assert.rejects(
+      pool.query("TRUNCATE TABLE auditoria"),
+      { code: "23514", message: "AUDITORIA_NO_TRUNCABLE" },
+    );
+  });
+});
+
+test("concurrencia: abrirNoche y eliminarEdicion sobre la misma edición nunca producen deadlock", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const edicionId = randomUUID();
+    const versionId = randomUUID();
+    const espId = randomUUID();
+    const comparsaId = randomUUID();
+    const sujetoId = randomUUID();
+    const rubroId = randomUUID();
+    const filaId = randomUUID();
+    const nocheId = randomUUID();
+    const asigId = randomUUID();
+
+    await pool.query(
+      "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por, abierta_en, abierta_por) VALUES ($1, 'Carrera Apertura', 2027, 1, 'OPEN', $2, now(), $2)",
+      [edicionId, admin],
+    );
+    await pool.query(
+      "INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'Base', $3)",
+      [versionId, edicionId, admin],
+    );
+    await pool.query(
+      "INSERT INTO escala_puntaje_version (edicion_id, version_id, minimo, maximo) VALUES ($1, $2, 1, 5)",
+      [edicionId, versionId],
+    );
+    await pool.query(
+      "INSERT INTO especialidad (id, edicion_id, codigo, nombre, orden) VALUES ($1, $2, 'E1', 'Baile', 1)",
+      [espId, edicionId],
+    );
+    await pool.query(
+      "INSERT INTO comparsa (id, edicion_id, categoria, nombre) VALUES ($1, $2, 'PRIMERA', 'Comparsa 1')",
+      [comparsaId, edicionId],
+    );
+    await pool.query(
+      "INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre) VALUES ($1, $2, $3, 'COMPARSA', 'Comparsa 1')",
+      [sujetoId, edicionId, comparsaId],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, orden, evaluable, suma_a_comparsa, modalidad_calculo)
+       VALUES ($1, $2, $3, 'R1', 'Rubro 1', 'COMPARSA', 1, true, true, 'FIJO_GENERAL')`,
+      [rubroId, edicionId, versionId],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (edicion_id, rubro_version_id, especialidad_id) VALUES ($1, $2, $3)",
+      [edicionId, rubroId, espId],
+    );
+    await pool.query(
+      "INSERT INTO fila_planilla (id, edicion_id, especialidad_id, rubro_version_id, sujeto_id, orden, origen) VALUES ($1, $2, $3, $4, $5, 1, 'GENERADA')",
+      [filaId, edicionId, espId, rubroId, sujetoId],
+    );
+    await pool.query(
+      "UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = now() WHERE id = $1",
+      [versionId, admin],
+    );
+    await pool.query(
+      "INSERT INTO noche (id, edicion_id, orden, nombre, tipo, estado) VALUES ($1, $2, 1, 'N1', 'COMPETENCIA', 'DRAFT')",
+      [nocheId, edicionId],
+    );
+    await pool.query(
+      "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1)",
+      [edicionId, nocheId, comparsaId],
+    );
+    await pool.query(
+      "INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id) VALUES ($1, $2, $3, $4)",
+      [edicionId, versionId, nocheId, espId],
+    );
+    await pool.query(
+      "INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden) VALUES ($1, $2, $3, $4, $5, $6, 1)",
+      [edicionId, versionId, nocheId, espId, filaId, rubroId],
+    );
+    await pool.query(
+      "INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por) VALUES ($1, $2, $3, $4, $5, $6)",
+      [asigId, edicionId, jurado, nocheId, espId, admin],
+    );
+    await pool.query(
+      "INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES ('u-com-p4-race', 'Comisario', 'com-race@example.test', true)",
+    );
+    await pool.query(
+      "INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial) SELECT 'u-com-p4-race', id, $1, false FROM rol WHERE codigo = 'COMISARIO'",
+      [admin],
+    );
+    await pool.query(
+      "INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes) VALUES ($1, $2, 'u-com-p4-race', ARRAY['Uno','Dos','Tres'])",
+      [edicionId, nocheId],
+    );
+
+    const [resAbrir, resEliminar] = await Promise.allSettled([
+      abrirNoche(pool, { edicionId, nocheId, claveOperacion: randomUUID(), versionId, actorId: admin }),
+      eliminarEdicion(pool, { edicionId, actorId: admin }),
+    ]);
+
+    for (const r of [resAbrir, resEliminar]) {
+      if (r.status === "rejected") assert.notEqual(r.reason?.code, "40P01", "no debe ocurrir deadlock");
+    }
+    assert.notEqual(resAbrir.status, resEliminar.status, "exactamente una operación debe ganar");
+
+    if (resAbrir.status === "fulfilled") {
+      assert.equal(resEliminar.reason?.codigo, "edicion_en_votacion");
+      const { rows: [noche] } = await pool.query("SELECT estado FROM noche WHERE id = $1", [nocheId]);
+      assert.equal(noche.estado, "OPEN");
+      assert.equal(await contar(pool, "instantanea_planillas_esperadas"), 1);
+    } else {
+      assert.ok(
+        ["edicion_inexistente", "noche_inexistente"].includes(resAbrir.reason?.codigo),
+        `error inesperado de abrirNoche: ${resAbrir.reason?.codigo}`,
+      );
+      assert.equal(await contar(pool, "edicion"), 0);
+      assert.equal(await contar(pool, "noche"), 0);
+      assert.equal(await contar(pool, "instantanea_planillas_esperadas"), 0);
+      assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE edicion_id = $1", [edicionId])).rowCount, 0);
+    }
   });
 });

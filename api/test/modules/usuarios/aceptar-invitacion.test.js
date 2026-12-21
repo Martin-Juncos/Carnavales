@@ -184,3 +184,18 @@ test("la ruta de aceptación responde el mensaje genérico ante cualquier token 
     }
   });
 });
+
+test("aceptarInvitacion rechaza nombre vacío o con caracteres de control", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { token } = await invitar(pool);
+    await assert.rejects(
+      aceptar(pool, token, { nombre: "   " }),
+      { codigo: "datos_invalidos" },
+    );
+    await assert.rejects(
+      aceptar(pool, token, { nombre: "Ana\u0007" }),
+      { codigo: "datos_invalidos" },
+    );
+  });
+});

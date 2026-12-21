@@ -234,6 +234,17 @@ test("la plantilla respeta las categorías, los tipos y los puestos del catálog
       assert.equal(infantiles.length, 9);
       assert.ok(infantiles.every(r => r.modalidad_calculo === "FIJO_INDIVIDUAL"
         && r.tipo_rubro === "NOMINATIVO" && r.suma_a_comparsa === false));
+
+      const { rows: cats } = await pool.query(
+        "SELECT nombre, es_infantil FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
+        [version],
+      );
+      assert.deepEqual(cats, [
+        { nombre: "Rubros fijos generales", es_infantil: false },
+        { nombre: "Rubros fijos individuales", es_infantil: false },
+        { nombre: "Rubros aleatorios", es_infantil: false },
+        { nombre: "Categoría infantil", es_infantil: true },
+      ]);
     });
   });
 });

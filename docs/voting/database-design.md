@@ -57,7 +57,7 @@ aprobación integral de todas sus cláusulas.
 | --- | --- |
 | Reglas | Cada edición tiene reglas versionadas y configurables por el administrador desde la aplicación. La configuración se limita a opciones de cálculo admitidas; una fórmula nueva requiere desarrollo. |
 | Escala 2027 | Puntajes de 1 a 5; `0` significa únicamente `No se presentó`. La escala se adopta del reglamento base aportado. |
-| Noches puntuables 2027 | La participación base comprende cuatro noches; para el cómputo de puntajes se cuentan las tres primeras noches oficiales. |
+| Noches puntuables 2027+ | La participación base comprende cuatro noches; cada edición configura de una a tres noches puntuables (por defecto tres), tomadas en orden entre las noches `COMPETENCIA`. |
 | Publicación | La edición debe tener reglas versionadas. Rubros y escalas quedan congelados al abrir la jornada; no se permiten cambios al reglamento después de esa apertura. |
 | Alcance de evaluación | El modelo admite los 33 rubros de referencia, premios individuales y grupales, y el resultado general por comparsa. El reglamento base define un tratamiento especial para rubros nominativos y carros alegóricos; su adopción exacta para 2027 sigue pendiente (D24). |
 | Unidad de voto | Una planilla completa por jurado, especialidad y noche, de acuerdo con las asignaciones activas. |
@@ -116,7 +116,7 @@ documento.
 | Auditoría append-only de operaciones sensibles | `AGENTS.md`, `authentication/README.md` | Confirmada como pauta; no implementada | Requiere registrar cambios administrativos | Se identifica como brecha a diseñar (I.5) |
 | Nombres en español para tablas y columnas | `authentication/README.md` | Confirmada | Nomenclatura física | Se respeta; los nombres de aquí son conceptuales |
 | Reglamento base «Goya 2026» con archivo que dice 2025 | D1 | Provisional | Define proveniencia de rubros y penalidades | Se cita como referencia provisional, no como aprobación |
-| Tres primeras noches oficiales para el cómputo | D3, D13, `AGENTS.md` | Confirmada para 2027; calendario pendiente | Configuración de noches puntuables | Se modela como dato configurable; no se fija el número 3 |
+| Primeras N noches `COMPETENCIA` por orden | D3, D13, `AGENTS.md` | Confirmada para 2027+; N de 1 a 3, por defecto 3 | Configuración persistida en la edición | Se conserva la selección configurable; una suspendida no promueve otra |
 | Penalidades del reglamento aportado | D14, `AGENTS.md` | Provisional en su flujo digital | Entidad de penalización | Se modela en la Parte II; flujo pendiente |
 | Una planilla por jurado, especialidad y noche | D4 | Respondida; pendiente de armonizar | Define la unidad de planilla esperada | Se modela como derivada de la asignación |
 | Cada pasada se evalúa por separado | D6, `event-and-ballot-creation-design.md` | Parcial | Define vínculos entre pasada y evaluación | Se modela el vínculo explícito; la consolidación queda bloqueada |
@@ -295,9 +295,9 @@ especialidad y la versión; no se mantiene como entidad con claves propias.
 
 ### I.3.3 Decisiones modeladas de forma neutral
 
-- El número de noches no se fija: la participación en el cómputo se guarda en la
-  relación entre noche y versión. La regla de «tres primeras noches» se registra
-  como dato de configuración para 2027, no como constante del modelo.
+- El número de noches puntuables se configura por edición (una a tres, por
+  defecto tres para 2027+); la selección toma las primeras N noches
+  `COMPETENCIA` por orden. Una noche suspendida se excluye sin promover otra.
 - La fórmula de resultado general (D24) no se modela: las reglas de cálculo
   admitidas se representan como selección de algoritmo, sin anticipar cuál se
   adopta. Esta selección no puede contradecir la suma obligatoria de subrubros.

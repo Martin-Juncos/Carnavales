@@ -234,4 +234,30 @@ describe("MenuLateral modo riel", () => {
       contenedor.remove();
     }
   });
+
+  it("conserva overflow hidden y no roba foco si hay otro modal activo al cerrar (F7)", async () => {
+    const otroModal = document.createElement("div");
+    otroModal.setAttribute("role", "dialog");
+    otroModal.setAttribute("aria-modal", "true");
+    const botonModal = document.createElement("button");
+    botonModal.textContent = "Aceptar";
+    otroModal.appendChild(botonModal);
+    document.body.appendChild(otroModal);
+    try {
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Abrir menú de navegación" });
+      fireEvent.click(trigger);
+      expect(document.body.style.overflow).toBe("hidden");
+
+      botonModal.focus();
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar menú" }));
+
+      await waitFor(() => expect(screen.queryByLabelText("Navegación")).toBeNull());
+      expect(document.body.style.overflow).toBe("hidden");
+      expect(botonModal).toHaveFocus();
+    } finally {
+      otroModal.remove();
+      document.body.style.overflow = "";
+    }
+  });
 });

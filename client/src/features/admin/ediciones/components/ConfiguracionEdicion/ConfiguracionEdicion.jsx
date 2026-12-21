@@ -159,7 +159,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
     && typeof api.crearVersionDesdePublicada === "function";
   const pasos = estadosDePasos({
     estado: estadoActual, ...resumen,
-    exigirModalidad: edicion.anio === 2027 && versionActiva?.estado === "BORRADOR",
+    exigirModalidad: edicion.anio >= 2027 && versionActiva?.estado === "BORRADOR",
   });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);

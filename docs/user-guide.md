@@ -235,23 +235,29 @@ conservando datos para auditoría) o **Eliminar definitivamente** una edición c
 Al entrar en **Administrar evento** sobre una edición se abre un asistente no
 lineal en 4 etapas:
 
-1. **Jornadas y especialidades:** alta de noches competitivas/premiación y
+1. **Noches y especialidades:** alta de noches competitivas/premiación y
    especialidades (código automático). Cada fila tiene **Editar**, que abre un
-   modal para corregir nombre, fecha y tipo (noches, todas cuentan para puntaje) o
-   nombre, código y estado activo (especialidades), con confirmación.
+   modal para corregir nombre, fecha y tipo (en ediciones `2027+`, puntúan las
+   primeras N noches competitivas según el valor `nochesPuntuables` elegido al
+   crear la edición —de 1 a 3, por defecto 3—; una noche suspendida se excluye
+   sin promover otra) o nombre, código y estado activo (especialidades), con
+   confirmación.
 2. **Categorías y rubros:** rubros fijos, nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
    rubros asignados) y asignación de especialidades por rubro y tipo de sujeto
    (con confirmación en modal en cambios directos). La versión del
    reglamento se crea automáticamente; esta etapa es donde definís su contenido.
-   En el borrador 2027, elegí **Modalidad de cálculo** en cada rubro principal:
-   **Fijo individual** (promedio de noches válidas) o **Fijo general** (suma de
-   noches). Ambos aportan a la comparsa. Al elegir **Solo nominados** se indica
-   **Aleatorio** (promedio sin aporte). Los subrubros se suman al padre.
+   En el borrador `2027+`, elegí **Modalidad de cálculo** en cada rubro principal:
+   **Fijo individual** (promedio de noches puntuables válidas; admite no aportar a
+   comparsa) o **Fijo general** (suma de noches, aporta a comparsa). Al elegir
+   **Solo nominados** se indica **Aleatorio** (promedio sin aporte). Los subrubros
+   se suman al padre. Al crear una categoría podés marcar **Categoría infantil**
+   (`esInfantil`): ningún rubro ni subrubro dentro de ella aporta al puntaje general
+   de comparsa ni puede usar `FIJO_GENERAL`.
    Podés guardar una modalidad pendiente, pero debés completarla antes de
    publicar, también si copiaste un reglamento anterior. El asistente pide al
    menos un rubro, especialidades en cada hoja y modalidades en las raíces del
-   borrador 2027. La escala `1–5` se aplica automáticamente.
+   borrador `2027+`. La escala `1–5` se aplica automáticamente.
    Si el reglamento está en borrador y todavía no hay categorías ni rubros, podés pulsar
    **Aplicar plantilla Goya (proyecto 2027)** y confirmar en el modal. La plantilla
    carga de una vez las categorías, rubros, subrubros, premiaciones y
@@ -349,7 +355,15 @@ la primera jornada se congela el padrón.
    confirmación por voto. Si la conexión se corta o el servidor falla (`5xx`), puede
    consultar sus asignaciones y su planilla guardadas, seguir puntuando y confirmar localmente. **Pendiente de recepción** significa que está
    guardada en el dispositivo; **Recibida** significa que el servidor dio acuse
-   y el navegador lo guardó. Si la sesión vence durante el envío (`401`), la planilla pendiente se conserva intacta para enviarla tras volver a iniciar sesión en el mismo perfil del navegador.
+   y el navegador lo guardó. Las noches `OPEN` siguen visibles después de
+   medianoche mientras no tengan acuse oficial. Si la sesión vence (`401`) al
+   consultar contextos, abrir una planilla o reclamar edición, la pantalla ofrece
+   volver a iniciar sesión conservando borradores y confirmaciones pendientes en
+   el mismo perfil del navegador. Cuando haya una nueva versión de la aplicación,
+   aparece un aviso con el botón manual **Actualizar**: no hay recargas
+   automáticas, y si estás votando, hay pendientes locales o no se puede
+   verificar el almacenamiento, el sistema pide confirmación en modal antes de
+   aplicar la actualización.
 3. **Escribano:** la **Mesa de Escribano** elige el evento una sola vez, arriba
    (por defecto, el que tiene la votación sin cerrar), y abre en **Resumen**: los
    pasos del evento en orden, con el actual destacado. En **Supervisión de jornada**
@@ -360,7 +374,7 @@ la primera jornada se congela el padrón.
    huella SHA-256 de cada planilla sellada, emisión/descarga/verificación de
    **actas individuales en PDF** por planilla recibida e impresión en **lote** de
     todas las actas de la jornada para firma manuscrita de jurado y escribano
-    **solo al cerrar esa noche en 2027**), con
+    **solo al cerrar esa noche en ediciones `2027+`**), con
    atajo a **Cierre de noche**
    apenas llegan todas las planillas esperadas. En **Cierre de noche** ve
    las noches de ese evento; la que está en votación queda elegida y su estado se
@@ -371,7 +385,7 @@ la primera jornada se congela el padrón.
    servidor y cuáles faltan, por jurado y especialidad (las pendientes primero);
    nunca ve puntajes.
 
-### Custodia de planillas en 2027
+### Custodia de planillas en ediciones `2027+`
 
 1. En **Supervisión de jornada → Custodia**, el Escribano comprueba los
    acuses y las huellas. Mientras la noche está abierta no hay PDF con notas.
@@ -411,8 +425,8 @@ Desde la barra lateral de la **Mesa de Escribano**:
   Escribano revisa los avisos del Comisario y confirma el cierre total en modal.
   Los avisos no bloquean el cierre. Verificá con el Comisario si quedan datos
   sin sincronizar en el dispositivo. La transición es irreversible,
-  congela nuevas escrituras de votación y en 2027 permite abrir el escrutinio.
-- **Apertura del escrutinio 2027:** en **Resultados y publicación**, el
+  congela nuevas escrituras de votación y en ediciones `2027+` permite abrir el escrutinio.
+- **Apertura del escrutinio (`2027+`):** en **Resultados y publicación**, el
   Escribano elige **Abrir escrutinio** y **Confirmar apertura**. Esta acción
   irreversible queda auditada. Si se pierde la respuesta, se puede repetir
   sin duplicar el acto. No se publica nada al abrir.
@@ -420,13 +434,17 @@ Desde la barra lateral de la **Mesa de Escribano**:
   Escribano calcula un snapshot versionado de resultados, resuelve manualmente
   cualquier empate en primer puesto (con motivo y referencia de acta, sin
    modificar votos) y publica el resultado oficial.
-- **Cálculo 2027:** las noches suspendidas quedan fuera. Si falta una fila
+- **Cálculo `2027+`:** las primeras N noches competitivas puntuables (`1..3`,
+  definidas al crear la edición) son las únicas que cuentan; las suspendidas
+  quedan fuera sin promover noches posteriores. Si falta una fila
   en una noche válida, el cálculo se bloquea. «No se presentó» cuenta como
   cero. En Resultados por rubro se muestran los totales nocturnos y, si
   corresponde, el divisor. Los puestos usan valores exactos; el total puede
-  diferir de la suma de importes mostrados a dos decimales. Los carros con
-  aporte y los rubros fijos con varios sujetos por comparsa requieren una
-  decisión de la COC antes de calcular.
+  diferir de la suma de importes mostrados a dos decimales. Para carros (`D24`),
+  aporta el mayor acumulado de `CARRO` por comparsa y `CARROZA_REINA` aporta por
+  separado (las incompatibilidades estructurales se bloquean desde publicación).
+  Otros rubros fijos con varios sujetos por comparsa requieren una decisión de la
+  COC antes de calcular.
 - **Consulta post-cierre (Administrador):** desde la sección **Resultados** del
   panel de Administración (solo lectura), puede consultar snapshots y puntajes
    detallados una vez abierto el escrutinio. El rol **Jurado** nunca
