@@ -11,8 +11,10 @@
 
 :global(main:has(> .escribano-contenido) > .app-header) {
   margin: 0 0 1.25rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid var(--color-jurado-border);
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-admin-border);
+  font-size: 1.1875rem;
+  line-height: 1.5;
 }
 
 :global(main:has(> .escribano-contenido) > .app-header .app-header-title) {
@@ -372,13 +374,14 @@
   border-bottom: none;
 }
 
-/* Barra de contexto: el evento que se supervisa, su estado y la conexión. Sin tarjeta. */
+/* Barra de contexto dentro del contenido: evento supervisado, su estado y la conexión. */
 .contexto {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem 1rem;
+  min-width: 0;
   padding: 0.15rem 0.25rem;
 }
 
@@ -396,6 +399,7 @@
   font-size: 1.4rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .eventoSelector {
