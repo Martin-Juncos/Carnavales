@@ -56,6 +56,14 @@ export function crearRutasComisario({ pool, obtenerSesion, limitarPeticiones = f
     habilitado: limitarPeticiones,
     obtenerClave: (request) => request.usuario.id,
   });
+  const limiteDescargas = crearMiddlewareLimite({
+    pool,
+    prefijo: "comisario-descargas",
+    ventanaSegundos: 60,
+    maximo: 60,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
   const leerJson = json({ limit: "32kb" });
 
   router.get("/noches", async (req, res) => {
@@ -123,7 +131,7 @@ export function crearRutasComisario({ pool, obtenerSesion, limitarPeticiones = f
   router.post(documentosNoche, limiteDocumentos, leerJson, responder((req) =>
     emitirDocumento(pool, req.usuario.id, { nocheId: req.params.nocheId }, req.body)));
 
-  router.get(`${documento}/descargar`, async (req, res, next) => {
+  router.get(`${documento}/descargar`, limiteDescargas, async (req, res, next) => {
     try {
       const archivo = await descargarDocumento(pool, req.usuario.id, req.params);
       res

@@ -200,7 +200,7 @@ export function createApp({
       "/api/resultados",
       requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }),
       crearRutasResultados({ pool, autenticar: false }),
-      crearRutasConsultaActas({ pool, autenticar: false }),
+      crearRutasConsultaActas({ pool, autenticar: false, limitarPeticiones }),
     );
 
     // Administración de usuarios. La sesión se lee con las cabeceras de la petición.

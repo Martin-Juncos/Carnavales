@@ -39,6 +39,14 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     habilitado: limitarPeticiones,
     obtenerClave: (request) => request.usuario.id,
   });
+  const limiteDescargas = crearMiddlewareLimite({
+    pool,
+    prefijo: "escribano-descargas",
+    ventanaSegundos: 60,
+    maximo: 60,
+    habilitado: limitarPeticiones,
+    obtenerClave: (request) => request.usuario.id,
+  });
 
   router.get("/ediciones", async (_request, response, next) => {
     try {
@@ -404,7 +412,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     },
   );
 
-  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/descargar", async (request, response, next) => {
+  router.get("/ediciones/:edicionId/noches/:nocheId/actas/:actaId/descargar", limiteDescargas, async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try {
       const archivo = await descargarActaJornada(pool, {

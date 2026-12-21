@@ -527,3 +527,51 @@ test("GET /cierre en noche SUSPENDED de edición retirada responde 200 sin cerra
     });
   });
 });
+
+test("concurrencia: cerrarNoche y suspenderNoche sobre la misma noche nunca producen deadlock y dejan un único ganador", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const { cerrarNoche, suspenderNoche } = await import("../../../src/modules/escribano/cierres.js");
+    const ctx = await prepararEscenarioSuspension(pool, { conSegundaNocheCerrada: false });
+
+    // Completar la única planilla faltante para que la noche sea simultáneamente cerrable y suspendible.
+    await recibirPlanilla(pool, jurado, {
+      operationId: randomUUID(),
+      asignacionId: ctx.asigPendiente,
+      versionId: ctx.versionId,
+      puntajes: [{ filaId: ctx.filaPendienteId, valor: 4, noPresentado: false }],
+    });
+
+    const [cierre, suspension] = await Promise.all([
+      cerrarNoche(pool, { edicionId: ctx.edicionId, nocheId: ctx.nocheUno, actorId: escribano }),
+      suspenderNoche(pool, {
+        edicionId: ctx.edicionId,
+        nocheId: ctx.nocheUno,
+        actorId: escribano,
+        motivo: "Lluvia simultánea al cierre",
+        referenciaActa: "Acta-Carrera-01",
+      }),
+    ]);
+
+    const ganadores = [cierre.estado === "cerrada" ? "cerrada" : null, suspension.estado === "suspendida" ? "suspendida" : null]
+      .filter(Boolean);
+    assert.equal(ganadores.length, 1);
+
+    const { rows: [nocheFinal] } = await pool.query("SELECT estado FROM noche WHERE id = $1", [ctx.nocheUno]);
+    const { rows: eventos } = await pool.query(
+      `SELECT operacion FROM auditoria
+        WHERE entidad_tipo = 'noche' AND entidad_id = $1 AND operacion IN ('noche_cerrada', 'noche_suspendida')`,
+      [ctx.nocheUno],
+    );
+
+    if (ganadores[0] === "cerrada") {
+      assert.equal(suspension.estado, "bloqueada");
+      assert.equal(suspension.motivo, "noche_cerrada");
+      assert.equal(nocheFinal.estado, "CLOSED");
+      assert.deepEqual(eventos.map((e) => e.operacion), ["noche_cerrada"]);
+    } else {
+      assert.equal(cierre.estado, "bloqueada");
+      assert.equal(nocheFinal.estado, "SUSPENDED");
+      assert.deepEqual(eventos.map((e) => e.operacion), ["noche_suspendida"]);
+    }
+  });
+});
