@@ -6,25 +6,25 @@ export function olvidarAcceso() {
   try { localStorage.removeItem(activa); } catch { /* Almacenamiento deshabilitado. */ }
 }
 
-export function limpiarSnapshotsSincronizados(usuarioId) {
-  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return;
+export async function limpiarSnapshotsSincronizados(usuarioId) {
+  if (typeof usuarioId !== "string" || !usuarioId) return;
   try {
-    const prefijo = "comisario:v1:";
-    const aBorrar = [];
+    const prefijo = `comisario:v1:[${JSON.stringify(usuarioId)},`;
+    const claves = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const k = localStorage.key(i);
-      if (!k || !k.startsWith(prefijo)) continue;
-      let copia;
-      try {
-        copia = JSON.parse(localStorage.getItem(k));
-      } catch {
-        continue;
-      }
-      if (copia?.usuarioId === usuarioId && Array.isArray(copia?.cola) && copia.cola.length === 0) {
-        aBorrar.push(k);
-      }
+      if (k?.startsWith(prefijo)) claves.push(k);
     }
-    for (const k of aBorrar) localStorage.removeItem(k);
+    await Promise.allSettled(claves.map(async k => {
+      await liberaciones.get(k);
+      await reservar(k, () => {}, lock => {
+        if (!lock) return;
+        const copia = JSON.parse(localStorage.getItem(k));
+        if (copia?.usuarioId === usuarioId && Array.isArray(copia.cola) && !copia.cola.length) {
+          localStorage.removeItem(k);
+        }
+      });
+    }));
   } catch {
     // Almacenamiento deshabilitado.
   }
@@ -140,6 +140,62 @@ const denegado = status => [401, 403, 404].includes(status);
 // Solo contiene solicitudes que esta pestaña ya está cerrando.
 const liberaciones = new Map();
 
+// La base de reserva no contiene datos. Solo el solicitante que cambia su
+// versión adquiere la reserva; la conexión abierta impide el siguiente cambio.
+function reservarBase(nombre) {
+  return new Promise((resolve, reject) => {
+    let terminado = false;
+    const limite = setTimeout(() => finalizar(null), 3000);
+    function finalizar(base, error) {
+      terminado = true;
+      clearTimeout(limite);
+      if (error) reject(error);
+      else resolve(base);
+    }
+    function abrir(version) {
+      let solicitud;
+      try { solicitud = indexedDB.open(`reserva:${nombre}`, version); }
+      catch (error) { finalizar(null, error); return; }
+      let exclusiva = false;
+      solicitud.onerror = () => finalizar(null, solicitud.error);
+      solicitud.onblocked = () => finalizar(null);
+      solicitud.onupgradeneeded = () => {
+        if (terminado) solicitud.transaction.abort();
+        else exclusiva = version !== undefined;
+      };
+      solicitud.onsuccess = () => {
+        const base = solicitud.result;
+        if (terminado) return base.close();
+        if (exclusiva) return finalizar(base);
+        base.close();
+        // Dos lectores pueden haber solicitado la misma versión.
+        if (version !== undefined) finalizar(null);
+        else abrir(base.version + 1);
+      };
+    }
+    abrir();
+  });
+}
+
+async function reservar(nombre, alPerder, ejecutar) {
+  const conLocks = typeof navigator.locks?.request === "function";
+  async function reservarLocal() {
+    if (!globalThis.indexedDB) {
+      if (!conLocks) throw Error("Sin reserva disponible");
+      return ejecutar(true);
+    }
+    const base = await reservarBase(nombre);
+    if (!base) return ejecutar(false);
+    base.onclose = alPerder;
+    try { return await ejecutar(true); }
+    finally { base.close(); }
+  }
+  // Coordinar también perfiles donde Web Locks no está expuesto en todas las pestañas.
+  if (!conLocks) return reservarLocal();
+  return navigator.locks.request(nombre, { ifAvailable: true }, lock =>
+    lock ? reservarLocal() : ejecutar(false));
+}
+
 export function abrirJornada(api, acceso, publicar, recuperar = false) {
   const nombre = clave(acceso);
   let solicitud;
@@ -169,6 +225,15 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     if (!res.ok) verificar(res);
     if (res.cuerpo?.user?.id !== acceso.usuarioId) throw { status: 401 };
   }
+  async function actualizarEstado() {
+    const jornada = verificar(await api.obtenerNocheComisario(acceso.nocheId));
+    if (cerrado) return;
+    if (jornada.id !== acceso.nocheId || jornada.edicion?.id !== acceso.edicionId) throw { status: 404 };
+    // Las pasadas y sus series son una unidad. No reemplazar la cola durante el GET.
+    if (jornada.estado !== copia.jornada.estado) {
+      guardar({ ...copia, jornada: { ...copia.jornada, estado: jornada.estado } });
+    }
+  }
   async function sincronizar() {
     if (cerrado || enviando || !copia) return;
     clearTimeout(temporizador);
@@ -181,7 +246,7 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
         sinRed = false;
         const cabeza = copia.cola[0];
         if (!cabeza || copia.conflicto) {
-          verificar(await api.obtenerNocheComisario(acceso.nocheId));
+          await actualizarEstado();
           if (!cerrado && !copia.conflicto && copia.cola.length) continue;
           break;
         }
@@ -203,12 +268,19 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
         const series = { ...copia.series, [k]: serie === "marcas" ? conDesfase(base, inicio) : base };
         if (!guardar({ ...copia, series, cola })) return;
         intentos = 0;
-      } while (copia.cola.length);
+      } while (!cerrado);
     } catch (e) {
       if (cerrado) return;
       if (denegado(e.status)) return detener(e.status);
-      if (e.status === 409 || e.status === 400) guardar({ ...copia, conflicto: true });
-      else {
+      if (e.status === 409 || e.status === 400) {
+        if (!guardar({ ...copia, conflicto: true })) return;
+        try { await actualizarEstado(); }
+        catch (error) {
+          if (cerrado) return;
+          if (denegado(error.status)) return detener(error.status);
+          sinRed = true;
+        }
+      } else {
         sinRed = true;
         const esperasBase = [1_000, 2_500, 6_000, 15_000, 30_000];
         if (intentos < esperasBase.length) {
@@ -223,7 +295,8 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     }
   }
   function registrar(serie, pasadaId, registro) {
-    if (cerrado || copia.conflicto || historial(copia, serie, pasadaId)[serie].length !== registro.version) return false;
+    if (cerrado || copia?.jornada.estado !== "OPEN" || copia.conflicto
+        || historial(copia, serie, pasadaId)[serie].length !== registro.version) return false;
     if (!guardar({ ...copia, cola: [...copia.cola, { serie, pasadaId, registro }] })) return false;
     if (!sinRed) sincronizar();
     return true;
@@ -279,7 +352,7 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
     const anterior = liberaciones.get(nombre);
     if (anterior) await anterior;
     if (cerrado) return;
-    await navigator.locks.request(nombre, { ifAvailable: true }, async lock => {
+    await reservar(nombre, () => detener("sinBloqueo"), async lock => {
       if (cerrado) return;
       if (!lock) return detener("ocupada");
       const fin = new Promise(resolve => { liberar = resolve; });
@@ -287,7 +360,8 @@ export function abrirJornada(api, acceso, publicar, recuperar = false) {
       await fin;
     });
   }
-  if (navigator.locks) solicitud = adquirir().catch(() => detener("almacenamiento"));
-  else iniciar();
+  solicitud = adquirir().catch(() => {
+    if (!cerrado) detener("sinBloqueo");
+  });
   return { cerrar, registrar, reintentar: conectar };
 }

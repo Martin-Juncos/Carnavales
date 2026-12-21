@@ -32,7 +32,16 @@ La API revalida rol y designación en cada consulta, con `Cache-Control: no-stor
 El cliente prepara el programa, las marcas y los controles de cada pasada y
 los incidentes generales. Guarda una instantánea y una cola en `localStorage`
 (formato v1 por usuario, edición y noche). Cada registro lleva su ámbito y
-versión original. En navegadores con Web Locks se reserva una pestaña por jornada.
+versión original. Se reserva una pestaña por cuenta, edición y jornada. Se usa
+Web Locks cuando está disponible y una conexión exclusiva por cambio de versión
+de una base auxiliar de IndexedDB cuando existe esa API. Esta última permite
+operar sin Web Locks y no contiene registros ni datos de la jornada.
+Si el navegador no permite reservarla, se bloquea la apertura local sin tocar
+la cola. Usar HTTPS y un navegador compatible en el mismo perfil para recuperar
+pendientes. La limpieza también necesita la reserva y omite las copias en uso.
+Al sincronizar, incluso con la cola vacía o en conflicto, se vuelve a consultar
+el estado de la jornada. Solo `OPEN` permite agregar registros. Un cierre o
+suspensión no descarta pendientes ni sustituye el acuse de recepción.
 El service worker precarga los recursos de la aplicación y excluye las rutas API.
 
 Si la consulta inicial de sesión falla por red o error del servidor, el cliente
