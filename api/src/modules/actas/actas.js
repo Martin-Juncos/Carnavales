@@ -3,7 +3,11 @@
 
 import { createHash } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
-import { exigirEdicionCerrada, hidratarSnapshot } from "../resultados/resultados.js";
+import {
+  consultarNochesPuntuablesCerradas,
+  exigirEdicionCerrada,
+  hidratarSnapshot,
+} from "../resultados/resultados.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { construirContenidoActa, derivarPremiosDeSnapshot, generarCsv, generarPdf } from "./acta-contenido.js";
 
@@ -68,6 +72,7 @@ async function leerActa(client, where, parametros) {
 }
 
 async function leerPenalizaciones(client, edicionId) {
+  const noches = await consultarNochesPuntuablesCerradas(client, edicionId);
   const { rows } = await client.query(
     `SELECT p.tipo, c.nombre AS comparsa, p.minutos, p.motivo, p.referencia_acta AS "referenciaActa"
        FROM penalizacion p
@@ -75,11 +80,9 @@ async function leerPenalizaciones(client, edicionId) {
        JOIN noche n ON n.id = p.noche_id
       WHERE p.edicion_id = $1
         AND p.estado = 'ACTIVA'
-        AND n.tipo = 'COMPETENCIA'
-        AND n.cuenta_para_puntaje = true
-        AND n.estado = 'CLOSED'
+        AND n.id = ANY($2::uuid[])
       ORDER BY p.registrada_en, p.id`,
-    [edicionId],
+    [edicionId, noches.map(({ id }) => id)],
   );
   return rows;
 }

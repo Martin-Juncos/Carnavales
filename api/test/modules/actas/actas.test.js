@@ -54,7 +54,7 @@ async function prepararActores(pool) {
   }
 }
 
-async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
+async function prepararEdicion(pool, { estado = "OPEN", anio = 2027, nochesPuntuables = 3 } = {}) {
   const edicionId = randomUUID();
   const versionId = randomUUID();
   const especialidadId = randomUUID();
@@ -70,8 +70,8 @@ async function prepararEdicion(pool, { estado = "OPEN", anio = 2027 } = {}) {
   const planillaId = randomUUID();
 
   await pool.query(
-    "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval de prueba', $2, 'CONFIGURING', $3)",
-    [edicionId, anio, admin],
+    "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Carnaval de prueba', $2, $3, 'CONFIGURING', $4)",
+    [edicionId, anio, nochesPuntuables, admin],
   );
   await pool.query(
     `INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por)
@@ -757,7 +757,7 @@ test("API de actas: RBAC, precondiciones, idempotencia, descarga, verificación 
 test("actas excluyen penalizaciones de noches no puntuables, serializan operationId entre ediciones y neutralizan CSV", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararActores(pool);
-    const ctx1 = await prepararEdicion(pool, { estado: "OPEN", anio: 2027 });
+    const ctx1 = await prepararEdicion(pool, { estado: "OPEN", anio: 2027, nochesPuntuables: 1 });
     const ctx2 = await prepararEdicion(pool, { estado: "CLOSED", anio: 2028 });
 
     // Noche no puntuable (4.ª noche) en ctx1 creada en DRAFT, cerrada válidamente y con penalización activa.

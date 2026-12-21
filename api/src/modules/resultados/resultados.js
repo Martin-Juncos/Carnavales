@@ -82,6 +82,29 @@ export async function exigirEdicionCerrada(client, edicionId, { paraLectura = fa
   return edicion;
 }
 
+export async function consultarNochesPuntuablesCerradas(client, edicionId) {
+  const { rows } = await client.query(
+    `WITH noches_ordenadas AS (
+       SELECT n.id, n.edicion_id, n.orden, n.estado, n.cuenta_para_puntaje,
+              e.anio, e.noches_puntuables,
+              ROW_NUMBER() OVER (PARTITION BY n.edicion_id ORDER BY n.orden, n.id) AS posicion
+         FROM noche n
+         JOIN edicion e ON e.id = n.edicion_id
+        WHERE n.tipo = 'COMPETENCIA'
+     )
+     SELECT n.id, n.orden, n.estado, n.cuenta_para_puntaje, i.version_id, v.estado AS version_estado
+       FROM noches_ordenadas n
+       LEFT JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
+       LEFT JOIN version_reglamento v ON v.id = i.version_id AND v.edicion_id = n.edicion_id
+      WHERE n.edicion_id = $1 AND n.estado = 'CLOSED'
+        AND ((n.anio >= 2027 AND n.posicion <= n.noches_puntuables)
+          OR (n.anio < 2027 AND n.cuenta_para_puntaje))
+      ORDER BY n.orden, n.id`,
+    [edicionId],
+  );
+  return rows;
+}
+
 export async function abrirEscrutinio(pool, { edicionId, actorId }) {
   const client = await pool.connect();
   try {
@@ -259,16 +282,8 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       throw new ErrorResultado("resultado_ya_publicado", "La edición ya tiene resultados oficiales publicados.", 409);
     }
 
-    const { rows: versiones } = await client.query(
-      `SELECT n.id, i.version_id, v.estado
-         FROM noche n
-         LEFT JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
-         LEFT JOIN version_reglamento v ON v.id = i.version_id AND v.edicion_id = n.edicion_id
-        WHERE n.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje AND n.estado = 'CLOSED'
-        ORDER BY n.orden, n.id`,
-      [edicionNorm],
-    );
-    if (!versiones.length || versiones.some((v) => v.version_id !== versiones[0].version_id || v.estado !== "CONGELADA")) {
+    const versiones = await consultarNochesPuntuablesCerradas(client, edicionNorm);
+    if (!versiones.length || versiones.some((v) => v.version_id !== versiones[0].version_id || v.version_estado !== "CONGELADA")) {
       throw new ErrorResultado("sin_datos_calculo", "No se encontró una única versión congelada en las noches puntuables cerradas.", 409);
     }
     const versionId = versiones[0].version_id;
@@ -291,13 +306,15 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       [edicionNorm],
     );
     const { rows: rubros } = await client.query(
-      `SELECT id, codigo, nombre, tipo_sujeto AS "tipoSujeto", tipo_rubro AS "tipoRubro",
-              suma_a_comparsa AS "sumaAComparsa", padre_id AS "padreId", evaluable, orden,
-              puestos_premiados AS "puestosPremiados", modalidad_calculo AS "modalidadCalculo",
-              reina_infantil AS "reinaInfantil"
-         FROM rubro_version
-        WHERE edicion_id = $1 AND version_id = $2
-        ORDER BY orden, id`,
+      `SELECT rv.id, rv.codigo, rv.nombre, rv.tipo_sujeto AS "tipoSujeto", rv.tipo_rubro AS "tipoRubro",
+              rv.suma_a_comparsa AS "sumaAComparsa", rv.padre_id AS "padreId", rv.evaluable, rv.orden,
+              rv.puestos_premiados AS "puestosPremiados", rv.modalidad_calculo AS "modalidadCalculo",
+              rv.reina_infantil AS "reinaInfantil",
+              COALESCE(c.es_infantil, false) AS "categoriaEsInfantil"
+         FROM rubro_version rv
+         LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
+        WHERE rv.edicion_id = $1 AND rv.version_id = $2
+        ORDER BY rv.orden, rv.id`,
       [edicionNorm, versionId],
     );
 
@@ -318,9 +335,9 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
          JOIN puntaje_recibido pu ON pu.planilla_id = pr.id
          JOIN fila_planilla f ON f.id = pu.fila_id
          JOIN sujeto_evaluable s ON s.id = f.sujeto_id
-        WHERE n.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
+        WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
         ORDER BY pr.id, pu.fila_id`,
-      [edicionNorm],
+      [edicionNorm, noches],
     );
 
     const { rows: penalizaciones } = await client.query(
@@ -330,9 +347,9 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
          FROM penalizacion p
          JOIN noche n ON n.id = p.noche_id
         WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
-          AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
+          AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
         ORDER BY p.id`,
-      [edicionNorm],
+      [edicionNorm, noches],
     );
 
     if (es2027) {
@@ -603,6 +620,7 @@ export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
 export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
   const edicionNorm = edicionId.toLowerCase();
   const edicion = await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
+  const noches = await consultarNochesPuntuablesCerradas(pool, edicionNorm);
 
   const { rows } = await pool.query(
     `SELECT n.id AS noche_id, n.orden AS noche_orden, n.nombre AS noche_nombre,
@@ -628,9 +646,9 @@ export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
        JOIN sujeto_evaluable s ON s.id = f.sujeto_id
        LEFT JOIN participante pa ON pa.id = s.participante_id
        JOIN comparsa c ON c.id = s.comparsa_id
-      WHERE n.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
+      WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[])
       ORDER BY n.orden, e.orden, c.nombre, rv.orden, s.id`,
-    [edicionNorm],
+    [edicionNorm, noches.map(({ id }) => id)],
   );
 
   return {

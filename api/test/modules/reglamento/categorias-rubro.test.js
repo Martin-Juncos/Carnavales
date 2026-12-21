@@ -200,3 +200,60 @@ test("eliminar la edición borra también sus categorías", { skip }, async () =
     assert.equal(ediciones, 0);
   });
 });
+
+test("esInfantil se crea, actualiza, valida y bloquea categorías con rubros incompatibles", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appReglamento(pool), async (base) => {
+      const invalida = await pedir(base, rutaCategorias, {
+        metodo: "POST",
+        cuerpo: { nombre: "Menores", orden: 1, esInfantil: "si" },
+      });
+      assert.equal(invalida.status, 400);
+      assert.equal(invalida.cuerpo.error, "es_infantil_invalido");
+
+      const menores = await pedir(base, rutaCategorias, {
+        metodo: "POST",
+        cuerpo: { nombre: "Menores", orden: 1, esInfantil: true },
+      });
+      assert.equal(menores.status, 201);
+      assert.equal(menores.cuerpo.esInfantil, true);
+
+      const mayores = await pedir(base, rutaCategorias, {
+        metodo: "POST",
+        cuerpo: { nombre: "Mayores", orden: 2 },
+      });
+      assert.equal(mayores.status, 201);
+      assert.equal(mayores.cuerpo.esInfantil, false);
+
+      const listado = await pedir(base, rutaCategorias);
+      assert.equal(listado.status, 200);
+      assert.equal(listado.cuerpo.items.find((c) => c.id === menores.cuerpo.id).esInfantil, true);
+      assert.equal(listado.cuerpo.items.find((c) => c.id === mayores.cuerpo.id).esInfantil, false);
+
+      const rubroGeneral = await pedir(base, rutaRubros, {
+        metodo: "POST",
+        cuerpo: {
+          codigo: "GEN_MAY", nombre: "General Mayores", tipoSujeto: "COMPARSA",
+          tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_GENERAL", sumaAComparsa: true,
+          orden: 1, categoriaId: mayores.cuerpo.id,
+        },
+      });
+      assert.equal(rubroGeneral.status, 201);
+
+      const conflicto = await pedir(base, `${rutaCategorias}/${mayores.cuerpo.id}`, {
+        metodo: "PATCH",
+        cuerpo: { esInfantil: true },
+      });
+      assert.equal(conflicto.status, 409);
+      assert.equal(conflicto.cuerpo.error, "categoria_infantil_con_rubros_incompatibles");
+
+      const renombrada = await pedir(base, `${rutaCategorias}/${menores.cuerpo.id}`, {
+        metodo: "PATCH",
+        cuerpo: { nombre: "Semillero 2027" },
+      });
+      assert.equal(renombrada.status, 200);
+      assert.equal(renombrada.cuerpo.esInfantil, true);
+    });
+  });
+});

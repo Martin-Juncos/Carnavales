@@ -115,6 +115,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
   const [errorCarga, setErrorCarga] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [nombre, setNombre] = useState("");
+  const [nochesPuntuables, setNochesPuntuables] = useState("3");
   const [errorCreacion, setErrorCreacion] = useState("");
   const [creando, setCreando] = useState(false);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
@@ -221,9 +222,10 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
     setCreando(true);
     setErrorCreacion("");
     try {
-      const resultado = await api.crearEdicion(nombre.trim());
+      const resultado = await api.crearEdicion(nombre.trim(), undefined, Number(nochesPuntuables));
       if (resultado.ok) {
         setNombre("");
+        setNochesPuntuables("3");
         setErrorCreacion("");
         setNuevoAbierto(false);
         setMensaje("Edición creada.");
@@ -444,6 +446,20 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
             <label className={styles.campo}>
               Nombre
               <input name="nombreEdicion" className={styles.control} value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={creando} required />
+            </label>
+            <label className={styles.campo}>
+              Noches puntuables
+              <select
+                name="nochesPuntuables"
+                className={styles.control}
+                value={nochesPuntuables}
+                onChange={(e) => setNochesPuntuables(e.target.value)}
+                disabled={creando}
+              >
+                <option value="1">1 noche</option>
+                <option value="2">2 noches</option>
+                <option value="3">3 noches</option>
+              </select>
             </label>
             {errorCreacion && <p role="alert" className={styles.errorFormulario}>{errorCreacion}</p>}
             <div className={styles.accionesModal}>

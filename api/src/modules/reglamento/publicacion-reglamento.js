@@ -5,10 +5,14 @@
 import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { CATEGORIA_REVISION, CODIGO_ADVERTENCIA_REVISION, FUENTE_GOYA, FUENTE_GOYA_ANTERIOR } from "./plantilla-goya.js";
+import { analizarEstructuraCalculo } from "../resultados/precondiciones-calculo.js";
 
 async function exigirVersion(pool, edicionId, versionId) {
   const { rows: [version] } = await pool.query(
-    "SELECT id, estado, fuente FROM version_reglamento WHERE id = $1 AND edicion_id = $2",
+    `SELECT v.id, v.estado, v.fuente, e.anio
+       FROM version_reglamento v
+       JOIN edicion e ON e.id = v.edicion_id
+      WHERE v.id = $1 AND v.edicion_id = $2`,
     [versionId, edicionId],
   );
   if (!version) {
@@ -44,18 +48,39 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
         enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros`,
       });
     }
-    const { rows } = await pool.query(
-      `SELECT r.id, r.nombre FROM rubro_version r JOIN edicion e ON e.id = r.edicion_id
-        WHERE r.version_id = $1 AND r.edicion_id = $2 AND e.anio >= 2027
-          AND r.padre_id IS NULL AND r.modalidad_calculo IS NULL ORDER BY r.orden`,
+  }
+
+  if (version.anio >= 2027) {
+    const { rows: rubros } = await pool.query(
+      `SELECT rv.id, rv.nombre, rv.padre_id AS "padreId", rv.tipo_sujeto AS "tipoSujeto",
+              rv.modalidad_calculo AS "modalidadCalculo", rv.suma_a_comparsa AS "sumaAComparsa",
+              rv.reina_infantil AS "reinaInfantil",
+              COALESCE(c.es_infantil, false) AS "categoriaEsInfantil"
+         FROM rubro_version rv
+         LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
+        WHERE rv.version_id = $1 AND rv.edicion_id = $2
+        ORDER BY rv.orden, rv.id`,
       [versionId, edicionId],
     );
-    for (const rubro of rows) {
+    const rubroPorId = new Map(rubros.map((rubro) => [rubro.id, rubro]));
+    const { hallazgos } = analizarEstructuraCalculo(rubros);
+    for (const hallazgo of hallazgos) {
+      const rubro = rubroPorId.get(hallazgo.rubroId);
+      const faltaModalidad = rubro && !rubro.padreId && !rubro.modalidadCalculo;
+      const reinaYaReportada = rubro?.reinaInfantil && hallazgo.codigo === "filas_incompletas";
+      if (reinaYaReportada) continue;
+      const codigo = hallazgo.codigo === "seleccion_pendiente"
+        ? "estructura_modalidad_incompatible"
+        : faltaModalidad ? "rubro_sin_modalidad_calculo" : "estructura_calculo_invalida";
       bloqueantes.push({
-        codigo: "rubro_sin_modalidad_calculo",
-        elementoId: rubro.id,
-        mensaje: `Elegí la modalidad de cálculo de «${rubro.nombre}» en Reglamento.`,
-        enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
+        codigo,
+        elementoId: rubro?.id ?? undefined,
+        mensaje: codigo === "rubro_sin_modalidad_calculo"
+          ? `Elegí la modalidad de cálculo de «${rubro.nombre}» en Reglamento.`
+          : codigo === "estructura_modalidad_incompatible"
+            ? `«${rubro?.nombre ?? "La estructura"}» debe usar FIJO_GENERAL y mantener el tipo de sujeto en toda estructura que aporta a comparsa.`
+            : `La estructura de «${rubro?.nombre ?? "un rubro"}» no cumple las precondiciones de cálculo.`,
+        enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros${rubro ? `/${rubro.id}` : ""}`,
       });
     }
   }
@@ -155,41 +180,6 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       elementoId: fila.rubro_id,
       mensaje: `«${fila.rubro_nombre}» tiene ${fila.cantidad} sujetos activos en ${fila.comparsa_nombre} y solo admite uno por comparsa.`,
       enlace: `/ediciones/${edicionId}/versiones/${versionId}/planilla`,
-    });
-  }
-
-  const { rows: estructurasIncompatibles } = await pool.query(
-    `WITH RECURSIVE rubros_por_raiz AS (
-       SELECT raiz.id AS raiz_id, raiz.version_id, raiz.edicion_id, raiz.nombre AS raiz_nombre,
-              raiz.tipo_sujeto AS tipo_raiz, raiz.modalidad_calculo, raiz.suma_a_comparsa,
-              raiz.id AS rubro_id, raiz.tipo_sujeto AS tipo_rubro
-         FROM rubro_version raiz
-        WHERE raiz.version_id = $1 AND raiz.edicion_id = $2 AND raiz.padre_id IS NULL
-       UNION ALL
-       SELECT jerarquia.raiz_id, jerarquia.version_id, jerarquia.edicion_id, jerarquia.raiz_nombre,
-              jerarquia.tipo_raiz, jerarquia.modalidad_calculo, jerarquia.suma_a_comparsa,
-              hijo.id, hijo.tipo_sujeto
-         FROM rubros_por_raiz jerarquia
-         JOIN rubro_version hijo ON hijo.padre_id = jerarquia.rubro_id
-      )
-      SELECT DISTINCT estructura.raiz_id AS id, estructura.raiz_nombre AS nombre
-        FROM rubros_por_raiz estructura
-        JOIN edicion e ON e.id = estructura.edicion_id
-       WHERE e.anio >= 2027
-         AND estructura.suma_a_comparsa
-         AND (estructura.tipo_raiz IN ('CARRO', 'CARROZA_REINA')
-           OR estructura.tipo_rubro IN ('CARRO', 'CARROZA_REINA'))
-         AND (estructura.modalidad_calculo IS DISTINCT FROM 'FIJO_GENERAL'
-           OR estructura.tipo_rubro IS DISTINCT FROM estructura.tipo_raiz)
-       ORDER BY estructura.raiz_nombre`,
-    [versionId, edicionId],
-  );
-  for (const rubro of estructurasIncompatibles) {
-    bloqueantes.push({
-      codigo: "estructura_modalidad_incompatible",
-      elementoId: rubro.id,
-      mensaje: `«${rubro.nombre}» debe usar FIJO_GENERAL y mantener el tipo de sujeto en toda estructura que aporta a comparsa.`,
-      enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
     });
   }
 

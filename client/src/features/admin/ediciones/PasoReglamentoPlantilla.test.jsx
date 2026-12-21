@@ -47,7 +47,7 @@ test("el botón solo aparece en borrador sin rubros y pide confirmación", async
   await waitFor(() => expect(api.aplicarPlantillaGoya).toHaveBeenCalledWith("e1", "v1"));
   expect(await screen.findByText("Plantilla Goya aplicada. Podés editar rubros y categorías hasta publicar.")).toBeVisible();
   expect(await screen.findByText(/Categorías: 4.*Rubros generales: 7.*Subrubros: 24/)).toBeVisible();
-  expect(screen.getByText(/modalidad de cálculo de los 9 rubros infantiles/)).toBeVisible();
+  expect(screen.getByText(/9 rubros infantiles se cargaron como fijos individuales sin aporte/i)).toBeVisible();
   expect(screen.queryByText(/A revisar/)).toBeNull();
   await waitFor(() => expect(api.listarRubros).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(api.listarCategoriasRubro).toHaveBeenCalledTimes(2));
@@ -113,7 +113,7 @@ test("editar un rubro infantil 2027 mantiene sumaAComparsa en false y no permite
     })),
     listarCategoriasRubro: vi.fn(async () => ({
       ok: true,
-      cuerpo: { items: [{ id: "cat-inf", nombre: "Categoría infantil", orden: 1 }] },
+      cuerpo: { items: [{ id: "cat-inf", nombre: "Categoría infantil", orden: 1, esInfantil: true }] },
     })),
     actualizarRubro,
     asignarEspecialidadesRubro: vi.fn(async () => ({ ok: true, cuerpo: {} })),
@@ -135,4 +135,79 @@ test("editar un rubro infantil 2027 mantiene sumaAComparsa en false y no permite
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledTimes(1));
   expect(actualizarRubro.mock.calls[0][3].sumaAComparsa).toBe(false);
   expect(actualizarRubro.mock.calls[0][3].modalidadCalculo).toBe("FIJO_INDIVIDUAL");
+});
+
+test("identifica categorías infantiles por esInfantil aunque el nombre no diga infantil", async () => {
+  const crearRubro = vi.fn(async (_e, _v, cuerpo) => ({
+    ok: true,
+    cuerpo: { id: "r-new", ...cuerpo, especialidadIds: [] },
+  }));
+  const actualizarRubro = vi.fn(async (_e, _v, _r, cambios) => ({
+    ok: true,
+    cuerpo: { id: "r-gen", ...cambios },
+  }));
+  const api = {
+    listarRubros: vi.fn(async () => ({
+      ok: true,
+      cuerpo: {
+        items: [{
+          id: "r-gen",
+          codigo: "GENERAL",
+          nombre: "Coreografía",
+          tipoSujeto: "COMPARSA",
+          tipoRubro: "NOMINATIVO",
+          modalidadCalculo: "FIJO_GENERAL",
+          sumaAComparsa: true,
+          reinaInfantil: false,
+          orden: 1,
+          categoriaId: "cat-may",
+          padreId: null,
+          puestosPremiados: 1,
+          especialidadIds: ["esp1"],
+        }],
+      },
+    })),
+    listarCategoriasRubro: vi.fn(async () => ({
+      ok: true,
+      cuerpo: {
+        items: [
+          { id: "cat-may", nombre: "Mayores", orden: 1, esInfantil: false },
+          { id: "cat-men", nombre: "Menores 2027", orden: 2, esInfantil: true },
+        ],
+      },
+    })),
+    crearRubro,
+    actualizarRubro,
+    asignarEspecialidadesRubro: vi.fn(async () => ({ ok: true, cuerpo: {} })),
+  };
+  render(<PasoReglamento
+    edicion={edicion}
+    versionActiva={versionBorrador}
+    especialidades={[{ id: "esp1", nombre: "Baile", codigo: "GOYA_CORE" }]}
+    api={api}
+  />);
+
+  const grupoMenores = within(await screen.findByRole("region", { name: "Menores 2027" }));
+  expect(grupoMenores.getByText(/Infantil · no suma a comparsa/)).toBeVisible();
+
+  // Alta con modalidad pendiente en categoría infantil envía sumaAComparsa: false.
+  fireEvent.click(grupoMenores.getByRole("button", { name: "Agregar rubro en Menores 2027" }));
+  const form = within(grupoMenores.getByRole("form", { name: "Nuevo rubro en Menores 2027" }));
+  expect(within(form.getByRole("combobox", { name: "Modalidad de cálculo" })).queryByRole("option", { name: "Fijo general" })).toBeNull();
+  fireEvent.change(form.getByLabelText("Nombre del rubro"), { target: { value: "Pasista menor" } });
+  fireEvent.change(form.getByRole("combobox", { name: "Modalidad de cálculo" }), { target: { value: "" } });
+  fireEvent.click(form.getByRole("button", { name: "Guardar rubro" }));
+  await waitFor(() => expect(crearRubro).toHaveBeenCalledTimes(1));
+  expect(crearRubro.mock.calls[0][2].sumaAComparsa).toBe(false);
+  expect(crearRubro.mock.calls[0][2].modalidadCalculo).toBe(null);
+
+  // Mover un FIJO_GENERAL a categoría infantil cambia modalidad y sumaAComparsa.
+  const grupoMayores = within(screen.getByRole("region", { name: "Mayores" }));
+  fireEvent.click(grupoMayores.getByRole("button", { name: /Editar rubro Coreografía/i }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Editar rubro" }));
+  fireEvent.change(dialogo.getByLabelText("Categoría"), { target: { value: "cat-men" } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(actualizarRubro).toHaveBeenCalledTimes(1));
+  expect(actualizarRubro.mock.calls[0][3].modalidadCalculo).toBe("FIJO_INDIVIDUAL");
+  expect(actualizarRubro.mock.calls[0][3].sumaAComparsa).toBe(false);
 });

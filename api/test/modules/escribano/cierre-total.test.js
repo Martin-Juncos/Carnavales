@@ -59,7 +59,7 @@ async function prepararEdicionConNocheCerrada(pool) {
   const operationId = randomUUID();
 
   await pool.query(
-    "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 'CONFIGURING', $2)",
+    "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 1, 'CONFIGURING', $2)",
     [edicionId, admin],
   );
   await pool.query(
@@ -176,6 +176,7 @@ async function prepararEdicionConNocheCerrada(pool) {
 test("0026 enforces total-closure readiness, role, audit, irreversibility, operational freeze and purge compatibility", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const ctx = await prepararEdicionConNocheCerrada(pool);
+    await pool.query("UPDATE edicion SET noches_puntuables = 1 WHERE id = $1", [ctx.edicionId]);
     const motivo = async (id = ctx.edicionId) => (await pool.query(
       "SELECT motivo_bloqueo_cierre_total($1) AS motivo", [id],
     )).rows[0].motivo;
@@ -203,7 +204,7 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     // OPEN edition without scoring competitive nights reports sin_noches_puntuables
     const edSinNoches = randomUUID();
     await pool.query(
-      "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Sin noches', 2029, 'CONFIGURING', $2)",
+      "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Sin noches', 2026, 'CONFIGURING', $2)",
       [edSinNoches, admin],
     );
     await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = now() WHERE id = $1", [edSinNoches, admin]);
@@ -221,6 +222,7 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     );
 
     // Close nocheUno; add a second scoring night in DRAFT -> noches_puntuables_pendientes
+    await pool.query("UPDATE edicion SET noches_puntuables = 2 WHERE id = $1", [ctx.edicionId]);
     await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheUno, escribano]);
     const nocheDos = randomUUID();
     await pool.query(
@@ -229,6 +231,16 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     );
     assert.equal(await motivo(), "noches_puntuables_pendientes");
     await pool.query("DELETE FROM noche WHERE id = $1", [nocheDos]);
+    await pool.query("UPDATE edicion SET noches_puntuables = 1 WHERE id = $1", [ctx.edicionId]);
+
+    const nocheNoPuntuable = randomUUID();
+    await pool.query(
+      `INSERT INTO noche (id, edicion_id, orden, nombre, tipo, cuenta_para_puntaje)
+       VALUES ($1, $2, 2, 'Noche posterior', 'COMPETENCIA', true)`,
+      [nocheNoPuntuable, ctx.edicionId],
+    );
+    assert.equal(await motivo(), null, "una noche posterior a N no bloquea por su marca individual");
+    await pool.query("DELETE FROM noche WHERE id = $1", [nocheNoPuntuable]);
 
     // Add PREMIACION (OPEN) while non-scoring COMPETENCIA (ctx.nocheShow) is DRAFT -> allowed
     const premiacion = randomUUID();
@@ -351,6 +363,26 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     await pool.query("SELECT eliminar_edicion_completa($1::uuid, $2::text)", [ctx.edicionId, admin]);
     assert.equal((await pool.query("SELECT 1 FROM edicion WHERE id = $1", [ctx.edicionId])).rowCount, 0);
     assert.equal((await pool.query("SELECT 1 FROM auditoria WHERE edicion_id = $1", [ctx.edicionId])).rowCount, 0);
+  });
+});
+
+test("el cierre total bloquea una noche dentro del límite puntuable aunque su marca individual sea falsa", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const ctx = await prepararEdicionConNocheCerrada(pool);
+    await pool.query("UPDATE edicion SET noches_puntuables = 2 WHERE id = $1", [ctx.edicionId]);
+    await pool.query(
+      "UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1",
+      [ctx.nocheUno, escribano],
+    );
+    await pool.query(
+      `INSERT INTO noche (edicion_id, orden, nombre, tipo, cuenta_para_puntaje)
+       VALUES ($1, 2, 'Segunda puntuable', 'COMPETENCIA', false)`,
+      [ctx.edicionId],
+    );
+    const { rows: [{ motivo }] } = await pool.query(
+      "SELECT motivo_bloqueo_cierre_total($1) AS motivo", [ctx.edicionId],
+    );
+    assert.equal(motivo, "noches_puntuables_pendientes");
   });
 });
 
@@ -571,15 +603,15 @@ test("concurrent total closure vs duplicate closure and night creation never dea
         }).then(() => ({ ok: true })).catch((e) => ({ ok: false, error: e })),
       ]);
 
-      if (resCierre.status === 200) {
-        assert.equal(resNoche.ok, false);
-        assert.equal(resNoche.error.message, "EDICION_CERRADA");
-      } else {
-        assert.equal(resCierre.status, 409);
-        assert.equal((await resCierre.json()).error, "noches_puntuables_pendientes");
-        assert.equal(resNoche.ok, true);
-        // Clean up the newly created night and race two concurrent closures
-        await pool.query("DELETE FROM noche WHERE edicion_id = $1 AND orden = 5", [ctx.edicionId]);
+      assert.equal(resCierre.status, 200);
+      if (!resNoche.ok) assert.equal(resNoche.error.message, "EDICION_CERRADA");
+      if (resNoche.ok) {
+        assert.equal((await pool.query(
+          "SELECT estado FROM edicion WHERE id = $1", [ctx.edicionId],
+        )).rows[0].estado, "CLOSED");
+        assert.equal((await pool.query(
+          "SELECT 1 FROM noche WHERE edicion_id = $1 AND orden = 5", [ctx.edicionId],
+        )).rowCount, 1);
       }
 
       const [a, b] = await Promise.all([cerrar(), cerrar()]);

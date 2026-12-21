@@ -132,6 +132,8 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0057-orden-desfile-comparsa.sql",
       "0058-endurecer-integridad-auditoria-p0.sql",
       "0059-endurecer-seguridad-y-reglas-p1.sql",
+      "0060-cantidad-noches-puntuables.sql",
+      "0061-categoria-infantil.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
@@ -386,5 +388,60 @@ test("0059 extiende reglas a 2028+, endurece validar_entrega_acta y triggers de 
           AND indexname IN ('limite_envio_otp_ventana_idx', 'limite_envio_otp_ultimo_envio_idx')`,
     );
     assert.equal(idxs.length, 2);
+  });
+});
+
+test("0061 protege es_infantil en categorias y rubros incluyendo descendientes", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    await migrate(pool, migrationsDirectory);
+    const ed = "e0000000-0000-4000-8000-000000000061";
+    const ver = "10000000-0000-4000-8000-000000000061";
+    const catInf = "20000000-0000-4000-8000-000000000061";
+    const catGen = "20000000-0000-4000-8000-000000000062";
+    const padre = "30000000-0000-4000-8000-000000000061";
+    const hijo = "30000000-0000-4000-8000-000000000062";
+
+    await pool.query("INSERT INTO usuario (id, nombre, correo, correo_verificado) VALUES ('u61', 'Admin', 'u61@test', true)");
+    await pool.query("INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'E61', 2027, 'CONFIGURING', 'u61')", [ed]);
+    await pool.query("INSERT INTO version_reglamento (id, edicion_id, numero, estado, fuente, creada_por) VALUES ($1, $2, 1, 'BORRADOR', 'T', 'u61')", [ver, ed]);
+    await pool.query(
+      "INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden, es_infantil) VALUES ($1, $2, $3, 'Menores', 1, true), ($4, $2, $3, 'Mayores', 2, false)",
+      [catInf, ver, ed, catGen],
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, modalidad_calculo)
+         VALUES ($1, $2, $3, 'INF_SUMA', 'Infantil', 'PERSONA', true, 1, $4, 'FIJO_INDIVIDUAL')`,
+        [padre, ver, ed, catInf],
+      ),
+      { code: "23514", message: "RUBRO_INFANTIL_NO_SUMA_A_COMPARSA" },
+    );
+
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, modalidad_calculo)
+       VALUES ($1, $2, $3, 'INF_OK', 'Infantil OK', 'PERSONA', false, 1, $4, 'FIJO_INDIVIDUAL')`,
+      [padre, ver, ed, catInf],
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, padre_id)
+         VALUES ($1, $2, $3, 'INF_HIJO', 'Subrubro', 'PERSONA', true, 2, $4, $5)`,
+        [hijo, ver, ed, catGen, padre],
+      ),
+      { code: "23514", message: "RUBRO_INFANTIL_NO_SUMA_A_COMPARSA" },
+    );
+
+    const padreGen = "30000000-0000-4000-8000-000000000063";
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa, orden, categoria_id, modalidad_calculo)
+       VALUES ($1, $2, $3, 'GEN_OK', 'General', 'COMPARSA', true, 3, $4, 'FIJO_GENERAL')`,
+      [padreGen, ver, ed, catGen],
+    );
+    await assert.rejects(
+      pool.query("UPDATE categoria_rubro SET es_infantil = true WHERE id = $1", [catGen]),
+      { code: "23514", message: "CATEGORIA_INFANTIL_CON_RUBROS_INCOMPATIBLES" },
+    );
   });
 });

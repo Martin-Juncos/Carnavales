@@ -69,16 +69,16 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
     );
 
     const { rows: categorias } = await client.query(
-      "SELECT id, nombre, orden FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
+      "SELECT id, nombre, orden, es_infantil FROM categoria_rubro WHERE version_id = $1 ORDER BY orden",
       [fuente.id],
     );
     const categoriaIds = new Map();
     for (const categoria of categorias) {
       const id = randomUUID();
       await client.query(
-        `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [id, nueva.id, edicionId, categoria.nombre, categoria.orden],
+        `INSERT INTO categoria_rubro (id, version_id, edicion_id, nombre, orden, es_infantil)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, nueva.id, edicionId, categoria.nombre, categoria.orden, Boolean(categoria.es_infantil)],
       );
       categoriaIds.set(categoria.id, id);
     }

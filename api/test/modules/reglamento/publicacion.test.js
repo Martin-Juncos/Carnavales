@@ -176,7 +176,7 @@ test("Reina Infantil exige subrubros de persona al publicar, incluso por SQL", {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await configurarRubro(pool, "FIJO_INDIVIDUAL");
-    await pool.query("UPDATE rubro_version SET tipo_sujeto = 'PERSONA', reina_infantil = true WHERE id = $1", [rubro]);
+    await pool.query("UPDATE rubro_version SET tipo_sujeto = 'PERSONA', reina_infantil = true, suma_a_comparsa = false WHERE id = $1", [rubro]);
     await conServidor(appPublicacion(pool), async (base) => {
       const lista = await pedir(base, `${prefijo}/checklist-publicacion`);
       assert.ok(lista.cuerpo.bloqueantes.some((b) => b.codigo === "reina_infantil_invalida"));

@@ -23,6 +23,22 @@ test("envía JSON con cookies del mismo origen y devuelve estado y cuerpo", asyn
   assert.deepEqual(resultado, { ok: true, status: 200, cuerpo: { twoFactorRedirect: true } });
 });
 
+test("crear edición envía el conteo de noches si se configura y conserva la petición anterior si se omite", async () => {
+  const cuerpos = [];
+  const api = crearClienteApi(async (_ruta, opciones) => {
+    cuerpos.push(JSON.parse(opciones.body));
+    return respuesta(201, {});
+  });
+
+  await api.crearEdicion("Carnaval");
+  await api.crearEdicion("Carnaval 2027", 2027, 2);
+
+  assert.deepEqual(cuerpos, [
+    { nombre: "Carnaval" },
+    { nombre: "Carnaval 2027", anio: 2027, nochesPuntuables: 2 },
+  ]);
+});
+
 test("registra una candidatura por fila con POST al contexto de edición, versión y comparsa", async () => {
   const llamadas = [];
   const api = crearClienteApi(async (ruta, opciones) => {

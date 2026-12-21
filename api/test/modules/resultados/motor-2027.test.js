@@ -26,7 +26,7 @@ test("Reina Infantil clasifica a la niña por el mejor promedio de sus trajes", 
     ["A", "t1", null, [5, 3, 5]], ["A", "t2", null, [3, 5, 3]], ["B", "t1", null, [4, 4, 4]],
   ]);
   for (const sujeto of datos.sujetos) sujeto.tipoSujeto = "PERSONA";
-  for (const hijo of datos.rubros) Object.assign(hijo, { padreId: "reina", tipoSujeto: "PERSONA" });
+  for (const hijo of datos.rubros) Object.assign(hijo, { padreId: "reina", tipoSujeto: "PERSONA", sumaAComparsa: false });
   datos.rubros.push({ id: "reina", reinaInfantil: true, tipoSujeto: "PERSONA", modalidadCalculo: individual, sumaAComparsa: false });
   const resultado = motor.calcularResultados2027(datos);
   assert.deepEqual(resultado.resultadosComparsa.map((c) => c.puntajeTotal), [0, 0]);
