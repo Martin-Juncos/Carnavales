@@ -158,6 +158,41 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     });
   }
 
+  const { rows: estructurasIncompatibles } = await pool.query(
+    `WITH RECURSIVE rubros_por_raiz AS (
+       SELECT raiz.id AS raiz_id, raiz.version_id, raiz.edicion_id, raiz.nombre AS raiz_nombre,
+              raiz.tipo_sujeto AS tipo_raiz, raiz.modalidad_calculo, raiz.suma_a_comparsa,
+              raiz.id AS rubro_id, raiz.tipo_sujeto AS tipo_rubro
+         FROM rubro_version raiz
+        WHERE raiz.version_id = $1 AND raiz.edicion_id = $2 AND raiz.padre_id IS NULL
+       UNION ALL
+       SELECT jerarquia.raiz_id, jerarquia.version_id, jerarquia.edicion_id, jerarquia.raiz_nombre,
+              jerarquia.tipo_raiz, jerarquia.modalidad_calculo, jerarquia.suma_a_comparsa,
+              hijo.id, hijo.tipo_sujeto
+         FROM rubros_por_raiz jerarquia
+         JOIN rubro_version hijo ON hijo.padre_id = jerarquia.rubro_id
+      )
+      SELECT DISTINCT estructura.raiz_id AS id, estructura.raiz_nombre AS nombre
+        FROM rubros_por_raiz estructura
+        JOIN edicion e ON e.id = estructura.edicion_id
+       WHERE e.anio >= 2027
+         AND estructura.suma_a_comparsa
+         AND (estructura.tipo_raiz IN ('CARRO', 'CARROZA_REINA')
+           OR estructura.tipo_rubro IN ('CARRO', 'CARROZA_REINA'))
+         AND (estructura.modalidad_calculo IS DISTINCT FROM 'FIJO_GENERAL'
+           OR estructura.tipo_rubro IS DISTINCT FROM estructura.tipo_raiz)
+       ORDER BY estructura.raiz_nombre`,
+    [versionId, edicionId],
+  );
+  for (const rubro of estructurasIncompatibles) {
+    bloqueantes.push({
+      codigo: "estructura_modalidad_incompatible",
+      elementoId: rubro.id,
+      mensaje: `«${rubro.nombre}» debe usar FIJO_GENERAL y mantener el tipo de sujeto en toda estructura que aporta a comparsa.`,
+      enlace: `/ediciones/${edicionId}/versiones/${versionId}/rubros/${rubro.id}`,
+    });
+  }
+
   const { rows: nochesSinOrden } = await pool.query(
     `SELECT n.id, n.nombre
        FROM noche n
