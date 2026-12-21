@@ -38,7 +38,7 @@ Fuente: decisiones expresas del responsable durante [P0.3](../tasks/reglamento-2
 sobre §§40 y 105–106. Para el año 2027, `0047` sustituye la excepción
 del 09/12 y el acceso automático por cierre total descritos en el historial v1.
 
-- La noche debe estar `CLOSED` para que el Escribano acceda a los PDF
+- La noche debe estar `CLOSED` (para `anio >= 2027`, generalizado por `0059`) para que el Escribano acceda a los PDF
   individuales o al lote de esa noche. Las notas quedan bajo su custodia
   para impresión, firmas y lacrado. La supervisión solo presenta estados,
   avance e integridad. Una suspensión no es un cierre.
@@ -66,7 +66,7 @@ no aprueban el borrador posterior ni sustituyen las decisiones históricas de v1
 - §417: una candidata por comparsa, una fila por traje y especialidad para
   la misma persona, uno o dos trajes en todas las noches válidas. Se compara
   el promedio completo de cada traje. El mayor representa a la candidata
-  en el premio y aporta una vez. Ejemplo: 5/3/5 frente a 3/5/3 da 13/3.
+  en el premio y aporta una vez (**ver contradicción y prevalencia en [Aclaración posterior · Categoría Infantil](#aclaración-posterior--categoría-infantil)**). Ejemplo: 5/3/5 frente a 3/5/3 da 13/3.
   El espaldar fijo que no lleva la figura sobre sí se evalúa como carro.
   Edad de 4 a 11 años (categoría 2016), criterios artísticos y permanencia
   sobre el carro son condiciones del texto; el motor no verifica esas condiciones.

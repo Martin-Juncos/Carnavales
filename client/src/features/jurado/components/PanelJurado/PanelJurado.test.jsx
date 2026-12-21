@@ -142,7 +142,7 @@ async function buscarGrupo(rubroRegex) {
   return screen.findByRole("group", { name: rubroRegex });
 }
 
-async function puntuarEnGrupo(grupo, valor, nombre = null) {
+async function puntuarEnGrupo(grupo, valor) {
   const etiqueta = valor === 0 ? /No se presentó/ : new RegExp(`^${valor}$`);
   fireEvent.click(within(grupo).getByRole("button", { name: etiqueta }));
   const dialogo = await screen.findByRole("dialog", { name: /Confirmar votación/i });

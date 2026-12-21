@@ -23,7 +23,7 @@ const candidatas = [
   { id: "f2", rubroNombre: "Traje", comparsaNombre: "Beta" },
 ];
 
-function crearApi({ noche = "DRAFT", versionesRespuesta } = {}) {
+function crearApi({ noche = "DRAFT" } = {}) {
   return {
     listarNochesEdicion: vi.fn(async () => noches(noche)),
     listarEspecialidadesEdicion: vi.fn(async () => especialidades),

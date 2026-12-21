@@ -5,7 +5,7 @@
 // y el administrador debe volver a sincronizarlas.
 
 import { randomUUID } from "node:crypto";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -9,7 +9,7 @@ desde la [API del Escribano](cierre-noche-api.md).
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes. |
+| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes; `version` incluye `{ id, numero, estado }` (o `null`). |
 | `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`. |
 
 - `POST /api/admin/ediciones` requiere `nombre` (`400 nombre_invalido` si falta o está vacío). `anio` es opcional (`2027` por defecto); si se informa explícitamente, debe ser un entero positivo (`400 anio_invalido`). Se admite crear más de una edición con el mismo año (migración `0056`).
@@ -94,7 +94,8 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
   - `FIJO_INDIVIDUAL` (promedio de tres noches) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`, `sumaAComparsa: true`.
   - `ALEATORIO` (promedio de tres noches): `tipoRubro: "ALEATORIO"`, `sumaAComparsa: false`.
   - Al crear con modalidad, el aporte se completa si se omite. `PATCH` conserva campos omitidos: al cambiar entre fijo y aleatorio enviar juntos modalidad, tipo, aporte y cupo correspondiente. Valores o combinaciones incompatibles: `400 modalidad_calculo_invalida`.
-  - Se admite `null` en borrador. Para `edicion.anio = 2027` el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - Se admite `null` en borrador. Para `edicion.anio >= 2027` (`0059`) el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
+  - Los rubros pertenecientes a la categoría **Infantil** (`esInfantil` en la UI) se configuran con `sumaAComparsa: false` para no aportar al puntaje general de comparsa (ver aclaración en [decision-questions.md](decision-questions.md#aclaración-posterior--categoría-infantil)).
   - El [motor 2027](resultados-api.md) divide por las noches válidas si hay suspensión.
   - `reinaInfantil` (`0046`, booleano, por defecto `false`) identifica la excepción
     del §417. Solo una raíz `FIJO_INDIVIDUAL` de `PERSONA` puede activarla

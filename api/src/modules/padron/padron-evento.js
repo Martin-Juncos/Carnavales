@@ -3,7 +3,7 @@
 // La congelación y las reglas de integridad viven en la migración 0008; este
 // módulo traduce sus violaciones a códigos de dominio y registra auditoría.
 
-import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { listarOrdenPasadaEfectivo } from "./orden-pasada.js";
 

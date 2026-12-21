@@ -1,27 +1,18 @@
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import {
+  ErrorConfiguracion,
+  exigirEdicion,
+  normalizarBooleano,
+  normalizarNombre,
+  normalizarOrden,
+} from "../../shared/configuracion.js";
+
+export { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden };
 // Configuración administrativa de una edición: noches y especialidades.
 // La API es la autoridad funcional; la base valida integridad y congelación.
 // Las operaciones sensibles se registran en `auditoria` dentro de la misma transacción.
 
-// Error de dominio con un código que la ruta traduce a un estado HTTP.
-export class ErrorConfiguracion extends Error {
-  constructor(codigo, mensaje = codigo, detalles) {
-    super(mensaje);
-    this.codigo = codigo;
-    this.detalles = detalles;
-  }
-}
-
-const ordenMaximo = 2147483647;
 const tiposDeNoche = new Set(["COMPETENCIA", "PREMIACION"]);
-
-export function normalizarNombre(nombre) {
-  const limpio = typeof nombre === "string" ? nombre.trim() : "";
-  if (limpio === "") {
-    throw new ErrorConfiguracion("nombre_invalido", "El nombre es obligatorio.");
-  }
-  return limpio;
-}
 
 function normalizarCodigo(codigo) {
   const limpio = typeof codigo === "string" ? codigo.trim() : "";
@@ -29,15 +20,6 @@ function normalizarCodigo(codigo) {
     throw new ErrorConfiguracion("codigo_invalido", "El código es obligatorio.");
   }
   return limpio;
-}
-
-export function normalizarOrden(orden) {
-  const texto = typeof orden === "number" ? String(orden) : typeof orden === "string" ? orden.trim() : "";
-  const valor = /^\d+$/.test(texto) ? Number(texto) : NaN;
-  if (!Number.isInteger(valor) || valor < 1 || valor > ordenMaximo) {
-    throw new ErrorConfiguracion("orden_invalido", "El orden debe ser un número entero positivo.");
-  }
-  return valor;
 }
 
 // Fecha de calendario en formato YYYY-MM-DD, o null para dejarla sin definir.
@@ -71,13 +53,6 @@ function normalizarTipo(tipo) {
   return tipo;
 }
 
-export function normalizarBooleano(valor, codigo) {
-  if (typeof valor !== "boolean") {
-    throw new ErrorConfiguracion(codigo, "El valor debe ser booleano.");
-  }
-  return valor;
-}
-
 function normalizarCuentaParaPuntaje(valor) {
   if (valor === undefined) return true;
   const booleano = normalizarBooleano(valor, "cuenta_para_puntaje_invalido");
@@ -96,16 +71,6 @@ async function padronCongelado(client, edicionId) {
     [edicionId],
   );
   return rows.length > 0;
-}
-
-export async function exigirEdicion(client, edicionId, { proteger = false } = {}) {
-  const { rows } = await client.query(
-    proteger ? "SELECT 1 FROM edicion WHERE id = $1 FOR KEY SHARE" : "SELECT 1 FROM edicion WHERE id = $1",
-    [edicionId],
-  );
-  if (rows.length === 0) {
-    throw new ErrorConfiguracion("edicion_inexistente", "La edición no existe.");
-  }
 }
 
 

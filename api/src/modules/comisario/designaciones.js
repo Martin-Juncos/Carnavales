@@ -1,4 +1,6 @@
 import express from "express";
+import { requerirAdministrador } from "../../http/autorizacion.js";
+import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const candidatos = `FROM usuario u
@@ -10,6 +12,7 @@ function validar(datos) {
   if (typeof operationId !== "string" || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(operationId)
       || typeof usuarioId !== "string" || !usuarioId.trim() || usuarioId.includes("\0")
       || !Array.isArray(ayudantes) || ayudantes.length < 3
+      // eslint-disable-next-line no-control-regex
       || ayudantes.some(n => typeof n !== "string" || !n.trim() || /[\u0000-\u001f]/.test(n))) return null;
   const nombres = ayudantes.map(n => n.normalize().trim().replace(/\s+/g, " "));
   if (new Set(nombres.map(n => n.toLowerCase())).size !== nombres.length) return null;
@@ -53,6 +56,17 @@ async function designar(pool, { edicionId, nocheId, actorId, usuarioId, ayudante
     if (!confirmada) await client.query("ROLLBACK").catch(() => {});
     client.release();
   }
+}
+
+// Router independiente para designación administrativa de comisarios.
+export function crearRutasAdminComisarios({ pool, obtenerSesion, autenticar = true }) {
+  const router = express.Router();
+  validarIdentificadores(router, codigosDeIdentificador);
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
+  registrarRutasDesignacion(router, pool);
+  return router;
 }
 
 // Se registra en el router de ediciones después de requerirAdministrador.

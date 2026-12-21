@@ -34,8 +34,11 @@ El sistema implementa configuración, autenticación (`0042`), votación con gua
 recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
 resolución manual de empates, publicación, actas individuales por jornada para
   firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
-  Para 2027, `0045`–`0047` incorporan modalidades y promedios, custodia de
+  Para 2027 en adelante (`anio >= 2027`), `0045`–`0047` y `0059` incorporan modalidades y promedios, custodia de
   PDF desde el cierre de cada jornada y [apertura expresa del escrutinio](voting/resultados-api.md).
+  Las migraciones `0048`–`0058` añaden el rol `COMISARIO` (designaciones, marcas, controles, documentos PDF e
+  informes en cierre), reportes de problema del jurado, endurecimiento de auditoría en BD, rubros individuales/infantiles
+  sin aporte a la comparsa, múltiples ediciones por año y orden de desfile por comparsa.
 La emisión de actas no incluye firma digital ni certificación legal. Las
 definiciones reglamentarias aún abiertas se mantienen en su registro: no quedan
 resueltas por aparecer una implementación.

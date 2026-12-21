@@ -1,6 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import {
   actualizarFilaPlanilla,
@@ -81,10 +81,12 @@ function ruta(manejar) {
   };
 }
 
-export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
+export function crearRutasAdminPlanilla({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   const json = express.json();
 
   const base = "/:edicionId/versiones/:versionId";

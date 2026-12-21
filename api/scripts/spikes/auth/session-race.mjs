@@ -7,6 +7,22 @@ import { createAuthOptions } from "./auth.config.js";
 const [mode = "none", iterationsArg = "20"] = process.argv.slice(2);
 const iterations = Number(iterationsArg);
 const databaseUrl = process.env.DATABASE_URL;
+const hostsLocales = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+let urlValidada;
+try {
+  urlValidada = new URL(databaseUrl ?? "");
+} catch {
+  console.error("ERROR: DATABASE_URL inválida o ausente.");
+  process.exit(1);
+}
+if (process.env.ALLOW_DESTRUCTIVE_SPIKE !== "true") {
+  console.error("ERROR: este spike ejecuta TRUNCATE usuario CASCADE. Definí ALLOW_DESTRUCTIVE_SPIKE=true para continuar.");
+  process.exit(1);
+}
+if (!["postgres:", "postgresql:"].includes(urlValidada.protocol) || !hostsLocales.has(urlValidada.hostname)) {
+  console.error(`ERROR: por seguridad, este spike solo admite una base PostgreSQL local (host recibido: ${urlValidada.hostname || "vacío"}).`);
+  process.exit(1);
+}
 const EMAIL = "spike-jurado@example.test";
 const PASSWORD = "spike-password-123";
 const pool = new pg.Pool({ connectionString: databaseUrl });

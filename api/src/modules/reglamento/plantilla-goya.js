@@ -1,6 +1,6 @@
 // Precarga editable del proyecto de reglamento de Goya 2027. No modifica versiones anteriores.
 
-import { ErrorConfiguracion, exigirEdicion, normalizarNombre } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion, exigirEdicion, normalizarNombre } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { traducirErrorReglamento } from "./reglamento-borrador.js";
 

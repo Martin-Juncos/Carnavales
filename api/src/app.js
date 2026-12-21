@@ -17,7 +17,10 @@ import { crearMiddlewareLimite } from "./http/limite-peticiones.js";
 import { crearRutasJurado } from "./modules/votacion/jurado.routes.js";
 import { crearRutasEscribano } from "./modules/escribano/escribano.routes.js";
 import { crearRutasComisario } from "./modules/comisario/comisario.routes.js";
+import { crearRutasAdminComisarios } from "./modules/comisario/designaciones.js";
 import { crearRutasResultados } from "./modules/resultados/resultados.routes.js";
+import { crearRutasConsultaActas } from "./modules/actas/actas-resultados.routes.js";
+import { requerirAdministrador, requerirAlgunRol } from "./http/autorizacion.js";
 import { manejarErrores } from "./http/manejo-errores.js";
 
 // Crea la aplicación Express con todas sus rutas.
@@ -193,7 +196,12 @@ export function createApp({
 
     app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones }));
     app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion, limitarPeticiones }));
-    app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
+    app.use(
+      "/api/resultados",
+      requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }),
+      crearRutasResultados({ pool, autenticar: false }),
+      crearRutasConsultaActas({ pool, autenticar: false }),
+    );
 
     // Administración de usuarios. La sesión se lee con las cabeceras de la petición.
     app.use(
@@ -204,49 +212,16 @@ export function createApp({
       }),
     );
 
-    // Administración de ediciones: crear una edición vacía y consultar su estado.
+    // Administración de ediciones: una única comprobación de ADMINISTRADOR por petición.
     app.use(
       "/api/admin/ediciones",
-      crearRutasAdminEdiciones({
-        pool,
-        obtenerSesion,
-      }),
-    );
-
-    // Padrón de la edición: comparsas, participantes, sujetos y orden de presentación.
-    app.use(
-      "/api/admin/ediciones",
-      crearRutasAdminPadron({
-        pool,
-        obtenerSesion,
-      }),
-    );
-
-    // Contenido del reglamento en borrador: rubros, escala, requisitos y premios.
-    app.use(
-      "/api/admin/ediciones",
-      crearRutasAdminReglamento({
-        pool,
-        obtenerSesion,
-      }),
-    );
-
-    // Filas de planilla: generación, nominaciones manuales, exclusiones y filas grises.
-    app.use(
-      "/api/admin/ediciones",
-      crearRutasAdminPlanilla({
-        pool,
-        obtenerSesion,
-      }),
-    );
-
-    // Apertura de la edición y noches.
-    app.use(
-      "/api/admin/ediciones",
-      crearRutasAdminApertura({
-        pool,
-        obtenerSesion,
-      }),
+      requerirAdministrador({ pool, obtenerSesion }),
+      crearRutasAdminEdiciones({ pool, autenticar: false }),
+      crearRutasAdminComisarios({ pool, autenticar: false }),
+      crearRutasAdminPadron({ pool, autenticar: false }),
+      crearRutasAdminReglamento({ pool, autenticar: false }),
+      crearRutasAdminPlanilla({ pool, autenticar: false }),
+      crearRutasAdminApertura({ pool, autenticar: false }),
     );
 
     // Consulta de asignaciones de jurados y de jurados disponibles.

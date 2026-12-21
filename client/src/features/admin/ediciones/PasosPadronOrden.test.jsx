@@ -353,7 +353,7 @@ test("Etapa 3 explains that person rubros are chosen in step 2 when none exist",
 });
 
 test("el alta unificada no usa operaciones parciales de participante y nominación", async () => {
-  const filasPlanilla = [];
+  let filasPlanilla = [];
   const crearParticipante = vi.fn(async (_e, cuerpo) => ({
     ok: true,
     cuerpo: { ...cuerpo, id: "p-ana", activo: true },

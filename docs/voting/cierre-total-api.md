@@ -1,6 +1,6 @@
 # API de cierre total de la votación (P6A)
 
-En 2027 `CLOSED` finaliza la votación. El acceso a puntajes y resultados
+En ediciones `anio >= 2027` (`0059`), `CLOSED` finaliza la votación. El acceso a puntajes y resultados
 requiere la [apertura expresa del escrutinio](resultados-api.md) por el
 Escribano (`0047`), una acción posterior e independiente.
 

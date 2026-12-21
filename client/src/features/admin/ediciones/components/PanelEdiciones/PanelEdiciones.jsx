@@ -139,7 +139,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
   // El listado se relee solo mientras está a la vista y sin modales abiertos, para mostrar
   // eventos y avances cargados por otros administradores.
   const { pulso, enLinea } = useActualizacionEnVivo({
-    intervaloMs: 15_000,
+    intervaloMs: 30_000,
     pausado: !activo || edicionActiva !== null || edicionResultados !== null || nuevoAbierto
       || edicionAEliminar !== null || edicionARetirar !== null,
   });

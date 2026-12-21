@@ -28,7 +28,7 @@ const verificacion0006 = fileURLToPath(
 // Nombre único por proceso: dos corridas sobre el mismo clúster no se borran el rol entre sí.
 const ROL_PRUEBA = `carnavales_rol_prueba_${randomBytes(6).toString("hex")}`;
 
-async function prepararRolPrueba(pool) {
+async function _prepararRolPrueba(pool) {
   await pool.query(`
     DO $$
     BEGIN

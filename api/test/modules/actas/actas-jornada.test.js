@@ -724,8 +724,8 @@ test("relevo de suplente: emite acta válida con múltiples autores y firmas", {
     const otraFila = randomUUID();
     const asigSuplente = randomUUID();
     const planillaRelevo = randomUUID();
-    const { rows: [{ rubro_id: rubroId, sujeto_id: sujetoId }] } = await pool.query(
-      "SELECT rubro_version_id AS rubro_id, sujeto_id FROM fila_planilla WHERE id = $1",
+    const { rows: [{ sujeto_id: sujetoId }] } = await pool.query(
+      "SELECT sujeto_id FROM fila_planilla WHERE id = $1",
       [ctx.fila1],
     );
     const { rows: [{ especialidad_id: esp1 }] } = await pool.query(

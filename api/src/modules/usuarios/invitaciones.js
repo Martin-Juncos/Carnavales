@@ -339,6 +339,7 @@ export async function aceptarInvitacion(pool, { token, nombre, contrasena, ahora
       throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
     }
     const nombreLimpio = nombre.trim();
+    // eslint-disable-next-line no-control-regex
     if (nombreLimpio.length < 1 || nombreLimpio.length > 120 || /[\u0000-\u001f\u007f]/.test(nombreLimpio)) {
       throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
     }

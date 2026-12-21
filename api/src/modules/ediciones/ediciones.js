@@ -84,10 +84,10 @@ export async function listarEdiciones(pool, { retiradas = false } = {}) {
               SELECT 1 FROM auditoria a
                WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
             ) AS escrutinio_abierto,
-            v.numero AS version_numero, v.estado AS version_estado
+            v.id AS version_id, v.numero AS version_numero, v.estado AS version_estado
        FROM edicion e
        LEFT JOIN LATERAL (
-         SELECT numero, estado
+         SELECT id, numero, estado
            FROM version_reglamento
           WHERE edicion_id = e.id
           ORDER BY numero DESC
@@ -104,7 +104,7 @@ export async function listarEdiciones(pool, { retiradas = false } = {}) {
     escrutinioAbierto: Boolean(fila.escrutinio_abierto),
     ...(fila.cerrada_en ? { cerradaEn: fila.cerrada_en.toISOString() } : {}),
     ...(retiradas ? { retiradaEn: fila.retirada_en.toISOString() } : {}),
-    version: fila.version_numero === null ? null : { numero: fila.version_numero, estado: fila.version_estado },
+    version: fila.version_numero === null ? null : { id: fila.version_id, numero: fila.version_numero, estado: fila.version_estado },
   }));
 }
 

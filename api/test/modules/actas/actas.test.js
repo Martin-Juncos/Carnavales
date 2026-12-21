@@ -6,6 +6,7 @@ import test from "node:test";
 import express from "express";
 import { crearRutasEscribano } from "../../../src/modules/escribano/escribano.routes.js";
 import { crearRutasResultados } from "../../../src/modules/resultados/resultados.routes.js";
+import { crearRutasConsultaActas } from "../../../src/modules/actas/actas-resultados.routes.js";
 import { manejarErrores } from "../../../src/http/manejo-errores.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
 
@@ -308,7 +309,7 @@ async function conApp(pool, run) {
     return id ? { user: { id } } : null;
   };
   app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
-  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
+  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }), crearRutasConsultaActas({ pool, obtenerSesion }));
   app.use(manejarErrores);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");

@@ -263,7 +263,7 @@ async function documentosDe(client, { edicionId, nocheId, pasadaId = null }) {
     [edicionId, nocheId, pasadaId],
   );
   return rows.map(fila => {
-    const { contenido, ...resumen } = serializarDocumento(fila);
+    const { contenido: _contenido, ...resumen } = serializarDocumento(fila);
     return resumen;
   });
 }

@@ -25,10 +25,12 @@ const estadosDeError = {
 };
 
 // Rutas de apertura de edición y noches sobre la conexión principal de la API.
-export function crearRutasAdminApertura({ pool, obtenerSesion }) {
+export function crearRutasAdminApertura({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   const json = express.json();
 
   // POST /:edicionId/apertura — abre la edición. Repetir la misma claveOperacion es seguro.

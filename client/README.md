@@ -117,9 +117,12 @@ conflicto no habilita una edición silenciosa de la planilla.
 
 Este almacenamiento vive en IndexedDB dentro del perfil del navegador (`carnavales-planillas`
 y `carnavales-cache-offline` para la última copia leída de contextos y planilla, además
-del Service Worker `public/sw.js` con precaching de compilación en `vite.config.js` y
+del Service Worker `public/sw.js` con soporte `SKIP_WAITING` y precaching de compilación en `vite.config.js` y
 `manifest.webmanifest`). Las peticiones HTTP (`src/shared/api/http.js`) aplican un
-timeout de 15 segundos para activar el respaldo offline cuando la red se cuelga o responde `5xx`.
+timeout de 15 segundos (45 segundos en descargas binarias de PDF/CSV) para activar el
+respaldo offline o avisar demora cuando la red se cuelga o responde `5xx`.
+`RecepcionPlanilla` sincroniza estados entre pestañas con `BroadcastChannel("carnavales-planillas")`,
+y al cerrar sesión se purgan los snapshots sincronizados y el caché offline del usuario.
 El panel raíz cuenta con `ErrorBoundary`, carga diferida por rol mediante `React.lazy`,
 y un diálogo de confirmación si un jurado intenta cerrar sesión con planillas pendientes de recepción.
 Cambiar de dispositivo o borrar los datos del sitio deja inaccesible una copia pendiente,
@@ -161,6 +164,7 @@ bootstrap o invitación.
 
 | Comando | Qué comprueba o produce |
 |---|---|
+| `npm run lint` | Ejecuta ESLint sobre el cliente y sus pruebas. |
 | `npm test` | Ejecuta Vitest y después las pruebas de node:test. |
 | `npm run test:watch` | Mantiene Vitest en ejecución durante el desarrollo. |
 | `npm run build` | Compila el cliente en `dist/`. |

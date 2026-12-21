@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
-import panelStyles from "../../../escribano/PanelEscribano.module.css";
+import panelStyles from "../../../../shared/styles/PanelEscenario.module.css";
 import styles from "./ResultadosEdicion.module.css";
 
 function fmt(valor) {
@@ -53,10 +53,6 @@ function estadoComparsaPrimero(activo) {
     return { ganadora: resuelta, empatadas: [], resuelta: true };
   }
   return { ganadora: null, empatadas: lideres, resuelta: false };
-}
-
-function comparsaGanadora(activo) {
-  return estadoComparsaPrimero(activo).ganadora;
 }
 
 function estadoRubroPuesto(bloque, activo, puesto = 1) {
@@ -415,7 +411,7 @@ function TablaRubros({ rubros, activo }) {
   );
 }
 
-function Escrutinio({ api, edicion, onCargar, cargando, error, puntajes }) {
+function Escrutinio({ api, onCargar, cargando, error, puntajes }) {
   if (typeof api.obtenerPuntajesDetallados !== "function") return null;
   return (
     <section aria-label="Puntajes detallados" className={`${styles.bloque} ${styles.escrutinio}`}>

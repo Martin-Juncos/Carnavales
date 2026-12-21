@@ -1,6 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import {
   actualizarComparsa,
@@ -65,10 +65,12 @@ function ruta(manejar) {
   };
 }
 
-export function crearRutasAdminPadron({ pool, obtenerSesion }) {
+export function crearRutasAdminPadron({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   const json = express.json();
   const jsonConLogo = express.json({ limit: "512kb" });
 

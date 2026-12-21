@@ -105,7 +105,7 @@ test("un administrador crea una noche en DRAFT con sus valores por defecto", { s
       "SELECT id, orden, nombre, fecha::text AS fecha, tipo, cuenta_para_puntaje, estado FROM noche",
     );
     assert.deepEqual(
-      rows.map(({ id, ...resto }) => resto),
+      rows.map(({ id: _id, ...resto }) => resto),
       [
         {
           orden: 1,

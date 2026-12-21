@@ -41,3 +41,43 @@ test("el motor de resultados no importa infraestructura ni servicios", () => {
   const motor=readFileSync(path.join(srcDir,"modules/resultados/resultados.engine.js"),"utf8");
   assert.deepEqual([...motor.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g)], []);
 });
+
+test("el grafo de dependencias entre módulos de negocio es acíclico", () => {
+  const grafo = new Map();
+  for (const archivo of archivosJs(modulosDir)) {
+    const origen = path.relative(modulosDir, archivo).split(path.sep)[0];
+    if (!grafo.has(origen)) grafo.set(origen, new Set());
+    const texto = readFileSync(archivo, "utf8");
+    const especificadores = [...texto.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']*)["']/g)]
+      .map((coincidencia) => coincidencia[1]);
+    for (const especificador of especificadores) {
+      const destinoAbsoluto = path.resolve(path.dirname(archivo), especificador);
+      if (!destinoAbsoluto.startsWith(modulosDir)) continue;
+      const destino = path.relative(modulosDir, destinoAbsoluto).split(path.sep)[0];
+      if (destino !== origen) grafo.get(origen).add(destino);
+    }
+  }
+
+  const estado = new Map();
+  const pila = [];
+  const ciclos = [];
+
+  function visitar(nodo) {
+    estado.set(nodo, 1);
+    pila.push(nodo);
+    for (const vecino of grafo.get(nodo) ?? []) {
+      if (estado.get(vecino) === 1) {
+        ciclos.push([...pila.slice(pila.indexOf(vecino)), vecino].join(" -> "));
+      } else if (!estado.get(vecino)) {
+        visitar(vecino);
+      }
+    }
+    pila.pop();
+    estado.set(nodo, 2);
+  }
+
+  for (const nodo of [...grafo.keys()].sort()) {
+    if (!estado.get(nodo)) visitar(nodo);
+  }
+  assert.deepEqual(ciclos, []);
+});

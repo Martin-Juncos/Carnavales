@@ -48,7 +48,7 @@ las utilizadas por el cliente actual.
 |---|---|---|---|
 | `POST` | `/api/invitaciones/consultar` | Público con token | Devuelve correo, rol y nombre de una invitación pendiente mediante cuerpo `{ "token" }`, sin consumir ni exponer el token en query/logs. |
 | `POST` | `/api/invitaciones/aceptar` | Público con token | Crea la cuenta desde una invitación. No inicia sesión automáticamente. |
-| `GET` | `/api/mi-cuenta/roles` | Sesión | Devuelve los códigos de rol asignados a la persona actual. |
+| `GET` | `/api/mi-cuenta/roles` | Sesión | Devuelve los códigos de rol asignados a la persona actual (incluye `COMISARIO` cuando corresponde). |
 
 ## Jurado
 
@@ -90,4 +90,6 @@ código propios.
 - No hay endpoints de captura de votos, resultados ni actas; las rutas de consulta de asignaciones de jurados están documentadas en `docs/voting/asignaciones-api.md`.
 - No existe una ruta para cambiar el propio rol activo en el servidor: la
   selección del rol es del cliente y no amplía permisos de API.
-- La API impide que un administrador se retire su propio rol `ADMINISTRADOR` (`409 auto_retiro_no_permitido`) o elimine su propia cuenta (`409 auto_eliminacion_no_permitida`), y la base protege específicamente al primer administrador. Todas las mutaciones Express fuera de `/api/auth/*` validan origen CSRF (`Origin`/`Referer`/`Sec-Fetch-Site`) y cuentan con límites en PostgreSQL cuando corresponde.
+- La API impide que un administrador se retire su propio rol `ADMINISTRADOR` (`409 auto_retiro_no_permitido`) o elimine su propia cuenta (`409 auto_eliminacion_no_permitida`), y la base protege específicamente al primer administrador.
+- **CSRF fail-closed (`app.js`):** toda mutación Express fuera de `/api/auth/*` autenticada por cookie exige `Origin` o `Referer` permitido (o `Sec-Fetch-Site: same-origin`); si faltan o no coinciden, responde `403 { "error": "origen_no_permitido" }`.
+- **Bloqueo y rate limiting en PostgreSQL:** tras 5 contraseñas incorrectas en 15 minutos, el inicio de sesión se bloquea temporalmente por cuenta (`429 CUENTA_BLOQUEADA_TEMPORALMENTE`). El rate limiting está activo por defecto (salvo `DISABLE_RATE_LIMIT=true`) y se aplica por usuario autenticado en rutas pesadas/sensibles de Escribano (`20/min`), Comisario documentos (`30/min`), Jurado reportes (`10/min`) e Invitaciones admin (`30/min`).

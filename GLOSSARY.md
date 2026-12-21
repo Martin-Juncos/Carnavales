@@ -61,3 +61,15 @@ agrupar rubros sin identificar a la candidata ni a la ganadora.
 
 Tema, personaje o concepto artístico que presenta un sujeto. No es su
 identidad, su cargo ni el premio al que aspira.
+
+## Comisario de Corsos
+
+Actor operativo designado por jornada (incluidas noches de premiación) para
+registrar marcas de desfile, controles e informes con ayudantes. No accede a
+puntuaciones de jurados, actas ni resultados.
+
+## Orden de desfile / pasada
+
+Secuencia efectiva en la que desfilan las comparsas en una jornada y, dentro
+de cada comparsa, sus pares `(sujeto, rubro)`. Se edita mientras la jornada
+sigue en `DRAFT` y se congela al abrirla.

@@ -61,7 +61,6 @@ export function PasoOperacionEnVivo({
   api,
   planillas,
   soloLectura: soloLecturaProp = false,
-  alPublicar,
   alAbrirEdicion,
   alAbrirNoche,
   alActualizarChecklist,

@@ -7,7 +7,7 @@ import {
   exigirEdicion,
   normalizarBooleano,
   normalizarNombre,
-} from "../ediciones/configuracion-edicion.js";
+} from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

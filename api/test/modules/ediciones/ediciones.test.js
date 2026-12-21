@@ -184,7 +184,13 @@ test("solo Administración elimina una edición tras confirmarla y no deja una c
       assert.equal((await borrar(jurado)).status, 403);
       assert.deepEqual(await borrar(admin), { status: 204, cuerpo: null });
       assert.equal((await borrar(admin)).status, 404);
-      assert.deepEqual((await pedir(base, { usuario: admin })).cuerpo.items, [{ ...b, escrutinioAbierto: false }]);
+      const { cuerpo: { items } } = await pedir(base, { usuario: admin });
+      assert.equal(items.length, 1);
+      assert.match(items[0].version.id, /^[0-9a-f-]{36}$/i);
+      assert.deepEqual(
+        { ...items[0], version: { numero: items[0].version.numero, estado: items[0].version.estado } },
+        { ...b, escrutinioAbierto: false },
+      );
       assert.equal(await contar(pool, "version_reglamento"), 1);
       assert.equal(await pool.query(
         "SELECT 1 FROM auditoria WHERE operacion = 'edicion_eliminada'",
@@ -680,13 +686,16 @@ test("el listado muestra cada edición con su estado y su versión vigente, de l
           anio: item.anio,
           nombre: item.nombre,
           estado: item.estado,
-          version: item.version,
+          version: { numero: item.version.numero, estado: item.version.estado },
         })),
         [
           { anio: 2027, nombre: "Carnaval 2027", estado: "CONFIGURING", version: { numero: 1, estado: "BORRADOR" } },
           { anio: 2026, nombre: "Carnaval 2026", estado: "CONFIGURING", version: { numero: 1, estado: "BORRADOR" } },
         ],
       );
+      for (const item of respuesta.cuerpo.items) {
+        assert.match(item.version.id, /^[0-9a-f-]{36}$/i);
+      }
     });
   });
 });

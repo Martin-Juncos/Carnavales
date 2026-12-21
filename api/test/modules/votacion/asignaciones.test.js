@@ -34,21 +34,7 @@ const asignacionDos = "40000000-0000-0000-0000-000000000003";
 const asignacionAnterior = "40000000-0000-0000-0000-000000000000";
 const creadaEn = "2026-11-01T10:00:00Z";
 
-// La migración 0006 solo permite insertar una edición OPEN si la cuenta de la
-// base pertenece a carnavales_servicio_apertura. La cuenta de pruebas suele ser
-// la de la API (sin ese rol), así que el fixture se adapta y la prueba que
-// necesita una edición OPEN se omite cuando no hay privilegios.
-async function puedeAbrirEdicion(pool) {
-  const { rows } = await pool.query(
-    `SELECT 1 FROM pg_roles r
-      WHERE r.rolname = 'carnavales_servicio_apertura'
-        AND pg_has_role(current_user, r.rolname, 'MEMBER')`,
-  );
-  return rows.length > 0;
-}
-
 async function preparar(pool) {
-  const abrirEdicion = await puedeAbrirEdicion(pool);
   await pool.query(
     `INSERT INTO usuario (id, nombre, correo, correo_verificado)
      VALUES ($1, 'Admin', 'admin@example.test', true),
@@ -69,15 +55,12 @@ async function preparar(pool) {
     `INSERT INTO edicion (id, nombre, anio, estado, creada_por, abierta_por, abierta_en)
      VALUES ($1, 'Carnaval 2027', 2027, 'CONFIGURING', $4, NULL, NULL),
             ($2, 'Carnaval 2026', 2026, 'CONFIGURING', $4, NULL, NULL),
-            ($3, 'Carnaval 2028', 2028, $5, $4, $6, $7)`,
+            ($3, 'Carnaval 2028', 2028, 'OPEN', $4, $4, '2026-11-10T10:00:00Z')`,
     [
       edicion2027,
       edicion2026,
       edicionAbierta,
       admin,
-      abrirEdicion ? "OPEN" : "CONFIGURING",
-      abrirEdicion ? admin : null,
-      abrirEdicion ? "2026-11-10T10:00:00Z" : null,
     ],
   );
   // El cierre aún no tiene servicio: sembrar estados históricos en este esquema aislado.
@@ -347,12 +330,8 @@ test("sin sesión o sin rol de administrador no se consultan asignaciones ni jur
   });
 });
 
-test("crea una asignación en noche DRAFT de edición OPEN, persiste y registra auditoría", { skip }, async (t) => {
+test("crea una asignación en noche DRAFT de edición OPEN, persiste y registra auditoría", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
-    if (!(await puedeAbrirEdicion(pool))) {
-      t.skip("la cuenta de pruebas no pertenece a carnavales_servicio_apertura");
-      return;
-    }
     await preparar(pool);
     await conServidor(appAsignaciones(pool), async (base) => {
       const respuesta = await post(

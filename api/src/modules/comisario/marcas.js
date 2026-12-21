@@ -20,7 +20,7 @@ export async function consultarMarcas(pool, actorId, { nocheId, pasadaId }) {
   );
   if (!rows.length) return null;
   const { servidorEn, estado } = rows[0];
-  const marcas = rows.filter(m => m.tipo).map(({ servidorEn, estado, ...marca }) => marca);
+  const marcas = rows.filter(m => m.tipo).map(({ servidorEn: _servidorEn, estado: _estado, ...marca }) => marca);
   return { servidorEn, estado, marcas };
 }
 

@@ -1,6 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import {
   obtenerChecklistPublicacion,
@@ -104,10 +104,12 @@ function rutasDeColeccion(router, { pool, ruta: segmento, entidad, json }) {
 }
 
 // Contenido del reglamento en borrador. Toda escritura exige la versión en BORRADOR.
-export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
+export function crearRutasAdminReglamento({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   const json = express.json();
 
   rutasDeColeccion(router, { pool, ruta: "rubros", entidad: entidadesDeReglamento.rubro, json });

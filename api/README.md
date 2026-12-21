@@ -72,6 +72,8 @@ Variables principales:
 - `HOST` y `PORT`: dirección de escucha; por defecto `127.0.0.1:3000`.
 - `TRUST_PROXY`: proxies confiables delante de la API; no lo habilites sin
   conocer la topología del despliegue.
+- `DISABLE_RATE_LIMIT`: poner en `"true"` únicamente en pruebas/entornos locales
+  si se necesita desactivar el rate limiting (activo por defecto).
 
 Con `EMAIL_PROVIDER=console`, los códigos y enlaces se escriben en la terminal;
 usa esta opción solo en desarrollo y pruebas.
@@ -86,9 +88,10 @@ npm run migrate
 npm run dev
 ```
 
-`npm start` inicia el servidor sin modo watch. `npm test` ejecuta las pruebas.
-`npm run bootstrap-admin` crea el primer administrador y debe usarse solo durante
-la configuración inicial, con una base controlada.
+`npm start` inicia el servidor sin modo watch. `npm run lint` ejecuta ESLint y
+`npm test` ejecuta las pruebas. `npm run bootstrap-admin` crea el primer
+administrador y debe usarse solo durante la configuración inicial, con una base
+controlada.
 
 Si existe `client/dist/index.html`, Express también sirve el cliente desde el
 mismo origen. El servidor no compila el cliente: genera `client/dist/` con
@@ -134,8 +137,14 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0045` | Modalidad de cálculo de raíces en `rubro_version`, coherencia del aporte y bloqueo de publicación de borradores 2027 incompletos. No reclasifica históricos. |
 | `0046` | `GOYA_2027_V1`: detalle exacto por rubro y sujeto, selección del mejor traje infantil y validación de sus trajes antes de publicar. Ver [resultados](../docs/voting/resultados-api.md). |
 | `0047` | 2027: apertura explícita de escrutinio, PDF de custodia solo desde el cierre de la jornada y auditoría de entregas. Una edición 2027 ya cerrada requiere apertura expresa para leer resultados previos. |
+| `0048`–`0052` | Comisario de Corsos: designación por jornada (`0048`), marcas de pasada (`0049`), controles de desfile (`0050`), documentos PDF versionados (`0051`) y avisos de informe en cierre total (`0052`). |
+| `0053` | Reportes de problema operativo enviados por el Jurado (`reporte_problema_jurado`). |
+| `0054` | Endurecimiento adicional de auditoría e invariantes en base de datos. |
 | `0055` | Permite fijos individuales como premios propios sin aporte a la comparsa; Reina Infantil queda fuera del puntaje general. |
 | `0056` | Elimina la restricción única de `edicion.anio` para permitir múltiples eventos/ediciones en un mismo año. |
+| `0057` | Orden de desfile por comparsa (`orden_desfile_comparsa`), propagado a jornadas en `DRAFT`. |
+| `0058` | Endurecimiento P0 de integridad y auditoría (eliminación/protecciones de evidencia y reglas de cálculo infantil). |
+| `0059` | Endurecimiento P1: generalización `anio >= 2027`, auditoría de descargas de Comisario, bloqueo de marcas/controles sin comisario o en noche cerrada, `AMPLIACION` no vacía e índices parciales de `limite_envio_otp`. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de
@@ -149,6 +158,7 @@ caracteres. Consultá los contratos vigentes de
 [configuración y apertura](../docs/voting/configuracion-api.md),
 [asignaciones y suplencias](../docs/voting/asignaciones-api.md),
 [Jurado](../docs/voting/jurado-api.md),
+[Comisario](../docs/voting/comisario-api.md),
 [supervisión de la jornada](../docs/voting/supervision-noche-api.md),
 [actas por jornada](../docs/voting/actas-jornada-api.md),
 [cierre de noche (P5)](../docs/voting/cierre-noche-api.md),

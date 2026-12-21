@@ -27,10 +27,6 @@ function leerLogoComoDataUrl(archivo) {
   });
 }
 
-function normalizarNombre(nombre) {
-  return (nombre ?? "").trim().toLocaleLowerCase("es");
-}
-
 function filaDeComparsa(fila, comparsa) {
   return fila.comparsaId ? fila.comparsaId === comparsa.id : fila.comparsaNombre === comparsa.nombre;
 }
@@ -156,17 +152,29 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
     return () => controlador.abort();
   }, [api, edicion.id, versionId, pulso]);
 
+  const idsComparsasActivas = (comparsas ?? []).filter((c) => c.activa !== false).map((c) => c.id).join(",");
+
   // Sujetos de todas las comparsas activas para reflejar participaciones reales en las tarjetas
   // (incluyendo grupos, trajes y elementos compuestos que no aparecen como filas de persona/pareja).
   useEffect(() => {
-    if (!comparsas?.length || typeof api.listarSujetosComparsa !== "function") return undefined;
-    const activas = comparsas.filter((c) => c.activa !== false);
-    if (activas.length === 0) return undefined;
+    if (!idsComparsasActivas || typeof api.listarSujetosComparsa !== "function") return undefined;
+    const idsActivas = idsComparsasActivas.split(",");
     const controlador = new AbortController();
     Promise.all(
-      activas.map(async (comparsa) => {
-        const res = await api.listarSujetosComparsa(edicion.id, comparsa.id, controlador.signal);
-        return res?.ok ? [comparsa.id, res.cuerpo.items ?? []] : null;
+      idsActivas.map(async (comparsaId) => {
+        try {
+          const res = await api.listarSujetosComparsa(edicion.id, comparsaId, controlador.signal);
+          if (res?.ok) return [comparsaId, res.cuerpo.items ?? []];
+          if (!controlador.signal.aborted && comparsaId === comparsaActivaId) {
+            avisar(comparsaActivaId, "No se pudieron cargar las parejas. Volvé a abrir la comparsa para reintentar.", "error");
+          }
+          return null;
+        } catch {
+          if (!controlador.signal.aborted && comparsaId === comparsaActivaId) {
+            avisar(comparsaActivaId, "No se pudieron cargar las parejas. Revisá la conexión.", "error");
+          }
+          return null;
+        }
       }),
     ).then((pares) => {
       if (controlador.signal.aborted) return;
@@ -179,24 +187,15 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       }
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id, comparsas, recargaPlanilla, pulso]);
+  }, [api, edicion.id, idsComparsasActivas, comparsaActivaId, recargaPlanilla, pulso]);
 
-  // Representación («Representa: …») de cada sujeto de la comparsa abierta. Se relee al cambiar la planilla.
+  // Sincroniza representaciones («Representa: …») de la comparsa abierta desde el caché ya cargado.
   useEffect(() => {
-    if (!comparsaActivaId || typeof api.listarSujetosComparsa !== "function") return undefined;
-    const controlador = new AbortController();
-    api.listarSujetosComparsa(edicion.id, comparsaActivaId, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok) {
-        setRepresentaciones(Object.fromEntries(res.cuerpo.items.map((s) => [s.id, s.representacion ?? null])));
-        setSujetosPorComparsa((previos) => ({ ...previos, [comparsaActivaId]: res.cuerpo.items }));
-      } else if (!controlador.signal.aborted) {
-        avisar(comparsaActivaId, "No se pudieron cargar las parejas. Volvé a abrir la comparsa para reintentar.", "error");
-      }
-    }).catch(() => {
-      if (!controlador.signal.aborted) avisar(comparsaActivaId, "No se pudieron cargar las parejas. Revisá la conexión.", "error");
-    });
-    return () => controlador.abort();
-  }, [api, edicion.id, comparsaActivaId, recargaPlanilla, pulso]);
+    if (!comparsaActivaId) return;
+    const lista = sujetosPorComparsa[comparsaActivaId];
+    if (!lista) return;
+    setRepresentaciones(Object.fromEntries(lista.map((s) => [s.id, s.representacion ?? null])));
+  }, [comparsaActivaId, sujetosPorComparsa]);
 
   function avisar(ambito, texto, tipo = "ok") {
     setMensaje({ ambito, texto, tipo });
@@ -415,79 +414,6 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
         esGrupo ? "No se pudo asociar el grupo al rubro. Revisá la conexión." : "No se pudo asignar el participante. Revisá la conexión.",
         "error",
       );
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  // Alta de integrante: un nombre y los rubros en los que compite. Si ya hay un integrante con ese
-  // nombre en la comparsa, se reutiliza su sujeto y solo se agregan los rubros nuevos.
-  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds, tipoSujeto = "PERSONA" }) {
-    if (!versionId || guardando) return false;
-    const elegidos = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id) && rubro.tipoSujeto === tipoSujeto);
-    if (elegidos.length === 0) {
-      avisar(comparsa.id, "Elegí al menos un rubro para el integrante.", "error");
-      return false;
-    }
-    if (typeof api.crearParticipante !== "function" || typeof api.crearSujetoComparsa !== "function") return false;
-
-    setGuardando(true);
-    setMensaje(null);
-    try {
-      const existente = integrantesDe(comparsa).find((p) => p.tipoSujeto === tipoSujeto && normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
-      let sujetoId = existente?.sujetoId;
-      if (!validarTrajes(comparsa, sujetoId, elegidos)) return false;
-      let nombre = existente?.nombre ?? nombreCompleto;
-      const rubrosANominar = existente
-        ? elegidos.filter((rubro) => (rubro.especialidadIds ?? []).some((especialidadId) => !filasPlanilla.some(
-          (fila) => fila.sujetoId === sujetoId && fila.rubroId === rubro.id && fila.especialidadId === especialidadId && !fila.excluida,
-        )))
-        : elegidos;
-
-      if (existente) {
-        if (rubrosANominar.length === 0) {
-          avisar(comparsa.id, `«${nombre}» ya compite en esos rubros.`, "error");
-          return false;
-        }
-      } else if (tipoSujeto === "PAREJA") {
-        const resSujeto = await api.crearSujetoComparsa(edicion.id, comparsa.id, { tipoSujeto, nombre: nombreCompleto });
-        if (!resSujeto.ok) {
-          avisar(comparsa.id, resSujeto.cuerpo?.mensaje ?? "No se pudo registrar la pareja.", "error");
-          return false;
-        }
-        sujetoId = resSujeto.cuerpo.id;
-        setSujetosPorComparsa((previos) => ({
-          ...previos,
-          [comparsa.id]: [...(previos[comparsa.id] ?? []), resSujeto.cuerpo],
-        }));
-      } else {
-        const resPart = await api.crearParticipante(edicion.id, { nombreCompleto, esMenor, activo: true });
-        if (!resPart.ok) {
-          avisar(comparsa.id, resPart.cuerpo?.mensaje ?? "No se pudo registrar el participante.", "error");
-          return false;
-        }
-        const resSujeto = await api.crearSujetoComparsa(edicion.id, comparsa.id, {
-          tipoSujeto: "PERSONA",
-          participanteId: resPart.cuerpo.id,
-        });
-        if (!resSujeto.ok) {
-          avisar(comparsa.id, resSujeto.cuerpo?.mensaje ?? "No se pudo vincular el participante a la comparsa.", "error");
-          return false;
-        }
-        sujetoId = resSujeto.cuerpo.id;
-        nombre = resPart.cuerpo.nombreCompleto ?? nombreCompleto;
-      }
-
-      const resultado = await nominarEnRubros(comparsa, { sujetoId, nombre, rubros: rubrosANominar });
-      aplicarNominacion(
-        comparsa,
-        resultado,
-        `«${nombre}» ${existente ? "suma" : "agregado a"} ${rubrosANominar.map((r) => r.nombre).join(", ")}.`,
-      );
-      return resultado.ok;
-    } catch {
-      avisar(comparsa.id, "No se pudo asignar el participante. Revisá la conexión.", "error");
-      return false;
     } finally {
       setGuardando(false);
     }
@@ -1006,15 +932,13 @@ function EditarParticipanteModal({ participante, gruposRubros, integrantes, guar
 
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
-  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
+  representaciones, mensaje, nominadosEnRubro, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
   alEditarParticipante, rubrosGrupo, filasGrupo, puedeAsociarGrupo, alAlternarRubroGrupo,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
-  const [formularioAbierto, setFormularioAbierto] = useState(false);
   const hayParejas = gruposRubros.some((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PAREJA"))
     || integrantes.some((p) => p.tipoSujeto === "PAREJA");
-  const puedeAgregar = Boolean(alAgregarIntegrante);
 
   return (
     <section aria-labelledby={idTitulo} className={styles.panel}>
@@ -1025,18 +949,6 @@ function PanelComparsa({
       <section aria-labelledby={idIntegrantes} className={styles.bloque}>
         <div className={styles.bloqueCabecera}>
           <h5 id={idIntegrantes} className={styles.bloqueTitulo}>{hayParejas ? "Participantes por rubro" : "Integrantes por rubro"}</h5>
-          {hayRubrosPersona && puedeAgregar && !formularioAbierto && (
-            <button
-              type="button"
-              className={styles.botonAgregar}
-              disabled={guardando}
-              aria-label={`Agregar ${hayParejas ? "participante" : "integrante"} a ${comparsa.nombre}`}
-              onClick={() => setFormularioAbierto(true)}
-            >
-              <IconoMas />
-              {hayParejas ? "Agregar participante" : "Agregar integrante"}
-            </button>
-          )}
         </div>
 
         {!hayRubrosPersona && integrantes.length === 0 ? (
@@ -1048,20 +960,8 @@ function PanelComparsa({
             <Cobertura gruposRubros={gruposRubros} nominadosEnRubro={nominadosEnRubro} />
             {hayParejas && <p className={styles.ayudaBloque}>Elegí el rubro y cargá una persona o los dos integrantes de una pareja. Cada pareja recibe una nota conjunta por especialidad.</p>}
 
-            {formularioAbierto && (
-              <FormularioIntegrante
-                comparsa={comparsa}
-                integrantes={integrantes}
-                gruposRubros={gruposRubros}
-                nominadosEnRubro={nominadosEnRubro}
-                guardando={guardando}
-                alEnviar={alAgregarIntegrante}
-                alCerrar={() => setFormularioAbierto(false)}
-              />
-            )}
-
             {integrantes.length === 0 ? (
-              !formularioAbierto && <p className={styles.ayudaBloque}>Todavía no hay integrantes en esta comparsa.</p>
+              <p className={styles.ayudaBloque}>Todavía no hay integrantes en esta comparsa.</p>
             ) : (
               <ul className={styles.integrantes}>
                 {integrantes.map((persona) => (
@@ -1167,172 +1067,6 @@ function Cobertura({ gruposRubros, nominadosEnRubro }) {
         );
       })}
     </ul>
-  );
-}
-
-const INTEGRANTE_INICIAL = { nombreCompleto: "", segundoNombre: "", esMenor: false, rubroIds: [] };
-
-function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEnRubro, guardando, alEnviar, alCerrar }) {
-  const idTitulo = useId();
-  const nombreRef = useRef(null);
-  const [datos, setDatos] = useState(INTEGRANTE_INICIAL);
-  const [confirmacion, setConfirmacion] = useState(null);
-  const rubros = gruposRubros.flatMap((grupo) => grupo.rubros);
-  const hayParejas = rubros.some((r) => r.tipoSujeto === "PAREJA");
-  const tipoElegido = rubros.find((r) => datos.rubroIds.includes(r.id))?.tipoSujeto;
-  const esPareja = tipoElegido === "PAREJA";
-  const nombreConjunto = esPareja
-    ? `${datos.nombreCompleto.trim()} y ${datos.segundoNombre.trim()}`
-    : datos.nombreCompleto.trim();
-
-  useEffect(() => { nombreRef.current?.focus(); }, []);
-
-  const existente = datos.nombreCompleto.trim()
-    ? integrantes.find((p) => p.tipoSujeto === (tipoElegido ?? "PERSONA") && normalizarNombre(p.nombre) === normalizarNombre(nombreConjunto))
-    : null;
-
-  function alternar(rubroId) {
-    setDatos((previo) => ({
-      ...previo,
-      rubroIds: previo.rubroIds.includes(rubroId)
-        ? previo.rubroIds.filter((id) => id !== rubroId)
-        : [...previo.rubroIds, rubroId],
-    }));
-  }
-
-  async function enviar(evento) {
-    evento.preventDefault();
-    if (guardando || !datos.nombreCompleto.trim() || (esPareja && !datos.segundoNombre.trim())) return;
-    const entrada = { ...datos, nombreCompleto: nombreConjunto, tipoSujeto: tipoElegido ?? "PERSONA" };
-    if (esPareja) {
-      setConfirmacion(entrada);
-      return;
-    }
-    await guardar(entrada);
-  }
-
-  async function guardar(entrada) {
-    const guardado = await alEnviar(entrada);
-    setConfirmacion(null);
-    // Queda abierto para cargar al siguiente integrante de la misma comparsa.
-    if (guardado) {
-      setDatos(INTEGRANTE_INICIAL);
-      nombreRef.current?.focus();
-    }
-  }
-
-  return (
-    <>
-    <form
-      className={styles.formulario}
-      onSubmit={enviar}
-      aria-busy={guardando}
-      aria-labelledby={idTitulo}
-      onKeyDown={(e) => { if (e.key === "Escape" && !guardando) alCerrar(); }}
-    >
-      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo {hayParejas ? "participante" : "integrante"} en {comparsa.nombre}</p>
-
-      <fieldset className={styles.rubrosFieldset} disabled={guardando}>
-        <legend>Rubros en los que está nominado</legend>
-        {gruposRubros.map((grupo) => (
-          <div key={grupo.clave} className={styles.grupoChips}>
-            <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
-            <div className={controles.chips}>
-              {grupo.rubros.map((rubro) => {
-                const yaAsignado = Boolean(existente?.rubros.get(rubro.id)?.length);
-                const cupo = cupoDeRubro(rubro);
-                const completo = !yaAsignado && cupo !== null && nominadosEnRubro(rubro.id) >= cupo;
-                return (
-                  <label key={rubro.id} className={controles.chip}>
-                    <input
-                      type="checkbox"
-                      name={`rubroNuevoIntegrante_${rubro.id}`}
-                      checked={yaAsignado || datos.rubroIds.includes(rubro.id)}
-                      disabled={yaAsignado || completo || Boolean(tipoElegido && rubro.tipoSujeto !== tipoElegido)}
-                      onChange={() => alternar(rubro.id)}
-                    />
-                    <span>
-                      {rubro.nombre}
-                      {completo && " (cupo completo)"}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </fieldset>
-
-      {hayParejas && (
-        <p className={styles.ayudaBloque} role="status">
-          {esPareja
-            ? "Este rubro evalúa una pareja. Cargá ambos nombres: compartirán una ficha y una puntuación."
-            : tipoElegido ? "Este rubro evalúa a una persona." : "Elegí primero un rubro para saber a quiénes registrar."}
-        </p>
-      )}
-      {(!hayParejas || tipoElegido) && (
-        <div className={styles.filaCampos}>
-          <label className={styles.campoNombre}>
-            {esPareja ? "Primer integrante" : "Nombre del integrante"}
-            <input
-              ref={nombreRef}
-              name="nombreCompleto"
-              required
-              autoComplete="off"
-              value={datos.nombreCompleto}
-              disabled={guardando}
-              onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
-            />
-          </label>
-          {esPareja ? (
-            <label className={styles.campoNombre}>
-              Segundo integrante
-              <input
-                name="segundoNombre"
-                required
-                autoComplete="off"
-                value={datos.segundoNombre}
-                disabled={guardando}
-                onChange={(e) => setDatos((previo) => ({ ...previo, segundoNombre: e.target.value }))}
-              />
-            </label>
-          ) : (
-            <label className={styles.casilla}>
-              <input
-                name="esMenor"
-                type="checkbox"
-                checked={datos.esMenor}
-                disabled={guardando || Boolean(existente)}
-                onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
-              />
-              Es menor de edad
-            </label>
-          )}
-        </div>
-      )}
-      {existente && (
-        <p className={styles.aviso} role="status">
-          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
-        </p>
-      )}
-      <div className={styles.formularioAcciones}>
-        <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
-          Cerrar
-        </button>
-        <button type="submit" disabled={guardando || (hayParejas && !tipoElegido)}>
-          {guardando ? "Guardando…" : existente ? "Sumar rubros" : esPareja ? "Guardar pareja" : "Guardar integrante"}
-        </button>
-      </div>
-    </form>
-    {confirmacion && (
-      <Modal title="Registrar pareja" closeDisabled={guardando} onClose={() => { if (!guardando) setConfirmacion(null); }}>
-        <p>¿Confirmás registrar a <strong>{confirmacion.nombreCompleto}</strong> en {comparsa.nombre}?</p>
-        <p>Compiten juntos en: {rubros.filter((r) => confirmacion.rubroIds.includes(r.id)).map((r) => r.nombre).join(", ")}.</p>
-        <Button variant="secondary" disabled={guardando} onClick={() => setConfirmacion(null)}>Cancelar</Button>{" "}
-        <Button variant="primary" disabled={guardando} onClick={() => guardar(confirmacion)}>{guardando ? "Guardando…" : "Confirmar"}</Button>
-      </Modal>
-    )}
-    </>
   );
 }
 

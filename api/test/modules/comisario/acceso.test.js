@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
-import { crearRutasAdminEdiciones } from "../../../src/modules/ediciones/admin-ediciones.routes.js";
+import { crearRutasAdminComisarios } from "../../../src/modules/comisario/designaciones.js";
 import { crearRutasComisario } from "../../../src/modules/comisario/comisario.routes.js";
 import { eliminarNoche } from "../../../src/modules/ediciones/configuracion-edicion.js";
 import { retirarEdicion } from "../../../src/modules/ediciones/ediciones.js";
@@ -24,7 +24,7 @@ test("Administración: designación única y auditable en competencia y premiaci
       ($1,$3,1,'Primera','COMPETENCIA',true),($2,$3,4,'Premios','PREMIACION',false)`, [noche, premios, edicion]);
     let actor;
     const app = express();
-    app.use(crearRutasAdminEdiciones({ pool, obtenerSesion: () => actor && { user: { id: actor } } }));
+    app.use(crearRutasAdminComisarios({ pool, obtenerSesion: () => actor && { user: { id: actor } } }));
     const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;

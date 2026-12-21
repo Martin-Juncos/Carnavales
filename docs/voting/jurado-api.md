@@ -12,6 +12,9 @@ acepta un identificador de jurado ni un rol enviado por el cliente.
 | Método | Ruta | Respuesta |
 |---|---|---|
 | `GET` | `/api/jurado/contextos` | `200` con `{ items: [...] }` de asignaciones activas del jurado. |
+| `GET` | `/api/jurado/orden-pasada/:nocheId` | `200` con las comparsas en orden efectivo de pasada (incluye orden por defecto). |
+| `GET` | `/api/jurado/reglamento/:edicionId` | `200` con el reglamento publicado/congelado en solo lectura. |
+| `POST` | `/api/jurado/reportes-problema` | `201` al registrar un reporte operativo del jurado (límite `10/min` por usuario). |
 | `GET` | `/api/jurado/planillas/:asignacionId` | `200` con la estructura de la planilla esperada. |
 | `PUT` | `/api/jurado/planillas/:asignacionId/avance` | `200` con el avance parcial de filas resueltas (sin puntajes, `D15`). |
 | `POST` | `/api/jurado/planillas` | `201` al recibir una planilla; `200` con el mismo acuse al repetir el envío. |
@@ -231,3 +234,21 @@ selección congelada devuelve `409 planilla_no_receptiva`; una versión distinta
 `409 version_no_coincide`; los puntajes incompletos o inválidos, `422
 puntajes_invalidos`. Una asignación ajena, revocada o inexistente devuelve el
 mismo `404` que en lectura. No se completan versiones faltantes retroactivamente.
+
+## `GET /api/jurado/orden-pasada/:nocheId`
+
+Requiere sesión `JURADO` con asignación activa en esa noche. Responde `200` con
+`Cache-Control: no-store` y la lista de comparsas en el orden efectivo de pasada
+(personalizado o por defecto). No expone puntajes ni asignaciones de otros jurados.
+
+## `GET /api/jurado/reglamento/:edicionId`
+
+Requiere sesión `JURADO` con asignación activa en esa edición. Responde `200` con
+`Cache-Control: no-store` y el reglamento publicado o congelado en solo lectura.
+
+## `POST /api/jurado/reportes-problema`
+
+Requiere sesión `JURADO`, cuerpo JSON de hasta `16 KB` con una descripción válida
+y está limitado a `10` peticiones por minuto por usuario (en PostgreSQL). Asocia el
+reporte al jurado de la sesión, deriva `edicion_id` en el servidor y devuelve `201`
+con el reporte registrado (inmutable; se elimina únicamente con la edición completa).

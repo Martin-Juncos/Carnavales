@@ -2,7 +2,7 @@
 // No se validan reglas de cálculo por algoritmo: el resultado general ya quedó fijado en D24,
 // pero el catálogo parametrizable de algoritmos sigue fuera de este alcance.
 
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { CATEGORIA_REVISION, CODIGO_ADVERTENCIA_REVISION, FUENTE_GOYA, FUENTE_GOYA_ANTERIOR } from "./plantilla-goya.js";
 

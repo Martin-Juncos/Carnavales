@@ -103,7 +103,6 @@ export function Documentos({
   const nocheId = jornada.id;
   const pasadaId = pasada?.id ?? null;
   const esPlanilla = Boolean(pasada);
-  const tipo = esPlanilla ? "planilla" : "informe";
   const Tipo = esPlanilla ? "Planilla" : "Informe";
   const etiquetaEmitir = esPlanilla ? "Emitir planilla" : "Emitir informe";
   const etiquetaRectificar = esPlanilla ? "Rectificar planilla" : "Rectificar informe";

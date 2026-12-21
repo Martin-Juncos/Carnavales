@@ -79,7 +79,6 @@ async function prepararEscenarioSuspension(pool, { conSegundaNocheCerrada = fals
   const asigUno = randomUUID();
   const asigPendiente = randomUUID();
   const asigDos = randomUUID();
-  const planillaUno = randomUUID();
   const opUno = randomUUID();
 
   await pool.query(
