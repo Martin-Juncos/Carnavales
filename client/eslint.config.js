@@ -9,7 +9,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ["**/*.{js,jsx}"],
+    files: ["**/*.{js,jsx,mjs,cjs}"],
     plugins: {
       react,
       "react-hooks": reactHooks,
@@ -48,7 +48,7 @@ export default [
     },
   },
   {
-    files: ["test/**/*.js", "vite.config.js", "**/*.test.{js,jsx}"],
+    files: ["test/**/*.{js,mjs,cjs}", "vite.config.js", "**/*.test.{js,jsx,mjs,cjs}"],
     languageOptions: {
       globals: {
         ...globals.node,

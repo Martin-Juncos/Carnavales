@@ -9,44 +9,19 @@ import {
   crearNoche,
   eliminarEspecialidad,
   eliminarNoche,
-  ErrorConfiguracion,
   listarEspecialidades,
   listarNoches,
 } from "./configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 
-// Traduce los códigos de configuración a estados HTTP. Los no listados responden 400.
-const estadosDeErrorConfiguracion = {
-  edicion_inexistente: 404,
-  noche_inexistente: 404,
-  especialidad_inexistente: 404,
-  noche_no_editable: 409,
-  orden_existente: 409,
-  codigo_existente: 409,
-  noche_con_dependencias: 409,
-  especialidad_con_dependencias: 409,
-  padron_congelado: 409,
-};
-
-// Responde un error de dominio; los errores que no lo son pasan al manejador general.
-function responderError(response, error, next) {
-  if (error instanceof ErrorConfiguracion) {
-    response
-      .status(estadosDeErrorConfiguracion[error.codigo] ?? 400)
-      .json({ error: error.codigo, mensaje: error.message });
-    return;
-  }
-  next(error);
-}
-
 // Rutas de administración de ediciones. Todas exigen un administrador en cada petición.
 export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
-  validarIdentificadores(router, codigosDeIdentificador);
   // Antes de cada ruta: verifica sesión y rol ADMINISTRADOR.
   if (autenticar) {
     router.use(requerirAdministrador({ pool, obtenerSesion }));
   }
+  validarIdentificadores(router, codigosDeIdentificador);
 
   // GET / — listado de ediciones con su estado y la versión de reglamento vigente.
   router.get("/", async (_request, response, next) => {
@@ -76,12 +51,13 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
     }
   });
 
-  // POST / — crea una edición vacía con nombre (año opcional, 2027 por defecto).
+  // POST / — crea una edición vacía; las ediciones 2027+ admiten 1–3 noches puntuables.
   router.post("/", express.json(), async (request, response, next) => {
     try {
       const edicion = await crearEdicion(pool, {
         nombre: request.body?.nombre,
         anio: request.body?.anio,
+        nochesPuntuables: request.body?.nochesPuntuables,
         creadaPor: request.usuario.id,
       });
       response.status(201).json(edicion);
@@ -107,7 +83,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
     try {
       response.status(200).json(await listarNoches(pool, request.params.edicionId));
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -121,7 +97,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(201).json(noche);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -136,7 +112,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(200).json(noche);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -150,7 +126,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(204).end();
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -159,7 +135,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
     try {
       response.status(200).json(await listarEspecialidades(pool, request.params.edicionId));
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -173,7 +149,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(201).json(especialidad);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -188,7 +164,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(200).json(especialidad);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 
@@ -202,7 +178,7 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
       });
       response.status(204).end();
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   });
 

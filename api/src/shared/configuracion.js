@@ -1,11 +1,10 @@
 // Utilidades y error compartido de configuración de edición, padrón y reglamento.
 // Vive en shared/ para evitar ciclos entre ediciones/, padron/ y reglamento/.
+import { ErrorDominio } from "./errores.js";
 
-export class ErrorConfiguracion extends Error {
+export class ErrorConfiguracion extends ErrorDominio {
   constructor(codigo, mensaje = codigo, detalles) {
-    super(mensaje);
-    this.codigo = codigo;
-    this.detalles = detalles;
+    super(codigo, mensaje, undefined, detalles);
   }
 }
 

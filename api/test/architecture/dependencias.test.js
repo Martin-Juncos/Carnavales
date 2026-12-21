@@ -13,7 +13,7 @@ function archivosJs(dir) {
   return readdirSync(dir).flatMap((nombre) => {
     const ruta = path.join(dir, nombre);
     if (statSync(ruta).isDirectory()) return archivosJs(ruta);
-    return nombre.endsWith(".js") ? [ruta] : [];
+    return /\.(js|mjs|cjs)$/.test(nombre) ? [ruta] : [];
   });
 }
 
@@ -39,7 +39,9 @@ for (const carpeta of ["shared", "infra", "http"]) {
 // El motor puro se mantiene independiente de servicios y efectos externos.
 test("el motor de resultados no importa infraestructura ni servicios", () => {
   const motor=readFileSync(path.join(srcDir,"modules/resultados/resultados.engine.js"),"utf8");
-  assert.deepEqual([...motor.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g)], []);
+  const imports = [...motor.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g)]
+    .map((coincidencia) => coincidencia[1]);
+  assert.deepEqual(imports, ["./precondiciones-calculo.js"]);
 });
 
 test("el grafo de dependencias entre módulos de negocio es acíclico", () => {
