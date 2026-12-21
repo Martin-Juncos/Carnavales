@@ -36,7 +36,7 @@ test("reenviar y revocar invitaciones exigen confirmación en modal y toleran fa
     fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar reenvío" }));
   });
   expect(reenviarInvitacion).toHaveBeenCalledWith("inv-1");
-  expect(await screen.findByText(/No se pudo completar la operación/)).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo completar la operación/);
 
   fireEvent.click(screen.getByRole("button", { name: "Revocar invitación de invitado@ejemplo.com" }));
   dialogo = screen.getByRole("dialog");
@@ -44,6 +44,7 @@ test("reenviar y revocar invitaciones exigen confirmación en modal y toleran fa
     fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar revocación" }));
   });
   expect(revocarInvitacion).toHaveBeenCalledWith("inv-1");
+  expect(await screen.findByText("Invitación revocada.")).toHaveAttribute("role", "status");
 });
 
 test("enviar una nueva invitación exige confirmación en modal con correo y rol", async () => {

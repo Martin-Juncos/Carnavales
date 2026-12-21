@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
 import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
@@ -53,6 +53,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   const { esOscuro } = useTema();
   const [carga, setCarga] = useState(null);
   const [error, setError] = useState("");
+  const [sesionExpirada, setSesionExpirada] = useState(false);
   const [modoOffline, setModoOffline] = useState(false);
   const [escriturasActivas, setEscriturasActivas] = useState(0);
   const [revisar, setRevisar] = useState(false);
@@ -149,6 +150,11 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
           return;
         }
+        if (!ok && status === 401) {
+          setSesionExpirada(true);
+          setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+          return;
+        }
         if (!ok || cuerpo?.asignacionId !== asignacionId || !Array.isArray(cuerpo.filas)) {
           setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
           return;
@@ -167,6 +173,11 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           if (!vigente) return;
           const reclamo = esTraspaso(local) ? null : await api.abrirEdicionPlanillaJurado(asignacionId, dispositivoId);
           if (!vigente) return;
+          if (reclamo?.status === 401) {
+            setSesionExpirada(true);
+            setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+            return;
+          }
           if (reclamo?.status === 409 && reclamo.cuerpo?.error === "dispositivo_no_autorizado") {
             setError("Esta planilla ya se abrió para editar en otro dispositivo.");
             return;
@@ -194,6 +205,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         }
         if (vigente) {
           setModoOffline(false);
+          setSesionExpirada(false);
           setCarga({ planilla, local: local ?? borradorVacio, dispositivoId });
           autorizado = true;
         }
@@ -240,11 +252,11 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   );
 
   let claveAvance = "";
-  let filaIdsResueltas = [];
-  if (puedeReportarAvance) {
+  const filaIdsResueltas = useMemo(() => {
+    if (!puedeReportarAvance || !carga) return [];
     const rubrosPadreAvance = new Set(carga.planilla.filas.map(({ rubro }) => rubro.padreId).filter(Boolean));
     const heredadasAvance = new Set(carga.planilla.filasHeredadas ?? []);
-    filaIdsResueltas = carga.planilla.filas
+    return carga.planilla.filas
       .filter(({ id, evaluable, rubro }) => evaluable && !heredadasAvance.has(id) && !rubrosPadreAvance.has(rubro.id))
       .map(({ id }) => id)
       .filter((id) => {
@@ -252,6 +264,8 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
         return valor === 0 || notas.includes(valor);
       })
       .sort();
+  }, [carga, puedeReportarAvance]);
+  if (puedeReportarAvance) {
     claveAvance = `${asignacionId}:${carga.planilla.versionId}:${carga.dispositivoId ?? ""}:${filaIdsResueltas.join(",")}`;
   }
 
@@ -299,7 +313,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
       clearTimeout(temporizador);
       window.removeEventListener("online", alConectar);
     };
-  }, [api, asignacionId, carga, claveAvance, puedeReportarAvance]);
+  }, [api, asignacionId, carga, claveAvance, filaIdsResueltas, puedeReportarAvance]);
 
   async function guardarCambio(cambiar, esConfirmacion = false) {
     setEscriturasActivas((n) => n + 1);
@@ -372,10 +386,17 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           {contexto.noche.nombre} · {contexto.especialidad.nombre}
         </h2>
         {error ? (
-          <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p>
+          <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>
+            {sesionExpirada ? "Tu sesión venció. Volvé a iniciar sesión para abrir la planilla." : error}
+          </p>
         ) : (
           <p role="status" className={styles.stateCopy}>Cargando planilla…</p>
         )}
+        {sesionExpirada && onReautenticar ? (
+          <button type="button" className={styles.btnPrimary} onClick={() => void onReautenticar()}>
+            Volver a iniciar sesión
+          </button>
+        ) : null}
       </div>
     );
   }

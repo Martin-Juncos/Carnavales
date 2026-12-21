@@ -187,6 +187,16 @@ test("permite abrir Orden de desfile desde PasoPadron, previsualizar por especia
   fireEvent.click(sec.getByRole("button", { name: /Bajar Aldana/i }));
   expect(sec.getByText(/1\. Batería › Armonía/)).toBeVisible();
 
+  // Reordenamiento por teclado (ArrowUp / ArrowDown / Home / End) manteniendo foco en el asa.
+  const asaAldana = sec.getByRole("button", { name: /Reordenar Aldana Centurión/i });
+  asaAldana.focus();
+  fireEvent.keyDown(asaAldana, { key: "Home" });
+  expect(sec.getByText(/1\. Aldana Centurión/)).toBeVisible();
+  expect(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i })).toHaveFocus();
+  fireEvent.keyDown(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i }), { key: "End" });
+  expect(sec.getByText(/1\. Batería › Armonía/)).toBeVisible();
+  expect(sec.getByRole("button", { name: /Reordenar Aldana Centurión/i })).toHaveFocus();
+
   fireEvent.click(sec.getByRole("button", { name: "Guardar orden de desfile" }));
   const modal = await screen.findByRole("dialog", { name: "Confirmar orden de desfile" });
   fireEvent.click(within(modal).getByRole("button", { name: "Confirmar guardado" }));

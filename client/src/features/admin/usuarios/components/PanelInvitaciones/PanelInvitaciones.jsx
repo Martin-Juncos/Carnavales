@@ -39,6 +39,7 @@ export function PanelInvitaciones({ api, activo = true }) {
   const [datos, setDatos] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
   const [nuevoCorreo, setNuevoCorreo] = useState("");
   const [nuevoRol, setNuevoRol] = useState(roles[1].codigo);
   const [confirmacion, setConfirmacion] = useState(null);
@@ -57,11 +58,19 @@ export function PanelInvitaciones({ api, activo = true }) {
           setSinPermiso(true);
           return;
         }
-        if (resultado.ok) setDatos(resultado.cuerpo);
-        else setMensaje(mensajeDeError(resultado));
+        if (resultado.ok) {
+          setDatos(resultado.cuerpo);
+          setError("");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
       })
       .catch(() => {
-        if (!cancelado) setMensaje("No se pudo cargar el listado de invitaciones. Intentá de nuevo.");
+        if (!cancelado) {
+          setMensaje("");
+          setError("No se pudo cargar el listado de invitaciones. Intentá de nuevo.");
+        }
       });
     return () => {
       cancelado = true;
@@ -76,11 +85,14 @@ export function PanelInvitaciones({ api, activo = true }) {
   // Muestra el resultado de una alta o reenvío: si el correo no salió, la invitación queda y se puede reenviar.
   function informarEntrega(resultado) {
     if (resultado.ok && resultado.cuerpo?.entrega === "enviada") {
+      setError("");
       setMensaje("Invitación enviada.");
     } else if (resultado.status === 502) {
-      setMensaje("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
+      setMensaje("");
+      setError("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
     } else {
-      setMensaje(mensajeDeError(resultado));
+      setMensaje("");
+      setError(mensajeDeError(resultado));
     }
   }
 
@@ -109,11 +121,18 @@ export function PanelInvitaciones({ api, activo = true }) {
         setRecargar((n) => n + 1);
       } else if (tipo === "revocar") {
         const resultado = await api.revocarInvitacion(invitacion.id);
-        setMensaje(resultado.ok ? "Invitación revocada." : mensajeDeError(resultado));
+        if (resultado.ok) {
+          setError("");
+          setMensaje("Invitación revocada.");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
         setRecargar((n) => n + 1);
       }
     } catch {
-      setMensaje("No se pudo completar la operación. Revisá la conexión.");
+      setMensaje("");
+      setError("No se pudo completar la operación. Revisá la conexión.");
     } finally {
       setEnviando(false);
       setConfirmacion(null);
@@ -198,6 +217,7 @@ export function PanelInvitaciones({ api, activo = true }) {
         <button type="submit">Filtrar</button>
       </form>
 
+      {error && <p className={styles.avisoError} role="alert">{error}</p>}
       {mensaje && <p className={styles.avisoExito} role="status">{mensaje}</p>}
 
       {datos && (

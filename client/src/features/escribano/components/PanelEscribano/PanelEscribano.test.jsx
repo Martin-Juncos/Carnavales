@@ -436,3 +436,18 @@ test("transient polling failures keep the active Escribano workspace mounted", a
     vi.useRealTimers();
   }
 });
+
+test("mantiene separados los errores de noches y eventos en PanelEscribano (F3)", async () => {
+  const api = {
+    listarNochesEscribano: vi.fn().mockResolvedValue({ ok: false }),
+    listarEdicionesEscribano: vi.fn().mockResolvedValue({
+      ok: true,
+      cuerpo: { items: [{ id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "OPEN" }] },
+    }),
+    consultarCierreNoche: vi.fn(),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron consultar las noches.");
+});

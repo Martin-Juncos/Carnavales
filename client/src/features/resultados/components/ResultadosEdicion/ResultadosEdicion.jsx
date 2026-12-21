@@ -487,6 +487,8 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   const [errorEmision, setErrorEmision] = useState("");
   const [estados, setEstados] = useState({});
   const actasRef = useRef(null);
+  const descargandoRef = useRef(new Set());
+  const verificandoRef = useRef(new Set());
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 15_000, pausado: confirmarEmision || enviando });
 
   useEffect(() => {
@@ -561,7 +563,18 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   }
 
   async function descargar(acta, formato) {
-    cambiarEstado(acta.id, { descarga: "", errorDescarga: "" });
+    const clave = `${acta.id}:${formato}`;
+    if (descargandoRef.current.has(clave)) return;
+    descargandoRef.current.add(clave);
+    setEstados((prev) => ({
+      ...prev,
+      [acta.id]: {
+        ...prev[acta.id],
+        descarga: "",
+        errorDescarga: "",
+        descargandoFormatos: { ...prev[acta.id]?.descargandoFormatos, [formato]: true },
+      },
+    }));
     try {
       const res = await api.descargarActa(edicion.id, acta.id, formato);
       if (!res.ok) {
@@ -575,11 +588,22 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
       cambiarEstado(acta.id, { descarga: guardado ? `Descarga del ${formato} iniciada.` : `Descarga del ${formato} lista.` });
     } catch {
       cambiarEstado(acta.id, { errorDescarga: `No se pudo descargar el ${formato}. Revisá la conexión.` });
+    } finally {
+      descargandoRef.current.delete(clave);
+      setEstados((prev) => ({
+        ...prev,
+        [acta.id]: {
+          ...prev[acta.id],
+          descargandoFormatos: { ...prev[acta.id]?.descargandoFormatos, [formato]: false },
+        },
+      }));
     }
   }
 
   async function verificar(acta) {
-    cambiarEstado(acta.id, { verificacion: null, errorVerificacion: "" });
+    if (verificandoRef.current.has(acta.id)) return;
+    verificandoRef.current.add(acta.id);
+    cambiarEstado(acta.id, { verificando: true, verificacion: null, errorVerificacion: "" });
     try {
       const resultados = await Promise.all((acta.representaciones ?? []).map(async (representacion) => {
         const formato = representacion.formato;
@@ -594,6 +618,9 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
       });
     } catch {
       cambiarEstado(acta.id, { errorVerificacion: "No se pudo verificar la integridad. Revisá la conexión." });
+    } finally {
+      verificandoRef.current.delete(acta.id);
+      cambiarEstado(acta.id, { verificando: false });
     }
   }
 
@@ -635,8 +662,8 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                     <h5 className={styles.actaTitulo}>Acta #{acta.numero}</h5>
                     <p className={styles.bloqueSubtitulo}>Generada: {formatearFecha(acta.generadaEn)}</p>
                   </div>
-                  <button type="button" onClick={() => void verificar(acta)}>
-                    Verificar integridad
+                  <button type="button" disabled={Boolean(estado.verificando)} onClick={() => void verificar(acta)}>
+                    {estado.verificando ? "Verificando…" : "Verificar integridad"}
                   </button>
                 </div>
                 <ul className={styles.listaRepresentaciones}>
@@ -648,8 +675,14 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                         <code className={styles.hash}>SHA-256: {representacion.sha256}</code>
                         <span className={styles.bloqueSubtitulo}>{representacion.tamanioBytes} bytes</span>
                       </div>
-                      <button type="button" onClick={() => void descargar(acta, representacion.formato)}>
-                        Descargar {representacion.formato}
+                      <button
+                        type="button"
+                        disabled={Boolean(estado.descargandoFormatos?.[representacion.formato])}
+                        onClick={() => void descargar(acta, representacion.formato)}
+                      >
+                        {estado.descargandoFormatos?.[representacion.formato]
+                          ? "Descargando…"
+                          : `Descargar ${representacion.formato}`}
                       </button>
                     </li>
                   ))}

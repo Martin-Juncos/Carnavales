@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import estilos from "./PlanillasNoche.module.css";
 
@@ -37,8 +37,14 @@ export function PlanillasNoche({ edicion, api, planillas }) {
   const [confirmacion, setConfirmacion] = useState(null);
   const cancelar = useRef(null);
 
-  const competencias = noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [];
-  const activas = especialidades?.filter((especialidad) => especialidad.activa) ?? [];
+  const competencias = useMemo(
+    () => noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [],
+    [noches],
+  );
+  const activas = useMemo(
+    () => especialidades?.filter((especialidad) => especialidad.activa) ?? [],
+    [especialidades],
+  );
   const noche = competencias.find((item) => item.id === nocheId);
   const especialidad = activas.find((item) => item.id === especialidadId);
   const editable = edicion.estado !== "CLOSED" && noche?.estado === "DRAFT";

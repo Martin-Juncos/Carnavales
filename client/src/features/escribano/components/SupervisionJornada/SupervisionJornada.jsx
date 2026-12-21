@@ -127,6 +127,7 @@ export function SupervisionJornada({
   const [pestana, setPestana] = useState("resumen");
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState("");
+  const [errorActas, setErrorActas] = useState("");
   const [avisoRefresco, setAvisoRefresco] = useState("");
   const [cargandoInicial, setCargandoInicial] = useState(Boolean(nocheActiva));
   const [refrescando, setRefrescando] = useState(false);
@@ -168,10 +169,14 @@ export function SupervisionJornada({
     pausado: pausadoEnVivo,
   });
 
+  const nocheActivaId = nocheActiva?.id ?? null;
+  const nocheActivaEstado = nocheActiva?.estado ?? null;
+
   useEffect(() => {
     datosRef.current = null;
     setDatos(null);
     setError("");
+    setErrorActas("");
     setAvisoRefresco("");
     setVerificaciones({});
     setActasJornada([]);
@@ -188,21 +193,22 @@ export function SupervisionJornada({
     setReferenciaSuspension("");
     setSuspendiendo(false);
     setErrorSuspension("");
-    setCargandoInicial(Boolean(nocheActiva));
-  }, [evento?.id, nocheActiva?.id]);
+    setCargandoInicial(Boolean(nocheActivaId));
+  }, [evento?.id, nocheActivaId]);
 
   useEffect(() => {
-    if (!evento?.id || !nocheActiva?.id) return undefined;
+    if (!evento?.id || !nocheActivaId) return undefined;
     let vigente = true;
     const controller = new AbortController();
 
     setRefrescando(true);
-    const estadoActual = datosRef.current?.noche?.estado ?? nocheActiva.estado;
+    const estadoActual = nocheActivaEstado ?? datosRef.current?.noche?.estado;
     const admiteActas = (estado) => evento.anio >= 2027 ? estado === "CLOSED" : estado !== "DRAFT";
     const consultoActas = admiteActas(estadoActual) && typeof api.listarActasJornada === "function";
-    const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActiva.id, controller.signal);
+    const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActivaId, controller.signal);
     const promesaActas = consultoActas
-      ? api.listarActasJornada(evento.id, nocheActiva.id, controller.signal).catch(() => null)
+      ? api.listarActasJornada(evento.id, nocheActivaId, controller.signal)
+        .catch(() => ({ ok: false, errorRed: true }))
       : Promise.resolve(null);
 
     Promise.all([promesaSupervision, promesaActas])
@@ -211,15 +217,26 @@ export function SupervisionJornada({
         if (!resSup?.ok || !resSup.cuerpo?.noche) throw new Error();
         datosRef.current = resSup.cuerpo;
         setDatos(resSup.cuerpo);
-        if (resActas?.ok && Array.isArray(resActas.cuerpo?.items)) {
-          setActasJornada(resActas.cuerpo.items);
-        } else if (!consultoActas && admiteActas(resSup.cuerpo.noche.estado) && typeof api.listarActasJornada === "function") {
-          const resActasTardias = await api
-            .listarActasJornada(evento.id, nocheActiva.id, controller.signal)
-            .catch(() => null);
-          if (vigente && resActasTardias?.ok && Array.isArray(resActasTardias.cuerpo?.items)) {
-            setActasJornada(resActasTardias.cuerpo.items);
+        if (consultoActas) {
+          if (resActas?.ok && Array.isArray(resActas.cuerpo?.items)) {
+            setActasJornada(resActas.cuerpo.items);
+            setErrorActas("");
+          } else {
+            setErrorActas(resActas?.cuerpo?.mensaje ?? "No se pudieron consultar las actas emitidas de la jornada.");
           }
+        } else if (admiteActas(resSup.cuerpo.noche.estado) && typeof api.listarActasJornada === "function") {
+          const resActasTardias = await api
+            .listarActasJornada(evento.id, nocheActivaId, controller.signal)
+            .catch(() => ({ ok: false, errorRed: true }));
+          if (!vigente) return;
+          if (resActasTardias?.ok && Array.isArray(resActasTardias.cuerpo?.items)) {
+            setActasJornada(resActasTardias.cuerpo.items);
+            setErrorActas("");
+          } else {
+            setErrorActas(resActasTardias?.cuerpo?.mensaje ?? "No se pudieron consultar las actas emitidas de la jornada.");
+          }
+        } else {
+          setErrorActas("");
         }
         if (!vigente) return;
         setError("");
@@ -244,7 +261,7 @@ export function SupervisionJornada({
       vigente = false;
       controller.abort();
     };
-  }, [api, evento?.id, evento?.anio, nocheActiva?.id, pulso, intentoManual]);
+  }, [api, evento?.id, evento?.anio, nocheActivaId, nocheActivaEstado, pulso, intentoManual]);
 
   async function verificarCustodia(planillaId) {
     if (!evento?.id || !nocheActiva?.id || !planillaId || typeof api.verificarCustodiaPlanilla !== "function") return;
@@ -552,6 +569,12 @@ export function SupervisionJornada({
       {avisoRefresco && (
         <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
           {avisoRefresco}
+        </p>
+      )}
+
+      {errorActas && (
+        <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>
+          {errorActas}
         </p>
       )}
 

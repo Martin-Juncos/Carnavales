@@ -55,6 +55,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
   const [representaciones, setRepresentaciones] = useState({});
   const [sujetosPorComparsa, setSujetosPorComparsa] = useState({});
   const [guardando, setGuardando] = useState(false);
+  const [erroresCarga, setErroresCarga] = useState({ rubrosPlanilla: "", categorias: "", sujetos: "" });
+  const comparsaActivaIdRef = useRef(comparsaActivaId);
+  comparsaActivaIdRef.current = comparsaActivaId;
   // Cada aviso se muestra junto a lo que lo produjo: la lista de comparsas o la comparsa abierta.
   const [mensaje, setMensaje] = useState(null);
   const [recargaPlanilla, setRecargaPlanilla] = useState(0);
@@ -139,7 +142,27 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       if (controlador.signal.aborted) return;
       if (resRubros.ok) setTodosLosRubros(resRubros.cuerpo.items ?? []);
       if (resPlanilla.ok) setFilasPlanilla(resPlanilla.cuerpo.items ?? []);
-    }).catch(() => {});
+      if (resRubros.ok && resPlanilla.ok) {
+        setErroresCarga((prev) => ({ ...prev, rubrosPlanilla: "" }));
+      } else if (!resRubros.ok) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: resRubros.cuerpo?.mensaje ?? "No se pudieron cargar los rubros.",
+        }));
+      } else {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: resPlanilla.cuerpo?.mensaje ?? "No se pudo cargar la planilla de la versión.",
+        }));
+      }
+    }).catch(() => {
+      if (!controlador.signal.aborted) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: "No se pudieron cargar los rubros o la planilla. Revisá la conexión.",
+        }));
+      }
+    });
     return () => controlador.abort();
   }, [api, edicion.id, versionId, recargaPlanilla, pulso]);
 
@@ -147,8 +170,24 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
     if (!versionId || typeof api.listarCategoriasRubro !== "function") return;
     const controlador = new AbortController();
     api.listarCategoriasRubro(edicion.id, versionId, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok) setCategorias(res.cuerpo.items ?? []);
-    }).catch(() => {});
+      if (controlador.signal.aborted) return;
+      if (res.ok) {
+        setCategorias(res.cuerpo.items ?? []);
+        setErroresCarga((prev) => ({ ...prev, categorias: "" }));
+      } else {
+        setErroresCarga((prev) => ({
+          ...prev,
+          categorias: res.cuerpo?.mensaje ?? "No se pudieron cargar las categorías de rubros.",
+        }));
+      }
+    }).catch(() => {
+      if (!controlador.signal.aborted) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          categorias: "No se pudieron cargar las categorías de rubros. Revisá la conexión.",
+        }));
+      }
+    });
     return () => controlador.abort();
   }, [api, edicion.id, versionId, pulso]);
 
@@ -160,24 +199,46 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
     if (!idsComparsasActivas || typeof api.listarSujetosComparsa !== "function") return undefined;
     const idsActivas = idsComparsasActivas.split(",");
     const controlador = new AbortController();
+    let huboError = false;
     Promise.all(
       idsActivas.map(async (comparsaId) => {
         try {
           const res = await api.listarSujetosComparsa(edicion.id, comparsaId, controlador.signal);
           if (res?.ok) return [comparsaId, res.cuerpo.items ?? []];
-          if (!controlador.signal.aborted && comparsaId === comparsaActivaId) {
-            avisar(comparsaActivaId, "No se pudieron cargar las parejas. Volvé a abrir la comparsa para reintentar.", "error");
+          huboError = true;
+          if (!controlador.signal.aborted) {
+            const activa = comparsaActivaIdRef.current;
+            if (comparsaId === activa) {
+              avisar(activa, "No se pudieron cargar los participantes. Volvé a abrir la comparsa para reintentar.", "error");
+            } else {
+              setErroresCarga((prev) => ({
+                ...prev,
+                sujetos: res?.cuerpo?.mensaje ?? "No se pudieron cargar los participantes de una comparsa.",
+              }));
+            }
           }
           return null;
         } catch {
-          if (!controlador.signal.aborted && comparsaId === comparsaActivaId) {
-            avisar(comparsaActivaId, "No se pudieron cargar las parejas. Revisá la conexión.", "error");
+          huboError = true;
+          if (!controlador.signal.aborted) {
+            const activa = comparsaActivaIdRef.current;
+            if (comparsaId === activa) {
+              avisar(activa, "No se pudieron cargar los participantes. Revisá la conexión.", "error");
+            } else {
+              setErroresCarga((prev) => ({
+                ...prev,
+                sujetos: "No se pudieron cargar los participantes de una comparsa. Revisá la conexión.",
+              }));
+            }
           }
           return null;
         }
       }),
     ).then((pares) => {
       if (controlador.signal.aborted) return;
+      if (!huboError) {
+        setErroresCarga((prev) => ({ ...prev, sujetos: "" }));
+      }
       const actualizados = {};
       for (const par of pares) {
         if (par) actualizados[par[0]] = par[1];
@@ -187,7 +248,7 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
       }
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id, idsComparsasActivas, comparsaActivaId, recargaPlanilla, pulso]);
+  }, [api, edicion.id, idsComparsasActivas, recargaPlanilla, pulso]);
 
   // Sincroniza representaciones («Representa: …») de la comparsa abierta desde el caché ya cargado.
   useEffect(() => {
@@ -498,7 +559,11 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
   }
 
   async function guardarEdicionParticipante(participante, nombreCompleto, rubroIds) {
-    if (guardando || !versionId || !participante.participanteId) return;
+    if (guardando || !versionId) return;
+    if (!participante?.participanteId) {
+      avisar(comparsaActivaId, "No se puede editar este participante porque no tiene un identificador válido.", "error");
+      return;
+    }
     setGuardando(true);
     setMensaje(null);
     try {
@@ -537,12 +602,14 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
     }
   }
 
+  const errorCarga = Object.values(erroresCarga).filter(Boolean).join(" ");
   const puedeCrearComparsa = !soloLectura && typeof api.crearComparsa === "function";
 
   return (
     <>
       <section aria-label="Comparsas" className={styles.paso}>
 
+        {errorCarga && <p role="alert" className={styles.mensajeError}>{errorCarga}</p>}
         {mensaje?.ambito === "comparsas" && <Mensaje mensaje={mensaje} />}
 
         {comparsas === null ? (
@@ -665,7 +732,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
                       representaciones={representaciones}
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
-                      alEditarParticipante={(persona) => setParticipanteAEditar(persona)}
+                      alEditarParticipante={(persona) => {
+                        if (persona?.participanteId) setParticipanteAEditar(persona);
+                      }}
                       rubrosGrupo={rubrosGrupo}
                       filasGrupo={filasGrupoDe(comparsa)}
                       puedeAsociarGrupo={!soloLectura && Boolean(versionId) && typeof api.nominarEnRubro === "function"}
@@ -975,7 +1044,7 @@ function PanelComparsa({
                         alCambiar={alCambiarPareja}
                       />
                     ) : <p className={styles.integranteNombre}>{persona.nombre}</p>}
-                    {persona.tipoSujeto === "PERSONA" && !soloLectura && (
+                    {persona.tipoSujeto === "PERSONA" && !soloLectura && Boolean(persona.participanteId) && (
                       <button
                         type="button"
                         className={styles.botonEditarParticipante}

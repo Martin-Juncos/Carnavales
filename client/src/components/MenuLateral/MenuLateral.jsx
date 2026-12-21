@@ -75,8 +75,12 @@ export function MenuLateral({
   const drawerRef = useRef(null);
   const origenFocoRef = useRef(null);
   const timeoutRef = useRef(null);
+  const presenteRef = useRef(false);
+  const saliendoRef = useRef(false);
   const titleId = useId();
   const panelId = useId();
+  presenteRef.current = presente;
+  saliendoRef.current = saliendo;
 
   function abrir() {
     origenFocoRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -94,13 +98,14 @@ export function MenuLateral({
       setExpandido(false);
       return;
     }
-    if (!presente || saliendo) return;
+    if (!presenteRef.current || saliendoRef.current) return;
+    saliendoRef.current = true;
     setSaliendo(true);
     timeoutRef.current = setTimeout(() => {
       setPresente(false);
       setSaliendo(false);
     }, DURACION_CIERRE);
-  }, [esRiel, presente, saliendo]);
+  }, [esRiel]);
 
   useEffect(() => () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -111,6 +116,7 @@ export function MenuLateral({
     if (esRiel || !presente) return undefined;
 
     const drawer = drawerRef.current;
+    const trigger = triggerRef.current;
     if (!drawer) return undefined;
 
     const previousOverflow = document.body.style.overflow;
@@ -164,7 +170,7 @@ export function MenuLateral({
       if (destino && destino.isConnected && destino !== document.body) {
         destino.focus();
       } else {
-        triggerRef.current?.focus();
+        trigger?.focus();
       }
     };
   }, [esRiel, presente, cerrar]);
@@ -174,6 +180,7 @@ export function MenuLateral({
     if (!esRiel || !expandido) return undefined;
 
     const drawer = drawerRef.current;
+    const mobileTrigger = mobileTriggerRef.current;
     const esMovil = typeof window !== "undefined" && typeof window.matchMedia === "function"
       && window.matchMedia("(max-width: 900px)").matches;
     const previousOverflow = esMovil ? document.body.style.overflow : "";
@@ -230,13 +237,18 @@ export function MenuLateral({
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);
       if (esMovil) {
-        document.body.style.overflow = previousOverflow;
+        const otroModalActivo = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
+          .find((el) => el !== drawer);
+        if (!otroModalActivo) {
+          document.body.style.overflow = previousOverflow;
+        }
         const destino = origenFocoRef.current;
         origenFocoRef.current = null;
+        if (otroModalActivo?.contains(document.activeElement)) return;
         if (destino && destino.isConnected && destino !== document.body) {
           destino.focus();
         } else {
-          mobileTriggerRef.current?.focus();
+          mobileTrigger?.focus();
         }
       }
     };

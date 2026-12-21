@@ -182,6 +182,12 @@ export function OrdenDesfileComparsa({
     } else if (evento.key === "ArrowDown" && idx < bloques.length - 1) {
       evento.preventDefault();
       moverAPosicion(idx, idx + 1, bloque, { enfocar: true });
+    } else if (evento.key === "Home" && idx > 0) {
+      evento.preventDefault();
+      moverAPosicion(idx, 0, bloque, { enfocar: true });
+    } else if (evento.key === "End" && idx < bloques.length - 1) {
+      evento.preventDefault();
+      moverAPosicion(idx, bloques.length - 1, bloque, { enfocar: true });
     }
   }
 
@@ -324,7 +330,7 @@ export function OrdenDesfileComparsa({
               )}
               {puedeArrastrar && bloques.length > 1 && (
                 <p id={ayudaOrdenId} className={styles.ayuda}>
-                  Arrastrá las filas, usá las flechas ↑/↓ con el teclado o los botones Subir y Bajar para ordenar el desfile. Los rubros de una misma persona se mueven juntos en un solo bloque. El mismo orden se proyectará a todas las especialidades y jornadas en borrador.
+                  Arrastrá las filas, usá las teclas ↑/↓/Inicio/Fin con el teclado o los botones Subir y Bajar para ordenar el desfile. Los rubros de una misma persona se mueven juntos en un solo bloque. El mismo orden se proyectará a todas las especialidades y jornadas en borrador.
                 </p>
               )}
 

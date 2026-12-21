@@ -52,7 +52,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
       if (!controlador.signal.aborted) setError("No se pudieron cargar los integrantes. Revisá la conexión.");
     });
     return () => controlador.abort();
-  }, [api, edicion.id, sujeto.id]);
+  }, [api, edicion.id, sujeto.id, sujeto.comparsaId]);
 
   if (typeof api.listarIntegrantesGrupo !== "function") return null;
 

@@ -55,8 +55,10 @@ export function PasoPlanillaYHabilitacion({
         : Promise.resolve({ ok: true, cuerpo: null }),
     ]).then(([resCheck, resPrev]) => {
       if (controlador.signal.aborted) return;
+      if (resCheck.ok && resPrev.ok) setError("");
+      else if (!resCheck.ok) setError(resCheck.cuerpo?.mensaje ?? "No se pudo consultar el estado de la planilla.");
+      else setError(resPrev.cuerpo?.mensaje ?? "No se pudo cargar la vista previa de planillas.");
       if (resCheck.ok) setChecklist(resCheck.cuerpo);
-      else setError(resCheck.cuerpo?.mensaje ?? "No se pudo consultar el estado de la planilla.");
       if (resPrev.ok) setVistaPrevia(resPrev.cuerpo);
     }).catch(() => {
       if (!controlador.signal.aborted) setError("No se pudo cargar la revisión. Revisá la conexión.");

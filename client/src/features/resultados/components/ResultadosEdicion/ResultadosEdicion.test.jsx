@@ -611,3 +611,53 @@ test("resuelve empate en segundo puesto (Primera Princesa) y actualiza el podio 
   const podio = await screen.findByRole("region", { name: "Podio oficial" });
   expect(within(podio).getByText(/Lucía · Ita Vera/)).toBeVisible();
 });
+
+test("evita descargas y verificaciones de integridad duplicadas mientras están en curso (F10)", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED", cerradaEn: "2026-11-24T12:00:00Z" };
+  const snapshot = {
+    id: "calc1", edicionId: "e1", versionReglamentoId: "v1", numero: 1, algoritmo: "GOYA_2027_V1",
+    parametros: { maxCarrosComparsa: 1 }, hashEntradas: "a".repeat(64), estado: "PUBLICADO",
+    calculadoEn: "2026-11-24T12:10:00Z", publicadoEn: "2026-11-24T12:20:00Z",
+    comparsas: [], rubros: [], empates: [],
+  };
+  let resolverDescarga;
+  let resolverVerificacion;
+  const descargarActa = vi.fn(() => new Promise((resolve) => { resolverDescarga = resolve; }));
+  const verificarActa = vi.fn(() => new Promise((resolve) => { resolverVerificacion = resolve; }));
+
+  render(<VistaResultadosEdicion api={{
+    obtenerResultadosEdicion: async () => ({ ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot } }),
+    obtenerPuntajesDetallados: async () => ({ ok: true, cuerpo: { edicion, items: [] } }),
+    listarActas: async () => ({
+      ok: true,
+      cuerpo: {
+        items: [{
+          id: "acta-1",
+          numero: 1,
+          generadaEn: "2026-11-24T12:30:00Z",
+          representaciones: [{ formato: "PDF", contentType: "application/pdf", sha256: "b".repeat(64), tamanioBytes: 120 }],
+        }],
+      },
+    }),
+    descargarActa,
+    verificarActa,
+  }} edicion={edicion} puedeOperar />);
+
+  const btnDescargar = await screen.findByRole("button", { name: "Descargar PDF" });
+  const btnVerificar = screen.getByRole("button", { name: "Verificar integridad" });
+  fireEvent.click(btnDescargar);
+  fireEvent.click(btnDescargar);
+  fireEvent.click(btnVerificar);
+  fireEvent.click(btnVerificar);
+
+  expect(descargarActa).toHaveBeenCalledTimes(1);
+  expect(verificarActa).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Descargando…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Verificando…" })).toBeDisabled();
+
+  resolverDescarga({ ok: true, cuerpo: { blob: null, nombreArchivo: "acta.pdf" } });
+  resolverVerificacion({ ok: true, cuerpo: { coincide: true, hashAlmacenado: "b".repeat(64), hashRecalculado: "b".repeat(64) } });
+
+  expect(await screen.findByRole("button", { name: "Descargar PDF" })).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "Verificar integridad" })).toBeEnabled();
+});
