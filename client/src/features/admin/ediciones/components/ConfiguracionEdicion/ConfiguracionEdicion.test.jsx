@@ -158,7 +158,7 @@ test("replaces summary-only regulation metadata with the version id returned by 
     listarCategoriasRubro: async () => ({ ok: true, cuerpo: { items: [] } }),
     obtenerEscala: async () => ({ ok: true, cuerpo: { minimo: 1, maximo: 5 } }),
     obtenerChecklistPublicacion: async () => ({ ok: true, cuerpo: { publicable: true, bloqueantes: [], advertencias: [] } }),
-    obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+    obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { grupos: [] } }),
     publicarVersion: async () => ({ ok: true, cuerpo: { id: "v1", numero: 1, estado: "PUBLICADA" } }),
   }} />);
 
@@ -414,7 +414,7 @@ test("keeps planilha configuration available for a DRAFT night after another nig
       obtenerChecklistPublicacion: async () => ({
         ok: true, cuerpo: { publicable: false, bloqueantes: [], advertencias: [] },
       }),
-      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { especialidades: [] } }),
+      obtenerVistaPreviaVersion: async () => ({ ok: true, cuerpo: { grupos: [] } }),
     }}
     planillas={{
       listarVersiones: async () => ({

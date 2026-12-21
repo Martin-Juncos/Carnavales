@@ -500,3 +500,31 @@ test("si todas las noches puntuables quedan suspendidas, el cierre total bloquea
     });
   });
 });
+
+test("GET /cierre en noche SUSPENDED de edición retirada responde 200 sin cerradaEn (no 500)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const ctx = await prepararEscenarioSuspension(pool, { conSegundaNocheCerrada: true });
+    await conApp(pool, async (base) => {
+      const susp = await fetch(
+        `${base}/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheUno}/suspender`,
+        {
+          method: "POST",
+          headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+          body: JSON.stringify({ confirmar: true, motivo: "Lluvia", referenciaActa: "Acta-Susp-Ret" }),
+        },
+      );
+      assert.equal(susp.status, 200);
+
+      await pool.query("UPDATE edicion SET retirada_en = now(), retirada_por = $2 WHERE id = $1", [ctx.edicionId, admin]);
+
+      const res = await fetch(
+        `${base}/api/escribano/ediciones/${ctx.edicionId}/noches/${ctx.nocheUno}/cierre`,
+        { headers: { "x-usuario-prueba": escribano } },
+      );
+      assert.equal(res.status, 200);
+      const cuerpo = await res.json();
+      assert.equal(cuerpo.nocheId, ctx.nocheUno);
+      assert.equal("cerradaEn" in cuerpo, false);
+    });
+  });
+});

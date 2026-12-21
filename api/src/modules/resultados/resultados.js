@@ -473,6 +473,23 @@ export async function resolverEmpateResultado(pool, { edicionId, calculoId, empa
       [emp.id, ganadorId, motivo, acta, actorId],
     );
 
+    if (emp.ambito === "RUBRO") {
+      const restantes = emp.candidatos_ids.filter((id) => id !== ganadorId);
+      const { rows: [rubro] } = await client.query(
+        "SELECT puestos_premiados FROM rubro_version WHERE id = $1 AND edicion_id = $2 FOR SHARE",
+        [emp.rubro_version_id, edicionNorm],
+      );
+      const puestosPremiados = Number(rubro?.puestos_premiados ?? 1);
+      if (restantes.length >= 2 && emp.posicion_empatada + 1 <= puestosPremiados) {
+        await client.query(
+          `INSERT INTO empate_resultado
+             (calculo_id, edicion_id, ambito, rubro_version_id, posicion_empatada, puntaje_empatado, candidatos_ids, estado)
+           VALUES ($1, $2, 'RUBRO', $3, $4, $5, $6::uuid[], 'PENDIENTE')`,
+          [calculoId, edicionNorm, emp.rubro_version_id, emp.posicion_empatada + 1, emp.puntaje_empatado, restantes],
+        );
+      }
+    }
+
     const snap = await hidratarSnapshot(client, calculoId);
     await client.query("COMMIT");
     return snap.empates.find((x) => x.id === emp.id);

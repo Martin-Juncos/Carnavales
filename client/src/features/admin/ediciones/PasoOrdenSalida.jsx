@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
@@ -25,6 +25,9 @@ export function PasoOrdenSalida({
   const [arrastrandoIdx, setArrastrandoIdx] = useState(null);
   const [destinoIdx, setDestinoIdx] = useState(null);
   const [anuncioOrden, setAnuncioOrden] = useState("");
+  const ayudaOrdenId = useId();
+  const asasRef = useRef(new Map());
+  const enfocarIdRef = useRef(null);
 
   // Solo la lista de comparsas se refresca sola, para ofrecer las que agregue otro administrador.
   // El orden que se está editando nunca se pisa: se relee al cambiar de noche o al guardar.
@@ -77,22 +80,31 @@ export function PasoOrdenSalida({
   const mapaComparsas = new Map(comparsas.map((c) => [c.id, c]));
   const disponibles = comparsas.filter((c) => !(ordenIds ?? []).includes(c.id));
 
-  function moverAPosicion(desde, hasta, nombre) {
+  function moverAPosicion(desde, hasta, nombre, { enfocar = false } = {}) {
     if (desde === null || hasta === null || desde === hasta) return;
+    const idMovido = ordenIds?.[desde] ?? null;
+    if (enfocar && idMovido) enfocarIdRef.current = idMovido;
     setOrdenIds((prev) => moverElemento(prev, desde, hasta));
     if (nombre) {
       setAnuncioOrden(`${nombre} pasó a la posición ${hasta + 1}.`);
     }
   }
 
+  useEffect(() => {
+    const idMovido = enfocarIdRef.current;
+    if (!idMovido) return;
+    enfocarIdRef.current = null;
+    asasRef.current.get(idMovido)?.focus?.();
+  }, [ordenIds]);
+
   function manejarTeclaOrden(evento, idx, nombre) {
     if (!editable || guardando) return;
     if (evento.key === "ArrowUp" && idx > 0) {
       evento.preventDefault();
-      moverAPosicion(idx, idx - 1, nombre);
+      moverAPosicion(idx, idx - 1, nombre, { enfocar: true });
     } else if (evento.key === "ArrowDown" && idx < (ordenIds?.length ?? 0) - 1) {
       evento.preventDefault();
-      moverAPosicion(idx, idx + 1, nombre);
+      moverAPosicion(idx, idx + 1, nombre, { enfocar: true });
     }
   }
 
@@ -196,7 +208,9 @@ export function PasoOrdenSalida({
               ) : (
                 <>
                   {editable && ordenIds.length > 1 && (
-                    <p className={styles.itemMeta}>Arrastrá las comparsas para definir el orden de pasada.</p>
+                    <p id={ayudaOrdenId} className={styles.itemMeta}>
+                      Arrastrá las comparsas, usá las flechas ↑/↓ con el teclado o los botones Subir y Bajar para definir el orden de pasada.
+                    </p>
                   )}
                   <p className={styles.srOnly} aria-live="polite">{anuncioOrden}</p>
                   <ol className={styles.ordenList}>
@@ -226,14 +240,10 @@ export function PasoOrdenSalida({
                             if (destinoIdx !== idx) setDestinoIdx(idx);
                           }}
                           onDrop={(e) => {
-                            if (!puedeArrastrar) return;
+                            if (!puedeArrastrar || arrastrandoIdx === null) return;
                             e.preventDefault();
-                            const bruto = e.dataTransfer?.getData("text/plain");
-                            const origen = arrastrandoIdx ?? (bruto !== undefined && bruto !== "" ? Number(bruto) : null);
-                            if (Number.isInteger(origen)) {
-                              const compOrigen = mapaComparsas.get(ordenIds[origen]);
-                              moverAPosicion(origen, idx, compOrigen?.nombre ?? ordenIds[origen]);
-                            }
+                            const compOrigen = mapaComparsas.get(ordenIds[arrastrandoIdx]);
+                            moverAPosicion(arrastrandoIdx, idx, compOrigen?.nombre ?? ordenIds[arrastrandoIdx]);
                             limpiarArrastre();
                           }}
                           onDragEnd={limpiarArrastre}
@@ -247,10 +257,15 @@ export function PasoOrdenSalida({
                           <div className={styles.ordenRowIdentity}>
                             {puedeArrastrar && (
                               <span
+                                ref={(el) => {
+                                  if (el) asasRef.current.set(comparsaId, el);
+                                  else asasRef.current.delete(comparsaId);
+                                }}
                                 role="button"
                                 tabIndex={0}
                                 className={styles.dragHandle}
                                 aria-label={`Reordenar ${nombre} (posición ${idx + 1} de ${ordenIds.length})`}
+                                aria-describedby={ordenIds.length > 1 ? ayudaOrdenId : undefined}
                                 onKeyDown={(e) => manejarTeclaOrden(e, idx, nombre)}
                               >
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -273,6 +288,26 @@ export function PasoOrdenSalida({
                           </div>
                           {editable && (
                             <div className={styles.inlineActions}>
+                              {ordenIds.length > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label={`Subir ${nombre}`}
+                                    disabled={guardando || idx === 0}
+                                    onClick={() => moverAPosicion(idx, idx - 1, nombre)}
+                                  >
+                                    Subir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Bajar ${nombre}`}
+                                    disabled={guardando || idx === ordenIds.length - 1}
+                                    onClick={() => moverAPosicion(idx, idx + 1, nombre)}
+                                  >
+                                    Bajar
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
                                 aria-label={`Quitar ${nombre}`}

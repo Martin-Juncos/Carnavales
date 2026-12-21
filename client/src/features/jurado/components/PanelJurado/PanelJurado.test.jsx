@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../../../../App.jsx";
 import { PanelJurado } from "./PanelJurado.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
@@ -22,10 +22,19 @@ const planilla = {
   filas: [fila("1", "Traje"), fila("2", "Tocado"), fila("3", "Informativa", false)],
 };
 
+afterEach(() => {
+  window.localStorage.clear();
+});
+
 function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.json({}, { status: 503 }), abrirEdicion, congelar, confirmarTraspaso, contextoDevuelto = contexto) {
   let conectado = true;
   let usuario = "jurado-1";
   const registros = new Map();
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
   const peticiones = [];
   const api = crearClienteApi(async (url, opciones) => {
     peticiones.push([url, opciones.method, opciones.cache]);
@@ -58,7 +67,7 @@ function entorno(planillaDevuelta = planilla, responderEnvio = () => Response.js
     return siguiente;
   });
   return {
-    montar: () => render(<App api={api} guardarPlanillaLocal={guardar} />),
+    montar: () => render(<App api={api} guardarPlanillaLocal={guardar} cacheOffline={cacheOffline} />),
     guardar,
     registros,
     peticiones,
@@ -296,8 +305,8 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
 
   vista.unmount();
   const sinRed = entornoP3.montar();
-  await screen.findByRole("region", { name: "Iniciar sesión" });
-  expect(screen.queryByText("Pendiente de recepción")).not.toBeInTheDocument();
+  await abrir();
+  expect(await screen.findByText("Pendiente de recepción")).toBeInTheDocument();
   sinRed.unmount();
 
   entornoP3.conectar(true);

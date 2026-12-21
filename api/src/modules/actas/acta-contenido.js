@@ -159,6 +159,10 @@ export function derivarPremiosDeSnapshot(snapshot) {
           });
           if (remanentesPrevios.length === 1) {
             elegido = remanentesPrevios[0];
+          } else if (remanentesPrevios.length > 1) {
+            throw new Error(
+              `Empate multi-puesto sin resolver completamente para el puesto ${puesto} del rubro ${rubro.nombre ?? rubro.codigo ?? rubro.id}.`,
+            );
           }
         }
       }

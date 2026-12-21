@@ -124,4 +124,18 @@ describe("PlanillasNoche", () => {
     expect(await screen.findByText(/Todavía no hay reglamento/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar selección" })).not.toBeInTheDocument();
   });
+
+  it("desmarcar y volver a marcar una fila conserva el orden canónico de desfile", async () => {
+    const user = userEvent.setup();
+    const planillas = crearPlanillas();
+    render(<PlanillasNoche edicion={edicion} api={crearApi()} planillas={planillas} />);
+
+    const alfa = await screen.findByRole("checkbox", { name: "Traje · Alfa" });
+    await user.click(alfa);
+    await user.click(alfa);
+    await user.click(screen.getByRole("button", { name: "Guardar selección" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirmar guardado" }));
+
+    expect(planillas.guardarSeleccion).toHaveBeenCalledWith("ed1", "v2", "n1", "e1", ["f1", "f2"]);
+  });
 });

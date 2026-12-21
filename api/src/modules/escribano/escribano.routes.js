@@ -441,7 +441,7 @@ export function crearRutasEscribano({ pool, obtenerSesion }) {
       }
       const avance = await consultarAvancePlanillas(pool, noche.id);
       response.json({ nocheId: noche.id, puedeCerrar: noche.motivo === null, motivo: noche.motivo,
-        ...(noche.retirada_en ? { cerradaEn: noche.cerrada_en.toISOString() } : {}),
+        ...(noche.retirada_en && noche.cerrada_en ? { cerradaEn: noche.cerrada_en.toISOString() } : {}),
         ...(avance ? { avance } : {}),
       });
     } catch (error) {

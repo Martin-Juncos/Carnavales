@@ -169,10 +169,11 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
     }
 
     const { rows: ordenesDesfile } = await client.query(
-      `SELECT comparsa_id, sujeto_id, rubro_version_id, orden
-         FROM orden_desfile_comparsa
-        WHERE edicion_id = $1 AND version_id = $2
-        ORDER BY comparsa_id, orden`,
+      `SELECT odc.comparsa_id, odc.sujeto_id, odc.rubro_version_id, odc.orden
+         FROM orden_desfile_comparsa odc
+         JOIN comparsa c ON c.id = odc.comparsa_id AND c.edicion_id = odc.edicion_id AND c.activa
+        WHERE odc.edicion_id = $1 AND odc.version_id = $2
+        ORDER BY odc.comparsa_id, odc.orden`,
       [edicionId, fuente.id],
     );
     for (const item of ordenesDesfile) {

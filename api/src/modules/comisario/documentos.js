@@ -64,6 +64,10 @@ function errorBD(error) {
       return new ErrorDocumentoComisario("version_conflictiva",
         "La versión del documento no coincide con la última emitida.", 409);
     }
+    if (mensaje.includes("DOCUMENTO_EDICION_NO_OPERATIVA") || mensaje.includes("FIRMA_EDICION_NO_OPERATIVA")) {
+      return new ErrorDocumentoComisario("edicion_cerrada",
+        "La edición ya no admite emisiones ni firmas de documentos.", 409);
+    }
     if (mensaje.includes("FIRMA_DOCUMENTO_INVALIDO")) {
       return new ErrorDocumentoComisario("documento_no_disponible",
         "El documento indicado no existe en la jornada.", 404);
@@ -76,7 +80,7 @@ function errorBD(error) {
 
 async function bloquearContexto(client, actorId, nocheId) {
   const { rows: [fila] } = await client.query(
-    `SELECT e.id AS edicion_id, e.nombre AS edicion_nombre, e.anio,
+    `SELECT e.id AS edicion_id, e.nombre AS edicion_nombre, e.anio, e.estado AS edicion_estado,
             n.id AS noche_id, n.nombre AS noche_nombre, n.orden AS noche_orden, n.fecha::text AS noche_fecha,
             d.ayudantes, u.id AS comisario_id, u.nombre AS comisario_nombre
        ${contexto}
@@ -353,6 +357,11 @@ export async function emitirDocumento(pool, actorId, { nocheId, pasadaId = null 
       return { status: 200, cuerpo: documento };
     }
 
+    if (fila.edicion_estado === "CLOSED") {
+      throw new ErrorDocumentoComisario("edicion_cerrada",
+        "La votación completa de la edición ya está cerrada.", 409);
+    }
+
     const ultimo = await ultimaVersion(client, { tipo, nocheId: noche, pasadaId: pasada });
     if (ultimo && !motivo) {
       throw new ErrorDocumentoComisario("motivo_rectificacion_requerido",
@@ -528,6 +537,10 @@ export async function registrarFirma(pool, actorId, { nocheId, documentoId }, da
           "La operación ya fue utilizada con otros datos.", 409);
       }
     } else {
+      if (fila.edicion_estado === "CLOSED") {
+        throw new ErrorDocumentoComisario("edicion_cerrada",
+          "La votación completa de la edición ya está cerrada.", 409);
+      }
       await client.query(
         `INSERT INTO firma_documento_comisario
            (documento_id, edicion_id, firmante, referencia, operacion_id, registrada_por)

@@ -84,3 +84,55 @@ test("sin borrador editable no se ofrece la plantilla", async () => {
   await screen.findByText(/rubro/);
   expect(screen.queryByRole("button", { name: aplicar })).toBeNull();
 });
+
+test("editar un rubro infantil 2027 mantiene sumaAComparsa en false y no permite FIJO_GENERAL", async () => {
+  const actualizarRubro = vi.fn(async (_e, _v, _r, cambios) => ({
+    ok: true,
+    cuerpo: { id: "r-inf", ...cambios },
+  }));
+  const api = {
+    listarRubros: vi.fn(async () => ({
+      ok: true,
+      cuerpo: {
+        items: [{
+          id: "r-inf",
+          codigo: "bailarina_infantil",
+          nombre: "Mejor Bailarina Infantil",
+          tipoSujeto: "PERSONA",
+          tipoRubro: "NOMINATIVO",
+          modalidadCalculo: "FIJO_INDIVIDUAL",
+          sumaAComparsa: false,
+          reinaInfantil: false,
+          orden: 1,
+          categoriaId: "cat-inf",
+          padreId: null,
+          puestosPremiados: 1,
+          especialidadIds: ["esp1"],
+        }],
+      },
+    })),
+    listarCategoriasRubro: vi.fn(async () => ({
+      ok: true,
+      cuerpo: { items: [{ id: "cat-inf", nombre: "Categoría infantil", orden: 1 }] },
+    })),
+    actualizarRubro,
+    asignarEspecialidadesRubro: vi.fn(async () => ({ ok: true, cuerpo: {} })),
+  };
+  render(<PasoReglamento
+    edicion={edicion}
+    versionActiva={versionBorrador}
+    especialidades={[{ id: "esp1", nombre: "Baile", codigo: "GOYA_CORE" }]}
+    api={api}
+  />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /Editar rubro Mejor Bailarina Infantil/i }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Editar rubro" }));
+  const selector = dialogo.getByRole("combobox", { name: "Modalidad de cálculo" });
+  expect(within(selector).queryByRole("option", { name: "Fijo general" })).toBeNull();
+  expect(dialogo.getByText(/no suman al puntaje general de la comparsa/i)).toBeVisible();
+
+  fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(actualizarRubro).toHaveBeenCalledTimes(1));
+  expect(actualizarRubro.mock.calls[0][3].sumaAComparsa).toBe(false);
+  expect(actualizarRubro.mock.calls[0][3].modalidadCalculo).toBe("FIJO_INDIVIDUAL");
+});

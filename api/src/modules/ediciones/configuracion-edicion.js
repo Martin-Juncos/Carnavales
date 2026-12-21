@@ -90,7 +90,7 @@ function normalizarCuentaParaPuntaje(valor) {
 // Devuelve true si la edición tiene alguna noche que ya no está en DRAFT.
 // El bloqueo FOR SHARE serializa la comprobación con una apertura concurrente.
 async function padronCongelado(client, edicionId) {
-  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 FOR SHARE", [edicionId]);
+  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 ORDER BY id FOR SHARE", [edicionId]);
   const { rows } = await client.query(
     "SELECT 1 FROM noche WHERE edicion_id = $1 AND estado <> 'DRAFT' LIMIT 1",
     [edicionId],
@@ -274,13 +274,17 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
       `SELECT 1 FROM asignacion_jurado WHERE noche_id = $1
        UNION ALL
        SELECT 1 FROM designacion_comisario WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM orden_presentacion WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM reporte_problema_jurado WHERE noche_id = $1
        LIMIT 1`,
       [nocheId],
     );
     if (dependencias.length > 0) {
       throw new ErrorConfiguracion(
         "noche_con_dependencias",
-        "La noche tiene asignaciones de jurado o designaciones de comisario y no puede borrarse.",
+        "La noche tiene asignaciones, designaciones, orden de presentación o reportes asociados y no puede borrarse.",
       );
     }
     await client.query("DELETE FROM configuracion_planilla_noche_fila WHERE noche_id = $1", [nocheId]);
@@ -296,6 +300,12 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error.code === "23001" || error.code === "23503") {
+      throw new ErrorConfiguracion(
+        "noche_con_dependencias",
+        "La noche tiene dependencias asociadas y no puede borrarse.",
+      );
+    }
     throw error;
   } finally {
     client.release();
@@ -326,10 +336,12 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await exigirEdicion(client, edicionId, { proteger: true });
+    // Orden canónico de bloqueos: verificar existencia sin lock, luego noche FOR SHARE -> edición FOR KEY SHARE.
+    await exigirEdicion(client, edicionId);
     if (await padronCongelado(client, edicionId)) {
       throw new ErrorConfiguracion("padron_congelado", "El padrón está congelado: hay una noche abierta.");
     }
+    await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [especialidad] } = await client.query(
       `INSERT INTO especialidad (edicion_id, nombre, codigo, orden)
        VALUES ($1, $2, $3, $4)

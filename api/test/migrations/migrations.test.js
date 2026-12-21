@@ -130,6 +130,7 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0055-rubros-individuales-sin-aporte.sql",
       "0056-edicion-sin-anio-unico.sql",
       "0057-orden-desfile-comparsa.sql",
+      "0058-endurecer-integridad-auditoria-p0.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);
@@ -260,5 +261,17 @@ test("0056 permite múltiples ediciones en el mismo año conservando CHECK (anio
       pool.query("INSERT INTO edicion (nombre, anio, estado, creada_por) VALUES ('Inválida', 0, 'CONFIGURING', 'u1')"),
       { code: "23514" },
     );
+  });
+});
+
+test("0058 agrega índice único de posición en empate_resultado y aplica idempotentemente", { skip }, async () => {
+  await withIsolatedSchema(async (pool) => {
+    await migrate(pool, migrationsDirectory);
+    await migrate(pool, migrationsDirectory);
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE schemaname = current_schema() AND indexname = 'empate_resultado_posicion_unica_uidx'`,
+    );
+    assert.equal(rows.length, 1);
   });
 });

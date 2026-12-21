@@ -257,3 +257,32 @@ test("derivarPremiosDeSnapshot puebla premios multi-puesto (Reina y Princesas) y
   assert.equal(premiosReina[2].ganador, "Lucía Pérez");
   assert.match(premiosReina[2].nombre, /Segunda Princesa/i);
 });
+
+test("derivarPremiosDeSnapshot falla cerrado ante un triple empate multi-puesto sin resolver completamente", () => {
+  assert.throws(
+    () => derivarPremiosDeSnapshot({
+      comparsas: [],
+      rubros: [
+        {
+          rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval", tipoSujeto: "PERSONA", puestosPremiados: 3 },
+          resultados: [
+            { sujeto: { id: "s1", nombre: "Ana" }, comparsa: { id: "c1", nombre: "A" }, posicion: 1, empatado: true },
+            { sujeto: { id: "s2", nombre: "Bea" }, comparsa: { id: "c2", nombre: "B" }, posicion: 1, empatado: true },
+            { sujeto: { id: "s3", nombre: "Cla" }, comparsa: { id: "c3", nombre: "C" }, posicion: 1, empatado: true },
+          ],
+        },
+      ],
+      empates: [
+        {
+          ambito: "RUBRO",
+          rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval" },
+          posicionEmpatada: 1,
+          estado: "RESUELTO",
+          candidatos: [{ id: "s1" }, { id: "s2" }, { id: "s3" }],
+          resolucion: { ganadorId: "s1", motivo: "Desempate", referenciaActa: "ACT-1" },
+        },
+      ],
+    }),
+    /Empate multi-puesto sin resolver/,
+  );
+});

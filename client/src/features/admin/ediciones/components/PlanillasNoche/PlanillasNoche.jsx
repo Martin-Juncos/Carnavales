@@ -112,10 +112,11 @@ export function PlanillasNoche({ edicion, api, planillas }) {
     if (!especialidadId && activas.length > 0) setEspecialidadId(activas[0].id);
   }, [activas, especialidadId]);
 
-  // Solo se guardan las filas que siguen siendo candidatas: una fila vieja se descarta en vez de romper el guardado.
+  // Solo se guardan las filas que siguen siendo candidatas y en su orden canónico.
   const idsCandidatas = new Set(candidatas.map(({ id }) => id));
-  const seleccionValida = marcadas.filter((id) => idsCandidatas.has(id));
-  const quitadasPorCambio = marcadas.length - seleccionValida.length;
+  const marcadasSet = new Set(marcadas);
+  const seleccionValida = candidatas.filter(({ id }) => marcadasSet.has(id)).map(({ id }) => id);
+  const quitadasPorCambio = marcadas.filter((id) => !idsCandidatas.has(id)).length;
 
   function alternar(id) {
     setMarcadas((actuales) => (actuales.includes(id) ? actuales.filter((item) => item !== id) : [...actuales, id]));

@@ -269,6 +269,12 @@ export async function guardarOrdenDesfileComparsa(
   try {
     await client.query("BEGIN");
 
+    // Orden canónico de bloqueos: noche FOR UPDATE -> edición FOR SHARE.
+    const { rows: noches } = await client.query(
+      "SELECT id, estado FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' ORDER BY id FOR UPDATE",
+      [edicionId],
+    );
+
     const { rows: [edicion] } = await client.query(
       "SELECT id, estado, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
       [edicionId],
@@ -297,10 +303,6 @@ export async function guardarOrdenDesfileComparsa(
       throw new ErrorConfiguracion("comparsa_inexistente", "La comparsa no existe o está inactiva.");
     }
 
-    const { rows: noches } = await client.query(
-      "SELECT id, estado FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' ORDER BY id FOR UPDATE",
-      [edicionId],
-    );
     const hayNoDraft = noches.some((n) => n.estado !== "DRAFT");
     const hayDraft = noches.some((n) => n.estado === "DRAFT");
     if (hayNoDraft && !hayDraft) {

@@ -6,6 +6,29 @@ export function olvidarAcceso() {
   try { localStorage.removeItem(activa); } catch { /* Almacenamiento deshabilitado. */ }
 }
 
+export function tienePendientesComisario(usuarioId) {
+  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return false;
+  try {
+    const prefijo = "comisario:v1:";
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(prefijo)) continue;
+      let copia;
+      try {
+        copia = JSON.parse(localStorage.getItem(k));
+      } catch {
+        continue;
+      }
+      if (copia?.usuarioId === usuarioId && Array.isArray(copia?.cola) && copia.cola.length > 0) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function recuperarAcceso() {
   try {
     const acceso = JSON.parse(localStorage.getItem(activa));

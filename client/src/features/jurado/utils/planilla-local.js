@@ -168,6 +168,39 @@ export const cacheOfflinePorDefecto = {
   },
 };
 
+const CLAVE_ACCESO_JURADO = "jurado:activa:v1";
+
+export function guardarAccesoJurado({ usuarioId, nombre = "" } = {}) {
+  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(CLAVE_ACCESO_JURADO, JSON.stringify({ usuarioId, nombre: typeof nombre === "string" ? nombre : "" }));
+  } catch {
+    // Almacenamiento deshabilitado o lleno.
+  }
+}
+
+export function recuperarAccesoJurado() {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const bruto = localStorage.getItem(CLAVE_ACCESO_JURADO);
+    if (!bruto) return null;
+    const acceso = JSON.parse(bruto);
+    if (typeof acceso?.usuarioId !== "string" || !acceso.usuarioId) return null;
+    return { usuarioId: acceso.usuarioId, nombre: typeof acceso.nombre === "string" ? acceso.nombre : "" };
+  } catch {
+    return null;
+  }
+}
+
+export function olvidarAccesoJurado() {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.removeItem(CLAVE_ACCESO_JURADO);
+  } catch {
+    // Almacenamiento deshabilitado.
+  }
+}
+
 export async function tienePlanillasPendientes(juradoId) {
   if (!juradoId || typeof indexedDB === "undefined") return false;
   let base;

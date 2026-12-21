@@ -322,6 +322,33 @@ test("una noche en DRAFT sin asignaciones se borra, pero con asignaciones no", {
   });
 });
 
+test("una noche en DRAFT con orden_presentacion devuelve 409 noche_con_dependencias (no 500)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [noche] } = await pool.query(
+      "INSERT INTO noche (edicion_id, orden, nombre, tipo) VALUES ($1, 1, 'Con orden', 'COMPETENCIA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, categoria, nombre) VALUES ($1, 'PRIMERA', 'Ita Vera') RETURNING id",
+      [edicion],
+    );
+    await pool.query(
+      "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1)",
+      [edicion, noche.id, comparsa.id],
+    );
+
+    await conServidor(appEdiciones(pool), async (base) => {
+      const bloqueado = await pedir(base, `/${edicion}/noches/${noche.id}`, {
+        metodo: "DELETE",
+        usuario: admin,
+      });
+      assert.equal(bloqueado.status, 409);
+      assert.equal(bloqueado.cuerpo.error, "noche_con_dependencias");
+    });
+  });
+});
+
 test("una edición inexistente responde 404 y sin administrador no se opera", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

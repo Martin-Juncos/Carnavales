@@ -3,6 +3,7 @@ import { useEstadoConexion } from "../../hooks/use-estado-conexion.js";
 import {
   cacheOfflinePorDefecto,
   claveCacheContextos,
+  guardarAccesoJurado,
   solicitarPersistenciaAlmacenamiento,
 } from "../../utils/planilla-local.js";
 import { CabeceraJurado } from "../CabeceraJurado/CabeceraJurado.jsx";
@@ -116,10 +117,13 @@ export function PanelJurado({
           // El caché offline no debe bloquear la operación en línea.
         }
       }
+      if (juradoId) {
+        guardarAccesoJurado({ usuarioId: juradoId, nombre });
+      }
     }
     cargar();
     return () => { vigente = false; };
-  }, [api, cacheOffline, intento, juradoId]);
+  }, [api, cacheOffline, intento, juradoId, nombre]);
 
   async function volverAlInicio(acuse) {
     setSeleccion(null);

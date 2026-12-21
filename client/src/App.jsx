@@ -1,10 +1,16 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AceptarInvitacion } from "./features/auth/components/AceptarInvitacion/AceptarInvitacion.jsx";
 import { crearClienteApi } from "./shared/api/cliente-api.js";
-import { olvidarAcceso, recuperarAcceso } from "./features/comisario/jornada-local.js";
+import {
+  olvidarAcceso,
+  recuperarAcceso,
+  tienePendientesComisario,
+} from "./features/comisario/jornada-local.js";
 import {
   cacheOfflinePorDefecto,
   guardarPlanillaLocal as almacenamientoJurado,
+  olvidarAccesoJurado,
+  recuperarAccesoJurado,
   tienePlanillasPendientes,
 } from "./features/jurado/utils/planilla-local.js";
 import { RecuperarContrasena } from "./features/auth/components/RecuperarContrasena/RecuperarContrasena.jsx";
@@ -75,13 +81,15 @@ export function App({
   // usuario: datos de la persona con sesión, o null si no hay sesión.
   const [usuario, setUsuario] = useState(null);
   const [recuperada, recuperar] = useState(null);
+  const [recuperadoJurado, setRecuperadoJurado] = useState(null);
   // roles: códigos asignados a la persona; null mientras se cargan.
   const [roles, setRoles] = useState(null);
   const [errorRoles, setErrorRoles] = useState("");
   const [intentoRoles, setIntentoRoles] = useState(0);
   // rolActivo: rol con el que entró; null si todavía debe elegir.
   const [rolActivo, setRolActivo] = useState(null);
-  const [confirmarCierreConPendientes, setConfirmarCierreConPendientes] = useState(false);
+  // null | "jurado" | "comisario" | "ambos"
+  const [confirmarCierreConPendientes, setConfirmarCierreConPendientes] = useState(null);
   const cancelarCierreRef = useRef(null);
   // Tras crear una cuenta por invitación se vuelve al acceso.
   const [enInvitacion, setEnInvitacion] = useState(() => esRutaAceptarInvitacion(window.location.pathname));
@@ -98,17 +106,32 @@ export function App({
   // Al cargar, consulta si ya hay una sesión validada por la API.
   useEffect(() => {
     let vigente = true;
+    function activarRecuperacionOffline() {
+      const accesoComisario = recuperarAcceso();
+      if (accesoComisario) {
+        recuperar(accesoComisario);
+        return;
+      }
+      const accesoJurado = recuperarAccesoJurado();
+      if (accesoJurado) {
+        setRecuperadoJurado(accesoJurado);
+      }
+    }
     api
       .obtenerSesion()
       .then((resultado) => {
         if (!vigente) return;
-        if (resultado.status >= 500) return recuperar(recuperarAcceso());
+        if (resultado.status >= 500) {
+          activarRecuperacionOffline();
+          return;
+        }
         const cuenta = resultado.cuerpo?.user ?? null;
         if (!cuenta || recuperarAcceso()?.usuarioId !== cuenta.id) olvidarAcceso();
+        if (!cuenta || recuperarAccesoJurado()?.usuarioId !== cuenta.id) olvidarAccesoJurado();
         setUsuario(cuenta);
       })
       .catch(() => {
-        if (vigente) recuperar(recuperarAcceso());
+        if (vigente) activarRecuperacionOffline();
       })
       .finally(() => {
         if (vigente) setCargando(false);
@@ -128,12 +151,16 @@ export function App({
       .then((resultado) => {
         if (cancelado) return;
         if (!resultado?.ok) {
-          if ([401, 403].includes(resultado?.status)) olvidarAcceso();
+          if ([401, 403].includes(resultado?.status)) {
+            olvidarAcceso();
+            olvidarAccesoJurado();
+          }
           setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
           return;
         }
         const lista = resultado.cuerpo?.roles ?? [];
         if (!lista.includes("COMISARIO")) olvidarAcceso();
+        if (!lista.includes("JURADO")) olvidarAccesoJurado();
         setRoles(lista);
         setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
       })
@@ -163,8 +190,10 @@ export function App({
   // Cierra la sesión en el servidor y descarta el rol activo, aunque la petición falle.
   async function ejecutarCerrarSesion() {
     olvidarAcceso();
+    olvidarAccesoJurado();
     recuperar(null);
-    setConfirmarCierreConPendientes(false);
+    setRecuperadoJurado(null);
+    setConfirmarCierreConPendientes(null);
     await api.cerrarSesion().catch(() => null);
     borrarRolGuardado();
     setRolActivo(null);
@@ -174,42 +203,137 @@ export function App({
   }
 
   async function solicitarCerrarSesion() {
-    const esJurado = roles?.includes("JURADO") || rolActivo === "JURADO";
-    if (usuario?.id && esJurado) {
+    const idActivo = usuario?.id ?? recuperada?.usuarioId ?? recuperadoJurado?.usuarioId ?? null;
+    const revisarJurado = Boolean(
+      idActivo && (roles?.includes("JURADO") || rolActivo === "JURADO" || recuperadoJurado),
+    );
+    const revisarComisario = Boolean(
+      idActivo && (roles?.includes("COMISARIO") || rolActivo === "COMISARIO" || recuperada),
+    );
+    let pendientesJurado = false;
+    let pendientesComisario = false;
+
+    if (revisarJurado) {
       try {
-        const hayPendientes = await verificarPlanillasPendientes(usuario.id);
-        if (hayPendientes) {
-          setConfirmarCierreConPendientes(true);
-          return;
-        }
+        pendientesJurado = Boolean(await verificarPlanillasPendientes(idActivo));
       } catch {
         // Si falla la inspección local, continúa el cierre normal.
       }
     }
+    if (revisarComisario) {
+      try {
+        pendientesComisario = tienePendientesComisario(idActivo);
+      } catch {
+        // Si falla la inspección local, continúa el cierre normal.
+      }
+    }
+
+    if (pendientesJurado && pendientesComisario) {
+      setConfirmarCierreConPendientes("ambos");
+      return;
+    }
+    if (pendientesJurado) {
+      setConfirmarCierreConPendientes("jurado");
+      return;
+    }
+    if (pendientesComisario) {
+      setConfirmarCierreConPendientes("comisario");
+      return;
+    }
     await ejecutarCerrarSesion();
   }
+
+  const modalCierreConPendientes = confirmarCierreConPendientes ? (
+    <Modal
+      title={
+        confirmarCierreConPendientes === "comisario"
+          ? "Registros pendientes de envío"
+          : confirmarCierreConPendientes === "ambos"
+            ? "Datos locales pendientes de envío"
+            : "Planilla pendiente de recepción"
+      }
+      tone="warning"
+      initialFocusRef={cancelarCierreRef}
+      onClose={() => setConfirmarCierreConPendientes(null)}
+      footer={(
+        <>
+          <Button
+            ref={cancelarCierreRef}
+            variant="secondary"
+            onClick={() => setConfirmarCierreConPendientes(null)}
+          >
+            Cancelar
+          </Button>
+          <Button variant="error" onClick={ejecutarCerrarSesion}>
+            Cerrar sesión igualmente
+          </Button>
+        </>
+      )}
+    >
+      {(confirmarCierreConPendientes === "jurado" || confirmarCierreConPendientes === "ambos") && (
+        <p>
+          Tenés una o más planillas confirmadas localmente que todavía no recibieron confirmación oficial del servidor.
+        </p>
+      )}
+      {(confirmarCierreConPendientes === "comisario" || confirmarCierreConPendientes === "ambos") && (
+        <p>
+          Tenés marcas o controles del Comisario pendientes de sincronizar con el servidor.
+        </p>
+      )}
+      <p>
+        Los datos guardados en este dispositivo no se borrarán al salir, pero necesitarás volver a iniciar sesión con conexión para enviarlos.
+      </p>
+    </Modal>
+  ) : null;
 
   if (cargando) {
     return <main><p role="status">Cargando…</p></main>;
   }
 
   if (recuperada) {
-    return <Pantalla><Suspense fallback={<p role="status">Recuperando jornada…</p>}>
-      <PanelComisario api={api} usuarioId={recuperada.usuarioId} nombre="Cuenta del dispositivo"
-        recuperada={recuperada} onCerrarSesion={ejecutarCerrarSesion} />
-    </Suspense></Pantalla>;
+    return (
+      <>
+        <Pantalla><Suspense fallback={<p role="status">Recuperando jornada…</p>}>
+          <PanelComisario api={api} usuarioId={recuperada.usuarioId} nombre="Cuenta del dispositivo"
+            recuperada={recuperada} onCerrarSesion={solicitarCerrarSesion} />
+        </Suspense></Pantalla>
+        {modalCierreConPendientes}
+      </>
+    );
+  }
+  if (recuperadoJurado) {
+    return (
+      <>
+        <Pantalla><Suspense fallback={<p role="status">Recuperando planilla…</p>}>
+          <PanelJurado
+            key={recuperadoJurado.usuarioId}
+            api={api}
+            juradoId={recuperadoJurado.usuarioId}
+            guardar={guardarPlanillaLocal}
+            cacheOffline={cacheOffline}
+            nombre={recuperadoJurado.nombre || "Jurado (modo offline)"}
+            onCerrarSesion={solicitarCerrarSesion}
+            onReautenticar={ejecutarCerrarSesion}
+          />
+        </Suspense></Pantalla>
+        {modalCierreConPendientes}
+      </>
+    );
   }
   if (usuario) {
     // La elección de rol ocupa la pantalla completa, sin el encabezado interno
     // de los paneles, para que la composición quede centrada.
     if (roles !== null && roles.length > 0 && rolActivo === null) {
       return (
-        <SelectorRol
-          roles={roles}
-          nombre={usuario.name || usuario.email}
-          onElegir={elegirRol}
-          onCerrarSesion={solicitarCerrarSesion}
-        />
+        <>
+          <SelectorRol
+            roles={roles}
+            nombre={usuario.name || usuario.email}
+            onElegir={elegirRol}
+            onCerrarSesion={solicitarCerrarSesion}
+          />
+          {modalCierreConPendientes}
+        </>
       );
     }
     return (
@@ -227,35 +351,7 @@ export function App({
           onCerrarSesion={solicitarCerrarSesion}
           onReautenticar={ejecutarCerrarSesion}
         />
-        {confirmarCierreConPendientes && (
-          <Modal
-            title="Planilla pendiente de recepción"
-            tone="warning"
-            initialFocusRef={cancelarCierreRef}
-            onClose={() => setConfirmarCierreConPendientes(false)}
-            footer={(
-              <>
-                <Button
-                  ref={cancelarCierreRef}
-                  variant="secondary"
-                  onClick={() => setConfirmarCierreConPendientes(false)}
-                >
-                  Cancelar
-                </Button>
-                <Button variant="error" onClick={ejecutarCerrarSesion}>
-                  Cerrar sesión igualmente
-                </Button>
-              </>
-            )}
-          >
-            <p>
-              Tenés una o más planillas confirmadas localmente que todavía no recibieron confirmación oficial del servidor.
-            </p>
-            <p>
-              Los votos guardados en este dispositivo no se borrarán al salir, pero necesitarás volver a iniciar sesión para enviarlos.
-            </p>
-          </Modal>
-        )}
+        {modalCierreConPendientes}
       </Pantalla>
     );
   }
