@@ -1,6 +1,6 @@
 import "../../test/bloqueos-comisario.js";
 import { beforeEach, expect, test, vi } from "vitest";
-import { abrirJornada, historial, recuperarAcceso, limpiarSnapshotsSincronizados } from "./jornada-local.js";
+import { abrirJornada, historial, recuperarAcceso, limpiarSnapshotsSincronizados, tienePendientesComisario } from "./jornada-local.js";
 
 const acceso = { usuarioId: "ana", edicionId: "e", nocheId: "n" };
 const ok = cuerpo => ({ ok: true, status: 200, cuerpo });
@@ -201,6 +201,18 @@ test("un remontaje espera la liberación local sin ignorar otra pestaña", async
     actual?.cerrar();
     vi.unstubAllGlobals();
   }
+});
+
+test("distingue pendientes de almacenamiento inaccesible", () => {
+  localStorage.setItem(`comisario:v1:${JSON.stringify(["ana", "e", "n"])}`,
+    JSON.stringify({ usuarioId: "ana", cola: [{ registro: incidente() }] }));
+  expect(tienePendientesComisario("ana")).toBe("PENDIENTES");
+  const longitud = vi.spyOn(Storage.prototype, "length", "get").mockImplementation(() => {
+    throw Error("denegado");
+  });
+  try {
+    expect(tienePendientesComisario("ana")).toBe("NO_VERIFICABLE");
+  } finally { longitud.mockRestore(); }
 });
 
 test.each([["sesión expirada", null], ["cambio de cuenta", { user: { id: "bea" } }]])(

@@ -31,7 +31,7 @@ export async function limpiarSnapshotsSincronizados(usuarioId) {
 }
 
 export function tienePendientesComisario(usuarioId) {
-  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return false;
+  if (typeof usuarioId !== "string" || !usuarioId || typeof localStorage === "undefined") return "NO_VERIFICABLE";
   try {
     const prefijo = "comisario:v1:";
     for (let i = 0; i < localStorage.length; i += 1) {
@@ -41,15 +41,16 @@ export function tienePendientesComisario(usuarioId) {
       try {
         copia = JSON.parse(localStorage.getItem(k));
       } catch {
+        if (k.startsWith(`comisario:v1:${JSON.stringify(usuarioId)},`)) return "NO_VERIFICABLE";
         continue;
       }
       if (copia?.usuarioId === usuarioId && Array.isArray(copia?.cola) && copia.cola.length > 0) {
-        return true;
+        return "PENDIENTES";
       }
     }
-    return false;
+    return "SIN_PENDIENTES";
   } catch {
-    return false;
+    return "NO_VERIFICABLE";
   }
 }
 

@@ -164,8 +164,8 @@ describe("planilla-local (IndexedDB)", () => {
       operationId: "op-1",
       puntajes: { f1: 5 },
     }));
-    expect(await tienePlanillasPendientes("j1")).toBe(true);
-    expect(await tienePlanillasPendientes("j2")).toBe(false);
+    expect(await tienePlanillasPendientes("j1")).toBe("PENDIENTES");
+    expect(await tienePlanillasPendientes("j2")).toBe("SIN_PENDIENTES");
 
     // Poblar caché de lectura para j1 y j2 directamente y limpiar solo j1.
     const cacheDb = await new Promise((resolve) => {
@@ -181,6 +181,26 @@ describe("planilla-local (IndexedDB)", () => {
     expect(restantes.has(JSON.stringify(["j1", "__cache_contextos__"]))).toBe(false);
     expect(restantes.has(JSON.stringify(["j2", "__cache_contextos__"]))).toBe(true);
     // La planilla pendiente de j1 sigue intacta.
-    expect(await tienePlanillasPendientes("j1")).toBe(true);
+    expect(await tienePlanillasPendientes("j1")).toBe("PENDIENTES");
+  });
+
+  test("distingue la ausencia de pendientes de un almacenamiento que no puede verificarse", async () => {
+    const original = globalThis.indexedDB;
+    try {
+      delete globalThis.indexedDB;
+      expect(await tienePlanillasPendientes("j1")).toBe("NO_VERIFICABLE");
+    } finally {
+      globalThis.indexedDB = original;
+    }
+  });
+
+  test("un error al abrir IndexedDB no se interpreta como ausencia de pendientes", async () => {
+    const original = globalThis.indexedDB;
+    try {
+      globalThis.indexedDB = { open: () => { throw Error("denegado"); } };
+      expect(await tienePlanillasPendientes("j1")).toBe("NO_VERIFICABLE");
+    } finally {
+      globalThis.indexedDB = original;
+    }
   });
 });

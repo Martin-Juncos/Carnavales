@@ -49,6 +49,25 @@ test("cierre de sesión de jurado con planillas pendientes exige confirmación e
   expect(cerrarSesion).toHaveBeenCalledTimes(1);
 });
 
+test("no cierra silenciosamente sesión de Jurado si no puede verificar pendientes locales", async () => {
+  const cerrarSesion = vi.fn().mockResolvedValue({ ok: true });
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["JURADO"] } }),
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [] } }),
+    cerrarSesion,
+  };
+  render(<App api={api} verificarPlanillasPendientes={async () => "NO_VERIFICABLE"} />);
+  await screen.findByText(/No tenés asignaciones activas/);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+  const dialogo = await screen.findByRole("dialog", { name: /No se pudo verificar el almacenamiento/i });
+  expect(within(dialogo).getByText(/No se pudo comprobar si hay planillas o registros pendientes/i)).toBeVisible();
+  expect(cerrarSesion).not.toHaveBeenCalled();
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+  expect(cerrarSesion).not.toHaveBeenCalled();
+});
+
 test("si obtenerSesion falla por red mantiene la pantalla de acceso sin autologuin offline", async () => {
   const apiOffline = {
     obtenerSesion: async () => { throw new TypeError("Offline"); },

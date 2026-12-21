@@ -220,22 +220,31 @@ export function App({
     );
     let pendientesJurado = false;
     let pendientesComisario = false;
+    let noVerificable = false;
 
     if (revisarJurado) {
       try {
-        pendientesJurado = Boolean(await verificarPlanillasPendientes(idActivo));
+        const resultado = await verificarPlanillasPendientes(idActivo);
+        pendientesJurado = resultado === true || resultado === "PENDIENTES";
+        noVerificable ||= resultado === "NO_VERIFICABLE";
       } catch {
-        // Si falla la inspección local, continúa el cierre normal.
+        noVerificable = true;
       }
     }
     if (revisarComisario) {
       try {
-        pendientesComisario = tienePendientesComisario(idActivo);
+        const resultado = tienePendientesComisario(idActivo);
+        pendientesComisario = resultado === "PENDIENTES";
+        noVerificable ||= resultado === "NO_VERIFICABLE";
       } catch {
-        // Si falla la inspección local, continúa el cierre normal.
+        noVerificable = true;
       }
     }
 
+    if (noVerificable) {
+      setConfirmarCierreConPendientes("no-verificable");
+      return;
+    }
     if (pendientesJurado && pendientesComisario) {
       setConfirmarCierreConPendientes("ambos");
       return;
@@ -258,6 +267,8 @@ export function App({
           ? "Registros pendientes de envío"
           : confirmarCierreConPendientes === "ambos"
             ? "Datos locales pendientes de envío"
+            : confirmarCierreConPendientes === "no-verificable"
+              ? "No se pudo verificar el almacenamiento"
             : "Planilla pendiente de recepción"
       }
       tone="warning"
@@ -286,6 +297,11 @@ export function App({
       {(confirmarCierreConPendientes === "comisario" || confirmarCierreConPendientes === "ambos") && (
         <p>
           Tenés marcas o controles del Comisario pendientes de sincronizar con el servidor.
+        </p>
+      )}
+      {confirmarCierreConPendientes === "no-verificable" && (
+        <p>
+          No se pudo comprobar si hay planillas o registros pendientes. Puede haber datos guardados que todavía no llegaron al servidor. Cancelá y volvé a intentarlo cuando el almacenamiento local esté disponible. Si elegís cerrar sesión igualmente, los datos locales no se borrarán.
         </p>
       )}
       <p>

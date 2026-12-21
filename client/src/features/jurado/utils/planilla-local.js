@@ -238,7 +238,7 @@ export function olvidarAccesoJurado() {
 }
 
 export async function tienePlanillasPendientes(juradoId) {
-  if (!juradoId || typeof indexedDB === "undefined") return false;
+  if (!juradoId || typeof indexedDB === "undefined") return "NO_VERIFICABLE";
   let base;
   try {
     base = await abrirBase();
@@ -248,7 +248,7 @@ export async function tienePlanillasPendientes(juradoId) {
       solicitud.onsuccess = () => {
         const cursor = solicitud.result;
         if (!cursor) {
-          resolve(false);
+              resolve("SIN_PENDIENTES");
           return;
         }
         const { key, value } = cursor;
@@ -260,16 +260,16 @@ export async function tienePlanillasPendientes(juradoId) {
           && !key[1].startsWith("__")
           && (value?.estado === "pendiente" || value?.estado === "traspaso_pendiente")
         ) {
-          resolve(true);
+          resolve("PENDIENTES");
           return;
         }
         cursor.continue();
       };
-      solicitud.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
+      solicitud.onerror = () => resolve("NO_VERIFICABLE");
+      tx.onabort = () => resolve("NO_VERIFICABLE");
     });
   } catch {
-    return false;
+    return "NO_VERIFICABLE";
   } finally {
     base?.close();
   }
