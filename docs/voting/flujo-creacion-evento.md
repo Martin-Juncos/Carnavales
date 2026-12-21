@@ -1,6 +1,11 @@
 # Flujo de creación de un evento
 
-**Estado:** propuesta para revisión. No autoriza implementación por sí sola. El
+**Estado:** propuesta histórica para revisión. La implementación vigente en
+`client/` agrupa este flujo en un asistente no lineal de 4 etapas
+(**Noches y especialidades**, **Categorías y rubros**, **Comparsas y
+participantes**, **Planilla y apertura**), documentado en
+[`docs/user-guide.md`](../user-guide.md) y
+[`configuracion-api.md`](configuracion-api.md). El
 19/11/2026 se aprobaron las decisiones que la corrigen: jerarquía de ítems con
 suma de subítems (D25), evaluabilidad por rubro (D7), escala `1–5` con `0`
 separado, `fila_planilla` como unidad evaluable, `ESCRIBANO` como único actor de
@@ -41,7 +46,8 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 | Campo | Regla |
 |---|---|
 | Nombre | Obligatorio |
-| Año | Obligatorio, único (A9) |
+| Año | Obligatorio; entero positivo. Desde la migración `0056` ya no es único por edición (se admiten múltiples ediciones en el mismo año). |
+| Noches puntuables | Para 2027+, entre 1 y 3 (por defecto 3); las primeras N noches competitivas por orden puntúan. Las posteriores se conservan sin puntuar y una suspendida no promueve otra. |
 | Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`docs/tasks/crear-edicion/spec.md`); se trata como propuesta diferida. |
 
 - **Propuesta diferida (no implementada):** copiar crearía la **versión 1 en borrador** con especialidades, rubros, escalas, reglas y premios de la edición elegida. No copiaría comparsas ni participantes (A3: son propios de cada edición).
@@ -49,9 +55,9 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 
 ### Paso 1 — Noches
 
-Lista editable de noches con: orden, nombre, fecha, tipo (`COMPETENCIA` / `PREMIACION`) y «cuenta para el puntaje».
+Lista editable de noches con: orden, nombre, fecha y tipo (`COMPETENCIA` / `PREMIACION`). Para 2027+, la cantidad configurada al crear la edición determina cuáles noches competitivas puntúan.
 
-- **Ayuda:** al cargar 4 noches de competencia, el sistema sugiere marcar las 3 primeras como puntuables (D13) y lo muestra como advertencia si no coincide.
+- **Ayuda:** las primeras N noches competitivas por orden puntúan; una jornada suspendida no promueve automáticamente otra.
 - **Validación:** orden único; al menos una noche de competencia.
 
 ### Paso 2 — Reglamento (versión en borrador)

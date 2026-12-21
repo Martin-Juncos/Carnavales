@@ -16,6 +16,9 @@ acepta un identificador de jurado ni un rol enviado por el cliente.
 | `GET` | `/api/jurado/reglamento/:edicionId` | `200` con el reglamento publicado/congelado en solo lectura. |
 | `POST` | `/api/jurado/reportes-problema` | `201` al registrar un reporte operativo del jurado (límite `10/min` por usuario). |
 | `GET` | `/api/jurado/planillas/:asignacionId` | `200` con la estructura de la planilla esperada. |
+| `POST` | `/api/jurado/planillas/:asignacionId/abrir-edicion` | `200` habilitando edición/recepción en el dispositivo autorizado (asignaciones con suplencia). |
+| `POST` | `/api/jurado/planillas/:asignacionId/borrador-traspaso` | `201` (o `200` en reenvío equivalente) al congelar el borrador de relevo. |
+| `POST` | `/api/jurado/planillas/:asignacionId/confirmar-traspaso` | `200` al confirmar el acuse del borrador congelado desde el mismo dispositivo. |
 | `PUT` | `/api/jurado/planillas/:asignacionId/avance` | `200` con el avance parcial de filas resueltas (sin puntajes, `D15`). |
 | `POST` | `/api/jurado/planillas` | `201` al recibir una planilla; `200` con el mismo acuse al repetir el envío. |
 
@@ -43,6 +46,13 @@ Un acuse no prueba que el contenido de una operación local pendiente coincida.
 Si coincide el `operationId`, la PWA verifica el envío mediante el POST
 idempotente original, incluso con `recepcionHabilitada: false`. Si difiere,
 muestra «Conflicto de recepción», conserva la copia bloqueada y no la envía.
+
+La lista operativa del Jurado conserva visibles las noches `OPEN` aunque su
+fecha sea anterior. Un acuse oficial no se presenta como pendiente; una noche
+pasada `CLOSED` se oculta si no tiene una operación local pendiente. Una
+confirmación local pendiente se muestra con acceso a recuperación, pero su
+visibilidad no autoriza recepción fuera de término ni edición de una planilla
+confirmada. La API sigue siendo la autoridad para aceptar o rechazar el envío.
 
 ```json
 {
@@ -248,7 +258,28 @@ Requiere sesión `JURADO` con asignación activa en esa edición. Responde `200`
 
 ## `POST /api/jurado/reportes-problema`
 
-Requiere sesión `JURADO`, cuerpo JSON de hasta `16 KB` con una descripción válida
-y está limitado a `10` peticiones por minuto por usuario (en PostgreSQL). Asocia el
-reporte al jurado de la sesión, deriva `edicion_id` en el servidor y devuelve `201`
-con el reporte registrado (inmutable; se elimina únicamente con la edición completa).
+Requiere sesión `JURADO`, cuerpo JSON de hasta `16 KB` con
+`{ descripcion, nocheId? }` (`descripcion` de `1` a `2000` caracteres; `nocheId`
+opcional, debe ser UUID con asignación activa del jurado) y está limitado a `10`
+peticiones por minuto por usuario (en PostgreSQL). Asocia el reporte al jurado
+de la sesión, deriva `edicion_id` en el servidor y devuelve
+`201 { id, recibidoEn }` (inmutable; se elimina únicamente con la edición
+completa). Errores: `400 descripcion_invalida`, `404 noche_inexistente` o
+`404 noche_no_disponible`.
+
+## Recuperación de sesión y cierre seguro en la PWA
+
+- Si la consulta de roles falla por red o `5xx` teniendo sesión autenticada, el
+  cliente recupera el acceso local únicamente cuando el registro guardado
+  pertenece a la misma cuenta; nunca recupera ni mantiene el acceso ante `401`
+  o `403`.
+- Ante un `401` al listar contextos, cargar una planilla o abrir edición, la
+  PWA ofrece volver a iniciar sesión sin presentar la caché como autorizada y
+  conserva intactos los borradores y confirmaciones locales pendientes. Al
+  reconectar revalida que la sesión siga siendo la misma cuenta; si cambió,
+  oculta los contextos y bloquea el reintento desde esa sesión.
+- El cierre voluntario verifica operaciones pendientes en modo triestado
+  (`PENDIENTES`, `SIN_PENDIENTES`, `NO_VERIFICABLE`) —pidiendo confirmación
+  cuando hay pendientes o no puede verificarse el almacenamiento—, evita
+  solicitudes duplicadas y espera la limpieza de `carnavales-cache-offline`
+  antes de revocar la sesión, sin borrar planillas locales pendientes.

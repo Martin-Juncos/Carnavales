@@ -57,6 +57,6 @@ exponen conteos de filas resueltas, estados operativos y metadatos de custodia.
 La pestaña **Custodia** permite además al `ESCRIBANO` emitir, listar,
 descargar, verificar por SHA-256 e imprimir en lote las actas individuales en
 PDF de las planillas `RECIBIDA` (excepción acotada a `D15`, migración `0039`).
-Para 2027 solo desde `CLOSED` de esa jornada (`0047`). Comprobar la
+Para ediciones `anio >= 2027` solo desde `CLOSED` de esa jornada (`0047` y `0059`). Comprobar la
 huella de la planilla recibida no requiere acceder al PDF.
 Consultar el contrato completo en [actas-jornada-api.md](actas-jornada-api.md).

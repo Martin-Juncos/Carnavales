@@ -35,7 +35,10 @@ una responsabilidad concreta, no para completar un árbol de carpetas.
 Los archivos JavaScript usan kebab-case e imports relativos explícitos.
 Las carpetas transversales `http/`, `infra/` y `shared/` no importan
 módulos de negocio. Esta regla evita que una utilidad general termine dependiendo
-de una funcionalidad específica.
+de una funcionalidad específica. `ErrorConfiguracion` hereda de `ErrorDominio`
+(con soporte para `detalles`) y la traducción de códigos de error a estados HTTP
+se centraliza únicamente en `src/http/manejo-errores.js`, sin tablas locales
+duplicadas por router (protegido por `test/http/manejo-errores.test.js`).
 
 ## Consistencia y pruebas
 
@@ -73,7 +76,8 @@ Variables principales:
 - `TRUST_PROXY`: proxies confiables delante de la API; no lo habilites sin
   conocer la topología del despliegue.
 - `DISABLE_RATE_LIMIT`: poner en `"true"` únicamente en pruebas/entornos locales
-  si se necesita desactivar el rate limiting (activo por defecto).
+  (fuera de `NODE_ENV=production`) si se necesita desactivar el rate limiting; en
+  producción permanece siempre activo (`src/index.js`).
 
 Con `EMAIL_PROVIDER=console`, los códigos y enlaces se escriben en la terminal;
 usa esta opción solo en desarrollo y pruebas.
@@ -145,6 +149,8 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0057` | Orden de desfile por comparsa (`orden_desfile_comparsa`), propagado a jornadas en `DRAFT`. |
 | `0058` | Endurecimiento P0 de integridad y auditoría (eliminación/protecciones de evidencia y reglas de cálculo infantil). |
 | `0059` | Endurecimiento P1: generalización `anio >= 2027`, auditoría de descargas de Comisario, bloqueo de marcas/controles sin comisario o en noche cerrada, `AMPLIACION` no vacía e índices parciales de `limite_envio_otp`. |
+| `0060` | Cantidad configurable de noches puntuables por edición (`edicion.noches_puntuables`, `1`–`3`, defecto `3` en `anio >= 2027`); selecciona las primeras N noches `COMPETENCIA` por `(orden, id)` también en el cierre total sin promover otras si una se suspende. |
+| `0061` | Flag explícito `categoria_rubro.es_infantil` (backfill seguro solo en borradores no retirados sin rubros incompatibles) y triggers que bloquean `suma_a_comparsa = true` o `FIJO_GENERAL` en raíces infantiles, subrubros/descendientes y cambios de categoría o flag. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

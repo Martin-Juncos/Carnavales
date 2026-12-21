@@ -2,7 +2,7 @@
 
 Todas las rutas devuelven `Cache-Control: no-store`. Ningún endpoint devuelve
 puntajes ni permite calcular antes del cierre total (`409 edicion_no_cerrada`).
-En 2027, después de cerrar se requiere además la apertura del escrutinio
+En ediciones `anio >= 2027` (migraciones `0047` y `0059`), después de cerrar se requiere además la apertura del escrutinio
 (`409 escrutinio_no_abierto`, [D15](decision-questions.md)). Esta condición
 alcanza notas, snapshots anteriores, cálculos, empates, publicación y actas
 de resultados. El rol `JURADO` recibe siempre `403 sin_permiso`.
@@ -12,7 +12,7 @@ de resultados. El rol `JURADO` recibe siempre `403 sin_permiso`.
 Todas exigen sesión activa con rol `ESCRIBANO` (`401`/`403`) y cuerpo JSON con
 `confirmar: true` (`400 confirmacion_requerida` si falta).
 
-### Abrir el escrutinio de 2027 (`0047`)
+### Abrir el escrutinio (`anio >= 2027`, `0047` y `0059`)
 
 `POST /api/escribano/ediciones/:edicionId/escrutinio` con `{ "confirmar": true }`.
 
@@ -29,15 +29,18 @@ Todas exigen sesión activa con rol `ESCRIBANO` (`401`/`403`) y cuerpo JSON con
 `POST /api/escribano/ediciones/:edicionId/resultados/calcular`
 
 Parámetros opcionales: `{ maxCarrosComparsa?: 1..20, categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
-El límite histórico predeterminado es 2. Para 2027 se valida el rango de entrada
+El límite histórico predeterminado es 2. Para ediciones `anio >= 2027` se valida el rango de entrada
 y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
-- El servidor exige una sola versión `CONGELADA`. Para la edición de año
-  2027 usa `GOYA_2027_V1`; las demás conservan `GOYA_2026_V1`. El cuerpo
-  no elige el algoritmo. Se consideran noches `COMPETENCIA` con
-  `cuenta_para_puntaje = true` y `estado = 'CLOSED'` (excluyendo jornadas
-  `SUSPENDED`), sus planillas oficiales de la versión congelada y las
-  penalizaciones `ACTIVA` de esas noches. Admite `EXCESO_SHOW_BATERIA` tanto
+- El servidor exige una sola versión `CONGELADA`. Para ediciones `anio >= 2027`
+  usa `GOYA_2027_V1`; las demás conservan `GOYA_2026_V1`. El cuerpo no elige el
+  algoritmo. En 2027+, la edición guarda `nochesPuntuables` (1–3, valor
+  predeterminado 3 al crearla): se eligen las primeras N noches `COMPETENCIA`
+  por orden antes de comprobar el estado. Solo las elegidas que están `CLOSED`
+  aportan planillas y penalizaciones; si una elegida está `SUSPENDED`, se
+  excluye y no se promueve una posterior. Las noches competitivas posteriores
+  se conservan, pero no puntúan. Antes de 2027 se mantiene el filtro legado
+  `cuenta_para_puntaje = true` y `estado = 'CLOSED'`. Admite `EXCESO_SHOW_BATERIA` tanto
   sobre rubros evaluables como sobre rubros padre con sub-rubros evaluables.
 - Crea un nuevo snapshot inmutable (`numero` incremental) con `hashEntradas`
   SHA-256, tablas `resultado_comparsa`, `resultado_rubro_sujeto` y los empates
@@ -47,17 +50,21 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 - Responde `201` con el snapshot completo; `409 edicion_no_cerrada`,
   `409 resultado_ya_publicado`, `409 edicion_retirada` o `409 sin_datos_calculo`.
 
-### Cálculo 2027 (`0045`–`0046`)
+### Cálculo `anio >= 2027` (`GOYA_2027_V1`, `0045`–`0046`, `0059`–`0061`)
 
 - Se cotejan las filas evaluables de cada obligación de la instantánea con
   la recepción oficial de la asignación efectiva, incluido el relevo. Se
-  requieren de una a tres noches válidas. Cada fila puntuable observada debe
+  requieren de una a tres noches válidas entre las primeras N noches competitivas
+  configuradas. Cada fila puntuable observada debe
   estar en todas ellas. Un cero explícito cuenta. Una fila faltante, duplicada
   o inconsistente o una versión sin clasificar bloquea con `409 filas_incompletas`.
 - Por raíz, sujeto y noche se suman especialidades e hijos. El fijo general
   acumula noches; el individual y el aleatorio promedian por noches válidas.
   Los hijos no producen puestos ni aportes separados. Los fijos individuales
-  pueden ser premios propios sin aportar al total general de comparsa.
+  pueden ser premios propios sin aportar al total general de comparsa (`0055`).
+  En categorías infantiles (`categoria_rubro.es_infantil = true`, migración `0061`),
+  ningún rubro raíz, subrubro ni `reinaInfantil` aporta al puntaje general de
+  comparsa (`sumaAComparsa: false`) ni puede usar modalidad `FIJO_GENERAL`.
   `reinaInfantil` conserva la serie de cada traje y elige el mayor promedio de
   la misma niña para el premio; no aporta al puntaje general de comparsa.
 - [D24](decision-questions.md): cada `CARRO` conserva su puesto y desglose.
@@ -68,6 +75,11 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 - `409 seleccion_pendiente`: las estructuras con aporte requieren una raíz
   `FIJO_GENERAL` por tipo y subrubros del mismo tipo. Solo `CARRO` admite
   varios sujetos de la misma comparsa en un fijo. No se crea un snapshot parcial.
+  Las precondiciones estructurales estáticas de `CARRO`, `CARROZA_REINA`,
+  modalidades y categorías infantiles están compartidas en
+  `api/src/modules/resultados/precondiciones-calculo.js` y también bloquean en
+  publicación y apertura de noche, manteniéndose la validación defensiva final
+  en `resultados.engine.js`.
 - Los descuentos se aplican sobre puntajes consolidados. La clasificación y
   los empates usan unidades enteras de escala `100 × noches válidas`. Solo
   se redondea la presentación a dos decimales (mitades hacia arriba).
@@ -99,7 +111,7 @@ Cuerpo JSON: `{ ganadorId, motivoResolucion, referenciaActa, confirmar: true }`.
 
 - Bloquea si existen empates pendientes (`409 empates_pendientes`) o si la
   edición ya tiene otro snapshot publicado (`409 resultado_ya_publicado`).
-- Para publicar por primera vez en 2027 exige `GOYA_2027_V1` (`409 calculo_desactualizado`).
+- Para publicar por primera vez en ediciones `anio >= 2027` exige `GOYA_2027_V1` (`409 calculo_desactualizado`).
 - Transiciona `CALCULADO → PUBLICADO`, audita `resultado_publicado` en la misma
   transacción y responde `200` (idempotente sobre el mismo snapshot).
 

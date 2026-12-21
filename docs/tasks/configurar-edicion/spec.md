@@ -84,7 +84,7 @@ La documentación funcional del flujo de creación es una propuesta y el diseño
 
 - Confirmar cuál reglamento y edición son la fuente normativa de 2027; los documentos disponibles no coinciden en el año y uno es provisional.
 - Confirmar las especialidades 2027 y su relación con las juradurías del modelo de planilla.
-- Confirmar tipos de noche, calendario y cantidad exacta de noches; para 2027 se indicó que se puntúan las tres primeras noches oficiales, pero el calendario exacto sigue pendiente.
+- Para 2027+, la cantidad se configura al crear cada edición (de 1 a 3, por defecto 3); puntúan las primeras N noches `COMPETENCIA` por orden. Las posteriores se conservan sin puntuar y una noche suspendida no promueve otra.
 - Confirmar el catálogo de tipos de rubro y las fórmulas del resultado general, incluida la decisión D24. Esto bloquea las reglas de cálculo y el catálogo relacionado.
 - Definir el formato de importación y quién valida sus datos antes de publicarlos.
 - Definir el tratamiento de pasadas repetidas cuando afecten la puntuación individual.

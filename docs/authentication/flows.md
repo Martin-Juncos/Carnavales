@@ -24,7 +24,7 @@ marcas, conteos e incidentes dentro de ese contexto.
 
 ## Gestión administrativa de usuarios y roles
 
-Las rutas administrativas requieren una sesión autenticada cuyo usuario tenga asignado el rol `ADMINISTRADOR` en ese momento. La implementación no impide que un administrador posterior cambie sus propios roles o elimine su propia cuenta. Solo la asignación inicial y la cuenta del primer administrador están protegidas por la base de datos. Esto difiere de la regla deseada en el diseño y debe resolverse antes de exponer la administración en producción.
+Las rutas administrativas requieren una sesión autenticada cuyo usuario tenga asignado el rol `ADMINISTRADOR` en ese momento. La API impide que un administrador se retire su propio rol `ADMINISTRADOR` (`409 auto_retiro_no_permitido`) o elimine su propia cuenta (`409 auto_eliminacion_no_permitida`). Además, PostgreSQL protege al primer administrador (`usuario_protegido`) y el borrado físico de cuentas con historial (`usuario_con_historial`: asignaciones, auditoría, ediciones o versiones de reglamento) queda bloqueado.
 
 ### Consulta de usuarios e invitaciones
 
@@ -105,14 +105,14 @@ La configuración actual implementa la sesión única al completar el OTP en `ho
 
 ### Envío del OTP y aviso de fallo
 
-Better Auth ejecuta el callback `sendOTP` y, si falla, registra el error y aun así responde éxito. Para cumplir la política del proyecto, la API expone una ruta propia de envío que:
+Better Auth ejecuta el callback `sendOTP` y, si falla, registra el error y aun así responde éxito. Para cumplir la política del proyecto, la configuración en `api/src/modules/auth/auth.js` integra `hooks.before`, `sendOTP` y `hooks.after` junto con `AsyncLocalStorage` (`api/src/http/contexto-peticion.js`):
 
-1. aplica la espera de 30 segundos y el límite por IP antes de llamar al plugin;
-2. genera un identificador de solicitud, lo pasa al callback `sendOTP` y espera el resultado real del envío;
-3. guarda ese resultado en un almacén temporal en memoria, con clave por solicitud y vencimiento corto, y lo elimina al responder;
-4. si el envío falló, responde un error genérico; la solicitud ya consumió ambos límites y la persona puede reintentar cuando corresponda.
+1. `hooks.before` valida el desafío de segundo factor, aplica la espera de 30 segundos por cuenta y el límite por IP en PostgreSQL antes de llamar al envío; además bloquea `trustDevice` y los endpoints de TOTP, códigos de respaldo y `/update-user`.
+2. Si el proveedor de correo falla, `sendOTP` marca `entregaFallida = true` en el contexto de la petición actual.
+3. `hooks.after` detecta `entregaFallida` y responde `503 ENTREGA_OTP_FALLIDA` con un mensaje genérico; la solicitud ya consumió ambos límites y la persona puede reintentar cuando corresponda.
+4. Si el envío tiene éxito, `hooks.after` registra `otp_enviado` en `auditoria`.
 
-El código y su fila en `verificacion` los sigue generando Better Auth; el envoltorio no replica esa lógica. Si el despliegue usa varias instancias, el almacén temporal del resultado debe ser compartido o el envío debe resolverse en la misma instancia que atiende la solicitud. Además, los contadores de límites por cuenta e IP también deben compartirse de forma atómica; contadores separados por instancia permitirían superar los límites configurados.
+El código y su fila en `verificacion` los sigue generando Better Auth. Los contadores de límites por cuenta e IP y el almacenamiento de rate limiting de Better Auth se comparten en PostgreSQL (`limite_envio_otp`).
 
 ### Flujo de recuperación de contraseña
 

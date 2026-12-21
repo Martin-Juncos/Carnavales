@@ -10,6 +10,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
   [auditoría](reglamento-2027/auditoria-proyecto-2027.md) contrasta el tramo aprobado
   con `24b349a`. Desde «Procedimiento para la puntuación del jurado» sigue en borrador.
   [Plan P0: cálculo y secreto del voto](reglamento-2027/plan-p0.md): modalidades, motor y apertura del escrutinio (`0045`–`0047`); [ensayo con carros](reglamento-2027/ensayo-2027.md). Aclarado que ningún rubro infantil aporta al total de comparsa (`R12`). Pendientes otros fijos con varios sujetos y ensayo físico de custodia.
+- [Auditoría integral 2026 · Plan P3](auditoria-integral-2026/plan-p3.md): P3-A..P3-H y P4 ([verificacion-p4.md](auditoria-integral-2026/verificacion-p4.md)) completados en `fix/auditoria-integral-2026` (P3-B..P4 sin commit local aún): integridad offline del Comisario, noches puntuables configurables (`0060`), precondiciones compartidas, recuperación y reautenticación del Jurado, actualización manual de la PWA, flag `categoria_rubro.es_infantil` (`0061`), mejoras de paneles/lint 0/0, errores HTTP unificados, contratos actualizados y verificación de seguridad/PostgreSQL. Quedan pendientes la regla reglamentaria B2 (participación parcial entre noches) y el ensayo físico P5.
 - [Decisiones funcionales](../voting/decision-questions.md): fuente de verdad para
   reglas abiertas y confirmadas.
 - La creación de una edición conserva un pendiente de verificación de extremo

@@ -30,22 +30,24 @@ interna de un cambio de comportamiento.
 
 ## Alcance documentado
 
-El sistema implementa configuración, autenticación (`0042`), votación con guardado local y PWA offline,
+El sistema implementa configuración, autenticación (`0042`), votación con guardado local y PWA offline
+(con actualización manual controlada, retención de caché entre pestañas y respaldo `5xx`),
 recepción oficial, suplencias, cierres, penalizaciones, cálculo de resultados,
 resolución manual de empates, publicación, actas individuales por jornada para
-  firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
-  Para 2027 en adelante (`anio >= 2027`), `0045`–`0047` y `0059` incorporan modalidades y promedios, custodia de
-  PDF desde el cierre de cada jornada y [apertura expresa del escrutinio](voting/resultados-api.md).
-  Las migraciones `0048`–`0058` añaden el rol `COMISARIO` (designaciones, marcas, controles, documentos PDF e
-  informes en cierre), reportes de problema del jurado, endurecimiento de auditoría en BD, rubros individuales/infantiles
-  sin aporte a la comparsa, múltiples ediciones por año y orden de desfile por comparsa.
+firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
+Para 2027 en adelante (`anio >= 2027`), `0045`–`0047` y `0059`–`0061` incorporan modalidades y promedios, custodia de
+PDF desde el cierre de cada jornada, [apertura expresa del escrutinio](voting/resultados-api.md),
+cantidad configurable de noches puntuables (`1`–`3`, defecto `3`) y flag explícito `categoria_rubro.es_infantil`.
+Las migraciones `0048`–`0058` añaden el rol `COMISARIO` (designaciones, marcas, controles, documentos PDF e
+informes en cierre, con cola offline protegida entre pestañas), reportes de problema del jurado, endurecimiento de auditoría en BD, rubros individuales/infantiles
+sin aporte a la comparsa, múltiples ediciones por año y orden de desfile por comparsa.
 La emisión de actas no incluye firma digital ni certificación legal. Las
 definiciones reglamentarias aún abiertas se mantienen en su registro: no quedan
 resueltas por aparecer una implementación.
 
 ## Vigente: cómo usar y mantener el sistema
 
-- [Guía de uso](user-guide.md): acceso y operación para Administración, Jurado y Escribano. Empieza aquí.
+- [Guía de uso](user-guide.md): acceso y operación para Administración, Jurado, Comisario y Escribano. Empieza aquí.
 - [Autenticación y cuentas](authentication/README.md): estado, contratos y esquema.
 - **API de votación:** [configuración y apertura](voting/configuracion-api.md),
   [asignaciones y suplencias](voting/asignaciones-api.md),

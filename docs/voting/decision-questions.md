@@ -124,7 +124,7 @@ artículo, o compartir el archivo.
 |---|---|---|
 | D1 | Usar como base provisional el PDF proporcionado; su nombre de archivo dice 2025, pero el título impreso en el documento dice «Reglamento del Carnaval de Ciudad de Goya 2026». El 2026-11-24 se aprobó adoptarlo junto con las reglas ya confirmadas (`D22`, `D24`, `D13`, `D14`) como motor de cálculo v1, dejando los parámetros configurables por versión de reglamento hasta contar con el texto definitivo 2027. | Base v1 aprobada (2026-11-24); texto oficial 2027 pendiente |
 | D2 | Las reglas serán iguales para todas las noches y comparsas; no se prevén variantes. | Respondida, pendiente de contrastar con el reglamento |
-| D3 | Habrá varias noches con la misma configuración. La base prevé cuatro noches de participación; se puntúan las tres primeras noches oficiales. | Respondida; falta confirmar calendario y cantidad exacta para 2027 |
+| D3 | Habrá varias noches con la misma configuración. La base prevé cuatro noches de participación; se puntúan las primeras N noches oficiales. El 2026-12-21 se aprobó configurar N al crear cada edición 2027+, entre 1 y 3, por defecto 3; las posteriores se conservan sin puntuar y una suspendida no promueve otra. | Resuelta para el sistema (2026-12-21); el administrador configura N para cada edición |
 | D4 | Una planilla por jurado, especialidad y noche. | Respondida |
 | D5 | Al abrir se congelan rubros y escalas y no se permiten cambios al reglamento. Los demás cambios no pueden alterar planillas confirmadas; faltan restricciones por tipo y excepciones auditables. | Parcial |
 | D6 | Un mismo participante puede tener varias pasadas en la noche y puntuar en varios rubros distintos (suma en cada uno), pero dentro de un mismo rubro tiene una sola evaluación por jurado y noche (`sujeto × rubro × especialidad`, sin duplicar puntaje por pasada). Consolidación de premios individuales por suma entre jurados y noches puntuables. | Resuelta para v1 (2026-11-24) |
@@ -134,7 +134,7 @@ artículo, o compartir el archivo.
 | D10 | El Jurado confirma su planilla y el Escribano cierra la noche y la votación completa. No se crea el rol `FISCAL`. El 2026-11-24 se aprobaron las condiciones del cierre total: al menos una noche `COMPETENCIA` con `cuenta_para_puntaje = true`, todas esas noches en `CLOSED`, ninguna noche `COMPETENCIA` en `OPEN` (las `PREMIACION` no bloquean), sin cierre por comparsa separado, y transición irreversible que bloquea abrir nuevas noches o recibir votos. | Resuelta (2026-11-24): P5 y P6A implementados |
 | D11 | No se permite cerrar si falta cualquier planilla oficial esperada o si la instantánea de apertura es vacía o no existe. Un relevo registrado satisface la misma obligación, sin reasociar planillas históricas. El 2026-11-24 se confirmó política estricta v1 sin cierre excepcional. | Resuelta para v1 (2026-11-24) |
 | D12 | No se corrigen planillas recibidas ni en forma excepcional en v1; se mantiene la inmutabilidad del voto. | Resuelta para v1 (2026-11-24) |
-| D13 | Para 2027 se cuentan las tres primeras noches oficiales para los puntajes; la participación base comprende cuatro noches. | Respondida; falta confirmar calendario y cantidad exacta |
+| D13 | Para 2027+ se cuentan las primeras N noches `COMPETENCIA` por orden, con N configurable de 1 a 3 al crear la edición y valor predeterminado 3. Una noche puntuable suspendida se excluye sin promover una posterior; las noches posteriores se conservan sin puntuar. | Resuelta (2026-12-21); N se configura por edición |
 | D14 | Se adoptan para 2027 las penalidades del reglamento aportado. El 2026-11-24 se definió el flujo digital v1: solo `ESCRIBANO` registra y anula penalizaciones (con tipo, noche, comparsa, minutos cuando aplica, motivo obligatorio y referencia de acta/autoridad), habilitadas hasta el cierre total y congeladas al cerrar la votación completa; toda anulación es lógica y append-only. | Resuelta para v1 (2026-11-24) |
 | D15 | Nadie puede ver puntajes numéricos antes del cierre total; antes solo se muestran estados. El 2026-11-24 se confirmó que, tras el cierre total, solo `ESCRIBANO` y `ADMINISTRADOR` pueden consultar puntajes detallados y resultados; el `JURADO` no accede a puntajes ajenos ni al escrutinio interno. **Excepción acotada aprobada el 2026-12-09 (`0039`):** mientras la jornada está `OPEN` o `CLOSED`, solo el `ESCRIBANO` puede emitir y descargar el PDF oficial individual de cada planilla ya recibida (con las notas únicamente de esa planilla, huella SHA-256 y bloque de firmas manuscritas, sin exponer puntajes en JSON/DOM ni votos ajenos). | Resuelta para v1 (2026-11-24) + excepción acotada por jornada (`0039`, 2026-12-09) |
 | D16 | Sin desempate automático en v1 (2026-11-24): ante un empate en un puesto/premio clave, el sistema marca el empate y bloquea la publicación hasta que el `ESCRIBANO` registre la resolución oficial manual con motivo y referencia de acta, sin alterar votos ni puntajes. | Resuelta para v1 (2026-11-24) |
@@ -152,7 +152,7 @@ artículo, o compartir el archivo.
 
 | ID | Decisión | Estado |
 |---|---|---|
-| D10 (cierre total) | El `ESCRIBANO` cierra la votación completa cuando existe al menos una noche `COMPETENCIA` con `cuenta_para_puntaje = true`, todas esas noches están en `CLOSED` y ninguna noche `COMPETENCIA` está en `OPEN` (`PREMIACION` no bloquea). Sin cierre de comparsa separado. Transición irreversible: impide abrir nuevas noches o recibir votos. | Aprobada |
+| D10 (cierre total) | El `ESCRIBANO` cierra la votación completa cuando existe al menos una noche puntuable `COMPETENCIA` cerrada, todas las puntuables están en `CLOSED` o `SUSPENDED`, y ninguna noche `COMPETENCIA` está en `OPEN` (`PREMIACION` no bloquea). Para 2027+, “puntuable” significa las primeras N noches `COMPETENCIA` por `(orden, id)` según configuración de edición; una suspendida no promueve otra. Para ediciones anteriores se conserva `cuenta_para_puntaje`. Sin cierre por comparsa separado. Transición irreversible: impide abrir nuevas noches o recibir votos. | Aprobada; selección actualizada para 2027+ el 2026-12-21 |
 | D15 (post-cierre) | Tras el cierre total, solo `ESCRIBANO` y `ADMINISTRADOR` consultan puntajes detallados y resultados; el `JURADO` no accede a puntajes ajenos ni al escrutinio interno. | Aprobada |
 | D9/D11/D12/D18 (excepciones) | Política estricta en v1: sin cierre excepcional por planilla faltante, sin corrección digital de votos y sin carga de contingencia; las incidencias operativas se resuelven sincronizando o con relevo de suplente antes del cierre de noche. Tras cerrar la noche, cualquier envío tardío se rechaza. | Aprobada |
 | D14 (penalizaciones) | Solo `ESCRIBANO` registra y anula penalizaciones (tipo, noche, comparsa, minutos si aplica, motivo obligatorio y referencia de acta/autoridad). Se permiten hasta el cierre total y quedan congeladas al cerrar la votación completa. Las anulaciones son lógicas y append-only. | Aprobada |
@@ -190,7 +190,9 @@ Hallazgos relevantes para el diseño:
 
 - **Páginas 3 y 9:** compromiso de participación durante cuatro noches; la
   puntuación del concurso se obtiene de las tres primeras noches oficiales. Para
-  2027, el usuario confirmó que cuentan las tres primeras noches.
+  2027+, el usuario aprobó configurar de una a tres noches puntuables al crear
+  cada edición (por defecto tres); puntúan las primeras N noches `COMPETENCIA`
+  por orden y una suspendida no promueve una posterior.
 - **Páginas 6–7:** puntuación individual de 1 a 5; `0` solo cuando el rubro
   puntuable no se presenta. Si un jurado no puntúa un rubro para una o más
   comparsas, se eliminan los puntajes de las demás en ese rubro y queda sin
@@ -245,8 +247,11 @@ identificación de edición.
 aportado, con 0 reservado para “no se presentó”. `AGENTS.md` y los diseños de
 votación ya reflejan esta escala para 2027.
 
-**Decisión recibida para 2027:** se cuentan las tres primeras noches oficiales
-para los puntajes, aunque la participación base comprende cuatro noches.
+**Decisión recibida para 2027+:** cada edición configura al crearla de una a
+tres noches puntuables (por defecto tres). Se toman las primeras N noches
+`COMPETENCIA` por orden; las posteriores se conservan sin puntuar y una
+suspendida no promueve una posterior. La participación base comprende cuatro
+noches.
 
 **Decisión recibida para 2027:** se adoptan provisionalmente y tal como están
 redactadas en el reglamento aportado las penalidades enumeradas en D14. La
@@ -317,8 +322,11 @@ original. Si no hay procedimiento aprobado, se mantendrá como bloqueo.
 
 ### E. Cálculos, penalizaciones y resultados
 
-**D13.** La decisión recibida cuenta las tres primeras noches oficiales. Falta
-confirmar el calendario y la cantidad exacta de noches de Carnavales 2027.
+**D13.** El 2026-12-21 se aprobó configurar en cada edición 2027+ la cantidad
+de noches puntuables (1–3, por defecto 3). Puntúan las primeras N noches
+`COMPETENCIA` por orden; una noche suspendida se excluye sin promover otra y
+las posteriores se conservan sin puntuar. El administrador registra N al crear
+la edición, por lo que el calendario concreto no altera esta regla del sistema.
 
 **D14.** Las penalizaciones del reglamento aportado se adoptaron para 2027. Falta
 definir cómo se registran digitalmente, qué evidencia se conserva y cómo se

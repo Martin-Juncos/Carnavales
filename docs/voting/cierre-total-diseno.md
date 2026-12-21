@@ -52,15 +52,19 @@ estado, `POST` de cierre y trigger de `edicion`:
 | 2 | `e.retirada_en IS NOT NULL` | `edicion_retirada` |
 | 3 | `e.estado = 'CLOSED'` | `edicion_cerrada` |
 | 4 | `e.estado <> 'OPEN'` | `edicion_no_abierta` |
-| 5 | No existe ninguna `noche` con `tipo = 'COMPETENCIA' AND cuenta_para_puntaje = true` | `sin_noches_puntuables` |
+| 5 | 2027+: ninguna de las primeras N noches `COMPETENCIA` por `(orden, id)` está sin suspender; legado: no existe `cuenta_para_puntaje = true` sin suspender | `sin_noches_puntuables` |
 | 6 | Existe alguna `noche` con `tipo = 'COMPETENCIA' AND estado = 'OPEN'` | `noches_en_votacion` |
-| 7 | Existe alguna `noche` con `tipo = 'COMPETENCIA' AND cuenta_para_puntaje = true AND estado <> 'CLOSED'` | `noches_puntuables_pendientes` |
+| 7 | 2027+: una de las primeras N noches está fuera de `CLOSED`/`SUSPENDED`; legado: una `cuenta_para_puntaje = true` está fuera de esos estados | `noches_puntuables_pendientes` |
 | 8 | Cumple todo | `NULL` (habilitada para cerrar) |
 
 Reglas verificadas por esta tabla:
 - Las noches con `tipo = 'PREMIACION'` no bloquean el cierre total.
-- Una noche `COMPETENCIA` con `cuenta_para_puntaje = false` bloquea únicamente si
-  está `OPEN` (votación en curso); en `DRAFT` o `CLOSED` no bloquea.
+- Para 2027+, la configuración de edición selecciona las primeras N noches
+  `COMPETENCIA` por `(orden, id)`; `cuenta_para_puntaje` no altera esa selección.
+- Una noche `COMPETENCIA` posterior a N no bloquea por estar en `DRAFT`, aunque
+  su marca individual sea verdadera; bloquea si está `OPEN` por la regla general.
+- Para ediciones anteriores a 2027 se conserva la regla basada en
+  `cuenta_para_puntaje`.
 - No existe cierre por comparsa separado.
 
 ### 2.3 Triggers, auditoría y congelación operativa

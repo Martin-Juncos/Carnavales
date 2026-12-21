@@ -8,7 +8,7 @@ Todas las rutas devuelven `Cache-Control: no-store`. Ningún endpoint expone
 notas individuales por jurado (`D15`) ni los bytes de un acta fuera de su
 endpoint de descarga dedicado.
 
-En 2027 (`0047`), todas las operaciones, incluidos reintentos, listados,
+En ediciones `anio >= 2027` (`0047` y `0059`), todas las operaciones, incluidos reintentos, listados,
 archivos previos y verificación, exigen [escrutinio abierto](resultados-api.md)
 además del cierre total (`409 escrutinio_no_abierto`). Cada entrega de archivo
 registra actor, edición, acta, instante y operación `acta_resultado_descargada_pdf`
@@ -37,7 +37,7 @@ UUID).
 
 - **Orden de verificación (ver [actas-diseno.md §4.2](actas-diseno.md#42-idempotencia-propuesta-con-vínculo-al-actor)
   para el antecedente):** primero se comprueba que la edición sea visible,
-  esté `CLOSED` y, en 2027, tenga escrutinio abierto. Luego se busca una fila existente por
+  esté `CLOSED` y, en ediciones `anio >= 2027`, tenga escrutinio abierto. Luego se busca una fila existente por
   `operationId` (`operation_id` es `UNIQUE` global, igual que
   `penalizacion.operation_id`). Si existe y coincide con `edicionId`,
   `calculoId` **y** el actor de la sesión actual (`generada_por`), responde
@@ -105,7 +105,9 @@ edición, o si no tiene representación generada en ese formato.
   - Encabezado `X-Acta-SHA256` con el hash almacenado, para
     comparación manual sin depender del endpoint de verificación.
 - Nunca envuelve el binario en una respuesta JSON; es la única ruta que
-  devuelve bytes de archivo.
+  devuelve bytes de archivo. Aplica rate limiting de `60/min` por usuario
+  autenticado en PostgreSQL (activo en producción y por defecto fuera de ella
+  salvo `DISABLE_RATE_LIMIT=true`).
 
 ### Verificar integridad de una representación
 
@@ -134,7 +136,7 @@ edición, o si no tiene representación generada en ese formato.
 | `404 calculo_inexistente` | `:calculoId` no pertenece a la edición |
 | `404 acta_inexistente` | Acta o representación solicitada no existe |
 | `409 edicion_no_cerrada` | Edición existe, no retirada, pero no está `CLOSED` |
-| `409 escrutinio_no_abierto` | Edición 2027 cerrada, pendiente de apertura por el Escribano |
+| `409 escrutinio_no_abierto` | Edición `anio >= 2027` cerrada, pendiente de apertura por el Escribano |
 | `409 resultado_no_publicado` | El snapshot indicado no está `PUBLICADO` |
 | `409 operacion_conflictiva` | `operationId` ya usado por otra edición, otro cálculo u otro actor; la respuesta no incluye datos del acta original |
 

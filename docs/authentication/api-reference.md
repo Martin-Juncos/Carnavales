@@ -87,9 +87,9 @@ código propios.
 
 ## Límites de alcance
 
-- No hay endpoints de captura de votos, resultados ni actas; las rutas de consulta de asignaciones de jurados están documentadas en `docs/voting/asignaciones-api.md`.
+- Esta página cubre autenticación, invitaciones y administración de cuentas; los endpoints de votación, Comisario, supervisión, cierres, penalizaciones, resultados y actas están documentados en [`docs/voting/`](../README.md#vigente-cómo-usar-y-mantener-el-sistema).
 - No existe una ruta para cambiar el propio rol activo en el servidor: la
   selección del rol es del cliente y no amplía permisos de API.
 - La API impide que un administrador se retire su propio rol `ADMINISTRADOR` (`409 auto_retiro_no_permitido`) o elimine su propia cuenta (`409 auto_eliminacion_no_permitida`), y la base protege específicamente al primer administrador.
 - **CSRF fail-closed (`app.js`):** toda mutación Express fuera de `/api/auth/*` autenticada por cookie exige `Origin` o `Referer` permitido (o `Sec-Fetch-Site: same-origin`); si faltan o no coinciden, responde `403 { "error": "origen_no_permitido" }`.
-- **Bloqueo y rate limiting en PostgreSQL:** tras 5 contraseñas incorrectas en 15 minutos, el inicio de sesión se bloquea temporalmente por cuenta (`429 CUENTA_BLOQUEADA_TEMPORALMENTE`). El rate limiting está activo por defecto (salvo `DISABLE_RATE_LIMIT=true`) y se aplica por usuario autenticado en rutas pesadas/sensibles de Escribano (`20/min`), Comisario documentos (`30/min`), Jurado reportes (`10/min`) e Invitaciones admin (`30/min`).
+- **Bloqueo y rate limiting en PostgreSQL:** tras 5 contraseñas incorrectas en 15 minutos, el inicio de sesión se bloquea temporalmente por cuenta (`429 CUENTA_BLOQUEADA_TEMPORALMENTE`). El rate limiting está siempre activo en `NODE_ENV=production`; fuera de producción permanece activo por defecto salvo `DISABLE_RATE_LIMIT=true` (`api/src/index.js`). Se aplica por usuario autenticado en rutas pesadas/sensibles de Escribano (`20/min`), Comisario documentos (`30/min`), Jurado reportes (`10/min`) e Invitaciones admin (`30/min`).

@@ -180,11 +180,14 @@ Una anomalía o impugnación debe resolverse mediante mecanismos auditables, nun
 No existe descarte automático de nota máxima o mínima en las reglas actualmente confirmadas.
 
 El total de un ítem entre jurados es la suma de las puntuaciones correspondientes.
-Para 2027, se puntúa la participación de las tres primeras noches oficiales,
-aunque el reglamento base compromete a las comparsas a participar durante cuatro
-noches. El resultado general de comparsa debe respetar las reglas específicas
-confirmadas de la edición; no se debe reducir automáticamente a una suma plana
-si hay rubros nominativos o carros con reglas de cómputo particulares.
+Para 2027+, cada edición guarda al crearla cuántas noches puntuables tendrá
+(entre una y tres, por defecto tres). Puntúan las primeras N noches
+`COMPETENCIA` por orden; las posteriores se conservan sin puntuar y una noche
+suspendida no promueve otra. El reglamento base compromete a las comparsas a
+participar durante cuatro noches. El resultado general de comparsa debe respetar
+las reglas específicas confirmadas de la edición; no se debe reducir
+automáticamente a una suma plana si hay rubros nominativos o carros con reglas
+de cómputo particulares.
 
 Los ítems padre se calculan mediante la suma de sus subítems.
 
