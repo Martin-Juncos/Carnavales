@@ -40,7 +40,11 @@ async function prepararActores(pool) {
   }
 }
 
-async function prepararEdicionCerradaMinima(pool, { tresNoches = false, filaDosAusenteEnNocheDos = false } = {}) {
+async function prepararEdicionCerradaMinima(pool, {
+  tresNoches = false,
+  cantidadNoches = tresNoches ? 3 : 1,
+  filaDosAusenteEnNocheDos = false,
+} = {}) {
   await prepararActores(pool);
   const edicionId = randomUUID();
   const versionId = randomUUID();
@@ -52,7 +56,7 @@ async function prepararEdicionCerradaMinima(pool, { tresNoches = false, filaDosA
   const rubroId = randomUUID();
   const f1 = randomUUID();
   const f2 = randomUUID();
-  const noches = Array.from({ length: tresNoches ? 3 : 1 }, (_, i) => ({
+  const noches = Array.from({ length: cantidadNoches }, (_, i) => ({
     nocheId: randomUUID(), asigId: randomUUID(), orden: i + 1,
   }));
   const individual = randomUUID();
@@ -158,6 +162,28 @@ test("2027: una fila presente en una noche puntuable y ausente en otra bloquea e
       tresNoches: true,
       filaDosAusenteEnNocheDos: true,
     });
+    await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [edicionId, escribano]);
+    await abrirEscrutinio(pool, { edicionId, actorId: escribano });
+
+    await conApp(pool, async (base) => {
+      const respuesta = await fetch(`${base}/api/escribano/ediciones/${edicionId}/resultados/calcular`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+        body: JSON.stringify({ confirmar: true }),
+      });
+      assert.equal(respuesta.status, 409);
+      assert.equal((await respuesta.json()).error, "filas_incompletas");
+      assert.equal(
+        (await pool.query("SELECT count(*)::int AS n FROM calculo_resultado WHERE edicion_id = $1", [edicionId])).rows[0].n,
+        0,
+      );
+    });
+  });
+});
+
+test("2027: cuatro noches puntuables llegan al cálculo y se rechazan sin snapshot", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const { edicionId } = await prepararEdicionCerradaMinima(pool, { cantidadNoches: 4 });
     await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [edicionId, escribano]);
     await abrirEscrutinio(pool, { edicionId, actorId: escribano });
 
