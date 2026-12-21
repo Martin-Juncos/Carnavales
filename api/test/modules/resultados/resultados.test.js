@@ -40,7 +40,7 @@ async function prepararActores(pool) {
   }
 }
 
-async function prepararEdicionCerradaMinima(pool, { tresNoches = false } = {}) {
+async function prepararEdicionCerradaMinima(pool, { tresNoches = false, filaDosAusenteEnNocheDos = false } = {}) {
   await prepararActores(pool);
   const edicionId = randomUUID();
   const versionId = randomUUID();
@@ -102,8 +102,10 @@ async function prepararEdicionCerradaMinima(pool, { tresNoches = false } = {}) {
     await pool.query("INSERT INTO configuracion_planilla_noche (edicion_id, version_id, noche_id, especialidad_id) VALUES ($1, $2, $3, $4)", [edicionId, versionId, nocheId, especialidadId]);
     await pool.query(
       `INSERT INTO configuracion_planilla_noche_fila (edicion_id, version_id, noche_id, especialidad_id, fila_id, rubro_id, orden)
-       SELECT edicion_id, $2, $3, especialidad_id, id, rubro_version_id, orden FROM fila_planilla WHERE edicion_id = $1`,
-      [edicionId, versionId, nocheId],
+       SELECT edicion_id, $2, $3, especialidad_id, id, rubro_version_id, orden
+         FROM fila_planilla
+        WHERE edicion_id = $1 AND NOT ($4 AND id = $5)`,
+      [edicionId, versionId, nocheId, filaDosAusenteEnNocheDos && orden === 2, f2],
     );
     await pool.query(
       "INSERT INTO asignacion_jurado (id, edicion_id, jurado_id, noche_id, especialidad_id, creada_por) VALUES ($1, $2, $3, $4, $5, $6)",
@@ -125,7 +127,8 @@ async function prepararEdicionCerradaMinima(pool, { tresNoches = false } = {}) {
       "INSERT INTO instantanea_planilla_esperada_detalle (instantanea_id, edicion_id, noche_id, asignacion_id) VALUES ($1, $2, $3, $4)",
       [instId, edicionId, nocheId, asigId],
     );
-    const notas = [[f1, tresNoches ? 3 : 5], [f2, orden === 1 ? 5 : 4]];
+    const notas = [[f1, tresNoches ? 3 : 5]];
+    if (!(filaDosAusenteEnNocheDos && orden === 2)) notas.push([f2, orden === 1 ? 5 : 4]);
     if (tresNoches) notas.push([f3, 5], [f4, 3]);
     const client = await pool.connect();
     try {
@@ -148,6 +151,31 @@ async function prepararEdicionCerradaMinima(pool, { tresNoches = false } = {}) {
   }
   return { edicionId, versionId, c1, c2, s1, s2, rubroId, nocheId: noches[0].nocheId };
 }
+
+test("2027: una fila presente en una noche puntuable y ausente en otra bloquea el cálculo", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const { edicionId } = await prepararEdicionCerradaMinima(pool, {
+      tresNoches: true,
+      filaDosAusenteEnNocheDos: true,
+    });
+    await pool.query("UPDATE edicion SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [edicionId, escribano]);
+    await abrirEscrutinio(pool, { edicionId, actorId: escribano });
+
+    await conApp(pool, async (base) => {
+      const respuesta = await fetch(`${base}/api/escribano/ediciones/${edicionId}/resultados/calcular`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": escribano, "content-type": "application/json" },
+        body: JSON.stringify({ confirmar: true }),
+      });
+      assert.equal(respuesta.status, 409);
+      assert.equal((await respuesta.json()).error, "filas_incompletas");
+      assert.equal(
+        (await pool.query("SELECT count(*)::int AS n FROM calculo_resultado WHERE edicion_id = $1", [edicionId])).rows[0].n,
+        0,
+      );
+    });
+  });
+});
 
 test("2027: tres noches, clasificación persistida, publicación y acta PDF/CSV", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
