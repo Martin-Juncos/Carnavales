@@ -4,8 +4,53 @@ import { App } from "./App.jsx";
 
 afterEach(() => {
   window.localStorage.clear();
+  delete globalThis.indexedDB;
   window.history.replaceState(null, "", "/");
 });
+
+function indexedDbConLimpiezaPendiente() {
+  let completarLimpieza;
+  let resolverInicio;
+  const inicio = new Promise((resolve) => { resolverInicio = resolve; });
+  const base = {
+    transaction() {
+      const tx = {};
+      return {
+        get objectStore() {
+          return () => ({
+            openCursor() {
+              const solicitud = { result: null, onsuccess: null };
+              queueMicrotask(() => {
+                resolverInicio();
+                solicitud.onsuccess?.();
+              });
+              completarLimpieza = () => tx.oncomplete?.();
+              return solicitud;
+            },
+          });
+        },
+        get oncomplete() { return tx.oncomplete; },
+        set oncomplete(handler) { tx.oncomplete = handler; },
+        get onerror() { return tx.onerror; },
+        set onerror(handler) { tx.onerror = handler; },
+        get onabort() { return tx.onabort; },
+        set onabort(handler) { tx.onabort = handler; },
+      };
+    },
+    close() {},
+  };
+  globalThis.indexedDB = {
+    open() {
+      const solicitud = {};
+      queueMicrotask(() => {
+        solicitud.result = base;
+        solicitud.onsuccess?.();
+      });
+      return solicitud;
+    },
+  };
+  return { inicio, completar: () => completarLimpieza?.() };
+}
 
 test("limpia el token de la URL al montar sin recargar la página", async () => {
   window.history.replaceState(null, "", "/aceptar-invitacion?token=secreto-123");
@@ -21,6 +66,83 @@ test("limpia el token de la URL al montar sin recargar la página", async () => 
 
   await screen.findByRole("heading", { name: "Aceptar invitación" });
   expect(window.location.search).toBe("");
+});
+
+test("espera la limpieza de caché de lectura antes de revocar la sesión", async () => {
+  const limpieza = indexedDbConLimpiezaPendiente();
+  const cerrarSesion = vi.fn().mockResolvedValue({ ok: true });
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["JURADO"] } }),
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [] } }),
+    cerrarSesion,
+  };
+
+  render(<App api={api} verificarPlanillasPendientes={async () => false} />);
+  await screen.findByText(/No tenés asignaciones activas/);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+  await limpieza.inicio;
+
+  expect(cerrarSesion).not.toHaveBeenCalled();
+  await act(async () => { limpieza.completar(); });
+  await vi.waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+});
+
+test("un doble clic en cerrar sesión ejecuta una sola comprobación de pendientes", async () => {
+  let resolverPendientes;
+  const verificar = vi.fn(() => new Promise((resolve) => { resolverPendientes = resolve; }));
+  const cerrarSesion = vi.fn().mockResolvedValue({ ok: true });
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["JURADO"] } }),
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [] } }),
+    cerrarSesion,
+  };
+
+  render(<App api={api} verificarPlanillasPendientes={verificar} />);
+  await screen.findByText(/No tenés asignaciones activas/);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const botonSalir = screen.getByRole("button", { name: "Cerrar sesión" });
+  await act(async () => {
+    fireEvent.click(botonSalir);
+    fireEvent.click(botonSalir);
+  });
+
+  expect(verificar).toHaveBeenCalledTimes(1);
+  await act(async () => { resolverPendientes(false); });
+  await vi.waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+});
+
+test("al cambiar de cuenta en el mismo dispositivo no reutiliza el acceso ni la caché anterior", async () => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j1", nombre: "Jurado Uno" }));
+  const contextoNuevo = {
+    asignacionId: "asignacion-j2",
+    noche: { nombre: "Segunda noche", estado: "OPEN", fecha: "2026-12-22", edicion: { nombre: "Carnaval 2027" } },
+    especialidad: { nombre: "Vestuario" },
+  };
+  const cacheOffline = {
+    leer: vi.fn(async () => ({ items: [] })),
+    escribir: vi.fn(async () => {}),
+  };
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j2", name: "Jurado Dos" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["JURADO"] } }),
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [contextoNuevo] } }),
+  };
+
+  render(
+    <App
+      api={api}
+      cacheOffline={cacheOffline}
+      guardarPlanillaLocal={async () => undefined}
+    />,
+  );
+
+  expect(await screen.findByRole("button", { name: /Segunda noche.*Vestuario/ })).toBeVisible();
+  expect(JSON.parse(window.localStorage.getItem("jurado:activa:v1")).usuarioId).toBe("j2");
+  expect(cacheOffline.escribir).toHaveBeenCalledWith(["j2", "__cache_contextos__"], { items: [contextoNuevo] });
+  expect(cacheOffline.leer).not.toHaveBeenCalledWith(["j1", "__cache_contextos__"]);
 });
 
 test("cierre de sesión de jurado con planillas pendientes exige confirmación en modal", async () => {
@@ -91,6 +213,59 @@ test("si obtenerSesion falla por red con acceso local de Jurado recupera PanelJu
 
   render(<App api={apiOffline} cacheOffline={cacheOffline} verificarPlanillasPendientes={async () => false} />);
   expect(await screen.findByText(/No tenés asignaciones activas/)).toBeVisible();
+});
+
+test("si falla la consulta de roles recupera Jurado del mismo usuario y revisa pendientes al cerrar", async () => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j1", nombre: "Jurado Local" }));
+  const cerrarSesion = vi.fn().mockResolvedValue({ ok: true });
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => { throw new TypeError("Offline"); },
+    listarContextosJurado: async () => { throw new TypeError("Offline"); },
+    cerrarSesion,
+  };
+  render(<App api={api} verificarPlanillasPendientes={async () => true} />);
+
+  expect(await screen.findByText(/No se pudieron consultar las asignaciones/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+  const dialogo = await screen.findByRole("dialog", { name: /Planilla pendiente de recepción/i });
+  expect(cerrarSesion).not.toHaveBeenCalled();
+  expect(within(dialogo).getByText(/planillas confirmadas localmente/i)).toBeVisible();
+});
+
+test.each([
+  { status: 401, usuarioLocal: "j1" },
+  { status: 403, usuarioLocal: "j1" },
+  { status: 503, usuarioLocal: "otro-usuario" },
+])("no recupera una copia Jurado ante status $status con acceso que no debe habilitarse", async ({ status, usuarioLocal }) => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: usuarioLocal, nombre: "Jurado Local" }));
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: false, status }),
+  };
+
+  render(<App api={api} />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudieron cargar tus roles/);
+  expect(screen.queryByRole("heading", { name: "Planilla del jurado" })).not.toBeInTheDocument();
+  if (status === 401 || status === 403) {
+    expect(window.localStorage.getItem("jurado:activa:v1")).toBeNull();
+  }
+});
+
+test("si obtenerMisRoles responde 503 recupera solo el acceso Jurado de la cuenta autenticada", async () => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j1", nombre: "Jurado Local" }));
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: false, status: 503 }),
+    listarContextosJurado: async () => ({ ok: false, status: 503 }),
+  };
+
+  render(<App api={api} />);
+
+  expect(await screen.findByRole("heading", { name: "Planilla del jurado" })).toBeVisible();
 });
 
 test("cierre de sesión desde SelectorRol con planillas pendientes abre el modal de confirmación", async () => {

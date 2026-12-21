@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEstadoConexion } from "../../hooks/use-estado-conexion.js";
 import {
   cacheOfflinePorDefecto,
@@ -52,15 +52,19 @@ export function PanelJurado({
   onCambiarRol,
   onCerrarSesion,
   onReautenticar,
+  onCambioVotacionEnCurso,
 }) {
   const [contextos, setContextos] = useState(null);
   const [error, setError] = useState(false);
+  const [sesionExpirada, setSesionExpirada] = useState(false);
   const [modoOffline, setModoOffline] = useState(false);
   const [intento, setIntento] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [estadoPlanilla, setEstadoPlanilla] = useState("");
   const [vistaMenu, setVistaMenu] = useState(null);
+  const [estadosLocales, setEstadosLocales] = useState(null);
   const enLinea = useEstadoConexion();
+  const conexionAnterior = useRef(enLinea);
 
   useEffect(() => {
     void solicitarPersistenciaAlmacenamiento();
@@ -105,11 +109,13 @@ export function PanelJurado({
       }
       if (!ok || !Array.isArray(cuerpo?.items)) {
         setError(true);
+        setSesionExpirada(status === 401);
         return;
       }
       setContextos(cuerpo.items);
       setModoOffline(false);
       setError(false);
+      setSesionExpirada(false);
       if (juradoId && typeof cacheOffline?.escribir === "function") {
         try {
           await cacheOffline.escribir(claveCacheContextos(juradoId), { items: cuerpo.items });
@@ -124,6 +130,65 @@ export function PanelJurado({
     cargar();
     return () => { vigente = false; };
   }, [api, cacheOffline, intento, juradoId, nombre]);
+
+  useEffect(() => {
+    if (!enLinea) {
+      conexionAnterior.current = false;
+      return undefined;
+    }
+    if (conexionAnterior.current) return undefined;
+    conexionAnterior.current = true;
+    let vigente = true;
+    async function revalidarSesion() {
+      try {
+        const resultado = await api.obtenerSesion();
+        if (!vigente) return;
+        const usuarioActual = resultado?.cuerpo?.user;
+        if (!resultado?.ok || usuarioActual?.id !== juradoId) {
+          setContextos(null);
+          setError(true);
+          setSesionExpirada(true);
+          return;
+        }
+        setError(false);
+        setSesionExpirada(false);
+        setIntento((actual) => actual + 1);
+      } catch {
+        if (vigente) {
+          setError(true);
+          setSesionExpirada(false);
+        }
+      }
+    }
+    void revalidarSesion();
+    return () => { vigente = false; };
+  }, [api, enLinea, juradoId]);
+
+  useEffect(() => {
+    let vigente = true;
+    async function consultarPendientesLocales() {
+      if (!Array.isArray(contextos)) return;
+      const estados = new Map();
+      await Promise.all(contextos.map(async (contexto) => {
+        try {
+          const local = typeof guardar === "function"
+            ? await guardar([juradoId, contexto.asignacionId], (actual) => actual)
+            : undefined;
+          estados.set(
+            contexto.asignacionId,
+            local?.estado === "pendiente" || local?.estado === "traspaso_pendiente"
+              ? "PENDIENTE"
+              : "SIN_PENDIENTES",
+          );
+        } catch {
+          estados.set(contexto.asignacionId, "NO_VERIFICABLE");
+        }
+      }));
+      if (vigente) setEstadosLocales(estados);
+    }
+    void consultarPendientesLocales();
+    return () => { vigente = false; };
+  }, [contextos, guardar, juradoId]);
 
   async function volverAlInicio(acuse) {
     setSeleccion(null);
@@ -141,10 +206,22 @@ export function PanelJurado({
     }
   }
 
+  const votacionEnCurso = Boolean(seleccion && estadoPlanilla !== "Recibida oficialmente");
+
+  useEffect(() => {
+    onCambioVotacionEnCurso?.(votacionEnCurso);
+    return () => {
+      onCambioVotacionEnCurso?.(false);
+    };
+  }, [onCambioVotacionEnCurso, votacionEnCurso]);
+
   const listaContextos = contextos ?? [];
-  const contextosVisibles = listaContextos.filter(
-    (contexto) => !contexto?.acuse && !esNochePasada(contexto?.noche?.fecha),
-  );
+  const contextosVisibles = listaContextos.filter((contexto) => {
+    if (contexto?.acuse) return false;
+    const estadoLocal = estadosLocales?.get(contexto.asignacionId);
+    if (estadoLocal === "PENDIENTE" || !estadosLocales || estadoLocal === "NO_VERIFICABLE") return true;
+    return !esNochePasada(contexto?.noche?.fecha) || contexto?.noche?.estado === "OPEN";
+  });
   const haySoloNochesConcluidas = listaContextos.length > 0 && contextosVisibles.length === 0;
 
   return (
@@ -212,16 +289,29 @@ export function PanelJurado({
             {error ? (
               <div className={`${styles.stateCard} ${styles.stateCardDanger}`}>
                 <p role="alert" className={styles.stateCopy}>
-                  No se pudieron consultar las asignaciones. Revisá la conexión.
+                  {sesionExpirada
+                    ? "Tu sesión venció. Volvé a iniciar sesión para consultar tus asignaciones."
+                    : "No se pudieron consultar las asignaciones. Revisá la conexión."}
                 </p>
                 <div className={styles.stateActions}>
-                  <button
-                    type="button"
-                    className={styles.btnPrimary}
-                    onClick={() => { setError(false); setIntento(intento + 1); }}
-                  >
-                    Volver a consultar
-                  </button>
+                  {sesionExpirada && onReautenticar ? (
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      onClick={() => void onReautenticar()}
+                    >
+                      Volver a iniciar sesión
+                    </button>
+                  ) : null}
+                  {!sesionExpirada ? (
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      onClick={() => { setError(false); setIntento((actual) => actual + 1); }}
+                    >
+                      Volver a consultar
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : !contextos ? (
@@ -243,6 +333,7 @@ export function PanelJurado({
               <ul className={styles.contextGrid}>
                 {contextosVisibles.map((contexto) => {
                   const badgeNoche = etiquetaEstadoNoche(contexto.noche.estado);
+                  const localPendiente = estadosLocales?.get(contexto.asignacionId) === "PENDIENTE";
                   return (
                     <li key={contexto.asignacionId}>
                       <button
@@ -253,11 +344,18 @@ export function PanelJurado({
                         <div className={styles.contextMetaRow}>
                           <span className={styles.contextEdition}>{contexto.noche.edicion.nombre}</span>
                           <span className={`${styles.badge} ${badgeNoche.clase}`}>{badgeNoche.texto}</span>
+                          {localPendiente ? (
+                            <span className={`${styles.badge} ${styles.badgeWarning}`}>
+                              Confirmación local pendiente
+                            </span>
+                          ) : null}
                         </div>
                         <span className={styles.contextNight}>{contexto.noche.nombre}</span>
                         <span className={styles.contextSpec}>{contexto.especialidad.nombre}</span>
                         <span className={styles.contextCta}>
-                          {contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
+                          {localPendiente
+                            ? "Revisar estado y recuperar →"
+                            : contexto.noche.estado === "OPEN" ? "Abrir planilla →" : "Ver planilla →"}
                         </span>
                       </button>
                     </li>

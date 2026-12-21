@@ -4,6 +4,7 @@ import { App } from "./App.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary.jsx";
 import { ThemeProvider } from "./shared/theme/ThemeProvider.jsx";
 import { aplicarTema, temaInicialDelEntorno } from "./shared/theme/tema.js";
+import { iniciarActualizacionSw } from "./shared/pwa/actualizacion-sw.js";
 import "./styles/tokens.css";
 import "./styles/global.css";
 
@@ -25,6 +26,6 @@ createRoot(document.getElementById("root")).render(
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    void iniciarActualizacionSw();
   });
 }

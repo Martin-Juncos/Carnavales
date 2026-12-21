@@ -16,6 +16,8 @@ import {
   tienePlanillasPendientes,
 } from "./features/jurado/utils/planilla-local.js";
 import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary.jsx";
+import { AvisoActualizacion } from "./components/AvisoActualizacion/AvisoActualizacion.jsx";
+import { coordinadorSwPorDefecto } from "./shared/pwa/actualizacion-sw.js";
 import { RecuperarContrasena } from "./features/auth/components/RecuperarContrasena/RecuperarContrasena.jsx";
 import { RestablecerContrasena } from "./features/auth/components/RestablecerContrasena/RestablecerContrasena.jsx";
 import { SelectorRol } from "./components/SelectorRol/SelectorRol.jsx";
@@ -78,6 +80,7 @@ export function App({
   guardarPlanillaLocal = almacenamientoJurado,
   cacheOffline = cacheOfflinePorDefecto,
   verificarPlanillasPendientes = tienePlanillasPendientes,
+  actualizacionSw = coordinadorSwPorDefecto,
 }) {
   // cargando: true mientras se consulta la sesión inicial.
   const [cargando, setCargando] = useState(true);
@@ -91,9 +94,26 @@ export function App({
   const [intentoRoles, setIntentoRoles] = useState(0);
   // rolActivo: rol con el que entró; null si todavía debe elegir.
   const [rolActivo, setRolActivo] = useState(null);
-  // null | "jurado" | "comisario" | "ambos"
+  // null | "jurado" | "comisario" | "ambos" | "no-verificable"
   const [confirmarCierreConPendientes, setConfirmarCierreConPendientes] = useState(null);
+  const [confirmarActualizacion, setConfirmarActualizacion] = useState(null);
+  const [estadoActualizacion, setEstadoActualizacion] = useState(() => actualizacionSw?.obtenerEstado?.() ?? {
+    disponible: false,
+    actualizando: false,
+    activadaEnOtraPestana: false,
+    error: "",
+  });
+  const [votacionEnCurso, setVotacionEnCurso] = useState(false);
   const cancelarCierreRef = useRef(null);
+  const cancelarActualizacionRef = useRef(null);
+  const solicitandoCierreRef = useRef(false);
+  const solicitandoActualizacionRef = useRef(false);
+  const ejecutandoCierreRef = useRef(false);
+
+  useEffect(() => {
+    if (!actualizacionSw || typeof actualizacionSw.suscribir !== "function") return undefined;
+    return actualizacionSw.suscribir(setEstadoActualizacion);
+  }, [actualizacionSw]);
   // Tras crear una cuenta por invitación se vuelve al acceso.
   const [enInvitacion, setEnInvitacion] = useState(() => esRutaAceptarInvitacion(window.location.pathname));
   // Pantalla de solicitud de recuperación de contraseña, abierta desde el acceso.
@@ -149,6 +169,12 @@ export function App({
   useEffect(() => {
     if (!usuario) return;
     let cancelado = false;
+    function recuperarJuradoDeEstaCuenta() {
+      const acceso = recuperarAccesoJurado();
+      if (acceso?.usuarioId !== usuario.id) return false;
+      setRecuperadoJurado(acceso);
+      return true;
+    }
     setErrorRoles("");
     api.obtenerMisRoles()
       .then((resultado) => {
@@ -157,6 +183,8 @@ export function App({
           if ([401, 403].includes(resultado?.status)) {
             olvidarAcceso();
             olvidarAccesoJurado();
+          } else if (resultado?.status >= 500) {
+            recuperarJuradoDeEstaCuenta();
           }
           setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
           return;
@@ -169,7 +197,9 @@ export function App({
       })
       .catch(() => {
         if (!cancelado) {
-          setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
+          if (!recuperarJuradoDeEstaCuenta()) {
+            setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
+          }
         }
       });
     return () => {
@@ -192,28 +222,39 @@ export function App({
 
   // Cierra la sesión en el servidor y descarta el rol activo, aunque la petición falle.
   async function ejecutarCerrarSesion() {
+    if (ejecutandoCierreRef.current) return;
+    ejecutandoCierreRef.current = true;
     const idPrevio = usuario?.id ?? recuperada?.usuarioId ?? recuperadoJurado?.usuarioId ?? null;
     if (idPrevio) {
       limpiarSnapshotsSincronizados(idPrevio);
-      void limpiarCacheOfflineUsuario(idPrevio);
+      await limpiarCacheOfflineUsuario(idPrevio);
     }
     olvidarAcceso();
     olvidarAccesoJurado();
     recuperar(null);
     setRecuperadoJurado(null);
     setConfirmarCierreConPendientes(null);
-    await api.cerrarSesion().catch(() => null);
-    borrarRolGuardado();
-    setRolActivo(null);
-    setRoles(null);
-    setErrorRoles("");
-    setUsuario(null);
+    try {
+      await api.cerrarSesion().catch(() => null);
+    } finally {
+      borrarRolGuardado();
+      setRolActivo(null);
+      setRoles(null);
+      setErrorRoles("");
+      setUsuario(null);
+      ejecutandoCierreRef.current = false;
+    }
   }
 
-  async function solicitarCerrarSesion() {
+  async function consultarEstadoPendientes() {
     const idActivo = usuario?.id ?? recuperada?.usuarioId ?? recuperadoJurado?.usuarioId ?? null;
     const revisarJurado = Boolean(
-      idActivo && (roles?.includes("JURADO") || rolActivo === "JURADO" || recuperadoJurado),
+      idActivo && (
+        roles?.includes("JURADO")
+        || rolActivo === "JURADO"
+        || recuperadoJurado
+        || (roles === null && recuperarAccesoJurado()?.usuarioId === idActivo)
+      ),
     );
     const revisarComisario = Boolean(
       idActivo && (roles?.includes("COMISARIO") || rolActivo === "COMISARIO" || recuperada),
@@ -241,23 +282,49 @@ export function App({
       }
     }
 
-    if (noVerificable) {
-      setConfirmarCierreConPendientes("no-verificable");
-      return;
+    return { pendientesJurado, pendientesComisario, noVerificable };
+  }
+
+  async function solicitarCerrarSesion() {
+    if (solicitandoCierreRef.current || ejecutandoCierreRef.current) return;
+    solicitandoCierreRef.current = true;
+    try {
+      const { pendientesJurado, pendientesComisario, noVerificable } = await consultarEstadoPendientes();
+
+      if (noVerificable) {
+        setConfirmarCierreConPendientes("no-verificable");
+      } else if (pendientesJurado && pendientesComisario) {
+        setConfirmarCierreConPendientes("ambos");
+      } else if (pendientesJurado) {
+        setConfirmarCierreConPendientes("jurado");
+      } else if (pendientesComisario) {
+        setConfirmarCierreConPendientes("comisario");
+      } else {
+        await ejecutarCerrarSesion();
+      }
+    } finally {
+      solicitandoCierreRef.current = false;
     }
-    if (pendientesJurado && pendientesComisario) {
-      setConfirmarCierreConPendientes("ambos");
-      return;
+  }
+
+  async function solicitarActualizacion() {
+    if (solicitandoActualizacionRef.current || estadoActualizacion.actualizando) return;
+    solicitandoActualizacionRef.current = true;
+    try {
+      const estado = await consultarEstadoPendientes();
+      if (votacionEnCurso || estado.pendientesJurado || estado.pendientesComisario || estado.noVerificable) {
+        setConfirmarActualizacion({ votacionEnCurso, ...estado });
+        return;
+      }
+      await actualizacionSw.aplicarActualizacion();
+    } finally {
+      solicitandoActualizacionRef.current = false;
     }
-    if (pendientesJurado) {
-      setConfirmarCierreConPendientes("jurado");
-      return;
-    }
-    if (pendientesComisario) {
-      setConfirmarCierreConPendientes("comisario");
-      return;
-    }
-    await ejecutarCerrarSesion();
+  }
+
+  async function confirmarYActualizar() {
+    setConfirmarActualizacion(null);
+    await actualizacionSw.aplicarActualizacion();
   }
 
   const modalCierreConPendientes = confirmarCierreConPendientes ? (
@@ -310,6 +377,64 @@ export function App({
     </Modal>
   ) : null;
 
+  const modalConfirmarActualizacion = confirmarActualizacion ? (
+    <Modal
+      title="Actualización disponible"
+      tone="warning"
+      initialFocusRef={cancelarActualizacionRef}
+      onClose={() => setConfirmarActualizacion(null)}
+      footer={(
+        <>
+          <Button
+            ref={cancelarActualizacionRef}
+            variant="secondary"
+            onClick={() => setConfirmarActualizacion(null)}
+          >
+            Seguir trabajando
+          </Button>
+          <Button variant="primary" onClick={confirmarYActualizar}>
+            Actualizar igualmente
+          </Button>
+        </>
+      )}
+    >
+      {confirmarActualizacion.votacionEnCurso && (
+        <p>
+          Tenés una planilla abierta en edición. Si actualizás ahora, la pantalla se recargará.
+        </p>
+      )}
+      {confirmarActualizacion.pendientesJurado && (
+        <p>
+          Tenés planillas confirmadas localmente pendientes de recepción oficial del servidor.
+        </p>
+      )}
+      {confirmarActualizacion.pendientesComisario && (
+        <p>
+          Tenés marcas o controles del Comisario pendientes de sincronizar con el servidor.
+        </p>
+      )}
+      {confirmarActualizacion.noVerificable && (
+        <p>
+          No se pudo verificar si hay planillas o registros pendientes en este dispositivo.
+        </p>
+      )}
+      <p>
+        Tus datos guardados localmente no se borrarán al actualizar, pero conviene terminar y confirmar lo que estés haciendo antes de recargar.
+      </p>
+    </Modal>
+  ) : null;
+
+  const avisoActualizacion = (
+    <>
+      <AvisoActualizacion
+        estado={estadoActualizacion}
+        votacionEnCurso={votacionEnCurso}
+        onActualizar={solicitarActualizacion}
+      />
+      {modalConfirmarActualizacion}
+    </>
+  );
+
   if (cargando) {
     return <main><p role="status">Cargando…</p></main>;
   }
@@ -322,6 +447,7 @@ export function App({
             recuperada={recuperada} onCerrarSesion={solicitarCerrarSesion} />
         </Suspense></ErrorBoundary></Pantalla>
         {modalCierreConPendientes}
+        {avisoActualizacion}
       </>
     );
   }
@@ -338,9 +464,11 @@ export function App({
             nombre={recuperadoJurado.nombre || "Jurado (modo offline)"}
             onCerrarSesion={solicitarCerrarSesion}
             onReautenticar={ejecutarCerrarSesion}
+            onCambioVotacionEnCurso={setVotacionEnCurso}
           />
         </Suspense></ErrorBoundary></Pantalla>
         {modalCierreConPendientes}
+        {avisoActualizacion}
       </>
     );
   }
@@ -357,73 +485,92 @@ export function App({
             onCerrarSesion={solicitarCerrarSesion}
           />
           {modalCierreConPendientes}
+          {avisoActualizacion}
         </>
       );
     }
     return (
-      <Pantalla>
-        <Panel
-          usuario={usuario}
-          roles={roles}
-          errorRoles={errorRoles}
-          onReintentarRoles={() => setIntentoRoles((n) => n + 1)}
-          rolActivo={rolActivo}
-          api={api}
-          guardarPlanillaLocal={guardarPlanillaLocal}
-          cacheOffline={cacheOffline}
-          onCambiarRol={cambiarRol}
-          onCerrarSesion={solicitarCerrarSesion}
-          onReautenticar={ejecutarCerrarSesion}
-        />
-        {modalCierreConPendientes}
-      </Pantalla>
+      <>
+        <Pantalla>
+          <Panel
+            usuario={usuario}
+            roles={roles}
+            errorRoles={errorRoles}
+            onReintentarRoles={() => setIntentoRoles((n) => n + 1)}
+            rolActivo={rolActivo}
+            api={api}
+            guardarPlanillaLocal={guardarPlanillaLocal}
+            cacheOffline={cacheOffline}
+            onCambiarRol={cambiarRol}
+            onCerrarSesion={solicitarCerrarSesion}
+            onReautenticar={ejecutarCerrarSesion}
+            onCambioVotacionEnCurso={setVotacionEnCurso}
+          />
+          {modalCierreConPendientes}
+        </Pantalla>
+        {avisoActualizacion}
+      </>
     );
   }
   if (recuperando) {
     return (
-      <RecuperarContrasena api={api} onVolver={() => setRecuperando(false)} />
+      <>
+        <RecuperarContrasena api={api} onVolver={() => setRecuperando(false)} />
+        {avisoActualizacion}
+      </>
     );
   }
   if (restableciendo) {
     return (
-      <RestablecerContrasena
-        api={api}
-        token={token}
-        onListo={() => {
-          volverAlInicio();
-          setRestableciendo(false);
-        }}
-        onSolicitarNueva={() => {
-          volverAlInicio();
-          setRestableciendo(false);
-          setRecuperando(true);
-        }}
-        onVolver={() => {
-          volverAlInicio();
-          setRestableciendo(false);
-        }}
-      />
+      <>
+        <RestablecerContrasena
+          api={api}
+          token={token}
+          onListo={() => {
+            volverAlInicio();
+            setRestableciendo(false);
+          }}
+          onSolicitarNueva={() => {
+            volverAlInicio();
+            setRestableciendo(false);
+            setRecuperando(true);
+          }}
+          onVolver={() => {
+            volverAlInicio();
+            setRestableciendo(false);
+          }}
+        />
+        {avisoActualizacion}
+      </>
     );
   }
   if (enInvitacion) {
     return (
-      <AceptarInvitacion
-        api={api}
-        token={token}
-        onCuentaCreada={() => {
-          volverAlInicio();
-          setEnInvitacion(false);
-        }}
-        onVolver={() => {
-          volverAlInicio();
-          setEnInvitacion(false);
-        }}
-      />
+      <>
+        <AceptarInvitacion
+          api={api}
+          token={token}
+          onCuentaCreada={() => {
+            volverAlInicio();
+            setEnInvitacion(false);
+          }}
+          onVolver={() => {
+            volverAlInicio();
+            setEnInvitacion(false);
+          }}
+        />
+        {avisoActualizacion}
+      </>
     );
   }
 
   // Acceso: la pantalla trae su propio landmark principal.
-  return <LoginPage api={api} onSesionIniciada={setUsuario} onRecuperar={() => setRecuperando(true)} />;
+  return (
+    <>
+      <LoginPage api={api} onSesionIniciada={setUsuario} onRecuperar={() => setRecuperando(true)} />
+      {avisoActualizacion}
+    </>
+  );
 }
 
 // Vista de la persona con sesión: rol activo y panel correspondiente.
@@ -440,6 +587,7 @@ function Panel({
   onCambiarRol,
   onCerrarSesion,
   onReautenticar,
+  onCambioVotacionEnCurso,
 }) {
   if (roles === null) {
     if (errorRoles) {
@@ -491,6 +639,7 @@ function Panel({
             onCambiarRol={puedeCambiarRol(roles) ? onCambiarRol : undefined}
             onCerrarSesion={onCerrarSesion}
             onReautenticar={onReautenticar}
+            onCambioVotacionEnCurso={onCambioVotacionEnCurso}
           />
         </Suspense>
       </ErrorBoundary>
