@@ -1,0 +1,28 @@
+.nombres::placeholder {
+  color: var(--texto);
+}
+
+[role="dialog"][aria-modal="true"] footer button.confirmar {
+  color: var(--color-white);
+  background: var(--rosa);
+}
+
+textarea.nombres {
+  resize: vertical;
+  min-height: 7rem;
+}
+
+.lista {
+  display: grid;
+  gap: .5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.lista li {
+  background: var(--base);
+  color: var(--color-ink);
+  padding: .6rem .85rem;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+}
