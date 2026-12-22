@@ -38,30 +38,33 @@
 }
 
 .backdrop.drawer {
-  place-items: stretch end;
+  place-items: center;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
-  padding: 0;
-  background: rgb(15 23 42 / 38%);
-  backdrop-filter: blur(2px);
+  padding: clamp(16px, 3vh, 28px) clamp(16px, 3vw, 24px);
+  animation: backdrop-in var(--duration-fast) var(--ease-out);
 }
 
 .drawer .modal {
   display: flex;
   flex-direction: column;
   width: min(56rem, 100%);
-  height: 100dvh;
-  max-height: none;
+  height: min(56rem, 100%);
+  max-height: 100%;
   padding: 0;
-  border: none;
-  border-radius: 0;
-  overflow: hidden;
-  animation: entrar 240ms cubic-bezier(.2,.8,.2,1);
+  border: 1px solid var(--color-modal-border);
+  border-radius: var(--radius-modal);
+  box-shadow: 0 12px 28px var(--color-modal-shadow);
+  overflow: clip;
+  animation: drawer-in var(--duration-fast) var(--ease-out);
 }
 
-@keyframes entrar { from { transform: translateX(100%); } }
-@media (prefers-reduced-motion: reduce) {
-  .drawer .modal { animation: none; }
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .drawer .header {
@@ -244,7 +247,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .backdrop,
-  .modal {
+  .modal,
+  .backdrop.drawer,
+  .drawer .modal {
     animation: none;
   }
 }
@@ -252,6 +257,18 @@
 @media (max-width: 520px) {
   .backdrop {
     padding: 12px;
+  }
+
+  .backdrop.drawer {
+    padding: 0;
+  }
+
+  .drawer .modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: none;
+    border-radius: 0;
   }
 
   .modal {
