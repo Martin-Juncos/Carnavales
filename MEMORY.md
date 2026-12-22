@@ -54,6 +54,10 @@ un PR de `developer` hacia `main`.
 
 Las convenciones vigentes estan en api/README.md y client/README.md. API modular por dominio, pruebas reflejadas en test/ y spikes aislados en scripts/spikes/auth/. Cliente por features con componentes PascalCase, hooks/utilidades kebab-case y runners Vitest/node:test separados. El motor puro de resultados no accede a infraestructura. Se mantienen las decisiones anteriores sobre UUID y estados HTTP.
 
+## Noches puntuables
+
+`0062` reemplaza el límite de `0060` solo para nuevas ediciones 2027+: `noches_puntuables IS NULL` indica que cuentan todas las jornadas de competencia cerradas. Los límites guardados siguen vigentes.
+
 ## Verificación de actualización (2026-12-02)
 
 La versión integrada en developer hasta 251c742 se revisó junto con las guías docentes locales (c9c5028), conservadas mediante merge y adaptadas a los contratos actuales. API: 347 pruebas sin omisiones con PostgreSQL 18 descartable; cliente: 183 Vitest + 47 node:test y build. npm audit no reportó vulnerabilidades en API/cliente. La transición 0034→0035 conserva registros y no se repite. Evidencia y límites en docs/tasks/actualizacion-2026-12/. No se aplicaron migraciones en bases existentes ni se desplegó producción; una actualización de datos reales requiere revisar antes su historial y contar con autorización separada.

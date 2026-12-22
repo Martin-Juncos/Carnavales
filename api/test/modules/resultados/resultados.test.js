@@ -199,11 +199,16 @@ test("2027: una fila presente en una noche puntuable y ausente en otra bloquea e
   });
 });
 
-test("2027: el cálculo usa solo las primeras noches configuradas y conserva las posteriores", { skip }, async () => {
+for (const [cantidad, limite, esperadas] of [[4, 2, 2], [2, null, 2], [4, null, 4]]) {
+  test(`2027: ${cantidad} noches con límite ${limite ?? "automático"} computan ${esperadas}`, { skip }, () =>
+    verificarNochesComputadas(cantidad, limite, esperadas));
+}
+
+async function verificarNochesComputadas(cantidad, limite, esperadas) {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const { edicionId, noches } = await prepararEdicionCerradaMinima(pool, {
-      cantidadNoches: 4,
-      nochesPuntuables: 2,
+      cantidadNoches: cantidad,
+      nochesPuntuables: limite,
       tresNoches: true,
       ordenes: [2, 7, 9, 15],
     });
@@ -218,10 +223,10 @@ test("2027: el cálculo usa solo las primeras noches configuradas y conserva las
       });
       assert.equal(respuesta.status, 201);
       const resultado = await respuesta.json();
-      assert.equal(resultado.rubros[1].resultados[0].detalle.divisor, 2);
+      assert.equal(resultado.rubros[1].resultados[0].detalle.divisor, esperadas);
       assert.deepEqual(
         resultado.rubros[1].resultados[0].detalle.noches.map(({ nocheId }) => nocheId),
-        noches.slice(0, 2),
+        noches.slice(0, esperadas),
       );
       const detalle = await fetch(`${base}/api/resultados/ediciones/${edicionId}/puntajes`, {
         headers: { "x-usuario-prueba": escribano },
@@ -230,17 +235,26 @@ test("2027: el cálculo usa solo las primeras noches configuradas y conserva las
       const puntajes = await detalle.json();
       assert.deepEqual(
         [...new Set(puntajes.items.map(({ noche }) => noche.id))],
-        noches.slice(0, 2),
+        noches.slice(0, esperadas),
       );
     });
   });
-});
+}
 
-test("2027: una noche puntuable suspendida no promueve una noche posterior", { skip }, async () => {
+test("2027: una noche puntuable suspendida no promueve una noche posterior", { skip }, () =>
+  verificarSuspension(3, 2, [0]));
+
+test("2027: sin límite, una suspensión deja dos de tres jornadas", { skip }, () =>
+  verificarSuspension(3, null, [0, 2]));
+
+test("2027: sin límite, una suspensión deja cuatro de cinco jornadas", { skip }, () =>
+  verificarSuspension(5, null, [0, 2, 3, 4]));
+
+async function verificarSuspension(cantidadNoches, nochesPuntuables, indices) {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const { edicionId, noches } = await prepararEdicionCerradaMinima(pool, {
-      cantidadNoches: 3,
-      nochesPuntuables: 2,
+      cantidadNoches,
+      nochesPuntuables,
       nocheSuspendida: 2,
       tresNoches: true,
     });
@@ -261,14 +275,14 @@ test("2027: una noche puntuable suspendida no promueve una noche posterior", { s
       });
       assert.equal(respuesta.status, 201);
       const resultado = await respuesta.json();
-      assert.equal(resultado.rubros[1].resultados[0].detalle.divisor, 1);
+      assert.equal(resultado.rubros[1].resultados[0].detalle.divisor, indices.length);
       assert.deepEqual(
         resultado.rubros[1].resultados[0].detalle.noches.map(({ nocheId }) => nocheId),
-        [noches[0]],
+        indices.map((i) => noches[i]),
       );
     });
   });
-});
+}
 
 test("2027: tres noches, clasificación persistida, publicación y acta PDF/CSV", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {

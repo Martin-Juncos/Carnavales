@@ -64,20 +64,18 @@ test("Más opciones explica que retirar conserva los datos antes de confirmar", 
   expect(api.retirarEdicion).not.toHaveBeenCalled();
 });
 
-test("Nuevo evento permite elegir la cantidad de noches puntuables", async () => {
+test("Nuevo evento solo solicita el nombre", async () => {
   const crearEdicion = vi.fn(async (nombre) => ({ ok: true, cuerpo: { id: "e2", nombre, anio: 2027, estado: "CONFIGURING" } }));
   render(<PanelEdiciones api={{ ...apiCon({ noches: 0, especialidades: 0, comparsas: 0 }), crearEdicion }} />);
 
   fireEvent.click(await screen.findByRole("button", { name: "Nuevo evento" }));
   const dialogo = within(screen.getByRole("dialog", { name: "Nuevo evento" }));
   expect(dialogo.queryByLabelText("Año")).toBeNull();
-  const noches = dialogo.getByLabelText("Noches puntuables");
-  expect(noches).toHaveValue("3");
-  fireEvent.change(noches, { target: { value: "2" } });
+  expect(dialogo.queryByLabelText("Noches puntuables")).toBeNull();
 
   fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "  Carnaval de prueba  " } });
   fireEvent.click(dialogo.getByRole("button", { name: "Crear evento" }));
-  expect(crearEdicion).toHaveBeenCalledWith("Carnaval de prueba", undefined, 2);
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval de prueba");
 });
 
 test("si falla listarEdiciones muestra alerta con botón Reintentar y bloquea doble envío y Escape en Nuevo evento", async () => {
@@ -100,7 +98,7 @@ test("si falla listarEdiciones muestra alerta con botón Reintentar y bloquea do
   fireEvent.click(botonCrear);
   fireEvent.click(botonCrear);
   expect(crearEdicion).toHaveBeenCalledTimes(1);
-  expect(crearEdicion).toHaveBeenCalledWith("Carnaval", undefined, 3);
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval");
 
   // Con closeDisabled activo, Escape no cierra el modal mientras se crea el evento.
   fireEvent.keyDown(document, { key: "Escape" });

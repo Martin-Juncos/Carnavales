@@ -230,6 +230,8 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
       [nocheDos, ctx.edicionId],
     );
     assert.equal(await motivo(), "noches_puntuables_pendientes");
+    await pool.query("UPDATE edicion SET noches_puntuables = NULL WHERE id = $1", [ctx.edicionId]);
+    assert.equal(await motivo(), "noches_puntuables_pendientes");
     await pool.query("DELETE FROM noche WHERE id = $1", [nocheDos]);
     await pool.query("UPDATE edicion SET noches_puntuables = 1 WHERE id = $1", [ctx.edicionId]);
 

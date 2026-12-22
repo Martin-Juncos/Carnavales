@@ -37,7 +37,9 @@ resolución manual de empates, publicación, actas individuales por jornada para
 firma manuscrita (`0039`), protección reforzada de ediciones retiradas e integridad BD (`0040`–`0041`) y actas oficiales PDF/CSV de resultados con SHA-256 (`0035`).
 Para 2027 en adelante (`anio >= 2027`), `0045`–`0047` y `0059`–`0061` incorporan modalidades y promedios, custodia de
 PDF desde el cierre de cada jornada, [apertura expresa del escrutinio](voting/resultados-api.md),
-cantidad configurable de noches puntuables (`1`–`3`, defecto `3`) y flag explícito `categoria_rubro.es_infantil`.
+cantidad configurable de noches puntuables y flag explícito `categoria_rubro.es_infantil`.
+Desde `0062`, solo las ediciones anteriores conservan ese límite. En las nuevas
+puntúan automáticamente todas las jornadas de competencia cerradas.
 Las migraciones `0048`–`0058` añaden el rol `COMISARIO` (designaciones, marcas, controles, documentos PDF e
 informes en cierre, con cola offline protegida entre pestañas), reportes de problema del jurado, endurecimiento de auditoría en BD, rubros individuales/infantiles
 sin aporte a la comparsa, múltiples ediciones por año y orden de desfile por comparsa.

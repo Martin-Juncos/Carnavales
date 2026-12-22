@@ -46,8 +46,6 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 | Campo | Regla |
 |---|---|
 | Nombre | Obligatorio |
-| Año | Obligatorio; entero positivo. Desde la migración `0056` ya no es único por edición (se admiten múltiples ediciones en el mismo año). |
-| Noches puntuables | Para 2027+, entre 1 y 3 (por defecto 3); las primeras N noches competitivas por orden puntúan. Las posteriores se conservan sin puntuar y una suspendida no promueve otra. |
 | Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`docs/tasks/crear-edicion/spec.md`); se trata como propuesta diferida. |
 
 - **Propuesta diferida (no implementada):** copiar crearía la **versión 1 en borrador** con especialidades, rubros, escalas, reglas y premios de la edición elegida. No copiaría comparsas ni participantes (A3: son propios de cada edición).
@@ -55,9 +53,9 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 
 ### Paso 1 — Noches
 
-Lista editable de noches con: orden, nombre, fecha y tipo (`COMPETENCIA` / `PREMIACION`). Para 2027+, la cantidad configurada al crear la edición determina cuáles noches competitivas puntúan.
+Lista editable de noches con: orden, nombre, fecha y tipo (`COMPETENCIA` / `PREMIACION`).
 
-- **Ayuda:** las primeras N noches competitivas por orden puntúan; una jornada suspendida no promueve automáticamente otra.
+- En los eventos nuevos puntúan todas las jornadas de competencia cerradas. Las suspendidas y las de premiación no suman. Los eventos existentes conservan su límite.
 - **Validación:** orden único; al menos una noche de competencia.
 
 ### Paso 2 — Reglamento (versión en borrador)
@@ -116,7 +114,7 @@ Si después cambia un rubro o un sujeto, el sistema avisa qué filas quedaron de
 | Tipo | Ejemplos |
 |---|---|
 | Bloqueante | Rubro sin escala; rubro sin especialidad; sujeto `PERSONA` sin participante; aleatorio con más nominados que el máximo; noche sin orden; regla de cálculo con parámetros inválidos |
-| Advertencia | Comparsa sin orden de presentación; especialidad sin rubros; comparsa activa sin noche asignada; noches puntuables distintas de la sugerencia |
+| Advertencia | Comparsa sin orden de presentación; especialidad sin rubros; comparsa activa sin noche asignada |
 
 ### Paso 7 — Publicar la versión
 

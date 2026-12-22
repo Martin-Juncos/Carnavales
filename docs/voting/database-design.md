@@ -57,7 +57,7 @@ aprobación integral de todas sus cláusulas.
 | --- | --- |
 | Reglas | Cada edición tiene reglas versionadas y configurables por el administrador desde la aplicación. La configuración se limita a opciones de cálculo admitidas; una fórmula nueva requiere desarrollo. |
 | Escala 2027 | Puntajes de 1 a 5; `0` significa únicamente `No se presentó`. La escala se adopta del reglamento base aportado. |
-| Noches puntuables 2027+ | La participación base comprende cuatro noches; cada edición configura de una a tres noches puntuables (por defecto tres), tomadas en orden entre las noches `COMPETENCIA`. |
+| Noches puntuables 2027+ | `edicion.noches_puntuables` es nulo para el cómputo automático y conserva el límite histórico en ediciones existentes. |
 | Publicación | La edición debe tener reglas versionadas. Rubros y escalas quedan congelados al abrir la jornada; no se permiten cambios al reglamento después de esa apertura. |
 | Alcance de evaluación | El modelo admite los 33 rubros de referencia, premios individuales y grupales, y el resultado general por comparsa. El reglamento base define un tratamiento especial para rubros nominativos y carros alegóricos; su adopción exacta para 2027 sigue pendiente (D24). |
 | Unidad de voto | Una planilla completa por jurado, especialidad y noche, de acuerdo con las asignaciones activas. |
@@ -295,8 +295,8 @@ especialidad y la versión; no se mantiene como entidad con claves propias.
 
 ### I.3.3 Decisiones modeladas de forma neutral
 
-- El número de noches puntuables se configura por edición (una a tres, por
-  defecto tres para 2027+); la selección toma las primeras N noches
+- Las ediciones nuevas seleccionan todas las noches `COMPETENCIA`.
+  Solo las que tienen límite histórico seleccionan las primeras N noches
   `COMPETENCIA` por orden. Una noche suspendida se excluye sin promover otra.
 - La fórmula de resultado general (D24) no se modela: las reglas de cálculo
   admitidas se representan como selección de algoritmo, sin anticipar cuál se
@@ -596,7 +596,7 @@ Que un punto esté fuera del alcance inicial no significa que esté resuelto.
 
 - [ ] Las reglas de una edición se versionan y congelan sin alterar votos históricos.
 - [ ] El modelo admite rubros, premios individuales y grupales y resultado general por comparsa.
-- [ ] Las noches puntuables son configurables por edición.
+- [x] Las noches puntuables se determinan automáticamente en ediciones nuevas.
 - [ ] Cada planilla pertenece a una asignación, una noche y una versión de reglas identificables.
 - [ ] El envío final es idempotente y no admite sobrescritura ni reapertura ordinaria.
 - [ ] El cierre bloquea resultados mientras haya planillas esperadas sin sincronizar.

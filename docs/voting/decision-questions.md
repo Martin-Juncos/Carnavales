@@ -1,5 +1,10 @@
 # Decisiones funcionales pendientes de votación
 
+**Actualización de D10 (`0062`):** la selección manual de una a tres noches
+solo se conserva para ediciones existentes. En las nuevas de 2027 en adelante
+puntúan automáticamente todas las jornadas de competencia cerradas. Las
+referencias anteriores a ese límite se conservan como antecedente.
+
 **Estado:** registro de decisiones y preguntas pendientes. Las propuestas de
 `docs/voting/` no autorizan por sí solas implementación ni migraciones.
 

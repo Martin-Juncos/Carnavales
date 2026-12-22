@@ -670,14 +670,19 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 <span className={styles.resumenAlerta}>{" · "}{sinModalidad} sin modalidad de cálculo</span>
               )}
             </p>
-            {edicion.anio >= 2027 && (
-              <p className={styles.campoAyuda}>
-                Las noches suspendidas no cuentan. Se evalúan todos los carros alegóricos y solo suma el mejor acumulado de cada comparsa. La Carroza de Reina suma aparte. Los demás fijos con varios sujetos por comparsa bloquean el cálculo.
-              </p>
-            )}
           </div>
           <span className={styles.escala}>Escala fija: 1 a 5</span>
         </div>
+        {edicion.anio >= 2027 && (
+          <details className={styles.reglas}>
+            <summary>Cómo se calcula el puntaje</summary>
+            <ul>
+              <li>Las noches suspendidas no cuentan.</li>
+              <li>Se evalúan todos los carros alegóricos y solo suma el mejor acumulado de cada comparsa. La Carroza de Reina suma aparte.</li>
+              <li>Los demás fijos con varios sujetos por comparsa bloquean el cálculo.</li>
+            </ul>
+          </details>
+        )}
         {errorCarga && (
           <div className={styles.errorCarga} role="alert">
             <p>{errorCarga}</p>
@@ -692,8 +697,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
             <div>
               <p className={styles.plantillaTitulo}>Plantilla Goya (proyecto 2027)</p>
               <p className={styles.campoAyuda}>
-                Carga de una vez las categorías, rubros y especialidades de referencia. No es inmutable:
-                podés editarlos libremente hasta publicar el reglamento.
+                Carga categorías, rubros y especialidades de referencia. Puedes editarlos hasta publicar el reglamento.
               </p>
             </div>
             <button
@@ -702,7 +706,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
               disabled={aplicandoPlantilla || guardando}
               onClick={() => setConfirmarPlantilla(true)}
             >
-              {aplicandoPlantilla ? "Aplicando…" : "Aplicar plantilla Goya (proyecto 2027)"}
+              {aplicandoPlantilla ? "Aplicando…" : (
+                <>Aplicar plantilla Goya<span className={styles.oculto}> (proyecto 2027)</span></>
+              )}
             </button>
           </section>
         )}
@@ -740,9 +746,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
                 <span className={styles.oculto}>Nombre de la categoría</span>
                 <input name="nombre" required disabled={guardando} autoComplete="off" placeholder="Ej.: Reina" />
               </label>
-              <label>
+              <label className={styles.infantil}>
                 <input type="checkbox" name="esInfantil" disabled={guardando} />
-                Categoría infantil (no suma a comparsa)
+                <span>Categoría infantil <small>No suma a comparsa</small></span>
               </label>
               <button type="submit" disabled={guardando}>
                 {guardando ? "Guardando…" : "Agregar categoría"}
