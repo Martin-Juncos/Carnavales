@@ -113,6 +113,7 @@ describe("App — actualización manual de la PWA", () => {
       />,
     );
 
+    await screen.findByRole("button", { name: "Abrir menú de navegación" });
     fireEvent.click(await screen.findByRole("button", { name: "Actualizar" }));
     await waitFor(() => expect(sw.aplicarActualizacion).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -163,6 +164,7 @@ describe("App — actualización manual de la PWA", () => {
       />,
     );
 
+    await screen.findByRole("button", { name: "Abrir menú de navegación" });
     fireEvent.click(await screen.findByRole("button", { name: "Actualizar" }));
     const dialogo = await screen.findByRole("dialog");
     expect(dialogo).toHaveTextContent(/pendientes de recepción oficial/i);
@@ -213,6 +215,7 @@ describe("App — actualización manual de la PWA", () => {
       />,
     );
 
+    await screen.findByRole("button", { name: "Abrir menú de navegación" });
     fireEvent.click(await screen.findByRole("button", { name: "Actualizar" }));
     const dialogo = await screen.findByRole("dialog");
     expect(dialogo).toHaveTextContent(/No se pudo verificar si hay planillas o registros pendientes/i);
