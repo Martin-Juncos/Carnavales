@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AppHeader } from "../../../../components/AppHeader/AppHeader.jsx";
 import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
 import { Comisarios } from "../../asignaciones/Comisarios.jsx";
@@ -134,14 +135,7 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
       </MenuLateral>
 
       <div className={`admin-area-trabajo ${styles.workspace}`}>
-        <header className={styles.topBar}>
-          <div className={styles.topBarLead}>
-            <div>
-              <h2 className={styles.topBarTitle}>{VISTAS[vista].titulo}</h2>
-              <p className={styles.topBarSubtitle}>{VISTAS[vista].subtitulo}</p>
-            </div>
-          </div>
-        </header>
+        <AppHeader titulo={VISTAS[vista].titulo} subtitulo={VISTAS[vista].subtitulo} />
 
         <div className="admin-paneles" hidden={vista !== "votacion"}>
           <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} activo={vista === "votacion"} />

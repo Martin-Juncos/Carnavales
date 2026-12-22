@@ -11,13 +11,6 @@
   min-height: calc(100dvh - 4rem);
 }
 
-.topBarLead {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  min-width: 0;
-}
-
 .navGroup {
   display: flex;
   flex-direction: column;
@@ -130,32 +123,6 @@
   .workspace {
     transition: none;
   }
-}
-
-.topBar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 16px;
-  background: var(--color-jurado-surface);
-}
-
-.topBarTitle {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.45rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.topBarSubtitle {
-  margin: 0.2rem 0 0;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-sm);
 }
 
 /* Hub Mis eventos */
@@ -304,8 +271,4 @@
   border-color: var(--color-jurado-border);
 }
 
-@media (max-width: 54rem) {
-  .topBar {
-    align-items: flex-start;
-  }
-}
+
