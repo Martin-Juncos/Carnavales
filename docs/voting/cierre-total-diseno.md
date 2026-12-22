@@ -59,7 +59,8 @@ estado, `POST` de cierre y trigger de `edicion`:
 
 Reglas verificadas por esta tabla:
 - Las noches con `tipo = 'PREMIACION'` no bloquean el cierre total.
-- Para 2027+, la configuración de edición selecciona las primeras N noches
+- Para 2027+, N abarca todas las noches competitivas en ediciones nuevas
+  desde `0062`. Solo con límite histórico se seleccionan las primeras N noches
   `COMPETENCIA` por `(orden, id)`; `cuenta_para_puntaje` no altera esa selección.
 - Una noche `COMPETENCIA` posterior a N no bloquea por estar en `DRAFT`, aunque
   su marca individual sea verdadera; bloquea si está `OPEN` por la regla general.

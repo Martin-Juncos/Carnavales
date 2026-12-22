@@ -35,9 +35,9 @@ requisitos; de lo contrario es:
 
 No se devuelven puntajes ni conteos de votación (`D15`).
 
-Condiciones para 2027+ (`D10` y migración `0060`): se consideran puntuables las
-primeras N noches `COMPETENCIA` por `(orden, id)`, donde N es la configuración
-persistida en la edición. La marca individual `cuenta_para_puntaje` no cambia
+Condiciones para 2027+: desde `0062` se seleccionan todas las noches
+`COMPETENCIA` en ediciones nuevas. Solo las ediciones con límite histórico
+seleccionan las primeras N por `(orden, id)`. La marca `cuenta_para_puntaje` no cambia
 esta selección. Debe existir al menos una noche seleccionada en estado `CLOSED`;
 cualquier noche seleccionada que siga en `DRAFT` bloquea con
 `noches_puntuables_pendientes`. Una seleccionada en `SUSPENDED` no bloquea y no

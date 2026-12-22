@@ -97,7 +97,7 @@ export async function consultarNochesPuntuablesCerradas(client, edicionId) {
        LEFT JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
        LEFT JOIN version_reglamento v ON v.id = i.version_id AND v.edicion_id = n.edicion_id
       WHERE n.edicion_id = $1 AND n.estado = 'CLOSED'
-        AND ((n.anio >= 2027 AND n.posicion <= n.noches_puntuables)
+        AND ((n.anio >= 2027 AND (n.noches_puntuables IS NULL OR n.posicion <= n.noches_puntuables))
           OR (n.anio < 2027 AND n.cuenta_para_puntaje))
       ORDER BY n.orden, n.id`,
     [edicionId],

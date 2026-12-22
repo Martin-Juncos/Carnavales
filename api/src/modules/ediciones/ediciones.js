@@ -32,32 +32,26 @@ function normalizarAnio(anio) {
   return valor;
 }
 
-function normalizarNochesPuntuables(valor, anio) {
-  if (anio < 2027 || valor === undefined) return 3;
-  if (typeof valor !== "number" || !Number.isInteger(valor) || valor < 1 || valor > 3) {
-    throw new ErrorEdicion(
-      "noches_puntuables_invalidas",
-      "La cantidad de noches puntuables debe ser un número entero entre 1 y 3.",
-    );
-  }
-  return valor;
-}
-
 // Crea una edición vacía: estado CONFIGURING y una primera versión de reglamento en BORRADOR.
 // Ambas filas se escriben en una sola transacción para que no quede nada a medias.
-export async function crearEdicion(pool, { nombre, anio, nochesPuntuables: nochesSolicitadas, creadaPor }) {
+export async function crearEdicion(pool, { nombre, anio, nochesPuntuables, creadaPor }) {
   const nombreLimpio = normalizarNombre(nombre);
   const anioValido = normalizarAnio(anio);
-  const nochesPuntuables = normalizarNochesPuntuables(nochesSolicitadas, anioValido);
+  if (anioValido >= 2027 && nochesPuntuables !== undefined) {
+    throw new ErrorEdicion(
+      "noches_puntuables_invalidas",
+      "Las noches puntuables se determinan automáticamente. Omita el campo nochesPuntuables.",
+    );
+  }
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const { rows: [edicion] } = await client.query(
-      `INSERT INTO edicion (nombre, anio, noches_puntuables, estado, creada_por)
-       VALUES ($1, $2, $3, 'CONFIGURING', $4)
+      `INSERT INTO edicion (nombre, anio, estado, creada_por)
+       VALUES ($1, $2, 'CONFIGURING', $3)
        RETURNING id, nombre, anio, noches_puntuables, estado`,
-      [nombreLimpio, anioValido, nochesPuntuables, creadaPor],
+      [nombreLimpio, anioValido, creadaPor],
     );
     const { rows: [version] } = await client.query(
       `INSERT INTO version_reglamento (edicion_id, numero, estado, fuente, creada_por)
