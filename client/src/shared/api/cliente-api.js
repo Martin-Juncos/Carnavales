@@ -87,11 +87,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Listado administrativo de ediciones (GET), de la más reciente a la más antigua.
     listarEdiciones: () => llamar("/api/admin/ediciones", { metodo: "GET" }),
     // Crea una edición vacía con nombre (año opcional).
-    crearEdicion: (nombre, anio, nochesPuntuables) => llamar("/api/admin/ediciones", {
+    crearEdicion: (nombre, anio) => llamar("/api/admin/ediciones", {
       cuerpo: {
         nombre,
         ...(anio !== undefined && anio !== null && anio !== "" ? { anio } : {}),
-        ...(nochesPuntuables !== undefined ? { nochesPuntuables } : {}),
       },
     }),
     retirarEdicion: (id) =>
