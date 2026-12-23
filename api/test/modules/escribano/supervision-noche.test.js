@@ -19,6 +19,7 @@ import {
   recibirPlanilla,
 } from "../../../src/modules/votacion/recepcion-planillas.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -184,6 +185,7 @@ async function prepararEscenario(pool) {
     especialidadId: espBateria,
     filaIds: [filaBateriaArami],
   });
+  await confirmarDesfile(pool, edicionId, versionId, admin);
 
   await pool.query(
     "UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = now() WHERE id = $1",

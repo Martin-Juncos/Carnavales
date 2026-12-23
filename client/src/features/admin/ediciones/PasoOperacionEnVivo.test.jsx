@@ -72,8 +72,10 @@ test("Opening an edition keeps the draft editable; publication happens when open
   }));
   const abrirEdicion = vi.fn(async () => ({ ok: true, cuerpo: { edicionId: "e1", estado: "OPEN" } }));
   const abrirNoche = vi.fn(async () => ({ ok: true, cuerpo: { nocheId: "n1", estado: "OPEN" } }));
+  const generarPlanillaVersion = vi.fn(async () => ({ ok: true }));
 
   render(<ConfiguracionEdicion
+    planillas={{}}
     edicion={{
       id: "e1",
       nombre: "Carnaval",
@@ -89,6 +91,7 @@ test("Opening an edition keeps the draft editable; publication happens when open
       }),
       listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
       publicarVersion,
+      generarPlanillaVersion,
       abrirEdicion,
       abrirNoche,
     }}
@@ -111,6 +114,7 @@ test("Opening an edition keeps the draft editable; publication happens when open
   await secVivo.findByText(/Jornada «Primera noche» abierta para votación/);
   expect(publicarVersion).not.toHaveBeenCalled();
   expect(abrirNoche).toHaveBeenCalledWith("e1", "n1", expect.stringMatching(uuidRe), { versionId: "v1" });
+  expect(generarPlanillaVersion).not.toHaveBeenCalled();
 });
 
 test("Advierte y exige confirmación adicional al abrir una jornada competitiva mientras otra sigue abierta", async () => {

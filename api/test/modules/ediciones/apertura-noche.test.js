@@ -15,6 +15,7 @@ import { consultarPlanillaNoche, guardarPlanillaNoche } from "../../../src/modul
 import { eliminarNominacion, nominarSujeto } from "../../../src/modules/reglamento/planilla.js";
 import { guardarOrdenPresentacion, listarOrdenPresentacion } from "../../../src/modules/padron/padron-evento.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -110,7 +111,8 @@ async function completarChecklist(pool) {
   );
 }
 
-function guardarSeleccion(pool, filaIds = []) {
+async function guardarSeleccion(pool, filaIds = []) {
+  if (filaIds.length) await confirmarDesfile(pool, edicion, version, admin);
   return guardarPlanillaNoche(pool, {
     edicionId: edicion, versionId: version, nocheId: noche, especialidadId: especialidad,
     actorId: admin, filaIds,
@@ -430,6 +432,7 @@ test("la API propone filas del desfile y la apertura fija solo la selección gua
       const propuesta = await fetch(url);
       assert.equal(propuesta.status, 200);
       assert.deepEqual(await propuesta.json(), { configurada: false, filaIds: filas.map(({ id }) => id) });
+      await confirmarDesfile(pool, edicion, version, admin);
       const guardada = await guardar([filas[1].id]);
       assert.equal(guardada.status, 200);
       assert.deepEqual(await guardada.json(), { configurada: true, filaIds: [filas[1].id] });
@@ -680,6 +683,7 @@ test("abrirNoche con versionId en BORRADOR publica y congela atómicamente solo 
       actorId: admin,
       datos: { sujetoId: sujeto.id, especialidadId: especialidad },
     });
+    await confirmarDesfile(pool, edicion, v2, admin);
     await guardarPlanillaNoche(pool, {
       edicionId: edicion,
       versionId: v2,

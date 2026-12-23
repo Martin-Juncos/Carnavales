@@ -12,6 +12,7 @@ import { obtenerVistaPrevia } from "../../../src/modules/reglamento/publicacion-
 import { crearVersionDesde } from "../../../src/modules/reglamento/versiones-edicion.js";
 import { obtenerPlanillaJurado } from "../../../src/modules/votacion/planillas-jurado.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -304,6 +305,50 @@ test("permite definir orden de desfile distinto por comparsa, agrupa rubros de l
   });
 });
 
+test("la apertura detecta un rubro general sin sujeto aunque las otras filas tengan orden", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await prepararBase(pool, { publicar: false });
+    await pool.query("DELETE FROM fila_planilla WHERE id=$1", [filaBetaBat]);
+    await pool.query("DELETE FROM sujeto_evaluable WHERE id=$1", [sujBatBeta]);
+    await confirmarDesfile(pool, edicion, version, admin);
+    const contexto = { edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1, actorId: admin };
+    await guardarPlanillaNoche(pool, { ...contexto, filaIds: [filaAlfaT1, filaBetaT1] });
+    await assert.rejects(abrirNoche(pool, { ...contexto, claveOperacion: "dddddddd-0000-4000-8000-000000000004" }),
+      e => e.codigo === "apertura_con_bloqueantes" && e.detalles.bloqueantes.some(
+        b => b.codigo === "generales_sin_preparar" && b.comparsas[0].id === beta));
+  });
+});
+
+test("abrir exige el desfile completo y respeta una selección parcial en el orden confirmado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async pool => {
+    await prepararBase(pool);
+    const contexto = { edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1, actorId: admin };
+    const abrir = () => abrirNoche(pool, { ...contexto, claveOperacion: "dddddddd-0000-4000-8000-000000000003" });
+    const falla = codigo => assert.rejects(abrir, e => e.codigo === "apertura_con_bloqueantes"
+      && e.detalles.bloqueantes.some(b => b.codigo === codigo));
+    const filaIds = [filaAlfaT1, filaAlfaBat, filaBetaT2];
+    await guardarPlanillaNoche(pool, { ...contexto, filaIds });
+    await falla("orden_desfile_incompleto");
+    await confirmarDesfile(pool, edicion, version, admin);
+    await pool.query("DELETE FROM orden_desfile_comparsa WHERE sujeto_id=$1 AND rubro_version_id=$2", [sujReinaBeta, rubroTraje1]);
+    await falla("orden_desfile_incompleto");
+    await conServidor(pool, async base => {
+      const res = await fetch(`${base}/${edicion}/versiones/${version}/comparsas/${beta}/orden-desfile`);
+      const { items } = await res.json();
+      assert.deepEqual(items.filter(i => i.pendiente).map(i => i.rubroId), [rubroTraje1]);
+    });
+    await confirmarDesfile(pool, edicion, version, admin);
+    await guardarPlanillaNoche(pool, { ...contexto, filaIds: [...filaIds].reverse() });
+    await falla("orden_planilla_desactualizado");
+    assert.equal((await pool.query("SELECT estado FROM noche WHERE id=$1", [noche1])).rows[0].estado, "DRAFT");
+    await guardarPlanillaNoche(pool, { ...contexto, filaIds });
+    await abrir();
+    await abrir();
+    const planilla = await obtenerPlanillaJurado(pool, { asignacionId: asignacion1, juradoId: jurado });
+    assert.deepEqual(planilla.filas.map(f => f.id), filaIds);
+  });
+});
+
 test("congela noches ya abiertas al actualizar orden de desfile y propaga solo a noches competitivas en DRAFT", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararBase(pool);
@@ -324,6 +369,7 @@ test("congela noches ya abiertas al actualizar orden de desfile y propaga solo a
       });
       assert.equal(put1.status, 200);
 
+      await confirmarDesfile(pool, edicion, version, admin);
       // Guardamos selección en ambas noches DRAFT
       const cand1 = await listarCandidatasPlanillaNoche(pool, {
         edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
@@ -366,8 +412,7 @@ test("congela noches ya abiertas al actualizar orden de desfile y propaga solo a
       });
       assert.deepEqual(selN1.filaIds, idsIniciales);
 
-      // Noche 2 (DRAFT) recibió el nuevo orden de Alfa. Beta no tiene orden guardado:
-      // por defecto, los rubros de una misma persona (T1 y T2) quedan juntos.
+      // Noche 2 recibió el nuevo orden de Alfa. Beta conserva el orden confirmado.
       const selN2 = await consultarPlanillaNoche(pool, {
         edicionId: edicion, versionId: version, nocheId: noche2, especialidadId: esp1,
       });
@@ -490,6 +535,7 @@ test("comparsa con padrón no se desactiva y crearVersionDesde preserva orden de
 test("guardarOrdenDesfileComparsa y abrirNoche concurrentes no generan deadlock 40P01", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await prepararBase(pool);
+    await confirmarDesfile(pool, edicion, version, admin);
     const cand1 = await listarCandidatasPlanillaNoche(pool, {
       edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
     });

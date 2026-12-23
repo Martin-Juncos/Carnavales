@@ -1,6 +1,38 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { ConfiguracionEdicion } from "./components/ConfiguracionEdicion/ConfiguracionEdicion.jsx";
+import { OrdenDesfileComparsa } from "./OrdenDesfileComparsa.jsx";
+
+test("prepara Batería antes de confirmar el orden sin tocar las selecciones nocturnas", async () => {
+  const api = apiBase({ noches: [] });
+  const sujetos = [];
+  api.listarRubros = async () => ({ ok: true, cuerpo: { items: [
+    { id: "r-bat", nombre: "Armonía", tipoSujeto: "BATERIA", evaluable: true },
+  ] } });
+  api.listarSujetosComparsa = async () => ({ ok: true, cuerpo: { items: sujetos } });
+  api.crearSujetoComparsa = vi.fn(async () => {
+    sujetos.push({ id: "s-bat", tipoSujeto: "BATERIA" });
+    return { ok: true };
+  });
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 1 } }));
+  api.obtenerOrdenDesfileComparsa = async () => ({ ok: true, cuerpo: {
+    editable: true, personalizado: true,
+    items: api.generarPlanillaVersion.mock.calls.length ? [itemsIniciales[0], { ...itemsIniciales[1], pendiente: true }] : [itemsIniciales[0]],
+  } });
+  render(<OrdenDesfileComparsa edicion={{ id: "e1" }} versionActiva={{ id: "v1", estado: "BORRADOR" }}
+    comparsa={{ id: "c1", nombre: "Itá Verá" }} api={api} alCerrar={() => {}} />);
+  const guardar = await screen.findByRole("button", { name: "Guardar orden de desfile" });
+  expect(await screen.findByText(/Falta preparar.*Armonía/)).toBeVisible();
+  expect(guardar).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  expect(api.crearSujetoComparsa).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar generación" }));
+  expect(await screen.findByText(/2\. Batería › Armonía/)).toBeVisible();
+  expect(screen.getByText("Pendiente de ordenar")).toBeVisible();
+  expect(api.crearSujetoComparsa).toHaveBeenCalledTimes(1);
+  expect(api.generarPlanillaVersion).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Guardar orden de desfile" })).toBeEnabled();
+});
 
 const itemsIniciales = [
   {

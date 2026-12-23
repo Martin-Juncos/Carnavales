@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { PasoOrdenSalida } from "./PasoOrdenSalida.jsx";
 import { formatearFechaNoche } from "./resumen-edicion.js";
-import { sincronizarPlanillaEdicion, sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
+import { sincronizarPlanillaNoche } from "./sincronizar-planilla.js";
 import styles from "./ConfiguracionEdicion.module.css";
 
 const ETIQUETA_NOCHE = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
@@ -19,6 +19,9 @@ const MENSAJE_BLOQUEANTE = {
   noche_sin_orden: "La jornada competitiva no tiene orden de pasada cargado.",
   especialidades_sin_jurado: "Falta asignar un jurado activo en esta jornada",
   comparsas_sin_orden: "Hay comparsas activas sin orden de pasada en esta jornada",
+  orden_desfile_incompleto: "Entrá en Comparsas y participantes y guardá el orden de desfile de",
+  generales_sin_preparar: "En Orden de desfile, generá las filas automáticas para",
+  orden_planilla_desactualizado: "Volvé a guardar el orden de desfile para actualizar las planillas de",
   especialidades_sin_planilla: "Falta preparar o guardar la planilla en esta jornada",
   especialidades_con_planilla_vacia: "Hay especialidades con planilla vacía sin confirmar",
   filas_planilla_fuera_de_contexto: "La planilla de la jornada incluye filas que ya no corresponden al desfile.",
@@ -144,7 +147,9 @@ export function PasoOperacionEnVivo({
         planillas,
         actualizarExistentes: true,
       });
-      if (resSync.sinCandidatas?.length > 0) {
+      if (!resSync.ok) {
+        setError(resSync.mensaje);
+      } else if (resSync.sinCandidatas?.length > 0) {
         mensaje = `Orden de «${nocheGuardada.nombre}» guardado. Todavía faltan filas elegibles en: ${resSync.sinCandidatas.join(", ")}. Prepará y sincronizá las planillas antes de abrir.`;
       } else if (resSync.seleccionesGuardadas > 0) {
         mensaje = `Orden de «${nocheGuardada.nombre}» guardado y ${
@@ -153,6 +158,7 @@ export function PasoOperacionEnVivo({
       } else if (versionActiva.estado === "BORRADOR") {
         mensaje = `Orden de «${nocheGuardada.nombre}» guardado. Prepará y sincronizá las planillas antes de abrir la primera jornada.`;
       }
+      if (resSync.avisos?.length) mensaje += ` ${resSync.avisos.join(" ")}`;
     }
     setAviso(mensaje);
     alActualizarChecklist?.();
@@ -195,21 +201,6 @@ export function PasoOperacionEnVivo({
     setAviso("");
     try {
       const esBorrador = versionActiva?.estado === "BORRADOR" && Boolean(versionActiva?.id);
-      if (esBorrador && planillas && typeof api.generarPlanillaVersion === "function") {
-        const resSync = await sincronizarPlanillaEdicion({
-          edicionId: edicion.id,
-          versionActiva,
-          noches,
-          especialidades,
-          api,
-          planillas,
-        });
-        alActualizarChecklist?.();
-        if (!resSync.ok) {
-          setError(resSync.mensaje ?? "No se pudieron preparar las planillas antes de abrir.");
-          return;
-        }
-      }
       const res = esBorrador
         ? await api.abrirNoche(edicion.id, nocheAAbrir.id, clave, { versionId: versionActiva.id })
         : await api.abrirNoche(edicion.id, nocheAAbrir.id, clave);

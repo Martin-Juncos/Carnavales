@@ -168,6 +168,7 @@ async function cargarOrdenDesfile(client, { edicionId, versionId, comparsaId, ed
       sujetoId: fila.sujeto_id,
       rubroId: fila.rubro_version_id,
       orden: indice + 1,
+      pendiente: fila.orden_personalizado === null,
       sujetoNombre: fila.sujeto_nombre ?? null,
       tipoSujeto: fila.tipo_sujeto,
       representacion: fila.representacion ?? null,
@@ -184,6 +185,65 @@ async function cargarOrdenDesfile(client, { edicionId, versionId, comparsaId, ed
 export async function listarOrdenDesfileComparsa(pool, { edicionId, versionId, comparsaId }) {
   const edicion = await verificarContextoLectura(pool, { edicionId, versionId, comparsaId });
   return cargarOrdenDesfile(pool, { edicionId, versionId, comparsaId, edicion });
+}
+
+// La apertura ya bloqueó la noche, la edición y la versión. Validar el catálogo
+// completo y, por separado, el orden relativo de las filas elegidas para esa noche.
+export async function bloqueantesDesfile(client, { edicionId, versionId, nocheId }) {
+  const claves = [edicionId, versionId, nocheId];
+  // El checklist detecta combinaciones sin fila cuando el sujeto ya existe.
+  // Aquí faltaría el sujeto 1:1 que se crea durante la preparación del borrador.
+  const { rows: sinPreparar } = await client.query(
+    `SELECT DISTINCT c.id, c.nombre
+       FROM orden_presentacion op
+       JOIN comparsa c ON c.id = op.comparsa_id AND c.activa
+       JOIN rubro_version r ON r.edicion_id = op.edicion_id AND r.version_id = $2
+      WHERE op.edicion_id = $1 AND op.noche_id = $3 AND op.estado = 'SCHEDULED'
+        AND r.evaluable AND (r.tipo_rubro IS NULL OR r.tipo_rubro = 'NOMINATIVO')
+        AND r.tipo_sujeto IN ('COMPARSA', 'BATERIA', 'BANDA_MUSICAL', 'TEMA_INEDITO')
+        AND NOT EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM sujeto_evaluable s
+                         WHERE s.comparsa_id = c.id AND s.activo AND s.tipo_sujeto = r.tipo_sujeto)
+      ORDER BY c.nombre, c.id`, claves,
+  );
+  if (sinPreparar.length) return [{ codigo: "generales_sin_preparar", comparsas: sinPreparar }];
+  const { rows: comparsas } = await client.query(
+    `SELECT DISTINCT c.id, c.nombre
+       FROM orden_presentacion op
+       JOIN comparsa c ON c.id = op.comparsa_id AND c.activa
+       JOIN sujeto_evaluable s ON s.comparsa_id = c.id AND s.activo
+       JOIN fila_planilla f ON f.sujeto_id = s.id AND NOT f.excluida
+       JOIN rubro_version r ON r.id = f.rubro_version_id AND r.version_id = $2
+      WHERE op.edicion_id = $1 AND op.noche_id = $3 AND op.estado = 'SCHEDULED'
+        AND NOT EXISTS (
+          SELECT 1 FROM orden_desfile_comparsa d
+           WHERE d.version_id = $2 AND d.comparsa_id = c.id
+             AND d.sujeto_id = s.id AND d.rubro_version_id = r.id
+        )
+      ORDER BY c.nombre, c.id`, claves,
+  );
+  if (comparsas.length) return [{ codigo: "orden_desfile_incompleto", comparsas }];
+
+  const { rows: especialidades } = await client.query(
+    `WITH secuencia AS (
+       SELECT p.especialidad_id, p.orden,
+              lag(p.orden) OVER (PARTITION BY p.especialidad_id
+                                 ORDER BY op.orden_presentacion, d.orden) AS anterior
+         FROM configuracion_planilla_noche_fila p
+         JOIN fila_planilla f ON f.id = p.fila_id
+         JOIN sujeto_evaluable s ON s.id = f.sujeto_id
+         JOIN orden_presentacion op ON op.noche_id = p.noche_id
+           AND op.comparsa_id = s.comparsa_id AND op.estado = 'SCHEDULED'
+         JOIN orden_desfile_comparsa d ON d.version_id = p.version_id
+           AND d.comparsa_id = s.comparsa_id AND d.sujeto_id = s.id
+           AND d.rubro_version_id = f.rubro_version_id
+        WHERE p.edicion_id = $1 AND p.version_id = $2 AND p.noche_id = $3
+     )
+     SELECT DISTINCT e.id, e.nombre FROM secuencia s
+       JOIN especialidad e ON e.id = s.especialidad_id
+      WHERE s.anterior >= s.orden ORDER BY e.nombre, e.id`, claves,
+  );
+  return especialidades.length ? [{ codigo: "orden_planilla_desactualizado", especialidades }] : [];
 }
 
 async function propagarOrdenANochesDraft(client, { edicionId, versionId }) {

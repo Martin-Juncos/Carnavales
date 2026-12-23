@@ -7,6 +7,7 @@ import { crearRutasAdminEdiciones } from "../../../src/modules/ediciones/admin-e
 import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
 import { eliminarEdicion } from "../../../src/modules/ediciones/ediciones.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 // Necesita TEST_DATABASE_URL, igual que las demás pruebas de base de datos.
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -1043,6 +1044,7 @@ test("concurrencia: abrirNoche y eliminarEdicion sobre la misma edición nunca p
       [edicionId, nocheId],
     );
 
+    await confirmarDesfile(pool, edicionId, versionId, admin);
     const [resAbrir, resEliminar] = await Promise.allSettled([
       abrirNoche(pool, { edicionId, nocheId, claveOperacion: randomUUID(), versionId, actorId: admin }),
       eliminarEdicion(pool, { edicionId, actorId: admin }),

@@ -10,6 +10,7 @@ import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
 import { guardarPlanillaNoche } from "../../../src/modules/reglamento/planillas-noche.js";
 import { revocarAsignacion, reemplazarAsignacion } from "../../../src/modules/votacion/asignaciones.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -351,6 +352,7 @@ async function abrirParaRecepcion(pool, soloInformativa = false) {
     "UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = CURRENT_TIMESTAMP WHERE id = $1",
     [edicion, admin],
   );
+  await confirmarDesfile(pool, edicion, version, admin);
   await abrirNoche(pool, { edicionId: edicion, nocheId: nocheUno, actorId: admin, claveOperacion: operacion });
 }
 
@@ -1331,6 +1333,7 @@ test("la planilla expone representación e integrantes del sujeto sin votos", { 
       "UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = CURRENT_TIMESTAMP WHERE id = $1",
       [edicion, admin],
     );
+    await confirmarDesfile(pool, edicion, version, admin);
     await abrirNoche(pool, { edicionId: edicion, nocheId: nocheUno, actorId: admin, claveOperacion: operacion });
     await conServidor(pool, async (base) => {
       const detalle = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);

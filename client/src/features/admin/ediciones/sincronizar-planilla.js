@@ -1,8 +1,33 @@
-import { aceptaNominacion, jerarquiaRubros } from "./participacion.js";
+import { aceptaNominacion, jerarquiaRubros, sujetosDelTipo } from "./participacion.js";
 
 // Los carros tienen identificación individual (uno o varios por comparsa) y se cargan en Participación;
 // los sujetos 1:1 de la comparsa (COMPARSA, BATERIA, BANDA_MUSICAL, TEMA_INEDITO) se autogeneran si faltan.
 const TIPOS_OBJETO_MANUAL = new Set(["CARRO", "CARROZA_REINA"]);
+
+function hojasAutomaticas(rubros) {
+  const { hijosPorPadre } = jerarquiaRubros(rubros);
+  return rubros.filter(r => r.evaluable !== false && !hijosPorPadre.has(r.id) && !aceptaNominacion(r));
+}
+
+export async function pendientesDeOrden(api, edicionId, versionId, comparsaId) {
+  const [rubros, sujetos, filas] = await Promise.all([
+    api.listarRubros(edicionId, versionId),
+    api.listarSujetosComparsa(edicionId, comparsaId),
+    api.listarPlanillaVersion(edicionId, versionId),
+  ]);
+  if (!rubros.ok || !sujetos.ok || !filas.ok) throw new Error("No se pudo revisar la planilla.");
+  // Incluir las excluidas: el generador respeta la exclusión y no debe volver a pedirlas.
+  const existentes = new Set(filas.cuerpo.items.map(f => `${f.sujetoId}:${f.rubroId}:${f.especialidadId}`));
+  const pendientes = [];
+  for (const rubro of hojasAutomaticas(rubros.cuerpo.items)) {
+    const delTipo = sujetosDelTipo(sujetos.cuerpo.items, rubro.tipoSujeto);
+    const faltaSujeto = !delTipo.length && !TIPOS_OBJETO_MANUAL.has(rubro.tipoSujeto);
+    const faltaFila = delTipo.some(s => rubro.especialidadIds?.some(id =>
+      !existentes.has(`${s.id}:${rubro.id}:${id}`)));
+    if (faltaSujeto || faltaFila) pendientes.push(rubro.nombre);
+  }
+  return pendientes;
+}
 
 // Orquesta la preparación automática de planillas contra la API existente:
 // 1) Asegura la escala 1–5 en borrador.
@@ -37,21 +62,30 @@ export async function sincronizarPlanillaNoche({
   const espActivas = especialidades.filter((e) => e.activa !== false);
   let seleccionesGuardadas = 0;
   const sinCandidatas = [];
+  const avisos = [];
 
   for (const esp of espActivas) {
+    const contexto = `${noche.nombre} · ${esp.nombre}`;
+    const fallo = { ok: false, mensaje: `No se pudo sincronizar ${contexto}. Revisá la planilla y reintentá.` };
     const resSel = await planillas.obtenerSeleccion(edicionId, versionId, noche.id, esp.id);
-    if (!resSel.ok) continue;
+    if (!resSel.ok) return fallo;
 
     const yaConfigurada = Boolean(resSel.cuerpo?.configurada);
-    if (yaConfigurada) {
-      if (!actualizarExistentes) continue;
-      // Respetar especialidades confirmadas explícitamente como vacías.
-      if ((resSel.cuerpo?.filaIds ?? []).length === 0) continue;
-    }
+    if (yaConfigurada && resSel.cuerpo.filaIds.length === 0) continue;
 
     const resCand = await planillas.listarCandidatas(edicionId, versionId, noche.id, esp.id);
-    if (!resCand.ok) continue;
-    const ids = (resCand.cuerpo?.items ?? []).map((f) => f.id);
+    if (!resCand.ok) return fallo;
+    const seleccion = new Set(resSel.cuerpo?.filaIds ?? []);
+    const ids = (resCand.cuerpo?.items ?? []).map((f) => f.id)
+      .filter(id => !yaConfigurada || seleccion.has(id));
+    if (yaConfigurada) {
+      if (ids.length !== seleccion.size) {
+        return { ok: false, mensaje: `${contexto}: hay filas que ya no corresponden. Revisá «Ajustar excepciones por noche».` };
+      }
+      const fuera = resCand.cuerpo.items.length - ids.length;
+      if (fuera > 0) avisos.push(`${contexto}: ${fuera} fuera de la selección. Revisá «Ajustar excepciones por noche» para incluirlas.`);
+      if (!actualizarExistentes || ids.every((id, i) => id === resSel.cuerpo.filaIds[i])) continue;
+    }
     if (ids.length === 0) {
       if (!yaConfigurada) {
         sinCandidatas.push(`${noche.nombre} · ${esp.nombre}`);
@@ -60,10 +94,11 @@ export async function sincronizarPlanillaNoche({
     }
 
     const resGuardado = await planillas.guardarSeleccion(edicionId, versionId, noche.id, esp.id, ids);
-    if (resGuardado.ok) seleccionesGuardadas += 1;
+    if (!resGuardado.ok) return fallo;
+    seleccionesGuardadas += 1;
   }
 
-  return { ok: true, seleccionesGuardadas, sinCandidatas };
+  return { ok: true, seleccionesGuardadas, sinCandidatas, avisos };
 }
 
 export async function sincronizarPlanillaEdicion({
@@ -73,6 +108,7 @@ export async function sincronizarPlanillaEdicion({
   especialidades = [],
   api,
   planillas,
+  soloBase = false,
 }) {
   const versionId = versionActiva?.id;
   if (!versionId) {
@@ -89,14 +125,16 @@ export async function sincronizarPlanillaEdicion({
     let nochesEfectivas = noches;
     if (nochesEfectivas.length === 0 && typeof api.listarNochesEdicion === "function") {
       const resNoches = await api.listarNochesEdicion(edicionId);
-      if (resNoches.ok) nochesEfectivas = resNoches.cuerpo?.items ?? [];
+      if (!resNoches.ok) return { ok: false, mensaje: "No se pudieron verificar las jornadas." };
+      nochesEfectivas = resNoches.cuerpo?.items ?? [];
     }
     const hayNocheAbierta = nochesEfectivas.some((n) => n.estado !== "DRAFT");
 
     // 1. Escala 1–5 automática en borrador
     if (esBorrador && typeof api.obtenerEscala === "function" && typeof api.guardarEscala === "function") {
       const resEscala = await api.obtenerEscala(edicionId, versionId);
-      if (resEscala.ok && !resEscala.cuerpo?.minimo) {
+      if (!resEscala.ok) return { ok: false, mensaje: "No se pudo verificar la escala." };
+      if (!resEscala.cuerpo?.minimo) {
         const resGuardar = await api.guardarEscala(edicionId, versionId, 1, 5);
         if (!resGuardar.ok) {
           return { ok: false, mensaje: resGuardar.cuerpo?.mensaje ?? "No se pudo configurar la escala 1–5." };
@@ -117,28 +155,29 @@ export async function sincronizarPlanillaEdicion({
         api.listarRubros(edicionId, versionId),
         api.listarComparsas(edicionId),
       ]);
-      if (resRubros.ok && resComparsas.ok) {
+      if (!resRubros.ok || !resComparsas.ok) {
+        return { ok: false, mensaje: "No se pudieron verificar los rubros y comparsas." };
+      } else {
         const rubros = resRubros.cuerpo.items ?? [];
-        const { hijosPorPadre } = jerarquiaRubros(rubros);
         // Los objetos múltiples de rubros compuestos (carros) se identifican en Participación;
         // los sujetos 1:1 por comparsa (BATERIA, BANDA_MUSICAL, TEMA_INEDITO, COMPARSA) se completan aquí.
-        const tiposRequeridos = [...new Set(rubros
-          .filter(r => !hijosPorPadre.has(r.id) && !aceptaNominacion(r))
+        const tiposRequeridos = [...new Set(hojasAutomaticas(rubros)
           .filter(r => !r.padreId || !TIPOS_OBJETO_MANUAL.has(r.tipoSujeto))
           .map(r => r.tipoSujeto).filter(Boolean))];
         const comparsasActivas = (resComparsas.cuerpo.items ?? []).filter((c) => c.activa !== false);
         for (const comparsa of comparsasActivas) {
           if (tiposRequeridos.length === 0) break;
           const resSujetos = await api.listarSujetosComparsa(edicionId, comparsa.id);
-          if (!resSujetos.ok) continue;
-          const existentes = new Set((resSujetos.cuerpo.items ?? []).map((s) => s.tipoSujeto));
+          if (!resSujetos.ok) return { ok: false, mensaje: `No se pudo revisar ${comparsa.nombre}.` };
+          const existentes = new Set((resSujetos.cuerpo.items ?? []).filter(s => s.activo !== false).map((s) => s.tipoSujeto));
           for (const tipoSujeto of tiposRequeridos) {
             if (!existentes.has(tipoSujeto)) {
               const resCrear = await api.crearSujetoComparsa(edicionId, comparsa.id, {
                 tipoSujeto,
                 nombre: comparsa.nombre,
               });
-              if (resCrear.ok) sujetosCreados += 1;
+              if (!resCrear.ok) return { ok: false, mensaje: resCrear.cuerpo?.mensaje ?? `No se pudo preparar ${comparsa.nombre}.` };
+              sujetosCreados += 1;
             }
           }
         }
@@ -163,6 +202,8 @@ export async function sincronizarPlanillaEdicion({
       );
     }
 
+    if (soloBase) return { ok: true, sujetosCreados, filasGeneradas };
+
     // 4. Sincronización automática de planillas por noche DRAFT y especialidad activa
     let especialidadesEfectivas = especialidades;
     if (especialidadesEfectivas.length === 0 && typeof api.listarEspecialidadesEdicion === "function") {
@@ -179,8 +220,10 @@ export async function sincronizarPlanillaEdicion({
         noche,
         especialidades: especialidadesEfectivas,
         planillas,
-        actualizarExistentes: filasGeneradas > 0,
+        actualizarExistentes: false,
       });
+      if (!resNoche.ok) return resNoche;
+      avisos.push(...(resNoche.avisos ?? []));
       seleccionesGuardadas += resNoche.seleccionesGuardadas;
       sinCandidatas.push(...resNoche.sinCandidatas);
     }

@@ -301,9 +301,14 @@ lineal en 4 etapas:
     aplican desde la API y la base de datos, no se infieren de los Excel
     borradores. En **Participación base y exclusiones** se pueden revisar y
     excluir/restaurar filas existentes en bloque, tras confirmar.
-4. **Planilla y apertura:** botón único **Preparar y sincronizar planillas**
+    En **Orden de desfile**, revisá los rubros generales pendientes. Si faltan,
+    pulsá **Generar filas automáticas** y confirmá. Esto prepara la base de
+    todas las comparsas activas del borrador. Ordená los criterios junto con
+    los participantes, revisá cada especialidad y guardá el orden, incluso si
+    querés conservar la secuencia propuesta.
+4. **Planilla y apertura:** botón **Preparar y sincronizar planillas**
     (con confirmación en modal; crea automáticamente los sujetos de comparsa, genera la planilla base y
-     guarda las selecciones por noche), vista previa, acceso opcional para
+     guarda las selecciones faltantes por noche), vista previa, acceso opcional para
      **Ajustar excepciones por noche**, configuración del **Orden de pasada**
      directamente dentro de cada jornada en `DRAFT` (con guardado protegido por
      modal y sincronización automática de la planilla de esa jornada) y apertura
@@ -315,7 +320,13 @@ lineal en 4 etapas:
      Al abrir la primera jornada se muestra un aviso persistente de congelación
      del reglamento y padrón; las jornadas posteriores en borrador siguen
      admitiendo su orden de pasada y la sincronización de sus planillas hasta
-     su apertura.
+     su apertura. Si agregaste filas después de guardar una selección, usá
+     **Ajustar excepciones por noche** para incluirlas. Allí elegí noche y
+     especialidad y desplegá **Vista previa del jurado** para ver las filas
+     marcadas en orden. Guardá cualquier cambio antes de abrir.
+     Si aparece **Pendiente de ordenar**, volvé a **Orden de desfile** y
+     guardá el orden de cada comparsa indicada. Abrir una jornada
+     ya no genera filas ni amplía las selecciones guardadas.
 
 Usa **Volver a mis eventos** para cambiar de evento. En **Mis eventos**, **Eliminar definitivamente**
 borra la edición completa tras confirmar en doble modal. Se bloquea solo si una

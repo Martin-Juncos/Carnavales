@@ -368,10 +368,30 @@ Permite definir por comparsa y versión de reglamento la secuencia real en la qu
 | `GET` | `/:edicionId/versiones/:versionId/comparsas/:comparsaId/orden-desfile` | Lista los pares `(sujetoId, rubroId)` activos de la comparsa en la versión con su orden actual, `personalizado`, `editable` y especialidades evaluadoras. |
 | `PUT` | `/:edicionId/versiones/:versionId/comparsas/:comparsaId/orden-desfile` | Reemplaza el orden completo `{ "items": [{ "sujetoId", "rubroId" }] }`, propaga atómicamente el reordenamiento a las selecciones ya guardadas de jornadas competitivas en `DRAFT`, audita la operación y devuelve `nochesActualizadas`. |
 
+- Cada elemento del `GET` y del resultado del `PUT` incluye `pendiente`: vale
+  `true` si el par todavía no tiene posición guardada. `personalizado` indica
+  que al menos una posición está guardada. Para confirmar el orden propuesto
+  también se usa `PUT`. Los sujetos nuevos quedan al final y las competencias
+  nuevas de una persona ya ordenada permanecen en su bloque.
 - **Congelamiento por noche:** toda jornada que ya salió de `DRAFT` (`OPEN`, `CLOSED` o `SUSPENDED`) mantiene intacto su orden en `configuracion_planilla_noche_fila`. La edición sigue habilitada mientras la edición no esté cerrada ni retirada y exista al menos una jornada competitiva en `DRAFT` (o ninguna creada aún).
 - **Códigos de error:** `400 orden_desfile_invalido` (formato inválido o pares repetidos), `404` (`edicion_inexistente`, `version_inexistente`, `comparsa_inexistente`), `409 orden_desfile_congelado` (todas las jornadas competitivas salieron de `DRAFT`), `409 orden_desfile_fuera_de_contexto` (elementos ajenos/excluidos), `409 orden_desfile_incompleto` (faltan pares activos de la comparsa), `409 edicion_cerrada` / `edicion_retirada`.
 
 ## Apertura de noche
+
+Antes de abrir una noche competitiva, la API comprueba en la transacción de
+apertura que las comparsas programadas tengan sus filas preparadas y su orden
+de desfile confirmado. Devuelve `409 apertura_con_bloqueantes` cuando detecta:
+
+- `generales_sin_preparar` con `comparsas`: falta un sujeto automático de
+  comparsa, batería, grupo musical o tema inédito para un criterio evaluable.
+- `orden_desfile_incompleto` con `comparsas`: hay pares activos sin posición
+  confirmada, incluso si se propone el orden predeterminado.
+- `orden_planilla_desactualizado` con `especialidades`: las filas seleccionadas
+  siguen una secuencia distinta al orden de pasada y desfile confirmado.
+
+La validación respeta las selecciones parciales y las reglas de listas vacías.
+El cliente prepara las filas en borrador con confirmación y conserva la
+selección existente al sincronizar. La apertura no genera ni reordena filas.
 
 Implementación: `api/src/modules/ediciones/apertura-noche.js`, `api/src/modules/ediciones/admin-apertura.routes.js` y migraciones `0013` y `0031`.
 La ruta usa la conexión principal `DATABASE_URL`, requiere rol `ADMINISTRADOR` y recibe
