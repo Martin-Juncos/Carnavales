@@ -644,7 +644,7 @@ test("crear ediciones sin año asigna 2027 por defecto y permite repetir el mism
   });
 });
 
-test("la creación de ediciones 2027 configura entre una y tres noches puntuables", { skip }, async () => {
+test("las ediciones nuevas puntúan automáticamente y rechazan límites manuales", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appEdiciones(pool), async (base) => {
@@ -652,17 +652,12 @@ test("la creación de ediciones 2027 configura entre una y tres noches puntuable
         metodo: "POST", usuario: admin, cuerpo: { nombre: "Predeterminada", anio: 2027 },
       });
       assert.equal(predeterminada.status, 201);
-      assert.equal(predeterminada.cuerpo.nochesPuntuables, 3);
+      assert.equal(predeterminada.cuerpo.nochesPuntuables, null);
 
-      const configurada = await pedir(base, {
-        metodo: "POST", usuario: admin, cuerpo: { nombre: "Dos noches", anio: 2027, nochesPuntuables: 2 },
-      });
-      assert.equal(configurada.status, 201);
-      assert.equal(configurada.cuerpo.nochesPuntuables, 2);
       const listado = await pedir(base, { usuario: admin });
       assert.equal(
-        listado.cuerpo.items.find((edicion) => edicion.nombre === "Dos noches").nochesPuntuables,
-        2,
+        listado.cuerpo.items.find((edicion) => edicion.nombre === "Predeterminada").nochesPuntuables,
+        null,
       );
 
       for (const nochesPuntuables of [0, 4, 1.5, "2"]) {
@@ -680,20 +675,19 @@ test("la creación de ediciones 2027 configura entre una y tres noches puntuable
       });
       assert.equal(legado.status, 201);
       assert.equal(legado.cuerpo.nochesPuntuables, undefined);
-      const { rows: [edicion] } = await pool.query("SELECT id FROM edicion WHERE nombre = 'Dos noches'");
       await assert.rejects(
-        pool.query("UPDATE edicion SET noches_puntuables = 4 WHERE id = $1", [edicion.id]),
+        pool.query("UPDATE edicion SET noches_puntuables = 4 WHERE id = $1", [predeterminada.cuerpo.id]),
         { code: "23514", constraint: "edicion_noches_puntuables_valido" },
       );
     });
   });
 });
 
-test("rechaza valores explícitos nulos o vacíos para noches puntuables sin persistir", { skip }, async () => {
+test("rechaza límites anteriores, nulos o vacíos sin persistir la edición", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
     await conServidor(appEdiciones(pool), async (base) => {
-      for (const nochesPuntuables of [null, ""]) {
+      for (const nochesPuntuables of [1, 2, 3, null, ""]) {
         const { rows: [antes] } = await pool.query(
           "SELECT md5(coalesce(string_agg(row_to_json(e)::text, ',' ORDER BY id), '')) AS hash FROM edicion e",
         );

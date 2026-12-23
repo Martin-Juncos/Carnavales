@@ -101,7 +101,7 @@ function seleccionPendiente() {
 // son enteros en esa escala, incluso cuando el divisor es tres.
 export function calcularResultados2027({ comparsas, sujetos, rubros, puntajes, noches, penalizaciones, parametros }) {
   const cantidad = noches.length;
-  if (!cantidad || cantidad > 3 || new Set(noches).size !== cantidad || !puntajes.length) incompleto();
+  if (!cantidad || new Set(noches).size !== cantidad || !puntajes.length) incompleto();
   const escala = 100 * cantidad;
   const { rubroPorId, hijosPorPadre } = jerarquia(rubros);
   const sujetoPorId = new Map(sujetos.map((s) => [s.id, s]));

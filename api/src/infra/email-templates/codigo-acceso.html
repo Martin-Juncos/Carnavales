@@ -1,0 +1,99 @@
+<!--
+  Asunto: Su código de autenticación
+  Plantilla: código de acceso (OTP)
+  Variables: {{url_logo}}, {{nombre_usuario}}, {{codigo}}
+-->
+<!DOCTYPE html>
+<html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Su código de autenticación</title>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap");
+    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { -ms-interpolation-mode: bicubic; border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+    @media only screen and (max-width: 620px) {
+      .email-container { width: 100% !important; }
+      .pad-x { padding-left: 22px !important; padding-right: 22px !important; }
+      .pad-body { padding-left: 42px !important; padding-right: 22px !important; }
+      .body-text { font-size: 15px !important; line-height: 24px !important; }
+      .code-cell { padding: 22px 12px 22px 20px !important; font-size: 30px !important; line-height: 38px !important; letter-spacing: 7px !important; }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #ffffff;">
+  <div style="display: none; font-size: 1px; color: #ffffff; line-height: 1px; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all;">Su código de autenticación para el Portal de Votación de Carnavales Goyanos.</div>
+
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #ffffff;">
+    <tr>
+      <td align="center" style="padding: 32px 12px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="email-container" style="width: 100%; max-width: 600px; background-color: #ffffff;">
+
+          <!-- Logo -->
+          <tr>
+            <td align="center" style="padding: 8px 24px 28px 24px;">
+              <img src="{{url_logo}}" width="150" alt="Carnavales Goyanos" style="display: block; width: 150px; max-width: 100%; height: auto; border: 0; outline: none; text-decoration: none;" />
+            </td>
+          </tr>
+
+          <!-- Saludo -->
+          <tr>
+            <td class="pad-x" style="padding: 0 40px 14px 40px; font-family: 'Montserrat', Arial, sans-serif; font-size: 18px; line-height: 26px; font-weight: 700; color: #111111; text-align: left;">
+              Hola, {{nombre_usuario}}:
+            </td>
+          </tr>
+
+          <!-- Cuerpo -->
+          <tr>
+            <td class="pad-body body-text" style="padding: 0 40px 26px 60px; font-family: 'Montserrat', Arial, sans-serif; font-size: 16px; line-height: 26px; color: #111111; text-align: left;">
+              Ingrese el siguiente código de autenticación para acceder a su cuenta.
+            </td>
+          </tr>
+
+          <!-- Código destacado -->
+          <tr>
+            <td align="center" class="pad-x" style="padding: 0 40px 26px 40px;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="center" width="340" style="width: 100%; max-width: 340px; margin: 0 auto;">
+                <tr>
+                  <td align="center" bgcolor="#e91e63" class="code-cell" style="border-radius: 12px; border-bottom: 4px solid #ad1457; padding: 24px 12px 24px 22px; font-family: 'Montserrat', Arial, sans-serif; font-size: 36px; line-height: 44px; font-weight: 800; letter-spacing: 10px; color: #ffffff; text-align: center; mso-line-height-rule: exactly; word-break: break-all;">
+                    {{codigo}}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Texto secundario -->
+          <tr>
+            <td class="pad-body body-text" style="padding: 0 40px 30px 60px; font-family: 'Montserrat', Arial, sans-serif; font-size: 14px; line-height: 22px; color: #555555; text-align: left;">
+              Si usted no intentó ingresar a la página, ignore este mensaje.
+            </td>
+          </tr>
+
+          <!-- Pie -->
+          <tr>
+            <td align="center" class="pad-x" style="padding: 8px 40px 8px 40px; font-family: 'Montserrat', Arial, sans-serif; font-size: 12px; line-height: 18px; color: #888888; text-align: center;">
+              Carnavales Goyanos · Portal de Votación
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

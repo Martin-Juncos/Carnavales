@@ -3,7 +3,7 @@
  * Qué hace y cómo se estructura:
  *   1. Genera identificadores únicos (`useId`) para inputs y mensajes de error accesibles, y mantiene refs (`useRef`) para enfocar el primer campo con error.
  *   2. Gestiona el estado del formulario (`email`, `password`, `showPassword`, `errors`, `submitting`).
- *   3. Valida formato de email y presencia de contraseña en `handleSubmit`, consulta `authenticate` y dispara los callbacks (`onAuthenticated`, `onInvalidCredentials`, `onRecuperar`).
+ *   3. Valida formato de email y presencia de contraseña en `handleSubmit`, consulta `authenticate` y dispara los callbacks (`onAuthenticated`, `onRecuperar`).
  *   4. Renderiza el emblema circular fucsia con silueta de persona ampliada, ambos inputs con el mismo tamaño, el botón de ojo dentro del input de contraseña y las acciones inferiores.
  * Depende de `auth.js`, `Button.jsx` y `LoginCard.module.css`.
  */
@@ -15,7 +15,6 @@ import styles from './LoginCard.module.css';
 export function LoginCard({
   authenticate,
   onAuthenticated,
-  onInvalidCredentials,
   onRecuperar,
 }) {
   // IDs únicos para vincular labels, inputs y mensajes de error accesibles.
@@ -33,6 +32,7 @@ export function LoginCard({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
+  const [credencialInvalida, setCredencialInvalida] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Valida los campos y ejecuta la autenticación asíncrona recibida por props.
@@ -64,9 +64,10 @@ export function LoginCard({
       });
 
       if (isValid) {
+        setCredencialInvalida(false);
         onAuthenticated?.(normalizedEmail);
       } else {
-        onInvalidCredentials?.();
+        setCredencialInvalida(true);
       }
     } catch (error) {
       setErrors({
@@ -92,6 +93,11 @@ export function LoginCard({
 
       {/* Formulario principal con validación personalizada (`noValidate`). */}
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
+        {credencialInvalida && (
+          <p className={styles.error} role="alert" aria-live="assertive">
+            Email o contraseña incorrectos.
+          </p>
+        )}
         {/* Bloque del campo de correo electrónico. */}
         <div className={styles.field}>
           <label htmlFor={emailId} className={styles.label}>
@@ -111,7 +117,7 @@ export function LoginCard({
               <input
                 ref={emailRef}
                 id={emailId}
-                className={styles.input}
+                className={`${styles.input} ${credencialInvalida || errors.email ? styles.inputError : ''}`}
                 type="email"
                 name="email"
                 placeholder="Email@example.com"
@@ -120,14 +126,16 @@ export function LoginCard({
                 value={email}
                 onChange={(event) => {
                   setEmail(event.target.value);
+                  if (credencialInvalida) setCredencialInvalida(false);
                   if (errors.email || errors.form) {
                     setErrors((current) => ({ ...current, email: '', form: '' }));
                   }
                 }}
-                aria-invalid={errors.email ? 'true' : undefined}
+                aria-invalid={errors.email || credencialInvalida ? 'true' : undefined}
                 aria-describedby={errors.email ? emailErrorId : undefined}
               />
             </div>
+            {credencialInvalida && <span className={styles.errorBadge} aria-hidden="true">×</span>}
           </div>
           {/* Mensaje de error de validación para el email. */}
           {errors.email && (
@@ -156,7 +164,7 @@ export function LoginCard({
               <input
                 ref={passwordRef}
                 id={passwordId}
-                className={`${styles.input} ${styles.inputWithToggle}`}
+                className={`${styles.input} ${styles.inputWithToggle} ${credencialInvalida || errors.password ? styles.inputError : ''}`}
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 placeholder="Contraseña"
@@ -164,11 +172,12 @@ export function LoginCard({
                 value={password}
                 onChange={(event) => {
                   setPassword(event.target.value);
+                  if (credencialInvalida) setCredencialInvalida(false);
                   if (errors.password || errors.form) {
                     setErrors((current) => ({ ...current, password: '', form: '' }));
                   }
                 }}
-                aria-invalid={errors.password ? 'true' : undefined}
+                aria-invalid={errors.password || credencialInvalida ? 'true' : undefined}
                 aria-describedby={errors.password ? passwordErrorId : undefined}
               />
 
@@ -189,6 +198,7 @@ export function LoginCard({
                 </svg>
               </button>
             </div>
+            {credencialInvalida && <span className={styles.errorBadge} aria-hidden="true">×</span>}
           </div>
           {/* Mensaje de error de validación para la contraseña. */}
           {errors.password && (

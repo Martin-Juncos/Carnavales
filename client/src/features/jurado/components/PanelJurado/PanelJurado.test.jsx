@@ -1341,7 +1341,7 @@ test("mantiene visibles noches OPEN pasadas y planillas locales pendientes, sin 
 
   expect(await screen.findByRole("button", { name: /Noche abierta.*Vestuario/ })).toBeVisible();
   expect(await screen.findByRole("button", { name: /Noche pendiente.*Vestuario/ })).toBeVisible();
-  expect(screen.getByText("Confirmación local pendiente")).toBeVisible();
+  expect(await screen.findByText("Confirmación local pendiente")).toBeVisible();
   expect(screen.queryByRole("button", { name: /Noche recibida.*Vestuario/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Noche suspendida.*Vestuario/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Noche en preparación.*Vestuario/ })).not.toBeInTheDocument();

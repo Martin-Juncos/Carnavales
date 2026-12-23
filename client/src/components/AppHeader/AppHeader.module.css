@@ -1,0 +1,59 @@
+/*
+ * Encabezado de vista común (título y subtítulo) para los paneles con menú riel.
+ * Los colores salen de tokens.css, por lo que sigue el modo claro y oscuro.
+ * Los tamaños replican la barra histórica de Administración.
+ */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 16px;
+  background: var(--color-jurado-surface);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.copy {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+@media (max-width: 54rem) {
+  .header {
+    align-items: flex-start;
+  }
+}

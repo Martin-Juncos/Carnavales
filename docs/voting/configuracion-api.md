@@ -13,7 +13,7 @@ desde la [API del Escribano](cierre-noche-api.md).
 | `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`. |
 
 - `POST /api/admin/ediciones` requiere `nombre` (`400 nombre_invalido` si falta o está vacío). `anio` es opcional (`2027` por defecto); si se informa explícitamente, debe ser un entero positivo (`400 anio_invalido`). Se admite crear más de una edición con el mismo año (migración `0056`).
-- Para `anio >= 2027`, `nochesPuntuables` acepta un entero de `1` a `3` y usa `3` por defecto. El valor se guarda en la edición al crearla y se devuelve tanto en la respuesta como en su listado. Un valor inválido responde `400 noches_puntuables_invalidas`. Para ediciones anteriores a 2027 se conserva el comportamiento legado y no se devuelve este campo.
+- Para `anio >= 2027`, omitir `nochesPuntuables` al crear. Desde `0062`, la creación y el listado devuelven `null` para el modo automático y el listado conserva el entero de las ediciones anteriores. Enviar el campo, incluso con `null` o un límite anteriormente válido, responde `400 noches_puntuables_invalidas` sin crear la edición. Antes de 2027 no se devuelve este campo.
 
 ## Retirar una edición
 
@@ -92,7 +92,7 @@ Toda escritura exige que la versión esté en `BORRADOR`; si no, responde `409 v
 - Un rubro tiene `tipoSujeto` del catálogo de sujetos. Su `tipoRubro` es `NOMINATIVO`, `ALEATORIO` o `null` (rubro fijo);
   un rubro `ALEATORIO` exige `nominadosMaximosPorComparsa` o `nominadosMaximos` (R7: configurable). La interfaz web configura `nominadosMaximosPorComparsa` (migración `0030`).
 - `GET`, `POST` y `PATCH` de rubros incluyen `modalidadCalculo` (`0045`). Solo las raíces pueden declararla. Los subrubros llevan `null` y se suman a su padre. Al convertir una raíz en hija, enviar también `modalidadCalculo: null`.
-  - `FIJO_INDIVIDUAL` (promedio de noches puntuables válidas, `1..nochesPuntuables`) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`. `FIJO_GENERAL` suma a comparsa; `FIJO_INDIVIDUAL` admite `sumaAComparsa: false` (`0055`), obligatorio en categorías infantiles (`0061`).
+  - `FIJO_INDIVIDUAL` (promedio de todas las noches puntuables válidas) o `FIJO_GENERAL` (suma de noches): `tipoRubro` nulo o `NOMINATIVO`. `FIJO_GENERAL` suma a comparsa; `FIJO_INDIVIDUAL` admite `sumaAComparsa: false` (`0055`), obligatorio en categorías infantiles (`0061`).
   - `ALEATORIO` (promedio de tres noches): `tipoRubro: "ALEATORIO"`, `sumaAComparsa: false`.
   - Al crear con modalidad, el aporte se completa si se omite. `PATCH` conserva campos omitidos: al cambiar entre fijo y aleatorio enviar juntos modalidad, tipo, aporte y cupo correspondiente. Valores o combinaciones incompatibles: `400 modalidad_calculo_invalida`.
   - Se admite `null` en borrador. Para `edicion.anio >= 2027` (`0059`) el checklist identifica cada raíz pendiente con `rubro_sin_modalidad_calculo` y `elementoId`; publicar responde `409 publicacion_con_bloqueantes`. La base también rechaza la transición. La copia conserva modalidades, incluidos los nulos históricos que deben revisarse antes de publicar. Las versiones ya publicadas o congeladas no se modifican.
@@ -446,7 +446,7 @@ Cuerpo de creación:
 
 - `orden` es un entero positivo y único por edición.
 - `fecha` es opcional, con formato `AAAA-MM-DD`.
-- `tipo` acepta `COMPETENCIA` o `PREMIACION` (migración `0007`). Para 2027+ solo las primeras `nochesPuntuables` noches `COMPETENCIA`, según su campo `orden`, aportan al cálculo; `PREMIACION` nunca puntúa.
+- `tipo` acepta `COMPETENCIA` o `PREMIACION` (migración `0007`). Para 2027+ cuentan todas las noches `COMPETENCIA` cerradas, salvo en ediciones con límite histórico, que seleccionan las primeras N por orden antes de excluir las suspendidas. `PREMIACION` nunca puntúa.
 - `cuentaParaPuntaje` sigue siendo `true` al crear o modificar una noche; enviar `false` o un valor no booleano responde `400 cuenta_para_puntaje_invalido`. Para 2027+, el límite de puntuación lo determina el conteo guardado en la edición, no este campo.
 - La noche nace en `DRAFT`; esta API no abre ni cierra noches.
 - Una noche que no está en `DRAFT` no se modifica ni se borra.

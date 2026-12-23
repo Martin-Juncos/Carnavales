@@ -77,7 +77,7 @@ test("the assignment selector follows changes to the Jurado role without reloadi
     obtenerMisRoles: async () => respuesta({ roles: ["ADMINISTRADOR"] }),
     listarEdiciones: async () => listar(),
     listarNoches: async () => listar([{ id: "n", nombre: "Primera noche", estado: "DRAFT", edicion: { nombre: "Carnaval" } }]),
-    listarEspecialidades: async () => listar(),
+    listarEspecialidades: async () => listar([{ id: "e", nombre: "Danza", codigo: "D", activa: true }]),
     listarAsignaciones: async () => listar(),
     listarJurados: async () => listar(roles.includes("JURADO") ? [persona] : []),
     listarUsuarios: async () => listar([{ ...persona, roles, sesionActiva: false }]),
@@ -90,8 +90,13 @@ test("the assignment selector follows changes to the Jurado role without reloadi
   const irAAsignaciones = () => irAVista("Asignaciones");
   await screen.findByRole("heading", { name: "Mis eventos" });
   irAAsignaciones();
-  const selector = within(await screen.findByRole("combobox", { name: "Jurado" }));
-  expect(selector.queryByRole("option", { name: "Lucía" })).toBeNull();
+  const abrir = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: /Asignar jurados/ }));
+    return within(screen.getByLabelText("Seleccionar jurado disponible"));
+  };
+  const cerrar = () => fireEvent.click(screen.getByText("Listo / Cerrar"));
+  expect((await abrir()).queryByRole("option", { name: "Lucía" })).toBeNull();
+  cerrar();
 
   irACuentas();
   fireEvent.change(await screen.findByRole("combobox", { name: "Rol para Lucía" }), { target: { value: "JURADO" } });
@@ -99,13 +104,15 @@ test("the assignment selector follows changes to the Jurado role without reloadi
   fireEvent.click(await screen.findByRole("button", { name: "Confirmar asignación" }));
   await screen.findByText("Rol Jurado asignado a Lucía.");
   irAAsignaciones();
-  expect(await selector.findByRole("option", { name: "Lucía" })).toBeInTheDocument();
+  expect(await (await abrir()).findByRole("option", { name: "Lucía" })).toBeInTheDocument();
+  cerrar();
 
   irACuentas();
   fireEvent.click(await screen.findByRole("button", { name: "Quitar rol Jurado a Lucía" }));
   fireEvent.click(await screen.findByRole("button", { name: "Confirmar retiro" }));
   await screen.findByText("Rol Jurado quitado a Lucía.");
   irAAsignaciones();
+  const selector = await abrir();
   await waitFor(() => expect(selector.queryByRole("option", { name: "Lucía" })).toBeNull());
 });
 

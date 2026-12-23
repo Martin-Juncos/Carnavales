@@ -1,6 +1,6 @@
 /*
  * Pantalla de acceso "Portal de Usuarios". Conecta la tarjeta de acceso y los modales con la API:
- * contraseña, código OTP y sesión. Depende de LoginCard, AccessCodeModal, ErrorModal y lib/auth.js.
+ * contraseña, código OTP y sesión. Depende de LoginCard, AccessCodeModal y lib/auth.js.
  */
 import { useMemo, useState } from 'react';
 import selloMunicipio from '../../../../assets/icons/Goya_Municipio.png';
@@ -9,19 +9,16 @@ import { BrandPanel } from '../BrandPanel/BrandPanel.jsx';
 import { FeatherBackground } from '../FeatherBackground/FeatherBackground.jsx';
 import { LoginCard } from '../LoginCard/LoginCard.jsx';
 import { AccessCodeModal } from '../AccessCodeModal/AccessCodeModal.jsx';
-import { ErrorModal } from '../../../../components/Modal/ErrorModal.jsx';
 import { crearAcceso, maskEmail } from '../../utils/auth.js';
 import styles from './LoginPage.module.css';
 
 export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
-  const [errorOpen, setErrorOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [authenticatedEmail, setAuthenticatedEmail] = useState('');
   const acceso = useMemo(() => crearAcceso(api), [api]);
 
   function handleAuthenticated(email) {
     setAuthenticatedEmail(email);
-    setErrorOpen(false);
     setCodeOpen(true);
   }
 
@@ -51,18 +48,10 @@ export function LoginPage({ api, onSesionIniciada, onRecuperar }) {
           <LoginCard
             authenticate={acceso.authenticate}
             onAuthenticated={handleAuthenticated}
-            onInvalidCredentials={() => setErrorOpen(true)}
             onRecuperar={onRecuperar}
           />
         </BrandPanel>
       </div>
-
-      {errorOpen && (
-        <ErrorModal
-          onClose={() => setErrorOpen(false)}
-          onRecovery={onRecuperar ? () => { setErrorOpen(false); onRecuperar(); } : undefined}
-        />
-      )}
 
       {codeOpen && authenticatedEmail && (
         <AccessCodeModal

@@ -60,21 +60,44 @@ describe('LoginPage', () => {
     expect(api.iniciarSesion).not.toHaveBeenCalled();
   });
 
-  it('abre el modal de error con credenciales incorrectas y lo cierra con Aceptar', async () => {
+  it('muestra un aviso inline con credenciales incorrectas sin modal bloqueante', async () => {
     const user = userEvent.setup();
     renderizar(apiFalsa({ iniciarSesion: vi.fn(async () => respuesta(false, 401)) }));
 
     await fillCredentials(user, credenciales);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Error' });
-    expect(within(dialog).getByText('Email y/o contraseña incorrecto')).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Olvidé mi contraseña' })).toBeInTheDocument();
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('Email o contraseña incorrectos.');
+    expect(alerta).toHaveAttribute('aria-live', 'assertive');
+    expect(screen.queryByRole('dialog', { name: 'Error' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Aceptar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Olvidé mi contraseña' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveLength(1);
+    expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Contraseña')).toHaveAttribute('aria-invalid', 'true');
+  });
 
-    await user.click(within(dialog).getByRole('button', { name: 'Aceptar' }));
+  it('limpia el aviso inline y el estado de error al escribir', async () => {
+    const user = userEvent.setup();
+    renderizar(apiFalsa({ iniciarSesion: vi.fn(async () => respuesta(false, 401)) }));
 
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
+    await fillCredentials(user, credenciales);
+    expect(await screen.findByText('Email o contraseña incorrectos.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'a');
+    expect(screen.queryByText('Email o contraseña incorrectos.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Correo electrónico')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Contraseña')).not.toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(screen.getByLabelText('Correo electrónico'));
+    await user.clear(screen.getByLabelText('Contraseña'));
+    await fillCredentials(user, credenciales);
+    expect(await screen.findByText('Email o contraseña incorrectos.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Contraseña'), 'x');
+    expect(screen.queryByText('Email o contraseña incorrectos.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Correo electrónico')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Contraseña')).not.toHaveAttribute('aria-invalid', 'true');
   });
 
   it('abre el código de acceso con credenciales válidas y acepta 6 dígitos pegados', async () => {
@@ -183,18 +206,18 @@ describe('LoginPage', () => {
     expect(onRecuperar).toHaveBeenCalledTimes(1);
   });
 
-  it('el enlace de recuperación dentro del ErrorModal cierra el modal y abre recuperación', async () => {
+  it('mantiene un único enlace de recuperación ante credenciales incorrectas', async () => {
     const user = userEvent.setup();
     const onRecuperar = vi.fn();
     renderizar(apiFalsa({ iniciarSesion: vi.fn(async () => respuesta(false, 401)) }), { onRecuperar });
 
     await fillCredentials(user, credenciales);
-    const dialog = await screen.findByRole('dialog', { name: 'Error' });
-    await user.click(within(dialog).getByRole('link', { name: 'Olvidé mi contraseña' }));
+    expect(await screen.findByText('Email o contraseña incorrectos.')).toBeInTheDocument();
+
+    const enlaces = screen.getAllByRole('link', { name: '¿Olvidaste tu contraseña?' });
+    expect(enlaces).toHaveLength(1);
+    await user.click(enlaces[0]);
 
     expect(onRecuperar).toHaveBeenCalledTimes(1);
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Error' })).not.toBeInTheDocument();
-    });
   });
 });

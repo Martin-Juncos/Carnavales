@@ -237,10 +237,9 @@ lineal en 4 etapas:
 
 1. **Noches y especialidades:** alta de noches competitivas/premiación y
    especialidades (código automático). Cada fila tiene **Editar**, que abre un
-   modal para corregir nombre, fecha y tipo (en ediciones `2027+`, puntúan las
-   primeras N noches competitivas según el valor `nochesPuntuables` elegido al
-   crear la edición —de 1 a 3, por defecto 3—; una noche suspendida se excluye
-   sin promover otra) o nombre, código y estado activo (especialidades), con
+   modal para corregir nombre, fecha y tipo (en eventos nuevos puntúan todas
+   las jornadas de competencia cerradas; con dos cuentan dos y con cuatro
+   cuentan cuatro) o nombre, código y estado activo (especialidades), con
    confirmación.
 2. **Categorías y rubros:** rubros fijos, nominativos o aleatorios, categorías
    opcionales para agruparlos (alta con orden automático, borrado solo sin
@@ -434,8 +433,8 @@ Desde la barra lateral de la **Mesa de Escribano**:
   Escribano calcula un snapshot versionado de resultados, resuelve manualmente
   cualquier empate en primer puesto (con motivo y referencia de acta, sin
    modificar votos) y publica el resultado oficial.
-- **Cálculo `2027+`:** las primeras N noches competitivas puntuables (`1..3`,
-  definidas al crear la edición) son las únicas que cuentan; las suspendidas
+- **Cálculo `2027+`:** cuentan todas las jornadas de competencia cerradas.
+  Los eventos con límite previo conservan las primeras N; las suspendidas
   quedan fuera sin promover noches posteriores. Si falta una fila
   en una noche válida, el cálculo se bloquea. «No se presentó» cuenta como
   cero. En Resultados por rubro se muestran los totales nocturnos y, si

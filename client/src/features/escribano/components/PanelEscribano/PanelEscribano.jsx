@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AppHeader } from "../../../../components/AppHeader/AppHeader.jsx";
 import { Button } from "../../../../components/Button/Button.jsx";
 import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
@@ -38,6 +39,34 @@ const ESTADO_EDICION = {
   DRAFT: { texto: "En preparación", clase: "badgeNeutral" },
   OPEN: { texto: "Votación abierta", clase: "badgeOpen" },
   CLOSED: { texto: "Votación cerrada", clase: "badgeClosed" },
+};
+
+// Datos propios del Escribano para el encabezado común de la vista.
+const CABECERAS = {
+  resumen: {
+    titulo: "Resumen del evento",
+    subtitulo: "Estado general de la votación y próximos pasos de la jornada.",
+  },
+  supervision: {
+    titulo: "Supervisión de jornada",
+    subtitulo: "Seguimiento en vivo de las planillas y del cierre de cada noche.",
+  },
+  noches: {
+    titulo: "Cierre de noche",
+    subtitulo: "Cerrá una jornada cuando todas sus planillas estén recibidas.",
+  },
+  penalizaciones: {
+    titulo: "Penalizaciones",
+    subtitulo: "Registrá y consultá las penalizaciones de la edición.",
+  },
+  cierreTotal: {
+    titulo: "Cierre total",
+    subtitulo: "Cerrá la votación completa de la edición.",
+  },
+  resultados: {
+    titulo: "Resultados y publicación",
+    subtitulo: "Calculá, revisá y publicá los resultados oficiales.",
+  },
 };
 
 function Estado({ estado, etiquetas }) {
@@ -210,6 +239,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
     ?? null;
   const cerradas = nochesEvento.filter(({ estado }) => estado === "CLOSED").length;
   const cargando = !error && (!noches || (tieneCierreTotal && !ediciones));
+  const cabecera = CABECERAS[vista] ?? CABECERAS.resumen;
 
   function irA(destino) {
     setVista(destino);
@@ -273,7 +303,10 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
       </MenuLateral>
 
       <div className={styles.workspace}>
-        <header className={styles.contexto}>
+        <AppHeader titulo={cabecera.titulo} subtitulo={cabecera.subtitulo} />
+
+        {/* Contexto de trabajo: evento activo, su estado y la conexión. */}
+        <div className={styles.contexto}>
           <div className={styles.contextoEvento}>
             {eventos.length > 1 ? (
               <label className={styles.eventoSelector}>
@@ -294,7 +327,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
             {evento?.estado && <Estado estado={evento.estado} etiquetas={ESTADO_EDICION} />}
           </div>
           <IndicadorEnVivo enLinea={enLinea} />
-        </header>
+        </div>
 
         {error ? (
           <div className={`${styles.stageCard} ${styles.actionsRow}`}>

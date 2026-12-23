@@ -34,8 +34,9 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
 - El servidor exige una sola versión `CONGELADA`. Para ediciones `anio >= 2027`
   usa `GOYA_2027_V1`; las demás conservan `GOYA_2026_V1`. El cuerpo no elige el
-  algoritmo. En 2027+, la edición guarda `nochesPuntuables` (1–3, valor
-  predeterminado 3 al crearla): se eligen las primeras N noches `COMPETENCIA`
+  algoritmo. En 2027+, las ediciones nuevas desde `0062` seleccionan todas las
+  noches `COMPETENCIA` (`nochesPuntuables: null`). Solo las ediciones con
+  límite histórico (1–3) seleccionan las primeras N noches `COMPETENCIA`
   por orden antes de comprobar el estado. Solo las elegidas que están `CLOSED`
   aportan planillas y penalizaciones; si una elegida está `SUSPENDED`, se
   excluye y no se promueve una posterior. Las noches competitivas posteriores
@@ -54,8 +55,7 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
 - Se cotejan las filas evaluables de cada obligación de la instantánea con
   la recepción oficial de la asignación efectiva, incluido el relevo. Se
-  requieren de una a tres noches válidas entre las primeras N noches competitivas
-  configuradas. Cada fila puntuable observada debe
+  requiere al menos una noche válida. Cada fila puntuable observada debe
   estar en todas ellas. Un cero explícito cuenta. Una fila faltante, duplicada
   o inconsistente o una versión sin clasificar bloquea con `409 filas_incompletas`.
 - Por raíz, sujeto y noche se suman especialidades e hijos. El fijo general
