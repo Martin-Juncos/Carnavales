@@ -20,6 +20,7 @@ export function CabeceraJurado({
         <MenuLateral
           titulo="Menú del jurado"
           descripcion={nombre ? `${nombre} · Jurado` : "Rol Jurado"}
+          disparadorEnLinea
           footer={(
             <>
               <ThemeToggle />

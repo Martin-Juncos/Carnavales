@@ -61,6 +61,7 @@ export function MenuLateral({
   children,
   footer,
   modo = "cajon",
+  disparadorEnLinea = false,
   etiquetaAbrir = "Abrir menú de navegación",
   etiquetaCerrar = "Cerrar menú",
   etiquetaExpandir = "Expandir menú lateral",
@@ -362,7 +363,7 @@ export function MenuLateral({
 
   return (
     <>
-      {contenedorAcciones ? createPortal(trigger, contenedorAcciones) : trigger}
+      {contenedorAcciones && !disparadorEnLinea ? createPortal(trigger, contenedorAcciones) : trigger}
 
       {presente && createPortal(
         <div

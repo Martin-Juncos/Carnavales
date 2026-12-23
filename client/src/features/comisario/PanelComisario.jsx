@@ -705,25 +705,24 @@ function Consulta({ api, elegir, usuarioId, nombre, onCambiarRol, onCerrarSesion
 
   return (
     <div className={styles.jornadas}>
-      <MenuLateral
-        titulo="Menú del comisario"
-        descripcion={nombre ? `${nombre} · Comisario` : "Rol Comisario"}
-        footer={({ expandido }) => (
-          <AccionesCuentaMenu
-            expandido={expandido}
-            onCambiarRol={onCambiarRol}
-            onCerrarSesion={onCerrarSesion}
-          />
-        )}
-      >
-        <p className={styles.menuTexto}>
-          Consultá tus jornadas asignadas y trabajá sin conexión durante el evento.
-        </p>
-      </MenuLateral>
-
       <header className={styles.jornadasTop}>
         <div className={styles.brand}>
-          <span className={styles.brandMark}>CG</span>
+          <MenuLateral
+            titulo="Menú del comisario"
+            descripcion={nombre ? `${nombre} · Comisario` : "Rol Comisario"}
+            disparadorEnLinea
+            footer={({ expandido }) => (
+              <AccionesCuentaMenu
+                expandido={expandido}
+                onCambiarRol={onCambiarRol}
+                onCerrarSesion={onCerrarSesion}
+              />
+            )}
+          >
+            <p className={styles.menuTexto}>
+              Consultá tus jornadas asignadas y trabajá sin conexión durante el evento.
+            </p>
+          </MenuLateral>
           <div className={styles.brandText}>
             <strong>Carnavales Goyanos</strong>
             <span>Comisario de Corsos</span>

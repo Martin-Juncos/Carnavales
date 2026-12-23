@@ -15,7 +15,7 @@
   display: none;
 }
 
-/* En la lista de jornadas el disparador del menú lateral vive en el header común. */
+/* En la lista de jornadas el encabezado común queda oculto; el disparador vive en la marca. */
 :global(main):has(> .comisarioRoot .jornadas) > :global(.app-header) {
   position: fixed;
   top: 12px;
