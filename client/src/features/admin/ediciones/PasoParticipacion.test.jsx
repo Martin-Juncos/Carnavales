@@ -176,6 +176,7 @@ test("permite nominar TRAJE en rubros infantiles por separado, precargar desde p
   fireEvent.click(formulario.getByRole("checkbox", { name: /Reina Infantil/ }));
   fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
   await screen.findByRole("status");
+  await waitFor(() => expect(formulario.getByLabelText("Tipo")).toBeEnabled());
   expect(formulario.getByRole("button", { name: "Infantiles" })).toHaveAttribute("aria-pressed", "true");
 
   // En TRAJE aparecen los rubros infantiles como checkboxes independientes y se puede precargar desde una persona cargada.
@@ -238,6 +239,7 @@ test("bloquea segundo sujeto 1:1, bloquea FIJO_INDIVIDUAL ya cubierto, admite gr
   fireEvent.change(formulario.getByLabelText("Nombre"), { target: { value: "Templo Egipcio" } });
   fireEvent.click(formulario.getByRole("button", { name: "Guardar participante" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Elemento guardado. Se incluirá automáticamente al sincronizar las planillas.");
+  await waitFor(() => expect(formulario.getByLabelText("Tipo")).toBeEnabled());
 
   // Grupo sin integrantes se permite; Mejor Grupo de Pasistas queda bloqueado por estar cubierto por Gladiadores.
   fireEvent.change(formulario.getByLabelText("Tipo"), { target: { value: "GRUPO" } });
