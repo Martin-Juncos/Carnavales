@@ -1588,3 +1588,32 @@ test("ensayo resumen del jurado: Reina primero con Puesta en escena, Animación,
   expect(posicionesRevision.every((i) => i >= 0)).toBe(true);
   expect(posicionesRevision).toEqual([...posicionesRevision].sort((a, b) => a - b));
 });
+
+test("oculta «No se presentó» cuando permiteNoPresentado es false y lo permite cuando es true", async () => {
+  const conPermisoAusencia = {
+    ...planilla,
+    filas: [
+      {
+        ...fila("f-sin-ausencia", "Puesta en escena"),
+        rubro: { id: "r-pue", nombre: "Puesta en escena", permiteNoPresentado: false },
+      },
+      {
+        ...fila("f-con-ausencia", "Reina 1er Traje"),
+        rubro: { id: "r-reina", nombre: "Reina 1er Traje", permiteNoPresentado: true },
+      },
+    ],
+  };
+  entorno(conPermisoAusencia).montar();
+  await abrir();
+
+  const primera = await buscarGrupo(/Puesta en escena/);
+  expect(within(primera).queryByRole("button", { name: /No se presentó/ })).not.toBeInTheDocument();
+  await puntuarEnGrupo(primera, 4);
+  await vi.waitFor(() => expect(within(primera).getByText(/Votado · 4 pts/)).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+  const segunda = await buscarGrupo(/Reina 1er Traje/);
+  expect(within(segunda).getByRole("button", { name: /No se presentó/ })).toBeVisible();
+  await puntuarEnGrupo(segunda, 0);
+  await vi.waitFor(() => expect(within(segunda).getByText(/Votado · No se presentó/)).toBeInTheDocument());
+});

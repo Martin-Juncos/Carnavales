@@ -115,7 +115,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
       ? await client.query(
           `SELECT f.id, ${configurada ? "seleccion.orden" : "f.orden"}, f.origen,
                   r.id AS rubro_id, r.codigo AS rubro_codigo, r.nombre AS rubro_nombre,
-                  r.tipo_rubro, r.padre_id, r.evaluable,
+                  r.tipo_rubro, r.padre_id, r.evaluable, r.permite_no_presentado,
                   rp.codigo AS rubro_padre_codigo, rp.nombre AS rubro_padre_nombre,
                   s.id AS sujeto_id, s.tipo_sujeto, s.nombre AS sujeto_nombre,
                   p.nombre_completo AS participante_nombre,
@@ -225,6 +225,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           padreId: fila.padre_id,
           padreCodigo: fila.rubro_padre_codigo ?? null,
           padreNombre: fila.rubro_padre_nombre ?? null,
+          permiteNoPresentado: fila.permite_no_presentado,
         },
         sujeto: {
           id: fila.sujeto_id,

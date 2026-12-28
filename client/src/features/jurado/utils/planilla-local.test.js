@@ -11,6 +11,8 @@ import {
   olvidarAccesoJurado,
   puntuar,
   recuperarAccesoJurado,
+  sePuedeVincularBorrador,
+  planillaCompleta,
   tienePlanillasPendientes,
   vincularBorrador,
 } from "./planilla-local.js";
@@ -142,6 +144,28 @@ describe("planilla-local (reglas puras)", () => {
       versionId: "v1",
       operationId: congelado.operationId,
     });
+  });
+
+  test("respeta permiteNoPresentado=false en puntuar, completitud, confirmación, vinculación y traspaso", () => {
+    const filasConRegla = [
+      { id: "f1", rubro: { permiteNoPresentado: false } },
+      { id: "f2", rubro: { permiteNoPresentado: true } },
+    ];
+    const req = new Set(["f1", "f2"]);
+
+    expect(puntuar(borradorVacio, "v1", req, "f1", 0, { permiteNoPresentado: false })).toBe(borradorVacio);
+    const conNota = puntuar(borradorVacio, "v1", req, "f1", 4, { permiteNoPresentado: false });
+    expect(conNota.puntajes).toEqual({ f1: 4 });
+    expect(puntuar(conNota, "v1", req, "f2", 0, { permiteNoPresentado: true }).puntajes).toEqual({ f1: 4, f2: 0 });
+
+    const invalido = { estado: "borrador", versionId: "v1", puntajes: { f1: 0, f2: 5 } };
+    expect(planillaCompleta(filasConRegla, req, invalido.puntajes)).toBe(false);
+    expect(confirmar(invalido, "v1", filasConRegla, req, invalido.puntajes)).toBe(invalido);
+    expect(bloquearBorradorParaTraspaso(invalido, "v1", req, invalido.puntajes, filasConRegla)).toBe(invalido);
+
+    const sinVersionInvalido = { estado: "borrador", puntajes: { f1: 0 } };
+    expect(sePuedeVincularBorrador(sinVersionInvalido, req, filasConRegla)).toBe(false);
+    expect(vincularBorrador(sinVersionInvalido, "v1", req, sinVersionInvalido.puntajes, filasConRegla)).toBe(sinVersionInvalido);
   });
 
   test("puntero de acceso offline de Jurado se guarda, recupera y olvida", () => {

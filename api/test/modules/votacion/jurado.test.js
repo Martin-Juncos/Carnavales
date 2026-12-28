@@ -1507,7 +1507,7 @@ test("la planilla esperada incluye filas grises, excluye las descartadas y no ex
         "evaluable", "id", "orden", "origen", "rubro", "sujeto",
       ]);
       assert.deepEqual(Object.keys(cuerpo.filas[0].rubro).sort(), [
-        "codigo", "id", "nombre", "padreCodigo", "padreId", "padreNombre", "tipo",
+        "codigo", "id", "nombre", "padreCodigo", "padreId", "padreNombre", "permiteNoPresentado", "tipo",
       ]);
       assert.equal("colorPrimario" in cuerpo.filas[0].sujeto.comparsa, false);
       assert.doesNotMatch(JSON.stringify(cuerpo), /puntaje|nota|valor|calificacion|score/i);
@@ -1695,6 +1695,26 @@ test("la planilla del jurado expone padreId, padreCodigo y padreNombre para sub-
       assert.equal(cuerpo.filas[0].rubro.padreId, padreId);
       assert.equal(cuerpo.filas[0].rubro.padreCodigo, "PAD");
       assert.equal(cuerpo.filas[0].rubro.padreNombre, "Comisión y Baile");
+    });
+  });
+});
+
+test("la planilla del jurado expone permiteNoPresentado por rubro", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.deepEqual(
+        cuerpo.filas.map((f) => ({ id: f.id, permiteNoPresentado: f.rubro.permiteNoPresentado })),
+        [
+          { id: primeraFila, permiteNoPresentado: true },
+          { id: ultimaFila, permiteNoPresentado: false },
+        ],
+      );
     });
   });
 });

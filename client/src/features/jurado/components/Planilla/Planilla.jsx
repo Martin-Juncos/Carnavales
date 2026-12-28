@@ -4,7 +4,7 @@ import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
 import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
   bloquearBorradorParaTraspaso, borradorVacio, cacheOfflinePorDefecto, claveCachePlanilla, confirmar, esTraspaso, guardarAcuseTraspaso,
-  notas, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
+  notas, permiteNoPresentadoEnFila, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
 } from "../../utils/planilla-local.js";
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
 import styles from "../PanelJurado/PanelJurado.module.css";
@@ -580,7 +580,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   );
   const completa = planillaCompleta(planilla.filas, requeridas, local.puntajes);
   const anteriorSinVersion = local !== borradorVacio && !local.versionId;
-  const puedeVincular = anteriorSinVersion && sePuedeVincularBorrador(local, requeridas);
+  const puedeVincular = anteriorSinVersion && sePuedeVincularBorrador(local, requeridas, planilla.filas);
   const camposDeshabilitados = revisar || anteriorSinVersion || prepararTraspaso || Boolean(votoPendiente);
 
   // Agrupación por comparsa conservando el orden de la planilla
@@ -694,7 +694,15 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
   async function confirmarVotoIndividual() {
     if (!votoPendiente || escribiendo) return;
     const seleccionado = votoPendiente;
-    const resultado = await guardarCambio((actual) => puntuar(actual, planilla.versionId, requeridas, seleccionado.id, seleccionado.valor));
+    const filaSeleccionada = planilla.filas.find((f) => f.id === seleccionado.id);
+    const resultado = await guardarCambio((actual) => puntuar(
+      actual,
+      planilla.versionId,
+      requeridas,
+      seleccionado.id,
+      seleccionado.valor,
+      { permiteNoPresentado: permiteNoPresentadoEnFila(filaSeleccionada) },
+    ));
     setVotoPendiente(null);
     if (!resultado || resultado.estado !== "borrador") return;
     if (resultado.puntajes?.[seleccionado.id] !== seleccionado.valor) {
@@ -765,7 +773,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
             type="button"
             className={styles.btnPrimary}
             disabled={escribiendo}
-            onClick={() => guardarCambio((actual) => vincularBorrador(actual, planilla.versionId, requeridas, local.puntajes))}
+            onClick={() => guardarCambio((actual) => vincularBorrador(actual, planilla.versionId, requeridas, local.puntajes, planilla.filas))}
           >
             Vincular borrador revisado
           </button>
@@ -1036,6 +1044,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 const ausente = valor === 0;
                 const evaluada = tieneNota || ausente;
                 const filaBloqueada = camposDeshabilitados || evaluada;
+                const permiteNoPresentado = permiteNoPresentadoEnFila(filaActual);
 
                 return (
                   <div
@@ -1081,16 +1090,18 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                                 </button>
                               ))}
                             </div>
-                            <button
-                              type="button"
-                              aria-pressed={false}
-                              disabled={filaBloqueada}
-                              className={styles.btnWarning}
-                              onClick={() => setVotoPendiente({ id, comparsa, rubro: nombreRubro, participante, valor: 0 })}
-                            >
-                              <IconoAlerta size={15} />
-                              No se presentó
-                            </button>
+                            {permiteNoPresentado ? (
+                              <button
+                                type="button"
+                                aria-pressed={false}
+                                disabled={filaBloqueada}
+                                className={styles.btnWarning}
+                                onClick={() => setVotoPendiente({ id, comparsa, rubro: nombreRubro, participante, valor: 0 })}
+                              >
+                                <IconoAlerta size={15} />
+                                No se presentó
+                              </button>
+                            ) : null}
                           </>
                         )}
 
@@ -1291,7 +1302,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
                 type="button"
                 className={styles.btnPrimary}
                 disabled={escribiendo}
-                onClick={() => void guardarTraspaso((actual) => bloquearBorradorParaTraspaso(actual, planilla.versionId, requeridas, local.puntajes))}
+                onClick={() => void guardarTraspaso((actual) => bloquearBorradorParaTraspaso(actual, planilla.versionId, requeridas, local.puntajes, planilla.filas))}
               >
                 Bloquear y guardar borrador
               </button>
