@@ -48,13 +48,21 @@ function etiquetaSujetoEnGrupo(fila, conteoPorRubro) {
     ?? (conteoPorRubro?.get(fila.rubro.id) > 1 ? (fila.sujeto.nombre?.trim() || null) : null);
 }
 
-export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onReautenticar }) {
+export function Planilla({
+  api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onCambioModoOffline, onReautenticar,
+}) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
   const [carga, setCarga] = useState(null);
   const [error, setError] = useState("");
   const [sesionExpirada, setSesionExpirada] = useState(false);
   const [modoOffline, setModoOffline] = useState(false);
+  useEffect(() => {
+    onCambioModoOffline?.(modoOffline);
+    return () => {
+      onCambioModoOffline?.(false);
+    };
+  }, [modoOffline, onCambioModoOffline]);
   const [escriturasActivas, setEscriturasActivas] = useState(0);
   const [revisar, setRevisar] = useState(false);
   const [verResumen, setVerResumen] = useState(false);
@@ -1121,7 +1129,7 @@ export function Planilla({ api, juradoId, contexto, guardar, cacheOffline = cach
           <p className={styles.bannerTitle}>
             {completa
               ? "Planilla lista para confirmar"
-              : `Faltan ${faltantes} ${faltantes === 1 ? "puntuación" : "puntuaciones"}`}
+              : faltantes === 1 ? "Falta 1 puntuación" : `Faltan ${faltantes} puntuaciones`}
           </p>
           <p className={styles.bannerBody}>
             {completa

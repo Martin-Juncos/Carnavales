@@ -94,19 +94,38 @@ export function MenuLateral({
     setPresente(true);
   }
 
+  const restaurarFocoCajon = useCallback(() => {
+    const drawer = drawerRef.current;
+    const otroModalActivo = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
+      .find((el) => el !== drawer);
+    if (otroModalActivo?.contains(document.activeElement)) return;
+    const destino = origenFocoRef.current;
+    origenFocoRef.current = null;
+    if (destino && destino.isConnected && destino !== document.body) {
+      destino.focus();
+    } else if (triggerRef.current?.isConnected) {
+      triggerRef.current.focus();
+    } else if (drawer?.contains(document.activeElement) && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }, []);
+
   const cerrar = useCallback(() => {
     if (esRiel) {
       setExpandido(false);
       return;
     }
     if (!presenteRef.current || saliendoRef.current) return;
+    if (drawerRef.current?.contains(document.activeElement)) {
+      restaurarFocoCajon();
+    }
     saliendoRef.current = true;
     setSaliendo(true);
     timeoutRef.current = setTimeout(() => {
       setPresente(false);
       setSaliendo(false);
     }, DURACION_CIERRE);
-  }, [esRiel]);
+  }, [esRiel, restaurarFocoCajon]);
 
   useEffect(() => () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -117,7 +136,6 @@ export function MenuLateral({
     if (esRiel || !presente) return undefined;
 
     const drawer = drawerRef.current;
-    const trigger = triggerRef.current;
     if (!drawer) return undefined;
 
     const previousOverflow = document.body.style.overflow;
@@ -165,16 +183,11 @@ export function MenuLateral({
       if (!otroModalActivo) {
         document.body.style.overflow = previousOverflow;
       }
-      const destino = origenFocoRef.current;
-      origenFocoRef.current = null;
-      if (otroModalActivo?.contains(document.activeElement)) return;
-      if (destino && destino.isConnected && destino !== document.body) {
-        destino.focus();
-      } else {
-        trigger?.focus();
+      if (drawer.contains(document.activeElement) || origenFocoRef.current !== null) {
+        restaurarFocoCajon();
       }
     };
-  }, [esRiel, presente, cerrar]);
+  }, [esRiel, presente, cerrar, restaurarFocoCajon]);
 
   // Modo riel: en escritorio permanece integrado en su columna y difumina el tablero; en móvil atrapa foco y bloquea scroll; cierra con Escape o clic fuera.
   useEffect(() => {

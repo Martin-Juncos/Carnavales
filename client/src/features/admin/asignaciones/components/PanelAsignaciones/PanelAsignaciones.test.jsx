@@ -236,3 +236,37 @@ test("no ofrece Revocar ni Reemplazar cuando la noche ya está OPEN o CLOSED", a
   expect(screen.queryByRole("button", { name: /^Revocar/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Reemplazar/ })).not.toBeInTheDocument();
 });
+
+test("excluye al titular promovido de la lista visible de Suplentes sin perder el estado Completo", async () => {
+  const noche = { id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval", anio: 2027 } };
+  const esp = { id: "esp1", nombre: "Baile", codigo: "J1", activa: true, edicion: { id: "e1", nombre: "Carnaval", anio: 2027 } };
+  const jurados = [
+    { id: "a", nombre: "Jurado A" },
+    { id: "b", nombre: "Jurado B" },
+    { id: "c", nombre: "Jurado C" },
+  ];
+  render(<PanelAsignaciones api={{
+    listarJurados: async () => ok(jurados),
+    listarNoches: async () => ok([noche]),
+    listarEspecialidades: async () => ok([esp]),
+    listarAsignaciones: async () => ok([{
+      id: "a2",
+      estado: "ACTIVA",
+      jurado: jurados[1],
+      noche,
+      especialidad: esp,
+      suplencia: { suplenteIds: ["b", "c"], abiertaParaEditar: false },
+    }]),
+  }} />);
+
+  expect(await screen.findByText("Completo")).toBeVisible();
+  expect(screen.getByText("100%")).toBeVisible();
+  const tarjeta = screen.getByRole("heading", { name: "Baile" }).closest("article");
+  expect(within(tarjeta).getAllByText("Jurado B")).toHaveLength(1);
+  expect(within(tarjeta).getByText("Jurado C")).toBeVisible();
+
+  fireEvent.click(screen.getByText("Gestionar"));
+  const dialogo = within(screen.getByRole("dialog"));
+  expect(dialogo.getAllByText("Jurado B")).toHaveLength(1);
+  expect(dialogo.getByText("Jurado C")).toBeVisible();
+});

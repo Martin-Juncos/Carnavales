@@ -462,6 +462,7 @@ export function App({
             guardar={guardarPlanillaLocal}
             cacheOffline={cacheOffline}
             nombre={recuperadoJurado.nombre || "Jurado (modo offline)"}
+            iniciarSinConexion
             onCerrarSesion={solicitarCerrarSesion}
             onReautenticar={ejecutarCerrarSesion}
             onCambioVotacionEnCurso={setVotacionEnCurso}

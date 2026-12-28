@@ -630,7 +630,7 @@ function Jornada({ api, acceso, nombre, recuperar, onVolver, onCerrarSesion, onA
             {cola.length > 0 && (
               <span aria-live="polite" className={`${styles.chip} ${styles.chipPending}`}>
                 <Icono nombre="pendiente" clase={styles.iconSm} />
-                {`${cola.length} pendientes de envío`}
+                {cola.length === 1 ? "1 pendiente de envío" : `${cola.length} pendientes de envío`}
               </span>
             )}
             {!sinRed && cola.length === 0 && (

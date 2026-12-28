@@ -56,6 +56,24 @@ describe("MenuLateral", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it("mueve el foco fuera del cajón antes de marcar el overlay como aria-hidden al cerrar", async () => {
+    renderMenu();
+    const trigger = screen.getByRole("button", { name: "Abrir menú de navegación" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const cerrarBtn = screen.getByRole("button", { name: "Cerrar menú" });
+    cerrarBtn.focus();
+    fireEvent.click(cerrarBtn);
+
+    const overlay = document.querySelector('[aria-hidden="true"]._overlay_') ?? screen.getByRole("dialog", { hidden: true }).parentElement;
+    expect(overlay).toHaveAttribute("aria-hidden", "true");
+    expect(overlay).not.toContainElement(document.activeElement);
+    expect(trigger).toHaveFocus();
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { hidden: true })).toBeNull());
+  });
+
   it("cierra con Escape", async () => {
     renderMenu();
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
