@@ -1,8 +1,11 @@
 # Orden de desfile antes de votar
 
-**Estado:** implementado en cliente y API. La preparación requiere confirmación
-en borrador. La API valida el orden al abrir y el cliente permite previsualizar
-la selección por noche. Ensayo presencial con jurado pendiente.
+**Estado:** implementado en cliente y API y verificado con pruebas
+automatizadas (API, cliente, build y ensayos en base descartable). La
+preparación requiere confirmación en borrador, señala rubros manuales o
+nominativos sin registrar sin bloquear el guardado, valida el orden al abrir y
+permite previsualizar la selección por noche. Ensayo presencial con jurado
+humano pendiente.
 
 ## Problema
 

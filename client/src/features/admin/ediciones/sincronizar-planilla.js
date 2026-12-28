@@ -9,23 +9,55 @@ function hojasAutomaticas(rubros) {
   return rubros.filter(r => r.evaluable !== false && !hijosPorPadre.has(r.id) && !aceptaNominacion(r));
 }
 
-export async function pendientesDeOrden(api, edicionId, versionId, comparsaId) {
+export async function diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId) {
   const [rubros, sujetos, filas] = await Promise.all([
     api.listarRubros(edicionId, versionId),
     api.listarSujetosComparsa(edicionId, comparsaId),
     api.listarPlanillaVersion(edicionId, versionId),
   ]);
   if (!rubros.ok || !sujetos.ok || !filas.ok) throw new Error("No se pudo revisar la planilla.");
+  const itemsRubros = rubros.cuerpo.items ?? [];
+  const itemsSujetos = sujetos.cuerpo.items ?? [];
+  const itemsFilas = filas.cuerpo.items ?? [];
+  const { hijosPorPadre } = jerarquiaRubros(itemsRubros);
+
   // Incluir las excluidas: el generador respeta la exclusión y no debe volver a pedirlas.
-  const existentes = new Set(filas.cuerpo.items.map(f => `${f.sujetoId}:${f.rubroId}:${f.especialidadId}`));
+  const existentes = new Set(itemsFilas.map(f => `${f.sujetoId}:${f.rubroId}:${f.especialidadId}`));
+  const sujetoIdsComparsa = new Set(itemsSujetos.map(s => s.id));
+  const rubrosConFilaComparsa = new Set(
+    itemsFilas
+      .filter(f => (f.comparsaId ? f.comparsaId === comparsaId : sujetoIdsComparsa.has(f.sujetoId)))
+      .map(f => f.rubroId),
+  );
+
   const pendientes = [];
-  for (const rubro of hojasAutomaticas(rubros.cuerpo.items)) {
-    const delTipo = sujetosDelTipo(sujetos.cuerpo.items, rubro.tipoSujeto);
-    const faltaSujeto = !delTipo.length && !TIPOS_OBJETO_MANUAL.has(rubro.tipoSujeto);
+  const sinRegistrar = [];
+  for (const rubro of itemsRubros) {
+    if (rubro.evaluable === false || hijosPorPadre.has(rubro.id)) continue;
+    const manual = TIPOS_OBJETO_MANUAL.has(rubro.tipoSujeto);
+    const nominativo = aceptaNominacion(rubro);
+    const delTipo = sujetosDelTipo(itemsSujetos, rubro.tipoSujeto);
+    if (nominativo) {
+      if (!rubrosConFilaComparsa.has(rubro.id)) sinRegistrar.push(rubro.nombre);
+      continue;
+    }
+    if (manual && !delTipo.length && !rubrosConFilaComparsa.has(rubro.id)) {
+      sinRegistrar.push(rubro.nombre);
+      continue;
+    }
+    const faltaSujeto = !delTipo.length && !manual;
     const faltaFila = delTipo.some(s => rubro.especialidadIds?.some(id =>
       !existentes.has(`${s.id}:${rubro.id}:${id}`)));
     if (faltaSujeto || faltaFila) pendientes.push(rubro.nombre);
   }
+  return {
+    pendientes: [...new Set(pendientes)],
+    sinRegistrar: [...new Set(sinRegistrar)],
+  };
+}
+
+export async function pendientesDeOrden(api, edicionId, versionId, comparsaId) {
+  const { pendientes } = await diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId);
   return pendientes;
 }
 
@@ -162,7 +194,7 @@ export async function sincronizarPlanillaEdicion({
         // Los objetos múltiples de rubros compuestos (carros) se identifican en Participación;
         // los sujetos 1:1 por comparsa (BATERIA, BANDA_MUSICAL, TEMA_INEDITO, COMPARSA) se completan aquí.
         const tiposRequeridos = [...new Set(hojasAutomaticas(rubros)
-          .filter(r => !r.padreId || !TIPOS_OBJETO_MANUAL.has(r.tipoSujeto))
+          .filter(r => !TIPOS_OBJETO_MANUAL.has(r.tipoSujeto))
           .map(r => r.tipoSujeto).filter(Boolean))];
         const comparsasActivas = (resComparsas.cuerpo.items ?? []).filter((c) => c.activa !== false);
         for (const comparsa of comparsasActivas) {

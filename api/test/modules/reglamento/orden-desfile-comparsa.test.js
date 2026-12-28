@@ -178,7 +178,10 @@ async function prepararBase(pool, { publicar = true } = {}) {
 async function conServidor(pool, run) {
   const app = express();
   let usuario = admin;
-  app.use(crearRutasAdminPlanilla({ pool, obtenerSesion: async () => ({ user: { id: usuario } }) }));
+  app.use(crearRutasAdminPlanilla({
+    pool,
+    obtenerSesion: async () => (usuario ? { user: { id: usuario } } : null),
+  }));
   const servidor = app.listen(0, "127.0.0.1");
   await once(servidor, "listening");
   const base = `http://127.0.0.1:${servidor.address().port}`;
@@ -567,6 +570,378 @@ test("guardarOrdenDesfileComparsa y abrirNoche concurrentes no generan deadlock 
       assert.equal(putRes.status, "fulfilled");
       assert.notEqual(putRes.value.status, 500);
       assert.equal(abrirRes.status, "fulfilled");
+    });
+  });
+});
+
+test("regresión API: Reina ya ordenada con 4 filas generales faltantes conserva Reina primera tras preparar y confirmar", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararBase(pool, { publicar: false });
+    const esp2 = "40000000-0000-4000-8000-000000000002";
+    const rubroPuesta = "70000000-0000-4000-8000-000000000011";
+    const rubroAnim = "70000000-0000-4000-8000-000000000012";
+    const rubroLetra = "70000000-0000-4000-8000-000000000013";
+    const rubroVestBat = "70000000-0000-4000-8000-000000000014";
+    const sujCompAlfa = "60000000-0000-4000-8000-000000000011";
+    const sujTemaAlfa = "60000000-0000-4000-8000-000000000012";
+    const sujCompBeta = "60000000-0000-4000-8000-000000000013";
+    const sujTemaBeta = "60000000-0000-4000-8000-000000000014";
+
+    await pool.query(
+      `INSERT INTO especialidad (id, edicion_id, nombre, codigo, orden)
+       VALUES ($1, $2, 'Música y Vestuario', 'J2', 2)`,
+      [esp2, edicion],
+    );
+    await pool.query(
+      `INSERT INTO asignacion_jurado (id, edicion_id, noche_id, especialidad_id, jurado_id, creada_por)
+       VALUES ('80000000-0000-4000-8000-000000000012', $1, $2, $3, $4, $5)`,
+      [edicion, noche1, esp2, jurado, admin],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto,
+                                  tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $5, $6, 'PUE', 'Puesta en escena', 'COMPARSA', 'NOMINATIVO', 4, 'FIJO_GENERAL', true),
+              ($2, $5, $6, 'ANI', 'Animación', 'COMPARSA', 'NOMINATIVO', 5, 'FIJO_GENERAL', true),
+              ($3, $5, $6, 'LET', 'Letra', 'TEMA_INEDITO', 'NOMINATIVO', 6, 'FIJO_GENERAL', true),
+              ($4, $5, $6, 'VBAT', 'Vestuario de Batería', 'BATERIA', 'NOMINATIVO', 7, 'FIJO_GENERAL', true)`,
+      [rubroPuesta, rubroAnim, rubroLetra, rubroVestBat, version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $5, $7), ($2, $5, $7), ($3, $5, $7), ($4, $5, $7),
+              ($1, $6, $7), ($4, $6, $7)`,
+      [rubroPuesta, rubroAnim, rubroLetra, rubroVestBat, esp1, esp2, edicion],
+    );
+
+    // Orden inicial de Alfa y Beta antes de crear sujetos/filas generales
+    await confirmarDesfile(pool, edicion, version, admin);
+
+    // 1. La apertura bloquea por generales_sin_preparar
+    await assert.rejects(
+      abrirNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1,
+        claveOperacion: "eeeeeeee-0000-4000-8000-000000000001", actorId: admin,
+      }),
+      (e) => e.codigo === "apertura_con_bloqueantes"
+        && e.detalles.bloqueantes.some((b) => b.codigo === "generales_sin_preparar"),
+    );
+
+    // 2. Preparar sujetos 1:1 y generar planilla
+    await pool.query(
+      `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $5, $6, 'COMPARSA', 'Alfa'),
+              ($2, $5, $6, 'TEMA_INEDITO', 'Alfa'),
+              ($3, $5, $7, 'COMPARSA', 'Beta'),
+              ($4, $5, $7, 'TEMA_INEDITO', 'Beta')`,
+      [sujCompAlfa, sujTemaAlfa, sujCompBeta, sujTemaBeta, edicion, alfa, beta],
+    );
+
+    await conServidor(pool, async (base) => {
+      const urlGen = `${base}/${edicion}/versiones/${version}/planilla/generar`;
+      const urlAlfa = `${base}/${edicion}/versiones/${version}/comparsas/${alfa}/orden-desfile`;
+
+      const gen = await fetch(urlGen, { method: "POST", headers: { "content-type": "application/json" } });
+      assert.equal(gen.status, 200);
+      assert.ok((await gen.json()).insertadas > 0);
+
+      // Reina sigue primera (pendiente: false) y las 4 generales aparecen al final (pendiente: true)
+      const getAlfa = await (await fetch(urlAlfa)).json();
+      assert.deepEqual(
+        getAlfa.items.map((i) => ({ codigo: i.rubroCodigo, pendiente: i.pendiente })),
+        [
+          { codigo: "T1", pendiente: false },
+          { codigo: "T2", pendiente: false },
+          { codigo: "BAT", pendiente: false },
+          { codigo: "PUE", pendiente: true },
+          { codigo: "ANI", pendiente: true },
+          { codigo: "LET", pendiente: true },
+          { codigo: "VBAT", pendiente: true },
+        ],
+      );
+
+      // 3. Sin confirmar el orden completo, abrirNoche bloquea con orden_desfile_incompleto
+      await assert.rejects(
+        abrirNoche(pool, {
+          edicionId: edicion, versionId: version, nocheId: noche1,
+          claveOperacion: "eeeeeeee-0000-4000-8000-000000000002", actorId: admin,
+        }),
+        (e) => e.codigo === "apertura_con_bloqueantes"
+          && e.detalles.bloqueantes.some((b) => b.codigo === "orden_desfile_incompleto"),
+      );
+
+      // 4. Confirmar orden completo con Reina primero y las 4 generales intercaladas
+      const ordenAlfa = [
+        { sujetoId: sujReinaAlfa, rubroId: rubroTraje1 },
+        { sujetoId: sujReinaAlfa, rubroId: rubroTraje2 },
+        { sujetoId: sujCompAlfa, rubroId: rubroPuesta },
+        { sujetoId: sujBatAlfa, rubroId: rubroBateria },
+        { sujetoId: sujCompAlfa, rubroId: rubroAnim },
+        { sujetoId: sujTemaAlfa, rubroId: rubroLetra },
+        { sujetoId: sujBatAlfa, rubroId: rubroVestBat },
+      ];
+      const putAlfa = await fetch(urlAlfa, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ items: ordenAlfa }),
+      });
+      assert.equal(putAlfa.status, 200);
+      await confirmarDesfile(pool, edicion, version, admin);
+
+      const cand1 = await listarCandidatasPlanillaNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
+      });
+      await guardarPlanillaNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp1,
+        actorId: admin, filaIds: cand1.items.map((i) => i.id),
+      });
+      const cand2 = await listarCandidatasPlanillaNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp2,
+      });
+      await guardarPlanillaNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: esp2,
+        actorId: admin, filaIds: cand2.items.map((i) => i.id),
+      });
+
+      await abrirNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1,
+        claveOperacion: "eeeeeeee-0000-4000-8000-000000000003", actorId: admin,
+      });
+      const planillaJurado = await obtenerPlanillaJurado(pool, {
+        asignacionId: asignacion1, juradoId: jurado,
+      });
+      assert.deepEqual(
+        planillaJurado.filas.map((f) => f.id),
+        cand1.items.map((i) => i.id),
+      );
+      const filasAlfaJurado = planillaJurado.filas.filter((f) => f.sujeto.comparsa.id === alfa);
+      assert.deepEqual(
+        filasAlfaJurado.map((f) => f.rubro.codigo),
+        ["T1", "T2", "PUE", "BAT", "ANI", "LET", "VBAT"],
+      );
+    });
+  });
+});
+
+test("RBAC, auditoría, idempotencia, exclusiones y GET sin escrituras en orden-desfile y planilla/generar", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararBase(pool, { publicar: false });
+    const rubroComp = "70000000-0000-4000-8000-000000000021";
+    const sujCompAlfa = "60000000-0000-4000-8000-000000000021";
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto,
+                                  tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, $3, 'PUE', 'Puesta en escena', 'COMPARSA', 'NOMINATIVO', 4, 'FIJO_GENERAL', true)`,
+      [rubroComp, version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $2, $3)`,
+      [rubroComp, esp1, edicion],
+    );
+    await pool.query(
+      `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $2, $3, 'COMPARSA', 'Alfa')`,
+      [sujCompAlfa, edicion, alfa],
+    );
+    // Marcar fila de batería de Alfa como excluida para verificar que generarPlanilla la respeta.
+    await pool.query("UPDATE fila_planilla SET excluida = true WHERE id = $1", [filaAlfaBat]);
+
+    await conServidor(pool, async (base, usar) => {
+      const urlGet = `${base}/${edicion}/versiones/${version}/comparsas/${alfa}/orden-desfile`;
+      const urlGen = `${base}/${edicion}/versiones/${version}/planilla/generar`;
+      const audAntes = (await pool.query("SELECT COUNT(*)::int AS n FROM auditoria WHERE edicion_id = $1", [edicion])).rows[0].n;
+      const filasAntes = (await pool.query("SELECT COUNT(*)::int AS n FROM fila_planilla WHERE edicion_id = $1", [edicion])).rows[0].n;
+      const sujAntes = (await pool.query("SELECT COUNT(*)::int AS n FROM sujeto_evaluable WHERE edicion_id = $1", [edicion])).rows[0].n;
+      const ordenAntes = (await pool.query("SELECT COUNT(*)::int AS n FROM orden_desfile_comparsa WHERE edicion_id = $1", [edicion])).rows[0].n;
+
+      // 401 sin sesión
+      usar(null);
+      assert.equal((await fetch(urlGet)).status, 401);
+      assert.equal((await fetch(urlGet, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: [] }) })).status, 401);
+      assert.equal((await fetch(urlGen, { method: "POST" })).status, 401);
+
+      // 403 con JURADO y ESCRIBANO
+      for (const rol of [jurado, escribano]) {
+        usar(rol);
+        assert.equal((await fetch(urlGet)).status, 403);
+        assert.equal((await fetch(urlGet, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: [] }) })).status, 403);
+        assert.equal((await fetch(urlGen, { method: "POST" })).status, 403);
+      }
+
+      // GET como ADMINISTRADOR nunca escribe
+      usar(admin);
+      const resGet = await fetch(urlGet);
+      assert.equal(resGet.status, 200);
+      assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM auditoria WHERE edicion_id = $1", [edicion])).rows[0].n, audAntes);
+      assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM fila_planilla WHERE edicion_id = $1", [edicion])).rows[0].n, filasAntes);
+      assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM sujeto_evaluable WHERE edicion_id = $1", [edicion])).rows[0].n, sujAntes);
+      assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM orden_desfile_comparsa WHERE edicion_id = $1", [edicion])).rows[0].n, ordenAntes);
+
+      // POST generar: crea 1 fila (Puesta en escena para Alfa), audita planilla_generada, respeta excluida y es idempotente
+      const gen1 = await fetch(urlGen, { method: "POST" });
+      assert.equal(gen1.status, 200);
+      assert.equal((await gen1.json()).insertadas, 1);
+      const gen2 = await fetch(urlGen, { method: "POST" });
+      assert.equal(gen2.status, 200);
+      assert.equal((await gen2.json()).insertadas, 0);
+      const batRow = (await pool.query("SELECT excluida FROM fila_planilla WHERE id = $1", [filaAlfaBat])).rows[0];
+      assert.equal(batRow.excluida, true);
+
+      // PUT orden-desfile audita orden_desfile_comparsa_guardado
+      const resPut = await fetch(urlGet, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje1 },
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje2 },
+            { sujetoId: sujCompAlfa, rubroId: rubroComp },
+          ],
+        }),
+      });
+      assert.equal(resPut.status, 200);
+
+      const ops = (await pool.query(
+        "SELECT operacion FROM auditoria WHERE edicion_id = $1 ORDER BY id",
+        [edicion],
+      )).rows.map((r) => r.operacion);
+      assert.ok(ops.includes("planilla_generada"));
+      assert.ok(ops.includes("orden_desfile_comparsa_guardado"));
+    });
+  });
+});
+
+test("ensayo integral multi-especialidad: vista previa, selección guardada y planilla del jurado coinciden ID por ID", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await prepararBase(pool, { publicar: false });
+    const esp2 = "40000000-0000-4000-8000-000000000002";
+    const asigEsp2 = "80000000-0000-4000-8000-000000000012";
+    const rubroPuesta = "70000000-0000-4000-8000-000000000031";
+    const rubroAnim = "70000000-0000-4000-8000-000000000032";
+    const rubroLetra = "70000000-0000-4000-8000-000000000033";
+    const rubroVestBat = "70000000-0000-4000-8000-000000000034";
+    const sujCompAlfa = "60000000-0000-4000-8000-000000000031";
+    const sujTemaAlfa = "60000000-0000-4000-8000-000000000032";
+    const sujCompBeta = "60000000-0000-4000-8000-000000000033";
+    const sujTemaBeta = "60000000-0000-4000-8000-000000000034";
+
+    await pool.query(
+      `INSERT INTO especialidad (id, edicion_id, nombre, codigo, orden)
+       VALUES ($1, $2, 'Vestuario y Música', 'J2', 2)`,
+      [esp2, edicion],
+    );
+    await pool.query(
+      `INSERT INTO asignacion_jurado (id, edicion_id, noche_id, especialidad_id, jurado_id, creada_por)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [asigEsp2, edicion, noche1, esp2, jurado, admin],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version (id, version_id, edicion_id, codigo, nombre, tipo_sujeto,
+                                  tipo_rubro, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $5, $6, 'PUE', 'Puesta en escena', 'COMPARSA', 'NOMINATIVO', 4, 'FIJO_GENERAL', true),
+              ($2, $5, $6, 'ANI', 'Animación', 'COMPARSA', 'NOMINATIVO', 5, 'FIJO_GENERAL', true),
+              ($3, $5, $6, 'LET', 'Letra', 'TEMA_INEDITO', 'NOMINATIVO', 6, 'FIJO_GENERAL', true),
+              ($4, $5, $6, 'VBAT', 'Vestuario de Batería', 'BATERIA', 'NOMINATIVO', 7, 'FIJO_GENERAL', true)`,
+      [rubroPuesta, rubroAnim, rubroLetra, rubroVestBat, version, edicion],
+    );
+    await pool.query(
+      `INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id)
+       VALUES ($1, $5, $7), ($2, $5, $7), ($3, $5, $7), ($4, $5, $7),
+              ($8, $6, $7), ($1, $6, $7), ($3, $6, $7), ($4, $6, $7)`,
+      [rubroPuesta, rubroAnim, rubroLetra, rubroVestBat, esp1, esp2, edicion, rubroTraje1],
+    );
+    await pool.query(
+      `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+       VALUES ($1, $5, $6, 'COMPARSA', 'Alfa'),
+              ($2, $5, $6, 'TEMA_INEDITO', 'Alfa'),
+              ($3, $5, $7, 'COMPARSA', 'Beta'),
+              ($4, $5, $7, 'TEMA_INEDITO', 'Beta')`,
+      [sujCompAlfa, sujTemaAlfa, sujCompBeta, sujTemaBeta, edicion, alfa, beta],
+    );
+    await pool.query(
+      `INSERT INTO fila_planilla (id, edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+       VALUES ('90000000-0000-4000-8000-000000000091', $1, $2, $3, $4, 'MANUAL', 1),
+              ('90000000-0000-4000-8000-000000000092', $1, $2, $5, $4, 'MANUAL', 2)`,
+      [edicion, rubroTraje1, sujReinaAlfa, esp2, sujReinaBeta],
+    );
+
+    await conServidor(pool, async (base) => {
+      assert.equal((await fetch(`${base}/${edicion}/versiones/${version}/planilla/generar`, { method: "POST" })).status, 200);
+      const putAlfa = await fetch(`${base}/${edicion}/versiones/${version}/comparsas/${alfa}/orden-desfile`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje1 },
+            { sujetoId: sujReinaAlfa, rubroId: rubroTraje2 },
+            { sujetoId: sujCompAlfa, rubroId: rubroPuesta },
+            { sujetoId: sujTemaAlfa, rubroId: rubroLetra },
+            { sujetoId: sujCompAlfa, rubroId: rubroAnim },
+            { sujetoId: sujBatAlfa, rubroId: rubroBateria },
+            { sujetoId: sujBatAlfa, rubroId: rubroVestBat },
+          ],
+        }),
+      });
+      assert.equal(putAlfa.status, 200);
+      const putBeta = await fetch(`${base}/${edicion}/versiones/${version}/comparsas/${beta}/orden-desfile`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          items: [
+            { sujetoId: sujReinaBeta, rubroId: rubroTraje2 },
+            { sujetoId: sujReinaBeta, rubroId: rubroTraje1 },
+            { sujetoId: sujBatBeta, rubroId: rubroVestBat },
+            { sujetoId: sujCompBeta, rubroId: rubroAnim },
+            { sujetoId: sujTemaBeta, rubroId: rubroLetra },
+            { sujetoId: sujCompBeta, rubroId: rubroPuesta },
+            { sujetoId: sujBatBeta, rubroId: rubroBateria },
+          ],
+        }),
+      });
+      assert.equal(putBeta.status, 200);
+
+      for (const espId of [esp1, esp2]) {
+        const cand = await listarCandidatasPlanillaNoche(pool, {
+          edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: espId,
+        });
+        await guardarPlanillaNoche(pool, {
+          edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: espId,
+          actorId: admin, filaIds: cand.items.map((i) => i.id),
+        });
+      }
+
+      await abrirNoche(pool, {
+        edicionId: edicion, versionId: version, nocheId: noche1,
+        claveOperacion: "ffffffff-0000-4000-8000-000000000001", actorId: admin,
+      });
+
+      for (const [espId, asigId] of [[esp1, asignacion1], [esp2, asigEsp2]]) {
+        const cand = await listarCandidatasPlanillaNoche(pool, {
+          edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: espId,
+        });
+        const sel = await consultarPlanillaNoche(pool, {
+          edicionId: edicion, versionId: version, nocheId: noche1, especialidadId: espId,
+        });
+        const pj = await obtenerPlanillaJurado(pool, { asignacionId: asigId, juradoId: jurado });
+        assert.deepEqual(sel.filaIds, cand.items.map((i) => i.id));
+        assert.deepEqual(pj.filas.map((f) => f.id), cand.items.map((i) => i.id));
+        assert.ok(pj.comparsas.every((c) => c.ordenDesfilePersonalizado === true));
+      }
+
+      const pj1 = await obtenerPlanillaJurado(pool, { asignacionId: asignacion1, juradoId: jurado });
+      assert.deepEqual(
+        pj1.filas.filter((f) => f.sujeto.comparsa.id === alfa).map((f) => f.rubro.codigo),
+        ["T1", "T2", "PUE", "LET", "ANI", "BAT", "VBAT"],
+      );
+      const pj2 = await obtenerPlanillaJurado(pool, { asignacionId: asigEsp2, juradoId: jurado });
+      assert.deepEqual(
+        pj2.filas.filter((f) => f.sujeto.comparsa.id === alfa).map((f) => f.rubro.codigo),
+        ["T1", "PUE", "LET", "VBAT"],
+      );
+      assert.deepEqual(
+        pj2.filas.filter((f) => f.sujeto.comparsa.id === beta).map((f) => f.rubro.codigo),
+        ["T1", "VBAT", "LET", "PUE"],
+      );
     });
   });
 });

@@ -303,7 +303,9 @@ lineal en 4 etapas:
     excluir/restaurar filas existentes en bloque, tras confirmar.
     En **Orden de desfile**, revisá los rubros generales pendientes. Si faltan,
     pulsá **Generar filas automáticas** y confirmá. Esto prepara la base de
-    todas las comparsas activas del borrador. Ordená los criterios junto con
+    todas las comparsas activas del borrador. Si algún rubro de carga manual o
+    nominativo todavía no tiene registros en **Participación**, se informa como
+    aviso sin bloquear el guardado del orden. Ordená los criterios junto con
     los participantes, revisá cada especialidad y guardá el orden, incluso si
     querés conservar la secuencia propuesta.
 4. **Planilla y apertura:** botón **Preparar y sincronizar planillas**

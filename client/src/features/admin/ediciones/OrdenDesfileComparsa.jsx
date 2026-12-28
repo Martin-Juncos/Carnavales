@@ -3,7 +3,7 @@ import { Modal } from "../../../components/Modal/Modal.jsx";
 import { Button } from "../../../components/Button/Button.jsx";
 import { moverElemento } from "../../../shared/utils/reordenar-lista.js";
 import styles from "./OrdenDesfileComparsa.module.css";
-import { pendientesDeOrden, sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
+import { diagnosticoOrdenComparsa, sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
 
 function firmaOrden(items) {
   return (items ?? []).map((item) => `${item.sujetoId}:${item.rubroId}`).join(",");
@@ -86,8 +86,10 @@ export function OrdenDesfileComparsa({
   const [guardando, setGuardando] = useState(false);
   const [generando, setGenerando] = useState(false);
   const [pendientes, setPendientes] = useState([]);
+  const [sinRegistrar, setSinRegistrar] = useState([]);
   const cancelarRef = useRef(null);
   const cancelarGenerarRef = useRef(null);
+  const generandoRef = useRef(false);
   const ayudaOrdenId = useRef(`ayuda-orden-${comparsa.id}`).current;
   const asasRef = useRef(new Map());
   const enfocarClaveRef = useRef(null);
@@ -112,9 +114,12 @@ export function OrdenDesfileComparsa({
         }
         const revisar = editableProp && res.cuerpo.editable !== false && versionActiva?.estado === "BORRADOR"
           && api.generarPlanillaVersion && api.listarRubros && api.listarSujetosComparsa && api.listarPlanillaVersion;
-        const faltantes = revisar ? await pendientesDeOrden(api, edicion.id, versionId, comparsa.id) : [];
+        const diagnostico = revisar
+          ? await diagnosticoOrdenComparsa(api, edicion.id, versionId, comparsa.id)
+          : { pendientes: [], sinRegistrar: [] };
         if (controlador.signal.aborted) return;
-        setPendientes(faltantes);
+        setPendientes(diagnostico.pendientes);
+        setSinRegistrar(diagnostico.sinRegistrar);
         setDatos(res.cuerpo);
         setItems(aplanarBloques(agruparEnBloques(res.cuerpo?.items ?? [])));
       })
@@ -204,7 +209,8 @@ export function OrdenDesfileComparsa({
   }
 
   async function generarFilasAutomaticas() {
-    if (generando || guardando || !versionId || typeof api.generarPlanillaVersion !== "function") return;
+    if (generandoRef.current || generando || guardando || !versionId || typeof api.generarPlanillaVersion !== "function") return;
+    generandoRef.current = true;
     setGenerando(true);
     setError("");
     setAviso("");
@@ -224,6 +230,7 @@ export function OrdenDesfileComparsa({
     } catch {
       setError("No se pudieron generar las filas automáticas. Revisá la conexión.");
     } finally {
+      generandoRef.current = false;
       setGenerando(false);
       setConfirmarGenerar(false);
     }
@@ -333,6 +340,11 @@ export function OrdenDesfileComparsa({
               {pendientes.length > 0 && (
                 <p className={styles.ayuda} role="status">
                   Falta preparar: {pendientes.join(", ")}. Generá las filas automáticas antes de ordenar.
+                </p>
+              )}
+              {sinRegistrar.length > 0 && (
+                <p className={styles.ayuda} role="status">
+                  Sin registrar en Participación (si corresponde): {sinRegistrar.join(", ")}.
                 </p>
               )}
               {!vistaTodas && (

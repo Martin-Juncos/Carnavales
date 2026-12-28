@@ -298,3 +298,325 @@ test("sigue editable cuando Noche 1 está OPEN y Noche 2 está DRAFT, y pasa a s
   expect(await drawerBloqueado.findByText(/Orden bloqueado porque todas las jornadas competitivas ya salieron de borrador/)).toBeVisible();
   expect(drawerBloqueado.queryByRole("button", { name: "Guardar orden de desfile" })).toBeNull();
 });
+
+test("no escribe al abrir, respeta exclusiones y muestra rubros manuales/nominativos sin bloquear el guardado", async () => {
+  const api = apiBase({ noches: [] });
+  api.listarRubros = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [
+        { id: "r-bat", nombre: "Armonía", tipoSujeto: "BATERIA", evaluable: true, especialidadIds: ["esp3"] },
+        { id: "r-car", nombre: "Carro Alegórico", tipoSujeto: "CARRO", evaluable: true, especialidadIds: ["esp2"] },
+        { id: "r-ale", nombre: "Mejor Destaque", tipoSujeto: "PERSONA", tipoRubro: "ALEATORIO", evaluable: true, especialidadIds: ["esp1"] },
+      ],
+    },
+  });
+  api.listarSujetosComparsa = async () => ({
+    ok: true,
+    cuerpo: { items: [{ id: "s-bat", tipoSujeto: "BATERIA", activo: true }] },
+  });
+  api.listarPlanillaVersion = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [{ id: "f-excl", comparsaId: "c1", sujetoId: "s-bat", rubroId: "r-bat", especialidadId: "esp3", excluida: true }],
+    },
+  });
+  api.crearSujetoComparsa = vi.fn(async () => ({ ok: true }));
+  api.guardarEscala = vi.fn(async () => ({ ok: true }));
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 0 } }));
+  api.guardarSeleccion = vi.fn(async () => ({ ok: true }));
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+
+  const guardar = await screen.findByRole("button", { name: "Guardar orden de desfile" });
+  expect(guardar).toBeEnabled();
+  expect(screen.queryByText(/Falta preparar:/)).toBeNull();
+  expect(screen.getByText(/Sin registrar en Participación \(si corresponde\): Carro Alegórico, Mejor Destaque\./)).toBeVisible();
+  expect(api.crearSujetoComparsa).not.toHaveBeenCalled();
+  expect(api.guardarEscala).not.toHaveBeenCalled();
+  expect(api.generarPlanillaVersion).not.toHaveBeenCalled();
+  expect(api.guardarOrdenDesfileComparsa).not.toHaveBeenCalled();
+  expect(api.guardarSeleccion).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar generación" }));
+  await screen.findByText("No había nuevas filas automáticas pendientes.");
+  expect(api.crearSujetoComparsa).not.toHaveBeenCalled();
+});
+
+test("reingreso tras generación muestra filas pendientes sin repetir falta preparar ni escribir al montar", async () => {
+  const api = apiBase({ noches: [] });
+  api.listarRubros = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [
+        { id: "r-bat", nombre: "Armonía", tipoSujeto: "BATERIA", evaluable: true, especialidadIds: ["esp3"] },
+      ],
+    },
+  });
+  api.listarSujetosComparsa = async () => ({
+    ok: true,
+    cuerpo: { items: [{ id: "s-bat", tipoSujeto: "BATERIA", activo: true }] },
+  });
+  api.listarPlanillaVersion = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [{ id: "f-bat", comparsaId: "c1", sujetoId: "s-bat", rubroId: "r-bat", especialidadId: "esp3", excluida: false }],
+    },
+  });
+  api.crearSujetoComparsa = vi.fn(async () => ({ ok: true }));
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 0 } }));
+  api.obtenerOrdenDesfileComparsa = vi.fn(async () => ({
+    ok: true,
+    cuerpo: {
+      editable: true,
+      personalizado: true,
+      items: [itemsIniciales[0], { ...itemsIniciales[1], pendiente: true }],
+    },
+  }));
+
+  const { unmount } = render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+  expect(await screen.findByText("Pendiente de ordenar")).toBeVisible();
+  unmount();
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+  expect(await screen.findByText("Pendiente de ordenar")).toBeVisible();
+  expect(screen.queryByText(/Falta preparar:/)).toBeNull();
+  expect(api.crearSujetoComparsa).not.toHaveBeenCalled();
+  expect(api.generarPlanillaVersion).not.toHaveBeenCalled();
+  expect(api.guardarOrdenDesfileComparsa).not.toHaveBeenCalled();
+});
+
+test("doble clic rápido en Confirmar generación ejecuta una sola llamada de escritura", async () => {
+  const api = apiBase({ noches: [] });
+  let resolverCrear;
+  let resolverGenerar;
+  const sujetos = [];
+  api.listarRubros = async () => ({
+    ok: true,
+    cuerpo: { items: [{ id: "r-bat", nombre: "Armonía", tipoSujeto: "BATERIA", evaluable: true, especialidadIds: ["esp3"] }] },
+  });
+  api.listarSujetosComparsa = async () => ({ ok: true, cuerpo: { items: sujetos } });
+  api.crearSujetoComparsa = vi.fn(() => new Promise((resolve) => {
+    resolverCrear = () => {
+      sujetos.push({ id: "s-bat", tipoSujeto: "BATERIA", activo: true });
+      resolve({ ok: true });
+    };
+  }));
+  api.generarPlanillaVersion = vi.fn(() => new Promise((resolve) => {
+    resolverGenerar = () => resolve({ ok: true, cuerpo: { insertadas: 1 } });
+  }));
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+  await screen.findByText(/Falta preparar: Armonía/);
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  const confirmar = await screen.findByRole("button", { name: "Confirmar generación" });
+  fireEvent.click(confirmar);
+  fireEvent.click(confirmar);
+
+  await vi.waitFor(() => expect(api.crearSujetoComparsa).toHaveBeenCalledTimes(1));
+  resolverCrear();
+  await vi.waitFor(() => expect(api.generarPlanillaVersion).toHaveBeenCalledTimes(1));
+  resolverGenerar();
+  await screen.findByText("Se generaron 1 filas automáticas en la planilla base.");
+  expect(api.crearSujetoComparsa).toHaveBeenCalledTimes(1);
+  expect(api.generarPlanillaVersion).toHaveBeenCalledTimes(1);
+});
+
+test("ante fallo parcial al preparar sujetos, el reintento no duplica los ya creados y completa la generación", async () => {
+  const api = apiBase({ noches: [] });
+  const sujetos = [];
+  let fallarBateria = true;
+  api.listarRubros = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [
+        { id: "r-comp", nombre: "Puesta en escena", tipoSujeto: "COMPARSA", evaluable: true, especialidadIds: ["esp1"] },
+        { id: "r-bat", nombre: "Vestuario de Batería", tipoSujeto: "BATERIA", evaluable: true, especialidadIds: ["esp3"] },
+      ],
+    },
+  });
+  api.listarSujetosComparsa = async () => ({ ok: true, cuerpo: { items: [...sujetos] } });
+  api.listarPlanillaVersion = async () => ({
+    ok: true,
+    cuerpo: {
+      items: api.generarPlanillaVersion.mock.calls.length
+        ? [
+            { id: "f-comp", comparsaId: "c1", sujetoId: "s-comp", rubroId: "r-comp", especialidadId: "esp1", excluida: false },
+            { id: "f-bat", comparsaId: "c1", sujetoId: "s-bat", rubroId: "r-bat", especialidadId: "esp3", excluida: false },
+          ]
+        : [],
+    },
+  });
+  api.crearSujetoComparsa = vi.fn(async (_ed, _c, body) => {
+    if (body.tipoSujeto === "BATERIA" && fallarBateria) {
+      fallarBateria = false;
+      return { ok: false, cuerpo: { mensaje: "Fallo temporal al crear batería." } };
+    }
+    sujetos.push({ id: body.tipoSujeto === "COMPARSA" ? "s-comp" : "s-bat", tipoSujeto: body.tipoSujeto, activo: true });
+    return { ok: true };
+  });
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 2 } }));
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+  await screen.findByText(/Falta preparar: Puesta en escena, Vestuario de Batería/);
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar generación" }));
+  expect(await screen.findByText("Fallo temporal al crear batería.")).toBeVisible();
+  expect(api.generarPlanillaVersion).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar generación" }));
+  await screen.findByText("Se generaron 2 filas automáticas en la planilla base.");
+
+  const llamadasComparsa = api.crearSujetoComparsa.mock.calls.filter(([, , b]) => b.tipoSujeto === "COMPARSA");
+  const llamadasBateria = api.crearSujetoComparsa.mock.calls.filter(([, , b]) => b.tipoSujeto === "BATERIA");
+  expect(llamadasComparsa).toHaveLength(1);
+  expect(llamadasBateria).toHaveLength(2);
+  expect(api.generarPlanillaVersion).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => {
+    expect(screen.getByRole("button", { name: "Guardar orden de desfile" })).toBeEnabled();
+  });
+});
+
+test("regresión: Reina ya ordenada con 4 filas generales faltantes las agrega al final como pendientes y guarda con Reina primera", async () => {
+  const api = apiBase({ noches: [] });
+  const reinaItem = {
+    ...itemsIniciales[0],
+    rubroNombre: "Reina de Comparsa",
+    pendiente: false,
+  };
+  const cuatroGenerales = [
+    { sujetoId: "s-comp", rubroId: "r-puesta", orden: 2, pendiente: true, sujetoNombre: "Itá Verá", tipoSujeto: "COMPARSA", rubroCodigo: "PUE", rubroNombre: "Puesta en escena", evaluable: true, especialidades: [{ id: "esp1", codigo: "J1", nombre: "Coreografía" }] },
+    { sujetoId: "s-comp", rubroId: "r-anim", orden: 3, pendiente: true, sujetoNombre: "Itá Verá", tipoSujeto: "COMPARSA", rubroCodigo: "ANI", rubroNombre: "Animación", evaluable: true, especialidades: [{ id: "esp1", codigo: "J1", nombre: "Coreografía" }] },
+    { sujetoId: "s-tema", rubroId: "r-letra", orden: 4, pendiente: true, sujetoNombre: "Itá Verá", tipoSujeto: "TEMA_INEDITO", rubroCodigo: "LET", rubroNombre: "Letra", evaluable: true, especialidades: [{ id: "esp2", codigo: "J2", nombre: "Vestuario" }] },
+    { sujetoId: "s-bat", rubroId: "r-vbat", orden: 5, pendiente: true, sujetoNombre: "Itá Verá", tipoSujeto: "BATERIA", rubroCodigo: "VBAT", rubroNombre: "Vestuario de Batería", evaluable: true, especialidades: [{ id: "esp3", codigo: "J3", nombre: "Batería" }] },
+  ];
+  const sujetos = [];
+  api.listarRubros = async () => ({
+    ok: true,
+    cuerpo: {
+      items: [
+        { id: "r-puesta", nombre: "Puesta en escena", tipoSujeto: "COMPARSA", evaluable: true, especialidadIds: ["esp1"] },
+        { id: "r-anim", nombre: "Animación", tipoSujeto: "COMPARSA", evaluable: true, especialidadIds: ["esp1"] },
+        { id: "r-letra", nombre: "Letra", tipoSujeto: "TEMA_INEDITO", evaluable: true, especialidadIds: ["esp2"] },
+        { id: "r-vbat", nombre: "Vestuario de Batería", tipoSujeto: "BATERIA", evaluable: true, especialidadIds: ["esp3"] },
+      ],
+    },
+  });
+  api.listarSujetosComparsa = async () => ({ ok: true, cuerpo: { items: sujetos } });
+  api.crearSujetoComparsa = vi.fn(async (_ed, _c, body) => {
+    const id = body.tipoSujeto === "COMPARSA" ? "s-comp" : body.tipoSujeto === "TEMA_INEDITO" ? "s-tema" : "s-bat";
+    sujetos.push({ id, tipoSujeto: body.tipoSujeto, activo: true });
+    return { ok: true };
+  });
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 4 } }));
+  api.listarPlanillaVersion = async () => ({
+    ok: true,
+    cuerpo: {
+      items: api.generarPlanillaVersion.mock.calls.length
+        ? [
+            { id: "f-pue", comparsaId: "c1", sujetoId: "s-comp", rubroId: "r-puesta", especialidadId: "esp1", excluida: false },
+            { id: "f-ani", comparsaId: "c1", sujetoId: "s-comp", rubroId: "r-anim", especialidadId: "esp1", excluida: false },
+            { id: "f-let", comparsaId: "c1", sujetoId: "s-tema", rubroId: "r-letra", especialidadId: "esp2", excluida: false },
+            { id: "f-vbat", comparsaId: "c1", sujetoId: "s-bat", rubroId: "r-vbat", especialidadId: "esp3", excluida: false },
+          ]
+        : [],
+    },
+  });
+  api.obtenerOrdenDesfileComparsa = vi.fn(async () => ({
+    ok: true,
+    cuerpo: {
+      editable: true,
+      personalizado: true,
+      items: api.generarPlanillaVersion.mock.calls.length ? [reinaItem, ...cuatroGenerales] : [reinaItem],
+    },
+  }));
+  api.guardarOrdenDesfileComparsa = vi.fn(async (_e, _v, _c, ordenados) => ({
+    ok: true,
+    cuerpo: {
+      editable: true,
+      personalizado: true,
+      nochesActualizadas: 0,
+      items: ordenados.map((o, idx) => ({
+        ...[reinaItem, ...cuatroGenerales].find((i) => i.sujetoId === o.sujetoId && i.rubroId === o.rubroId),
+        orden: idx + 1,
+        pendiente: false,
+      })),
+    },
+  }));
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+
+  expect(await screen.findByText(/Falta preparar: Puesta en escena, Animación, Letra, Vestuario de Batería/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Guardar orden de desfile" })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Generar filas automáticas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar generación" }));
+
+  expect(await screen.findByText("2. Puesta en escena")).toBeVisible();
+  expect(screen.getByText("1. Reina de Comparsa")).toBeVisible();
+  expect(screen.getByText("3. Animación")).toBeVisible();
+  expect(screen.getByText("4. Letra")).toBeVisible();
+  expect(screen.getByText("5. Vestuario de Batería")).toBeVisible();
+  expect(screen.getAllByText("Pendiente de ordenar")).toHaveLength(4);
+
+  fireEvent.click(screen.getByRole("button", { name: "Guardar orden de desfile" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar guardado" }));
+  await screen.findByText("Orden de desfile guardado.");
+  expect(api.guardarOrdenDesfileComparsa).toHaveBeenCalledWith("e1", "v1", "c1", [
+    { sujetoId: "s-reina", rubroId: "r-t1" },
+    { sujetoId: "s-comp", rubroId: "r-puesta" },
+    { sujetoId: "s-comp", rubroId: "r-anim" },
+    { sujetoId: "s-tema", rubroId: "r-letra" },
+    { sujetoId: "s-bat", rubroId: "r-vbat" },
+  ]);
+});

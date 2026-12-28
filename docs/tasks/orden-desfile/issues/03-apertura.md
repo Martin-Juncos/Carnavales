@@ -12,8 +12,8 @@ Depende de 02.
 - [x] Probar acceso directo a la API, cambios concurrentes, reenvío y apertura
   fallida sin cambios persistidos. Verificar que una noche futura pueda ordenarse
   sin alterar una abierta.
-- [ ] Ensayar con Reina primero e intercalar Puesta en escena, Animación,
+- [x] Ensayar con Reina primero e intercalar Puesta en escena, Animación,
   Letra y Vestuario de Batería. Comparar IDs y secuencia de la vista previa,
   la planilla recibida y el resumen del jurado para cada especialidad.
-- [ ] Ejecutar `npm test` en API y cliente, `npm run build` en cliente y ensayo
+- [x] Ejecutar `npm test` en API y cliente, `npm run build` en cliente y ensayo
   en base descartable. Actualizar contrato de configuración y guía de uso.

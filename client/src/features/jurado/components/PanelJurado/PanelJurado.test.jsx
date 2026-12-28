@@ -1512,3 +1512,79 @@ test("con ordenDesfilePersonalizado agrupa rubros de la misma PERSONA y respeta 
   expect(idx("Diseño e Interpretación")).toBeLessThan(idx("Carro Alegórico"));
   expect(idx("Carro Alegórico")).toBeLessThan(idx("Coreografía"));
 });
+
+test("ensayo resumen del jurado: Reina primero con Puesta en escena, Animación, Letra y Vestuario de Batería intercalados", async () => {
+  const conIntercalados = {
+    ...planilla,
+    comparsas: [{ id: "c-ita", nombre: "Itá Verá", ordenDesfilePersonalizado: true }],
+    filas: [
+      {
+        id: "f-reina-1",
+        evaluable: true,
+        rubro: { id: "r-t1", nombre: "Reina 1er Traje" },
+        sujeto: { id: "s-reina", tipo: "PERSONA", nombre: "Aldana Centurión", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-reina-2",
+        evaluable: true,
+        rubro: { id: "r-t2", nombre: "Reina 2do Traje" },
+        sujeto: { id: "s-reina", tipo: "PERSONA", nombre: "Aldana Centurión", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-puesta",
+        evaluable: true,
+        rubro: { id: "r-puesta", nombre: "Puesta en escena" },
+        sujeto: { id: "s-comp", tipo: "COMPARSA", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-bast",
+        evaluable: true,
+        rubro: { id: "r-bast", nombre: "Bastonera" },
+        sujeto: { id: "s-bast", tipo: "PERSONA", nombre: "Camila Ruiz", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-anim",
+        evaluable: true,
+        rubro: { id: "r-anim", nombre: "Animación" },
+        sujeto: { id: "s-comp", tipo: "COMPARSA", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-letra",
+        evaluable: true,
+        rubro: { id: "r-letra", nombre: "Letra" },
+        sujeto: { id: "s-tema", tipo: "TEMA_INEDITO", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+      {
+        id: "f-vbat",
+        evaluable: true,
+        rubro: { id: "r-vbat", nombre: "Vestuario de Batería" },
+        sujeto: { id: "s-bat", tipo: "BATERIA", nombre: "Itá Verá", comparsa: { id: "c-ita", nombre: "Itá Verá" } },
+      },
+    ],
+  };
+  entorno(conIntercalados).montar();
+  await abrir();
+
+  const ordenEsperado = [
+    "Reina 1er Traje",
+    "Reina 2do Traje",
+    "Puesta en escena",
+    "Bastonera",
+    "Animación",
+    "Letra",
+    "Vestuario de Batería",
+  ];
+  const barraResumen = await screen.findByRole("complementary", { name: "Navegación de comparsas" });
+  const botonesLateral = within(barraResumen).getAllByRole("button");
+  const etiquetasLateral = ordenEsperado.map((nombre) =>
+    botonesLateral.findIndex((b) => b.textContent.includes(nombre)));
+  expect(etiquetasLateral.every((i) => i >= 0)).toBe(true);
+  expect(etiquetasLateral).toEqual([...etiquetasLateral].sort((a, b) => a - b));
+
+  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  const botonesRevision = screen.getAllByRole("button");
+  const posicionesRevision = ordenEsperado.map((nombre) =>
+    botonesRevision.findIndex((b) => b.textContent.includes(nombre)));
+  expect(posicionesRevision.every((i) => i >= 0)).toBe(true);
+  expect(posicionesRevision).toEqual([...posicionesRevision].sort((a, b) => a - b));
+});
