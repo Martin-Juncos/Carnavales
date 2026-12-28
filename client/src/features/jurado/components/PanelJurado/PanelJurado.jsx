@@ -49,6 +49,7 @@ export function PanelJurado({
   guardar,
   cacheOffline = cacheOfflinePorDefecto,
   nombre,
+  iniciarSinConexion = false,
   onCambiarRol,
   onCerrarSesion,
   onReautenticar,
@@ -57,7 +58,8 @@ export function PanelJurado({
   const [contextos, setContextos] = useState(null);
   const [error, setError] = useState(false);
   const [sesionExpirada, setSesionExpirada] = useState(false);
-  const [modoOffline, setModoOffline] = useState(false);
+  const [modoOffline, setModoOffline] = useState(iniciarSinConexion);
+  const [planillaOffline, setPlanillaOffline] = useState(false);
   const [intento, setIntento] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [estadoPlanilla, setEstadoPlanilla] = useState("");
@@ -193,6 +195,7 @@ export function PanelJurado({
   async function volverAlInicio(acuse) {
     setSeleccion(null);
     setEstadoPlanilla("");
+    setPlanillaOffline(false);
     if (acuse?.estado === "RECIBIDA" && acuse.asignacionId === seleccion?.asignacionId) {
       const items = contextos.map(item => item.asignacionId === acuse.asignacionId ? { ...item, acuse } : item);
       setContextos(items);
@@ -229,7 +232,7 @@ export function PanelJurado({
       <CabeceraJurado
         contexto={seleccion}
         estadoPlanilla={estadoPlanilla}
-        enLinea={enLinea}
+        enLinea={enLinea && !modoOffline && !planillaOffline}
         nombre={nombre}
         onCambiarRol={onCambiarRol}
         onCerrarSesion={onCerrarSesion}
@@ -267,6 +270,7 @@ export function PanelJurado({
             contexto={seleccion}
             onVolver={volverAlInicio}
             onCambioEstado={setEstadoPlanilla}
+            onCambioModoOffline={setPlanillaOffline}
             onReautenticar={onReautenticar}
           />
         ) : (

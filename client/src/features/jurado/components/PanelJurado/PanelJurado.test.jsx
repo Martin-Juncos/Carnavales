@@ -1617,3 +1617,44 @@ test("oculta «No se presentó» cuando permiteNoPresentado es false y lo permit
   await puntuarEnGrupo(segunda, 0);
   await vi.waitFor(() => expect(within(segunda).getByText(/Votado · No se presentó/)).toBeInTheDocument());
 });
+
+test("usa singular «Falta 1 puntuación» cuando resta un solo ítem y plural con dos o más", async () => {
+  const conDos = {
+    ...planilla,
+    filas: [fila("f1", "Traje"), fila("f2", "Coreografía")],
+  };
+  entorno(conDos).montar();
+  await abrir();
+
+  expect(await screen.findByText("Faltan 2 puntuaciones")).toBeVisible();
+  await puntuarEnGrupo(await buscarGrupo(/Traje/), 4);
+  expect(await screen.findByText("Falta 1 puntuación")).toBeVisible();
+});
+
+test("el indicador de conexión del encabezado refleja iniciarSinConexion y respaldo de caché offline", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+
+  let resolverContextos;
+  const apiPendiente = {
+    listarContextosJurado: () => new Promise((resolve) => { resolverContextos = resolve; }),
+  };
+  const vista = render(
+    <PanelJurado api={apiPendiente} juradoId="j-ind" guardar={vi.fn()} cacheOffline={cacheOffline} iniciarSinConexion />,
+  );
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+  resolverContextos({ ok: true, cuerpo: { items: [contexto] } });
+  expect(await screen.findByText("Con conexión")).toBeVisible();
+  vista.unmount();
+
+  await cacheOffline.escribir(["jurado-cache", "j-ind", "contextos"], { items: [contexto] });
+  const apiOffline = {
+    listarContextosJurado: async () => { throw new TypeError("Offline"); },
+  };
+  render(<PanelJurado api={apiOffline} juradoId="j-ind" guardar={vi.fn()} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+});

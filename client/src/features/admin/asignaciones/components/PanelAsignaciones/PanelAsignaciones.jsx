@@ -35,6 +35,10 @@ function normalizar(texto) {
   return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
+function suplentesRestantes(asignacion) {
+  return (asignacion?.suplencia?.suplenteIds ?? []).filter((id) => id !== asignacion.jurado.id);
+}
+
 function Cobertura({ noche, especialidades, asignaciones, nombres, busqueda, gestionar }) {
   const porId = new Map(especialidades.map(e => [e.id, e]));
   const activas = new Map();
@@ -75,12 +79,15 @@ function Cobertura({ noche, especialidades, asignaciones, nombres, busqueda, ges
                 <div><h3>{e.nombre}</h3><small>{e.codigo}{!e.activa && " · Inactiva"}</small></div>
                 <span className={styles.estado}>{estado}</span>
               </div>
-              {(lista.length ? lista : [null]).map(a => (
-                <div className={styles.filas} key={a?.id ?? "vacia"}>
-                  <div>Titular{a ? <b>{a.jurado.nombre}</b> : <em>Sin asignar</em>}</div>
-                  <div>Suplentes{a?.suplencia ? <b>{a.suplencia.suplenteIds.map(id => nombres.get(id) ?? "Fuera del catálogo").join(" · ")}</b> : <em>Sin asignar</em>}</div>
-                </div>
-              ))}
+              {(lista.length ? lista : [null]).map((a) => {
+                const restantes = suplentesRestantes(a);
+                return (
+                  <div className={styles.filas} key={a?.id ?? "vacia"}>
+                    <div>Titular{a ? <b>{a.jurado.nombre}</b> : <em>Sin asignar</em>}</div>
+                    <div>Suplentes{a?.suplencia ? (restantes.length ? <b>{restantes.map(id => nombres.get(id) ?? "Fuera del catálogo").join(" · ")}</b> : <em>Sin suplentes disponibles</em>) : <em>Sin asignar</em>}</div>
+                  </div>
+                );
+              })}
               <button type="button" className={accion === "Asignar jurados" ? styles.primario : styles.secundario}
                 aria-label={`${accion} — ${e.nombre} · ${noche.nombre}`} onClick={() => gestionar(noche, e, lista)}>
                 {accion === "Asignar jurados" && <Mas />}{accion}
@@ -424,7 +431,7 @@ export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
                 {titulares.map(asignacion => (
                   <div className={styles.persona} key={asignacion.id}>
                     <div><b>Titular</b> {asignacion.jurado.nombre}
-                      {asignacion.suplencia?.suplenteIds.map(id => (
+                      {suplentesRestantes(asignacion).map(id => (
                         <div key={id}><b>Suplente</b> {nombres.get(id) ?? "Fuera del catálogo"}</div>
                       ))}
                     </div>

@@ -133,3 +133,21 @@ test("las listas vacías explican qué falta sin inventar datos", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Comparsa en curso" }));
   expect(await screen.findByText("No hay comparsas para cronometrar")).toBeVisible();
 });
+
+test("usa singular «1 pendiente de envío» cuando la cola offline tiene un solo registro", async () => {
+  const noche = { id: "n-sing", nombre: "Primera", edicion: { id: "e", nombre: "Goya" }, estado: "OPEN" };
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "c", name: "Ana" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["COMISARIO"] } }),
+    listarNochesComisario: async () => ({ ok: true, cuerpo: { items: [noche] } }),
+    obtenerNocheComisario: async () => ({ ok: true, cuerpo: { ...noche, ayudantes: [], pasadas: [{ id: "p", comparsa: "Aramí" }] } }),
+    consultarControles: async () => ({ ok: true, cuerpo: { items: [] } }),
+    consultarMarcas: async () => ({ ok: true, cuerpo: { marcas: [], servidorEn: new Date().toISOString() } }),
+    registrarMarca: async () => { throw Error("sin red"); },
+  };
+  render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
+  fireEvent.click(await screen.findByRole("button", { name: /Primera/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir Aramí" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar presencia" }));
+  expect(await screen.findByText("1 pendiente de envío")).toBeVisible();
+});
