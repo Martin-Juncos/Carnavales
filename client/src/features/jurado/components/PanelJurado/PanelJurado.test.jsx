@@ -429,12 +429,182 @@ test("conserva el acuse descubierto al volver durante la reconciliación", async
   await abrir();
   await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
-  expect(await screen.findByText("¡Gracias por tu participación como jurado!")).toBeVisible();
-  expect(screen.queryByRole("button", {
-    name: /Recibida oficialmente.*Primera noche.*Vestuario.*Ver planilla/,
-  })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Verificar recepción/ })).toBeVisible();
+  expect(screen.getByText("Pendiente de verificación")).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
   expect(registros.get(claveLocal)).toEqual(confirmada);
   expect(peticiones.some(([url]) => /\/(abrir-edicion|avance)$/.test(url))).toBe(false);
+});
+
+test("A02: listado inicial con acuse y copia pendiente con mismo operationId permite verificar recepción", async () => {
+  const responder = vi.fn(() => Response.json(acuse));
+  const { montar, registros, peticiones } = entorno(recibida, responder, undefined, undefined, undefined, { ...contexto, acuse });
+  registros.set(claveLocal, confirmada);
+  montar();
+
+  const tarjeta = await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Verificar recepción/ });
+  expect(tarjeta).toBeVisible();
+  expect(screen.getByText("Pendiente de verificación")).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
+
+  fireEvent.click(tarjeta);
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  expect(responder).toHaveBeenCalledTimes(1);
+  expect(responder).toHaveBeenCalledWith(expect.objectContaining({ operationId: "op-1" }));
+  expect(registros.get(claveLocal).estado).toBe("recibida");
+  expect(peticiones.some(([url]) => /\/(abrir-edicion|avance)$/.test(url))).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByText("¡Gracias por tu participación como jurado!")).toBeVisible();
+});
+
+test("A02: listado inicial con acuse de otro operationId y copia pendiente muestra conflicto sin reenviar", async () => {
+  const acuseAjeno = { ...acuse, operationId: "otra-operacion" };
+  const { montar, registros, peticiones } = entorno(
+    { ...recibida, acuse: acuseAjeno },
+    vi.fn(),
+    undefined,
+    undefined,
+    undefined,
+    { ...contexto, acuse: acuseAjeno },
+  );
+  registros.set(claveLocal, confirmada);
+  montar();
+
+  const tarjeta = await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Revisar conflicto/ });
+  expect(tarjeta).toBeVisible();
+  expect(screen.getByText("Conflicto de recepción")).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
+
+  fireEvent.click(tarjeta);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/otra operación/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+  expect(peticiones.some(([, metodo]) => metodo === "POST")).toBe(false);
+});
+
+test("A02: si falla el guardado local tras acuse 200, no actualiza el listado como recibida ni oculta la tarjeta", async () => {
+  const responder = vi.fn(() => Response.json(acuse));
+  const { montar, guardar, registros } = entorno(recibida, responder, undefined, undefined, undefined, { ...contexto, acuse });
+  registros.set(claveLocal, confirmada);
+  const guardarBase = guardar.getMockImplementation();
+  let fallarPersistenciaAcuse = true;
+  guardar.mockImplementation(async (clave, actualizar) => {
+    const actual = registros.get(JSON.stringify(clave));
+    const siguiente = actualizar(actual);
+    if (fallarPersistenciaAcuse && siguiente?.estado === "recibida") {
+      throw new Error("QuotaExceededError");
+    }
+    return guardarBase(clave, actualizar);
+  });
+
+  montar();
+  fireEvent.click(await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Verificar recepción/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo guardar el acuse en este dispositivo/);
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+
+  fallarPersistenciaAcuse = false;
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Verificar recepción/ })).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
+});
+
+test("A02: con lectura local en curso no muestra agradecimiento prematuro y ante fallo no envía", async () => {
+  let rechazarLectura;
+  const api = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [{ ...contexto, acuse }] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(recibida);
+    if (url === "/api/jurado/planillas") return Response.json(acuse);
+    return Response.json({}, { status: 404 });
+  });
+  const postSpy = vi.fn(() => Response.json(acuse));
+  api.recibirPlanillaJurado = postSpy;
+  const guardar = vi.fn()
+    .mockImplementationOnce(() => new Promise((_, reject) => { rechazarLectura = reject; }))
+    .mockRejectedValue(new Error("IndexedDB no disponible"));
+
+  render(<PanelJurado api={api} juradoId="j-verif" guardar={guardar} />);
+  expect(await screen.findByText(/Comprobando estado local/)).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
+
+  await act(async () => {
+    rechazarLectura(new Error("IndexedDB no disponible"));
+  });
+
+  const tarjeta = await screen.findByRole("button", { name: /Primera noche.*Vestuario.*Revisar estado/ });
+  expect(screen.getByText("No se pudo verificar copia local")).toBeVisible();
+  expect(screen.queryByText("¡Gracias por tu participación como jurado!")).not.toBeInTheDocument();
+  fireEvent.click(tarjeta);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo abrir la planilla/);
+  expect(postSpy).not.toHaveBeenCalled();
+});
+
+test("A02: confirmar sin conexión y volver al listado refresca el badge de confirmación local pendiente", async () => {
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const { montar, conectar } = entorno(planilla, () => { throw new TypeError("Offline"); });
+  montar();
+  await abrir();
+  await puntuarEnGrupo(await buscarGrupo(/Traje/), 4);
+  fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+  await puntuarEnGrupo(await buscarGrupo(/Tocado/), 3);
+  const votoOk = screen.queryByRole("dialog", { name: /¡Voto registrado!/i });
+  if (votoOk) fireEvent.click(within(votoOk).getByRole("button", { name: "Aceptar" }));
+
+  conectar(false);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
+  const modal = await screen.findByRole("dialog", { name: /Cierre definitivo de planilla/i });
+  fireEvent.click(within(modal).getByRole("button", { name: "Guardar y bloquear" }));
+  expect(await screen.findByText(/Planilla pendiente de envío/i)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Volver a las asignaciones" }));
+  expect(await screen.findByText("Confirmación local pendiente")).toBeVisible();
+  expect(screen.getByRole("button", { name: /Primera noche.*Vestuario.*Revisar estado y recuperar/ })).toBeVisible();
+  expect(cacheOffline.leer).not.toHaveBeenCalled();
+});
+
+test("A02: al recibir acuse en RecepcionPlanilla actualiza inmediatamente Progreso y cacheContextos sin pulsar Volver", async () => {
+  const usuario = userEvent.setup();
+  const otroContexto = {
+    asignacionId: "asignacion-2",
+    noche: { id: "n-2", nombre: "Segunda noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } },
+    especialidad: { nombre: "Batería" },
+  };
+  const caches = new Map();
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto, otroContexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    if (url === "/api/jurado/planillas" && opciones.method === "POST") {
+      return Response.json(acuse);
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([[claveLocal, confirmada]]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const actual = registros.get(id);
+    const siguiente = actualizar(actual);
+    if (siguiente !== actual) registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+
+  await usuario.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const nav = screen.getByRole("navigation", { name: "Secciones del jurado" });
+  await usuario.click(within(nav).getByRole("button", { name: "Progreso de votación" }));
+  expect(await screen.findByText(/Planillas recibidas:/)).toHaveTextContent(/1 de 2/);
+  expect(screen.getByText("Recibida")).toBeVisible();
+  const cacheGuardado = caches.get(JSON.stringify(claveCacheContextos("jurado-1")));
+  expect(cacheGuardado?.items?.find((i) => i.asignacionId === "asignacion-1")?.acuse).toEqual(acuse);
 });
 
 test("una recepción distinta conserva el envío pendiente en conflicto sin reenviarlo", async () => {
@@ -1657,4 +1827,450 @@ test("el indicador de conexión del encabezado refleja iniciarSinConexion y resp
   render(<PanelJurado api={apiOffline} juradoId="j-ind" guardar={vi.fn()} cacheOffline={cacheOffline} />);
   expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
   expect(screen.getByText("Sin conexión")).toBeVisible();
+});
+
+test("A01: al reconectar no envía POST ni PUT /avance mientras obtenerSesion está pendiente; autoriza A y bloquea B", async () => {
+  const eventos = [];
+  let resolverSesion;
+  let postCount = 0;
+  let avanceCount = 0;
+  let faseOnline = true;
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/auth/get-session") {
+      eventos.push("sesion");
+      return new Promise((resolve) => { resolverSesion = resolve; });
+    }
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    if (url === "/api/jurado/planillas" && opciones.method === "POST") {
+      postCount += 1;
+      eventos.push("post");
+      if (!faseOnline) throw new TypeError("Offline");
+      return Response.json({ ...acuse, operationId: JSON.parse(opciones.body).operationId });
+    }
+    if (url.endsWith("/avance") && opciones.method === "PUT") {
+      avanceCount += 1;
+      eventos.push("avance");
+      return Response.json({ estado: "EN_CARGA", asignacionId: "asignacion-1", resueltas: 1, totalRequeridas: 2 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([[claveLocal, confirmada]]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const actual = registros.get(id);
+    const siguiente = actualizar(actual);
+    if (siguiente !== actual) registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  faseOnline = false;
+  const vista = render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+  await abrir();
+  await vi.waitFor(() => expect(postCount).toBe(1));
+
+  // Desconectar y reconectar con consulta de sesión demorada.
+  faseOnline = true;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  // Mientras obtenerSesion está pendiente, no debe haber nuevo POST aunque se pulse reintentar.
+  expect(postCount).toBe(1);
+  expect(eventos.at(-1)).toBe("sesion");
+  const botonReintentar = screen.queryByRole("button", { name: /Reintentar ahora/ });
+  if (botonReintentar && !botonReintentar.disabled) {
+    fireEvent.click(botonReintentar);
+  }
+  expect(postCount).toBe(1);
+
+  // Resolver con la misma cuenta A -> habilita un único POST con el mismo operationId.
+  await act(async () => {
+    resolverSesion(Response.json({ user: { id: "jurado-1", name: "Jurado A" } }));
+  });
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  expect(postCount).toBe(2);
+  expect(avanceCount).toBe(0);
+  expect(eventos.slice(-2)).toEqual(["sesion", "post"]);
+  vista.unmount();
+
+  // Escenario B: otra cuenta al reconectar -> cero POST adicionales y oculta planilla/cabecera.
+  postCount = 0;
+  registros.set(claveLocal, confirmada);
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "jurado-1", nombre: "Jurado A" }));
+  faseOnline = false;
+  const onReautenticar = vi.fn();
+  render(<PanelJurado api={api} juradoId="jurado-1" nombre="Jurado A" guardar={guardar} onReautenticar={onReautenticar} />);
+  await abrir();
+  await vi.waitFor(() => expect(postCount).toBe(1));
+  faseOnline = true;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await act(async () => {
+    resolverSesion(Response.json({ user: { id: "jurado-2", name: "Jurado B" } }));
+  });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(postCount).toBe(1);
+  expect(screen.queryByText(/Jurado A/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Planilla pendiente de envío/i)).not.toBeInTheDocument();
+  expect(window.localStorage.getItem("jurado:activa:v1")).toBeNull();
+  expect(registros.get(claveLocal)).toEqual(confirmada);
+});
+
+test("A01: error de red o 503 en obtenerSesion no marca sesión vencida ni borra la planilla", async () => {
+  let modoSesion = "503";
+  let postCount = 0;
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/auth/get-session") {
+      if (modoSesion === "503") return Response.json({}, { status: 503 });
+      if (modoSesion === "red") throw new TypeError("Offline");
+      return Response.json({ user: { id: "jurado-1", name: "Jurado A" } });
+    }
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    if (url === "/api/jurado/planillas" && opciones.method === "POST") {
+      postCount += 1;
+      if (modoSesion !== "ok") throw new TypeError("Offline");
+      return Response.json({ ...acuse, operationId: JSON.parse(opciones.body).operationId });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([[claveLocal, confirmada]]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const actual = registros.get(id);
+    const siguiente = actualizar(actual);
+    if (siguiente !== actual) registros.set(id, siguiente);
+    return siguiente;
+  });
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "jurado-1", nombre: "Jurado A" }));
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+  await abrir();
+  await vi.waitFor(() => expect(postCount).toBe(1));
+
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(await screen.findByText(/No se pudo verificar la sesión/i)).toBeVisible();
+  expect(screen.queryByText(/Tu sesión venció/i)).not.toBeInTheDocument();
+  expect(postCount).toBe(1);
+  expect(window.localStorage.getItem("jurado:activa:v1")).not.toBeNull();
+
+  modoSesion = "red";
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(await screen.findByText(/No se pudo verificar la sesión/i)).toBeVisible();
+  expect(screen.queryByText(/Tu sesión venció/i)).not.toBeInTheDocument();
+  expect(postCount).toBe(1);
+
+  modoSesion = "ok";
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar ahora" }));
+  expect(await screen.findByRole("heading", { name: "Planilla recibida" })).toBeVisible();
+  expect(postCount).toBe(2);
+});
+
+test("A01: dos reconexiones seguidas ignoran la respuesta obsoleta de A cuando ya ganó B", async () => {
+  const resolvers = [];
+  let postCount = 0;
+  let conectado = false;
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/auth/get-session") {
+      return new Promise((resolve) => { resolvers.push(resolve); });
+    }
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    if (url === "/api/jurado/planillas" && opciones.method === "POST") {
+      postCount += 1;
+      if (!conectado) throw new TypeError("Offline");
+      return Response.json(acuse);
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([[claveLocal, confirmada]]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+  await abrir();
+  await vi.waitFor(() => expect(postCount).toBe(1));
+
+  conectado = true;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(resolvers).toHaveLength(2);
+
+  // Gana la consulta #2 con otra cuenta B.
+  await act(async () => {
+    resolvers[1](Response.json({ user: { id: "jurado-2" } }));
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+
+  // Luego llega tarde la consulta #1 con A: no debe reactivar nada ni enviar POST.
+  await act(async () => {
+    resolvers[0](Response.json({ user: { id: "jurado-1" } }));
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(postCount).toBe(1);
+});
+
+test("A01: conflicto previo 409 no se reactiva al reconectar con sesión válida de A", async () => {
+  let postCount = 0;
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/auth/get-session") return Response.json({ user: { id: "jurado-1" } });
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    if (url === "/api/jurado/planillas" && opciones.method === "POST") {
+      postCount += 1;
+      return Response.json({ error: "operacion_conflictiva" }, { status: 409 });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([[claveLocal, confirmada]]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const actual = registros.get(id);
+    const siguiente = actualizar(actual);
+    if (siguiente !== actual) registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+  await abrir();
+  expect(await screen.findByText(/rechazó el envío/)).toBeVisible();
+  expect(postCount).toBe(1);
+
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await vi.waitFor(() => expect(screen.getByText(/rechazó el envío/)).toBeVisible());
+  expect(postCount).toBe(1);
+});
+
+test("A01: borrador en edición no envía PUT /avance mientras obtenerSesion está pendiente al reconectar", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let resolverSesion;
+    let avanceCount = 0;
+    const api = crearClienteApi(async (url, opciones) => {
+      if (url === "/api/auth/get-session") {
+        return new Promise((resolve) => { resolverSesion = resolve; });
+      }
+      if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+      if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+      if (url.endsWith("/avance") && opciones.method === "PUT") {
+        avanceCount += 1;
+        return Response.json({ estado: "EN_CARGA", asignacionId: "asignacion-1", resueltas: 1, totalRequeridas: 2 });
+      }
+      return Response.json({}, { status: 404 });
+    });
+    const registros = new Map([[claveLocal, { estado: "borrador", versionId: "version-1", puntajes: { 1: 4 } }]]);
+    const guardar = vi.fn(async (clave, actualizar) => {
+      const id = JSON.stringify(clave);
+      const actual = registros.get(id);
+      const siguiente = actualizar(actual);
+      if (siguiente !== actual) registros.set(id, siguiente);
+      return siguiente;
+    });
+
+    render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+    await abrir();
+    await buscarGrupo(/Traje/);
+
+    await act(async () => { window.dispatchEvent(new Event("offline")); });
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(avanceCount).toBe(0);
+
+    await act(async () => { resolverSesion(Response.json({ user: { id: "jurado-1" } })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(avanceCount).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("A03: traspaso pendiente sin conexión muestra aviso específico, no promete envío automático y reintenta manualmente con el mismo operationId", async () => {
+  let congelarCount = 0;
+  let confirmarCount = 0;
+  const opIds = [];
+  let offline = true;
+  const api = crearClienteApi(async (url, opciones) => {
+    if (url === "/api/auth/get-session") {
+      if (offline) throw new TypeError("Offline");
+      return Response.json({ user: { id: "jurado-1" } });
+    }
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url.endsWith("/borrador-traspaso")) {
+      congelarCount += 1;
+      const body = JSON.parse(opciones.body);
+      opIds.push(body.operationId);
+      return Response.json({
+        estado: "BORRADOR_CONGELADO",
+        asignacionId: "asignacion-1",
+        operationId: body.operationId,
+        confirmacionId: "11111111-1111-1111-1111-111111111111",
+      }, { status: 201 });
+    }
+    if (url.endsWith("/confirmar-traspaso")) {
+      confirmarCount += 1;
+      const body = JSON.parse(opciones.body);
+      return Response.json({
+        estado: "TRASPASO_CONFIRMADO",
+        asignacionId: "asignacion-1",
+        operationId: body.operationId,
+      });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([
+    [claveLocal, { estado: "traspaso_pendiente", versionId: "version-1", operationId: "op-traspaso-1", puntajes: { 1: 4 } }],
+    [JSON.stringify(["jurado-1", "asignacion-1", "dispositivo"]), "disp-1"],
+  ]);
+  const guardar = vi.fn(async (clave, actualizar) => {
+    const id = JSON.stringify(clave);
+    const actual = registros.get(id);
+    const siguiente = actualizar(actual);
+    if (siguiente !== actual) registros.set(id, siguiente);
+    return siguiente;
+  });
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} />);
+  await abrir();
+
+  expect(await screen.findByText("Borrador pendiente de guardar para el traspaso.")).toBeVisible();
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  expect(await screen.findByText(
+    "El borrador está bloqueado para el traspaso. Cuando recuperes la conexión, selecciona “Reintentar guardar borrador”.",
+  )).toBeVisible();
+  expect(screen.queryByText(/Podés puntuar y confirmar localmente/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: /Traje/ })).not.toBeInTheDocument();
+
+  // Recuperar red no envía automáticamente el borrador.
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await vi.waitFor(() => expect(congelarCount).toBe(0));
+  expect(confirmarCount).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar guardar borrador" }));
+  expect(await screen.findByText("Borrador guardado en el servidor. La planilla quedó bloqueada.")).toBeVisible();
+  expect(congelarCount).toBe(1);
+  expect(confirmarCount).toBe(1);
+  expect(opIds).toEqual(["op-traspaso-1"]);
+  expect(screen.queryByRole("button", { name: "Reintentar guardar borrador" })).not.toBeInTheDocument();
+});
+
+test("A03: traspaso guardado sin conexión no muestra banner editable ni botón de reintento", async () => {
+  const caches = new Map([[JSON.stringify(claveCachePlanilla("jurado-1", "asignacion-1")), { planilla, dispositivoId: "disp-1" }]]);
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async () => {}),
+  };
+  const api = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") throw new TypeError("Offline");
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([
+    [claveLocal, { estado: "traspaso_guardado", versionId: "version-1", operationId: "op-traspaso-1" }],
+    [JSON.stringify(["jurado-1", "asignacion-1", "dispositivo"]), "disp-1"],
+  ]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+
+  expect(await screen.findByText("Borrador guardado en el servidor. La planilla quedó bloqueada.")).toBeVisible();
+  expect(screen.queryByText(/Podés puntuar y confirmar localmente/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reintentar guardar borrador" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: /Traje/ })).not.toBeInTheDocument();
+});
+
+test("A03: 401 al reintentar guardar traspaso conserva traspaso_pendiente, limpia acceso y ofrece reautenticación", async () => {
+  const onReautenticar = vi.fn();
+  const traspasoLocal = { estado: "traspaso_pendiente", versionId: "version-1", operationId: "op-traspaso-401", puntajes: { 1: 4 } };
+  const api = crearClienteApi(async (url) => {
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json({ ...planilla, requiereDispositivo: true });
+    if (url.endsWith("/borrador-traspaso")) return Response.json({ error: "no_autenticado" }, { status: 401 });
+    return Response.json({}, { status: 404 });
+  });
+  const registros = new Map([
+    [claveLocal, traspasoLocal],
+    [JSON.stringify(["jurado-1", "asignacion-1", "dispositivo"]), "disp-1"],
+  ]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "jurado-1", nombre: "Jurado A" }));
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} onReautenticar={onReautenticar} />);
+  await abrir();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Reintentar guardar borrador" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Tu sesión venció/);
+  expect(window.localStorage.getItem("jurado:activa:v1")).toBeNull();
+  expect(registros.get(claveLocal)).toEqual(traspasoLocal);
+  fireEvent.click(screen.getByRole("button", { name: "Volver a iniciar sesión" }));
+  expect(onReautenticar).toHaveBeenCalledTimes(1);
+});
+
+test("A04: arranque con navigator.onLine=true y 503 con caché ofrece Reintentar conexión y recupera Con conexión", async () => {
+  let servidorOk = false;
+  const caches = new Map([[JSON.stringify(claveCacheContextos("j-503-retry")), { items: [contexto] }]]);
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const api = crearClienteApi(async (url) => {
+    if (!servidorOk) return Response.json({ error: "error_interno" }, { status: 503 });
+    if (url === "/api/auth/get-session") return Response.json({ user: { id: "j-503-retry" } });
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    return Response.json({}, { status: 404 });
+  });
+
+  render(<PanelJurado api={api} juradoId="j-503-retry" guardar={vi.fn(async () => undefined)} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+
+  servidorOk = true;
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
+  expect(await screen.findByText("Con conexión")).toBeVisible();
+  expect(screen.queryByText(/Sin conexión: mostrando tus asignaciones guardadas/)).not.toBeInTheDocument();
+});
+
+test("A04: planilla abierta desde caché sale de modoOffline al reconectar conservando el borrador local", async () => {
+  let offline = true;
+  const caches = new Map([
+    [JSON.stringify(claveCacheContextos("jurado-1")), { items: [contexto] }],
+    [JSON.stringify(claveCachePlanilla("jurado-1", "asignacion-1")), { planilla }],
+  ]);
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const api = crearClienteApi(async (url) => {
+    if (offline) throw new TypeError("Offline");
+    if (url === "/api/auth/get-session") return Response.json({ user: { id: "jurado-1" } });
+    if (url === "/api/jurado/contextos") return Response.json({ items: [contexto] });
+    if (url === "/api/jurado/planillas/asignacion-1") return Response.json(planilla);
+    return Response.json({}, { status: 404 });
+  });
+  const borrador = { estado: "borrador", versionId: "version-1", puntajes: { 1: 4 } };
+  const registros = new Map([[claveLocal, borrador]]);
+  const guardar = vi.fn(async (clave, actualizar) => actualizar(registros.get(JSON.stringify(clave))));
+
+  render(<PanelJurado api={api} juradoId="jurado-1" guardar={guardar} cacheOffline={cacheOffline} />);
+  await abrir();
+  expect(await screen.findByText(/Sin conexión: trabajando con la copia guardada/)).toBeVisible();
+  expect(screen.getByText("Sin conexión")).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).getByText(/Votado · 4 pts/)).toBeVisible();
+
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  await vi.waitFor(() => {
+    expect(screen.queryByText(/Sin conexión: trabajando con la copia guardada/)).not.toBeInTheDocument();
+  });
+  expect(screen.getByText("Con conexión")).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).getByText(/Votado · 4 pts/)).toBeVisible();
+  expect(registros.get(claveLocal)).toEqual(borrador);
 });

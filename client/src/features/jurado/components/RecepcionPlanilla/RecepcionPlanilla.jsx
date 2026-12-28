@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { crearSenalConTimeout } from "../../../../shared/api/http.js";
-import { guardarRespuestaRecepcion } from "../../utils/planilla-local.js";
+import { guardarRespuestaRecepcion, olvidarAccesoJurado } from "../../utils/planilla-local.js";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
 const transitorios = new Set([408, 429, 500, 502, 503, 504]);
@@ -42,18 +42,44 @@ function IconoConflicto() {
   );
 }
 
-export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, setCarga, dispositivoId, onVolver, onReautenticar }) {
+export function RecepcionPlanilla({
+  api,
+  guardar,
+  juradoId,
+  planilla,
+  local,
+  setCarga,
+  dispositivoId,
+  estadoSesion = "autorizada",
+  cicloConexion = 0,
+  onVolver,
+  onPlanillaRecibida,
+  onSesionInvalida,
+  onSolicitarRevalidacion,
+  onReautenticar,
+}) {
   const [intentoManual, setIntentoManual] = useState(0);
   const [estado, setEstado] = useState("pendiente");
   const intentos = useRef(0);
   const detenido = useRef(false);
+  const ultimoCicloRef = useRef(cicloConexion);
+  const onPlanillaRecibidaRef = useRef(onPlanillaRecibida);
+  const onSesionInvalidaRef = useRef(onSesionInvalida);
+  onPlanillaRecibidaRef.current = onPlanillaRecibida;
+  onSesionInvalidaRef.current = onSesionInvalida;
   const { asignacionId, recepcionHabilitada, versionId } = planilla;
   // Solo el POST idempotente comprueba también el contenido tras perder el acuse.
   const reconciliar = planilla.acuse && planilla.acuse.operationId === local.operationId;
   const verificable = (recepcionHabilitada || reconciliar) && local.versionId && local.versionId === versionId;
 
   useEffect(() => {
-    if (!verificable || local.conflicto || detenido.current) return;
+    if (cicloConexion !== ultimoCicloRef.current) {
+      ultimoCicloRef.current = cicloConexion;
+      if (estadoSesion === "autorizada" && !detenido.current && !local.conflicto) {
+        intentos.current = 0;
+      }
+    }
+    if (!verificable || local.conflicto || detenido.current || estadoSesion !== "autorizada") return;
     const controlador = new AbortController();
     let ocupado = false;
     let temporizador;
@@ -92,7 +118,14 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
           );
           if (!controlador.signal.aborted && siguiente) {
             notificarCambioPlanilla(juradoId, asignacionId);
-            setCarga((previa) => ({ ...previa, local: siguiente }));
+            setCarga((previa) => (
+              !conflicto && siguiente.estado === "recibida"
+                ? { ...previa, planilla: { ...previa.planilla, acuse: respuesta.cuerpo }, local: siguiente }
+                : { ...previa, local: siguiente }
+            ));
+            if (!conflicto && siguiente.estado === "recibida") {
+              onPlanillaRecibidaRef.current?.(respuesta.cuerpo);
+            }
           }
         } catch {
           if (!controlador.signal.aborted) setEstado(conflicto ? "conflicto" : "almacenamiento");
@@ -100,7 +133,9 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
       } else if (respuesta?.status === 401) {
         detenido.current = true;
         intentos.current = maxIntentos;
+        olvidarAccesoJurado();
         setEstado("sesion_expirada");
+        onSesionInvalidaRef.current?.();
       } else {
         setEstado("error");
         if ((!respuesta || transitorios.has(respuesta.status)) && intentos.current < maxIntentos) {
@@ -113,20 +148,13 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
       }
     }
     function iniciarEnvio() { void enviar(); }
-    function alReconectar() {
-      if (detenido.current) return;
-      intentos.current = 0;
-      void enviar();
-    }
     // StrictMode cancela la primera suscripción sin consumir un intento.
     queueMicrotask(iniciarEnvio);
-    window.addEventListener("online", alReconectar);
     return () => {
       controlador.abort();
       clearTimeout(temporizador);
-      window.removeEventListener("online", alReconectar);
     };
-  }, [api, asignacionId, dispositivoId, guardar, intentoManual, juradoId, local, setCarga, verificable]);
+  }, [api, asignacionId, cicloConexion, dispositivoId, estadoSesion, guardar, intentoManual, juradoId, local, setCarga, verificable]);
 
   const esConflicto = Boolean(local.conflicto || estado === "conflicto");
   const claseEmblema = esConflicto
@@ -143,9 +171,11 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
         <h3 className={styles.receiptTitle}>
           {esConflicto
             ? "Conflicto al enviar"
-            : estado === "enviando"
-              ? "Enviando planilla…"
-              : "Planilla pendiente de envío"}
+            : estadoSesion === "validando"
+              ? "Verificando sesión…"
+              : estado === "enviando"
+                ? (reconciliar ? "Verificando recepción…" : "Enviando planilla…")
+                : (reconciliar ? "Verificación de recepción pendiente" : "Planilla pendiente de envío")}
         </h3>
 
         <p className={styles.receiptContext}>
@@ -166,7 +196,11 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
           </p>
         ) : (
           <>
-            {estado === "error" ? (
+            {estadoSesion === "error_red" ? (
+              <p role="status" className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
+                No se pudo verificar la sesión por un problema de conexión. Tus votos siguen guardados.
+              </p>
+            ) : estado === "error" ? (
               <p role="status" className={`${styles.banner} ${styles.bannerWarning} ${styles.receiptAlert}`}>
                 No se pudo obtener el acuse del servidor.
               </p>
@@ -198,14 +232,18 @@ export function RecepcionPlanilla({ api, guardar, juradoId, planilla, local, set
             <button
               type="button"
               className={estado === "sesion_expirada" && onReautenticar ? styles.btnSecondary : styles.btnPrimary}
-              disabled={estado === "enviando"}
+              disabled={estado === "enviando" || estadoSesion === "validando"}
               onClick={() => {
+                if (estadoSesion === "error_red" || estadoSesion === "sin_conexion") {
+                  void onSolicitarRevalidacion?.();
+                  return;
+                }
                 intentos.current = 0;
                 detenido.current = false;
                 setIntentoManual((anterior) => anterior + 1);
               }}
             >
-              Reintentar ahora
+              {reconciliar ? "Verificar recepción" : "Reintentar ahora"}
             </button>
           ) : null}
           {onVolver ? (

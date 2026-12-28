@@ -10,6 +10,11 @@ export async function leerJson(respuesta) {
   }
 }
 
+// Indica si el código HTTP corresponde a un fallo transitorio que no invalida la sesión.
+export function esErrorTransitorioHttp(status) {
+  return status === 408 || status === 429 || (typeof status === "number" && status >= 500);
+}
+
 // Crea una señal abortada si el llamador la cancela o si vence el timeout HTTP.
 export function crearSenalConTimeout(padre, ms) {
   const hijo = new AbortController();
