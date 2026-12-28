@@ -325,3 +325,91 @@ test("cierre de sesión de Comisario con cola offline pendiente exige confirmaci
   });
   expect(cerrarSesion).toHaveBeenCalledTimes(1);
 });
+
+test("A04: arranque offline multirol en jurado:activa:v1 recupera usuario y roles al reconectar sin desmontar la planilla", async () => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j-multi", nombre: "Jurado Multi" }));
+  let offline = true;
+  const contextoMulti = {
+    asignacionId: "asig-multi",
+    noche: { nombre: "Primera noche", estado: "OPEN", edicion: { nombre: "Carnaval 2027" } },
+    especialidad: { nombre: "Vestuario" },
+  };
+  const caches = new Map([[JSON.stringify(["j-multi", "__cache_contextos__"]), { items: [contextoMulti] }]]);
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async (clave, valor) => { caches.set(JSON.stringify(clave), valor); }),
+  };
+  const api = {
+    obtenerSesion: vi.fn(async () => {
+      if (offline) throw new TypeError("Offline");
+      return { ok: true, cuerpo: { user: { id: "j-multi", name: "Jurado Multi Real" } } };
+    }),
+    obtenerMisRoles: vi.fn(async () => ({ ok: true, cuerpo: { roles: ["ADMINISTRADOR", "JURADO"] } })),
+    listarContextosJurado: vi.fn(async () => {
+      if (offline) throw new TypeError("Offline");
+      return { ok: true, cuerpo: { items: [contextoMulti] } };
+    }),
+  };
+
+  render(<App api={api} cacheOffline={cacheOffline} guardarPlanillaLocal={async () => undefined} />);
+  expect(await screen.findByText(/Sin conexión: mostrando tus asignaciones guardadas/)).toBeVisible();
+
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  await vi.waitFor(() => expect(api.obtenerMisRoles).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const botonCambiarRol = await screen.findByRole("button", { name: "Cambiar rol" });
+  fireEvent.click(botonCambiarRol);
+  expect(await screen.findByText(/Elegí con qué rol ingresar/i)).toBeVisible();
+});
+
+test("A04: si al reconectar obtenerMisRoles excluye JURADO, limpia jurado:activa:v1 y sale de PanelJurado", async () => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j-rev", nombre: "Jurado Revocado" }));
+  let offline = true;
+  const caches = new Map([[JSON.stringify(["j-rev", "__cache_contextos__"]), { items: [] }]]);
+  const cacheOffline = {
+    leer: vi.fn(async (clave) => caches.get(JSON.stringify(clave)) ?? null),
+    escribir: vi.fn(async () => {}),
+  };
+  const api = {
+    obtenerSesion: vi.fn(async () => {
+      if (offline) throw new TypeError("Offline");
+      return { ok: true, cuerpo: { user: { id: "j-rev", name: "Jurado Revocado" } } };
+    }),
+    obtenerMisRoles: vi.fn(async () => ({ ok: true, cuerpo: { roles: ["COMISARIO"] } })),
+    listarNochesComisario: vi.fn(async () => ({ ok: true, cuerpo: { items: [] } })),
+    listarContextosJurado: vi.fn(async () => {
+      if (offline) throw new TypeError("Offline");
+      return { ok: true, cuerpo: { items: [] } };
+    }),
+  };
+
+  render(<App api={api} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/No tenés asignaciones activas/)).toBeVisible();
+
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+
+  expect(await screen.findByText("Comisario de Corsos")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Planilla del jurado" })).not.toBeInTheDocument();
+  expect(window.localStorage.getItem("jurado:activa:v1")).toBeNull();
+});
+
+test.each([408, 429])("A04: obtenerSesion con HTTP %s recupera modo offline sin borrar jurado:activa:v1", async (status) => {
+  window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j-trans", nombre: "Jurado Transitorio" }));
+  const cacheOffline = {
+    leer: vi.fn(async () => ({ items: [] })),
+    escribir: vi.fn(async () => {}),
+  };
+  const api = {
+    obtenerSesion: async () => ({ ok: false, status }),
+    listarContextosJurado: async () => ({ ok: false, status }),
+  };
+
+  render(<App api={api} cacheOffline={cacheOffline} />);
+  expect(await screen.findByText(/No tenés asignaciones activas/)).toBeVisible();
+  expect(window.localStorage.getItem("jurado:activa:v1")).not.toBeNull();
+});

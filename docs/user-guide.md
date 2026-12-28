@@ -367,7 +367,13 @@ la primera jornada se congela el padrón.
    confirmación por voto. Si la conexión se corta o el servidor falla (`5xx`), puede
    consultar sus asignaciones y su planilla guardadas, seguir puntuando y confirmar localmente. **Pendiente de recepción** significa que está
    guardada en el dispositivo; **Recibida** significa que el servidor dio acuse
-   y el navegador lo guardó. Las noches `OPEN` siguen visibles después de
+   y el navegador lo guardó. Si el servidor ya registró la operación pero se
+   perdió la respuesta, la tarjeta permanece visible con **Verificar recepción**
+   para repetir la comprobación sin reescribir votos (o **Revisar conflicto**
+   si el servidor recibió otra operación). Al recuperar conexión, la aplicación
+   vuelve a validar la cuenta antes de enviar operaciones pendientes o telemetría;
+   si el dispositivo inició sin conexión, también podés usar **Reintentar
+   conexión**. Las noches `OPEN` siguen visibles después de
    medianoche mientras no tengan acuse oficial. Si la sesión vence (`401`) al
    consultar contextos, abrir una planilla o reclamar edición, la pantalla ofrece
    volver a iniciar sesión conservando borradores y confirmaciones pendientes en
@@ -475,8 +481,9 @@ Desde la barra lateral de la **Mesa de Escribano**:
   de los suplentes registrados directamente. Con suplencias, solo el jurado
   activo tiene acceso y un solo dispositivo puede editar.
 - Si la planilla ya se abrió para editar, el jurado saliente usa
-  **Preparar traspaso** y confirma **Bloquear y guardar borrador**. Si falla
-  la conexión, usa **Reintentar guardar borrador**. Administración no puede
+  **Preparar traspaso** y confirma **Bloquear y guardar borrador**. El borrador
+  bloqueado no se envía automáticamente al recuperar red: cuando vuelvas a tener
+  conexión, usa **Reintentar guardar borrador**. Administración no puede
   activar al suplente hasta que ese dispositivo confirme el acuse. Si el
   dispositivo no está disponible, el relevo queda bloqueado.
 - El suplente completa solo las filas pendientes. Las notas heredadas no se

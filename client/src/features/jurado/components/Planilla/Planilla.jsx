@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { esErrorTransitorioHttp } from "../../../../shared/api/http.js";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
 import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
   bloquearBorradorParaTraspaso, borradorVacio, cacheOfflinePorDefecto, claveCachePlanilla, confirmar, esTraspaso, guardarAcuseTraspaso,
-  notas, permiteNoPresentadoEnFila, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
+  notas, olvidarAccesoJurado, permiteNoPresentadoEnFila, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
 } from "../../utils/planilla-local.js";
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
 import styles from "../PanelJurado/PanelJurado.module.css";
@@ -49,7 +50,20 @@ function etiquetaSujetoEnGrupo(fila, conteoPorRubro) {
 }
 
 export function Planilla({
-  api, juradoId, contexto, guardar, cacheOffline = cacheOfflinePorDefecto, onVolver, onCambioEstado, onCambioModoOffline, onReautenticar,
+  api,
+  juradoId,
+  contexto,
+  guardar,
+  cacheOffline = cacheOfflinePorDefecto,
+  estadoSesion = "autorizada",
+  cicloConexion = 0,
+  onVolver,
+  onCambioEstado,
+  onCambioModoOffline,
+  onPlanillaRecibida,
+  onSesionInvalida,
+  onSolicitarRevalidacion,
+  onReautenticar,
 }) {
   const { asignacionId } = contexto;
   const { esOscuro } = useTema();
@@ -74,6 +88,7 @@ export function Planilla({
   const canal = useRef(null);
   const ultimoAvanceEnviadoRef = useRef("");
   const avancePendienteRef = useRef(null);
+  const cicloAplicadoRef = useRef(cicloConexion);
   const escribiendo = escriturasActivas > 0;
 
   useEffect(() => {
@@ -153,14 +168,16 @@ export function Planilla({
       try {
         const { ok, status, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
         if (!vigente) return;
-        if (!ok && status >= 500) {
+        if (!ok && esErrorTransitorioHttp(status)) {
           if (await cargarDesdeCache()) return;
           if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
           return;
         }
         if (!ok && status === 401) {
+          olvidarAccesoJurado();
           setSesionExpirada(true);
           setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+          onSesionInvalida?.();
           return;
         }
         if (!ok || cuerpo?.asignacionId !== asignacionId || !Array.isArray(cuerpo.filas)) {
@@ -182,15 +199,17 @@ export function Planilla({
           const reclamo = esTraspaso(local) ? null : await api.abrirEdicionPlanillaJurado(asignacionId, dispositivoId);
           if (!vigente) return;
           if (reclamo?.status === 401) {
+            olvidarAccesoJurado();
             setSesionExpirada(true);
             setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+            onSesionInvalida?.();
             return;
           }
           if (reclamo?.status === 409 && reclamo.cuerpo?.error === "dispositivo_no_autorizado") {
             setError("Esta planilla ya se abrió para editar en otro dispositivo.");
             return;
           }
-          if (reclamo && !reclamo.ok && reclamo.status >= 500) {
+          if (reclamo && !reclamo.ok && esErrorTransitorioHttp(reclamo.status)) {
             if (await cargarDesdeCache()) return;
             if (vigente) setError("No se pudo abrir la planilla. Revisá la conexión y el almacenamiento del dispositivo.");
             return;
@@ -230,7 +249,81 @@ export function Planilla({
       canal.current = null;
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [api, asignacionId, cacheOffline, contexto.acuse, guardar, juradoId]);
+  }, [api, asignacionId, cacheOffline, contexto.acuse, guardar, juradoId, onSesionInvalida]);
+
+  useEffect(() => {
+    if (estadoSesion !== "autorizada" || cicloConexion <= cicloAplicadoRef.current) return undefined;
+    cicloAplicadoRef.current = cicloConexion;
+    if (!modoOffline || !carga) return undefined;
+    let vigente = true;
+    const clave = [juradoId, asignacionId];
+    async function refrescarPlanilla() {
+      try {
+        const { ok, status, cuerpo } = await api.obtenerPlanillaJurado(asignacionId);
+        if (!vigente) return;
+        if (!ok && esErrorTransitorioHttp(status)) return;
+        if (!ok && status === 401) {
+          olvidarAccesoJurado();
+          setSesionExpirada(true);
+          setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+          onSesionInvalida?.();
+          return;
+        }
+        if (!ok || cuerpo?.asignacionId !== asignacionId || !Array.isArray(cuerpo.filas)) return;
+        const local = await guardar(clave, (actual) => actual);
+        if (!vigente) return;
+        const acuseConocido = cuerpo.acuse ?? contexto.acuse;
+        let planilla = { ...cuerpo, acuse: acuseConocido };
+        let dispositivoId = carga.dispositivoId;
+        if (!acuseConocido && cuerpo.requiereDispositivo && cuerpo.noche.estado === "OPEN" && cuerpo.filas.length
+          && local?.estado !== "recibida" && !esTraspaso(local)) {
+          dispositivoId = await guardar([...clave, "dispositivo"], (actual) => actual ?? crypto.randomUUID());
+          if (!vigente) return;
+          const reclamo = await api.abrirEdicionPlanillaJurado(asignacionId, dispositivoId);
+          if (!vigente) return;
+          if (reclamo?.status === 401) {
+            olvidarAccesoJurado();
+            setSesionExpirada(true);
+            setError("Tu sesión venció. Volvé a iniciar sesión para abrir la planilla.");
+            onSesionInvalida?.();
+            return;
+          }
+          if (reclamo?.status === 409 && reclamo.cuerpo?.error === "dispositivo_no_autorizado") {
+            setCarga(null);
+            setModoOffline(false);
+            setError("Esta planilla ya se abrió para editar en otro dispositivo.");
+            return;
+          }
+          if (reclamo && !reclamo.ok && esErrorTransitorioHttp(reclamo.status)) return;
+          if (!reclamo?.ok || reclamo.cuerpo?.asignacionId !== asignacionId
+            || !reclamo.cuerpo.recepcionHabilitada || !Array.isArray(reclamo.cuerpo.filas)) return;
+          planilla = reclamo.cuerpo;
+        }
+        if (typeof cacheOffline?.escribir === "function") {
+          try {
+            await cacheOffline.escribir(claveCachePlanilla(juradoId, asignacionId), { planilla, dispositivoId });
+          } catch {
+            // El caché offline no debe impedir actualizar la planilla obtenida en línea.
+          }
+        }
+        if (!vigente) return;
+        setModoOffline(false);
+        setSesionExpirada(false);
+        setCarga((previa) => {
+          if (!previa) return previa;
+          return {
+            planilla,
+            local: previa.local.estado === "recibida" ? previa.local : (local ?? previa.local),
+            dispositivoId: dispositivoId ?? previa.dispositivoId,
+          };
+        });
+      } catch {
+        // Ante error de red se conserva el modo offline y la copia local intacta.
+      }
+    }
+    void refrescarPlanilla();
+    return () => { vigente = false; };
+  }, [api, asignacionId, cacheOffline, carga, cicloConexion, contexto.acuse, estadoSesion, guardar, juradoId, modoOffline, onSesionInvalida]);
 
   const acuse = carga?.planilla.acuse;
   const recibida = carga?.local.estado === "recibida" || (acuse && carga.local.estado === "borrador");
@@ -249,6 +342,7 @@ export function Planilla({
 
   const puedeReportarAvance = Boolean(
     carga
+    && estadoSesion === "autorizada"
     && !acuse
     && carga.local.estado === "borrador"
     && carga.planilla.noche.estado === "OPEN"
@@ -309,19 +403,12 @@ export function Planilla({
     };
 
     const temporizador = setTimeout(() => { void enviar(); }, 1_500);
-    const alConectar = () => {
-      if (avancePendienteRef.current?.clave === claveAvance) {
-        void enviar();
-      }
-    };
-    window.addEventListener("online", alConectar);
 
     return () => {
       vigente = false;
       clearTimeout(temporizador);
-      window.removeEventListener("online", alConectar);
     };
-  }, [api, asignacionId, carga, claveAvance, filaIdsResueltas, puedeReportarAvance]);
+  }, [api, asignacionId, carga, cicloConexion, claveAvance, estadoSesion, filaIdsResueltas, puedeReportarAvance]);
 
   async function guardarCambio(cambiar, esConfirmacion = false) {
     setEscriturasActivas((n) => n + 1);
@@ -345,6 +432,13 @@ export function Planilla({
   }
 
   async function guardarTraspaso(preparar) {
+    if (!preparar && estadoSesion !== "autorizada") {
+      if (estadoSesion === "error_red" || estadoSesion === "sin_conexion") {
+        setError("Verificá tu conexión y sesión antes de reintentar guardar el borrador.");
+        void onSolicitarRevalidacion?.();
+      }
+      return;
+    }
     const clave = [juradoId, asignacionId];
     setEscriturasActivas((n) => n + 1);
     setError("");
@@ -360,12 +454,19 @@ export function Planilla({
       if (local.estado !== "traspaso_pendiente") return;
       canal.current?.postMessage(clave);
       const { operationId, versionId, puntajes } = local;
-      const { ok, cuerpo } = await api.congelarBorradorTraspaso(asignacionId, {
+      const { ok, status, cuerpo } = await api.congelarBorradorTraspaso(asignacionId, {
         operationId,
         versionId,
         dispositivoId: carga.dispositivoId,
         puntajes: Object.entries(puntajes).map(([filaId, valor]) => ({ filaId, valor, noPresentado: valor === 0 })),
       });
+      if (status === 401) {
+        olvidarAccesoJurado();
+        setSesionExpirada(true);
+        setError("Tu sesión venció. Volvé a iniciar sesión para guardar el borrador del traspaso.");
+        onSesionInvalida?.();
+        return;
+      }
       if (!ok || cuerpo?.estado !== "BORRADOR_CONGELADO" || cuerpo.asignacionId !== asignacionId
         || cuerpo.operationId !== operationId
         || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cuerpo.confirmacionId ?? "")) throw new Error();
@@ -374,6 +475,13 @@ export function Planilla({
         dispositivoId: carga.dispositivoId,
         confirmacionId: cuerpo.confirmacionId,
       });
+      if (confirmado.status === 401) {
+        olvidarAccesoJurado();
+        setSesionExpirada(true);
+        setError("Tu sesión venció. Volvé a iniciar sesión para guardar el borrador del traspaso.");
+        onSesionInvalida?.();
+        return;
+      }
       if (!confirmado.ok || confirmado.cuerpo?.estado !== "TRASPASO_CONFIRMADO"
         || confirmado.cuerpo.asignacionId !== asignacionId || confirmado.cuerpo.operationId !== operationId) throw new Error();
       const siguiente = await guardar(clave, (actual) => guardarAcuseTraspaso(actual, operationId));
@@ -459,6 +567,7 @@ export function Planilla({
   // Estado 2: Traspaso a suplente (mantiene el mismo diseño nuevo!)
   if (esTraspaso(local)) {
     const guardado = local.estado === "traspaso_guardado";
+    const traspasoSinConexion = !guardado && (modoOffline || estadoSesion === "sin_conexion" || estadoSesion === "error_red");
     return (
       <article className={`${styles.stateCard} ${guardado ? styles.stateCardAccent : styles.stateCardWarning}`}>
         <div className={styles.stateHeader}>
@@ -477,19 +586,28 @@ export function Planilla({
             ? "Borrador guardado en el servidor. La planilla quedó bloqueada."
             : "Borrador pendiente de guardar para el traspaso."}
         </p>
-        {modoOffline ? (
-        <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
-          Sin conexión: trabajando con la copia guardada en este dispositivo. Podés puntuar y confirmar localmente; se enviará al recuperar conexión.
-        </p>
-      ) : null}
+        {traspasoSinConexion ? (
+          <p role="status" className={`${styles.banner} ${styles.bannerWarning}`}>
+            El borrador está bloqueado para el traspaso. Cuando recuperes la conexión, selecciona “Reintentar guardar borrador”.
+          </p>
+        ) : null}
 
-      {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
+        {error ? <p role="alert" className={`${styles.banner} ${styles.bannerAlert}`}>{error}</p> : null}
         <div className={styles.stateActions}>
-          {!guardado ? (
+          {sesionExpirada && onReautenticar ? (
             <button
               type="button"
               className={styles.btnPrimary}
-              disabled={escribiendo || !dispositivoId}
+              onClick={() => void onReautenticar()}
+            >
+              Volver a iniciar sesión
+            </button>
+          ) : null}
+          {!guardado ? (
+            <button
+              type="button"
+              className={sesionExpirada && onReautenticar ? styles.btnSecondary : styles.btnPrimary}
+              disabled={escribiendo || !dispositivoId || estadoSesion === "validando"}
               onClick={() => void guardarTraspaso()}
             >
               Reintentar guardar borrador
@@ -518,7 +636,12 @@ export function Planilla({
           local={local}
           setCarga={setCarga}
           dispositivoId={dispositivoId}
+          estadoSesion={estadoSesion}
+          cicloConexion={cicloConexion}
           onVolver={() => onVolver(acuse)}
+          onPlanillaRecibida={onPlanillaRecibida}
+          onSesionInvalida={onSesionInvalida}
+          onSolicitarRevalidacion={onSolicitarRevalidacion}
           onReautenticar={onReautenticar}
         />
       </>

@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { AceptarInvitacion } from "./features/auth/components/AceptarInvitacion/AceptarInvitacion.jsx";
 import { crearClienteApi } from "./shared/api/cliente-api.js";
+import { esErrorTransitorioHttp } from "./shared/api/http.js";
 import {
   limpiarSnapshotsSincronizados,
   olvidarAcceso,
@@ -9,6 +10,7 @@ import {
 } from "./features/comisario/jornada-local.js";
 import {
   cacheOfflinePorDefecto,
+  guardarAccesoJurado,
   guardarPlanillaLocal as almacenamientoJurado,
   limpiarCacheOfflineUsuario,
   olvidarAccesoJurado,
@@ -109,6 +111,14 @@ export function App({
   const solicitandoCierreRef = useRef(false);
   const solicitandoActualizacionRef = useRef(false);
   const ejecutandoCierreRef = useRef(false);
+  const revalidandoJuradoRef = useRef(false);
+  const cargandoRolesRef = useRef(false);
+  const recuperadoJuradoRef = useRef(recuperadoJurado);
+  const usuarioRef = useRef(usuario);
+  const rolesRef = useRef(roles);
+  recuperadoJuradoRef.current = recuperadoJurado;
+  usuarioRef.current = usuario;
+  rolesRef.current = roles;
 
   useEffect(() => {
     if (!actualizacionSw || typeof actualizacionSw.suscribir !== "function") return undefined;
@@ -144,7 +154,7 @@ export function App({
       .obtenerSesion()
       .then((resultado) => {
         if (!vigente) return;
-        if (resultado.status >= 500) {
+        if (esErrorTransitorioHttp(resultado.status)) {
           activarRecuperacionOffline();
           return;
         }
@@ -176,14 +186,18 @@ export function App({
       return true;
     }
     setErrorRoles("");
+    cargandoRolesRef.current = true;
     api.obtenerMisRoles()
       .then((resultado) => {
         if (cancelado) return;
         if (!resultado?.ok) {
           if ([401, 403].includes(resultado?.status)) {
+            const veniaDeRecuperacionJurado = Boolean(recuperadoJuradoRef.current);
             olvidarAcceso();
             olvidarAccesoJurado();
-          } else if (resultado?.status >= 500) {
+            setRecuperadoJurado(null);
+            if (resultado?.status === 401 && veniaDeRecuperacionJurado) setUsuario(null);
+          } else if (esErrorTransitorioHttp(resultado?.status)) {
             recuperarJuradoDeEstaCuenta();
           }
           setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
@@ -191,9 +205,18 @@ export function App({
         }
         const lista = resultado.cuerpo?.roles ?? [];
         if (!lista.includes("COMISARIO")) olvidarAcceso();
-        if (!lista.includes("JURADO")) olvidarAccesoJurado();
+        if (!lista.includes("JURADO")) {
+          olvidarAccesoJurado();
+          setRecuperadoJurado(null);
+        }
         setRoles(lista);
-        setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
+        if (lista.includes("JURADO") && recuperadoJuradoRef.current) {
+          guardarAccesoJurado({ usuarioId: usuario.id, nombre: usuario.name || usuario.email || "" });
+          guardarRol("JURADO");
+          setRolActivo("JURADO");
+        } else {
+          setRolActivo(elegirRolInicial({ roles: lista, guardado: leerRolGuardado() }));
+        }
       })
       .catch(() => {
         if (!cancelado) {
@@ -201,11 +224,53 @@ export function App({
             setErrorRoles("No se pudieron cargar tus roles. Revisá la conexión e intentá nuevamente.");
           }
         }
+      })
+      .finally(() => {
+        if (!cancelado) cargandoRolesRef.current = false;
       });
     return () => {
       cancelado = true;
+      cargandoRolesRef.current = false;
     };
   }, [api, usuario, intentoRoles]);
+
+  const manejarSesionRevalidadaJurado = useCallback(async (cuentaRevalidada) => {
+    const activo = recuperadoJuradoRef.current;
+    if (!activo || revalidandoJuradoRef.current) return;
+    if (cuentaRevalidada?.id === activo.usuarioId) {
+      if (usuarioRef.current?.id === cuentaRevalidada.id) {
+        if (rolesRef.current === null && !cargandoRolesRef.current) setIntentoRoles((n) => n + 1);
+      } else {
+        cargandoRolesRef.current = true;
+        setUsuario(cuentaRevalidada);
+      }
+      return;
+    }
+    if (usuarioRef.current?.id === activo.usuarioId) {
+      if (rolesRef.current === null && !cargandoRolesRef.current) setIntentoRoles((n) => n + 1);
+      return;
+    }
+    if (typeof api?.obtenerSesion !== "function") return;
+    revalidandoJuradoRef.current = true;
+    try {
+      const resultado = await api.obtenerSesion();
+      if (!recuperadoJuradoRef.current || recuperadoJuradoRef.current.usuarioId !== activo.usuarioId) return;
+      if (esErrorTransitorioHttp(resultado?.status)) return;
+      const cuenta = resultado?.cuerpo?.user ?? null;
+      if (!resultado?.ok || cuenta?.id !== activo.usuarioId) {
+        olvidarAccesoJurado();
+        setRecuperadoJurado(null);
+        setUsuario(null);
+        return;
+      }
+      cargandoRolesRef.current = true;
+      setUsuario(cuenta);
+    } catch {
+      // Fallo de red transitorio: se conserva el acceso offline hasta revalidar.
+    } finally {
+      revalidandoJuradoRef.current = false;
+    }
+  }, [api]);
 
   // Guarda la elección del selector y entra con ese rol.
   function elegirRol(rol) {
@@ -461,10 +526,15 @@ export function App({
             juradoId={recuperadoJurado.usuarioId}
             guardar={guardarPlanillaLocal}
             cacheOffline={cacheOffline}
-            nombre={recuperadoJurado.nombre || "Jurado (modo offline)"}
+            nombre={usuario?.name || usuario?.email || recuperadoJurado.nombre || "Jurado (modo offline)"}
             iniciarSinConexion
+            onCambiarRol={puedeCambiarRol(roles ?? []) ? () => {
+              setRecuperadoJurado(null);
+              cambiarRol();
+            } : undefined}
             onCerrarSesion={solicitarCerrarSesion}
             onReautenticar={ejecutarCerrarSesion}
+            onSesionRevalidada={manejarSesionRevalidadaJurado}
             onCambioVotacionEnCurso={setVotacionEnCurso}
           />
         </Suspense></ErrorBoundary></Pantalla>
