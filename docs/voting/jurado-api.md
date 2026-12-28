@@ -97,7 +97,7 @@ que no se traten como puntuaciones requeridas (D7).
       "orden": 1,
       "origen": "GENERADA",
       "evaluable": true,
-      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null, "padreCodigo": null, "padreNombre": null },
+      "rubro": { "id": "uuid", "codigo": "R1", "nombre": "Rubro uno", "tipo": "ALEATORIO", "padreId": null, "padreCodigo": null, "padreNombre": null, "permiteNoPresentado": true },
       "sujeto": {
         "id": "uuid",
         "tipo": "PERSONA",
@@ -110,6 +110,10 @@ que no se traten como puntuaciones requeridas (D7).
   ]
 }
 ```
+
+`rubro.permiteNoPresentado` indica si el rubro admite «No se presentó» (`0`);
+cuando es `false`, la PWA oculta y bloquea esa opción offline en paridad con
+la validación del servidor y PostgreSQL.
 
 `comparsas[].logoDataUrl` es opcional (migración `0032`): se entrega normalizado
 una sola vez por comparsa en la lista de nivel superior `comparsas` (no se duplica

@@ -1,11 +1,20 @@
 export const notas = [1, 2, 3, 4, 5];
 
-function puntajeValido(valor) {
-  return valor === 0 || notas.includes(valor);
+export function permiteNoPresentadoEnFila(fila) {
+  return fila?.rubro?.permiteNoPresentado !== false;
+}
+
+function mapaPermiteNoPresentado(filas = []) {
+  return new Map(filas.map((fila) => [fila.id, permiteNoPresentadoEnFila(fila)]));
+}
+
+function puntajeValido(valor, permiteNoPresentado = true) {
+  return notas.includes(valor) || (permiteNoPresentado && valor === 0);
 }
 
 export function planillaCompleta(filas, requeridas, puntajes) {
-  return filas.length > 0 && [...requeridas].every((id) => puntajeValido(puntajes[id]));
+  const permite = mapaPermiteNoPresentado(filas);
+  return filas.length > 0 && [...requeridas].every((id) => puntajeValido(puntajes[id], permite.get(id) !== false));
 }
 
 export const borradorVacio = { estado: "borrador", puntajes: {} };
@@ -15,13 +24,16 @@ function borradorVerificable(actual, versionId) {
     && (actual.versionId === versionId || actual === borradorVacio);
 }
 
-export function sePuedeVincularBorrador(borrador, requeridas) {
+export function sePuedeVincularBorrador(borrador, requeridas, filas = []) {
+  const permite = mapaPermiteNoPresentado(filas);
   return borrador.estado === "borrador" && !borrador.versionId
-    && Object.entries(borrador.puntajes).every(([id, valor]) => requeridas.has(id) && puntajeValido(valor));
+    && Object.entries(borrador.puntajes).every(
+      ([id, valor]) => requeridas.has(id) && puntajeValido(valor, permite.get(id) !== false),
+    );
 }
 
-export function vincularBorrador(actual, versionId, requeridas, revisado) {
-  if (!actual || !versionId || !sePuedeVincularBorrador(actual, requeridas)) return actual;
+export function vincularBorrador(actual, versionId, requeridas, revisado, filas = []) {
+  if (!actual || !versionId || !sePuedeVincularBorrador(actual, requeridas, filas)) return actual;
   const entradas = Object.entries(actual.puntajes);
   if (entradas.length !== Object.keys(revisado).length || entradas.some(([id, valor]) => revisado[id] !== valor)) {
     return actual;
@@ -29,8 +41,10 @@ export function vincularBorrador(actual, versionId, requeridas, revisado) {
   return { ...actual, versionId };
 }
 
-export function puntuar(actual = borradorVacio, versionId, requeridas, id, valor) {
-  if (!borradorVerificable(actual, versionId) || !requeridas.has(id) || !puntajeValido(valor)) return actual;
+export function puntuar(actual = borradorVacio, versionId, requeridas, id, valor, { permiteNoPresentado = true } = {}) {
+  if (!borradorVerificable(actual, versionId) || !requeridas.has(id) || !puntajeValido(valor, permiteNoPresentado)) {
+    return actual;
+  }
   if (puntajeValido(actual.puntajes[id])) return actual;
   return { estado: "borrador", versionId, puntajes: { ...actual.puntajes, [id]: valor } };
 }
@@ -52,11 +66,14 @@ export function esTraspaso(local) {
   return local?.estado === "traspaso_pendiente" || local?.estado === "traspaso_guardado";
 }
 
-export function bloquearBorradorParaTraspaso(actual = borradorVacio, versionId, requeridas, revisados) {
+export function bloquearBorradorParaTraspaso(actual = borradorVacio, versionId, requeridas, revisados, filas = []) {
   if (!borradorVerificable(actual, versionId)) return actual;
+  const permite = mapaPermiteNoPresentado(filas);
   const entradas = Object.entries(actual.puntajes);
   if (entradas.length !== Object.keys(revisados).length
-    || entradas.some(([id, valor]) => !requeridas.has(id) || !puntajeValido(valor) || revisados[id] !== valor)) return actual;
+    || entradas.some(([id, valor]) => (
+      !requeridas.has(id) || !puntajeValido(valor, permite.get(id) !== false) || revisados[id] !== valor
+    ))) return actual;
   return { estado: "traspaso_pendiente", versionId, puntajes: actual.puntajes, operationId: crypto.randomUUID() };
 }
 
