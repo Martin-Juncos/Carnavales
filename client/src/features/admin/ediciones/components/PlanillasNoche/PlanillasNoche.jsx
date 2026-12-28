@@ -5,6 +5,12 @@ import estilos from "./PlanillasNoche.module.css";
 const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoVersion = { BORRADOR: "Borrador", PUBLICADA: "Publicada", SUPERSEDIDA: "Reemplazada" };
 
+function etiquetaFila(fila) {
+  const rubro = fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ${fila.rubroNombre}` : fila.rubroNombre;
+  const sujeto = fila.sujetoNombre !== fila.comparsaNombre ? fila.sujetoNombre : null;
+  return [rubro, sujeto, fila.comparsaNombre].filter(Boolean).join(" · ");
+}
+
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
 function mensajeDeError(resultado) {
   return resultado.cuerpo?.mensaje ?? "No se pudo completar la operación. Intentá de nuevo.";
@@ -119,10 +125,14 @@ export function PlanillasNoche({ edicion, api, planillas }) {
   }, [activas, especialidadId]);
 
   // Solo se guardan las filas que siguen siendo candidatas y en su orden canónico.
-  const idsCandidatas = new Set(candidatas.map(({ id }) => id));
+  const porId = new Map(candidatas.map(fila => [fila.id, fila]));
   const marcadasSet = new Set(marcadas);
   const seleccionValida = candidatas.filter(({ id }) => marcadasSet.has(id)).map(({ id }) => id);
-  const quitadasPorCambio = marcadas.filter((id) => !idsCandidatas.has(id)).length;
+  const quitadasPorCambio = marcadas.filter((id) => !porId.has(id)).length;
+  const vistaPrevia = editable ? seleccionValida : marcadas;
+  const sinGuardar = editable && planilla?.configurada && (
+    seleccionValida.length !== planilla.filaIds.length || seleccionValida.some((id, i) => id !== planilla.filaIds[i])
+  );
 
   function alternar(id) {
     setMarcadas((actuales) => (actuales.includes(id) ? actuales.filter((item) => item !== id) : [...actuales, id]));
@@ -235,20 +245,29 @@ export function PlanillasNoche({ edicion, api, planillas }) {
                     : "Sin selección guardada: se muestra la propuesta del desfile."}
                     {!editable && " La noche ya no está en borrador, así que la selección es de solo lectura."}
                   </p>
-                  {quitadasPorCambio > 0 && (
+                  {editable && quitadasPorCambio > 0 && (
                     <p role="status">{quitadasPorCambio} fila(s) guardada(s) ya no son elegibles y se quitarán al guardar.</p>
                   )}
                   <fieldset className={estilos.casillas} disabled={!editable || guardando}>
                     <legend>Filas a evaluar ({seleccionValida.length} de {candidatas.length})</legend>
                     {candidatas.map((fila) => (
                       <label key={fila.id} className="admin-casilla">
-                        <input type="checkbox" name={`filaPlanilla_${fila.id}`} checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
-                        {fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ` : ""}{fila.rubroNombre}
-                        {fila.sujetoNombre && fila.sujetoNombre !== fila.comparsaNombre ? ` · ${fila.sujetoNombre}` : ""}
-                        {` · ${fila.comparsaNombre}`}
+                        <input type="checkbox" name={`filaPlanilla_${fila.id}`} checked={marcadasSet.has(fila.id)} onChange={() => alternar(fila.id)} />
+                        {etiquetaFila(fila)}
                       </label>
                     ))}
                   </fieldset>
+                  {sinGuardar && <p role="status">Guardá la selección para aplicar los cambios de filas u orden.</p>}
+                  {vistaPrevia.length > 0 && (
+                    <details className={estilos.vista} open={!editable}>
+                      <summary>Vista previa del jurado ({vistaPrevia.length})</summary>
+                      <ol aria-label="Orden del jurado">
+                        {vistaPrevia.map(id => (
+                          <li key={id}>{porId.has(id) ? etiquetaFila(porId.get(id)) : "Fila histórica no disponible"}</li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                   {editable && (
                     <button type="button" disabled={guardando} onClick={pedirGuardado}>
                       {guardando ? "Guardando…" : "Guardar selección"}

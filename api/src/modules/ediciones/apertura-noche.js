@@ -1,6 +1,7 @@
 import { ErrorConfiguracion } from "./configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 import { obtenerChecklistPublicacion } from "../reglamento/publicacion-reglamento.js";
+import { bloqueantesDesfile } from "../reglamento/orden-desfile.js";
 import { asegurarOrdenPresentacionPorDefecto } from "../padron/orden-pasada.js";
 
 const patronClaveOperacion = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -215,6 +216,7 @@ export async function abrirNoche(pool, { edicionId, nocheId, claveOperacion, act
           ORDER BY p.especialidad_id, p.orden`, [edicionId, version.id, nocheId],
       );
       if (filas.length) faltantes.push({ codigo: "filas_planilla_fuera_de_contexto", filas });
+      faltantes.push(...await bloqueantesDesfile(client, { edicionId, versionId: version.id, nocheId }));
     }
     if (faltantes.length) {
       throw new ErrorConfiguracion("apertura_con_bloqueantes", "La noche tiene requisitos pendientes.", { bloqueantes: faltantes });

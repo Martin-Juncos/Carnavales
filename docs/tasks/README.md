@@ -5,6 +5,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 
 ## Pendiente
 
+- [Orden de desfile antes de votar](orden-desfile/spec.md): preparación y validación implementadas; pendiente ensayo presencial con jurado.
 - [Comisario de Corsos](comisario/spec.md): fases 01–06 implementadas y verificadas; [07 Custodia y ensayo general](comisario/issues/07-ensayo.md) con verificación técnica completada y pasos presenciales pendientes. Pendientes el reloj oficial, la aprobación documental y el ensayo físico.
 - [Reglamento 2027](reglamento-2027/spec.md): aprobación parcial. La
   [auditoría](reglamento-2027/auditoria-proyecto-2027.md) contrasta el tramo aprobado

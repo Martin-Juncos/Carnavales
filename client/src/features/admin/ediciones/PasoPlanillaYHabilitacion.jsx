@@ -164,7 +164,7 @@ export function PasoPlanillaYHabilitacion({
 
       {esBorrador && especialidadesSinFilas.length > 0 && (
         <p className="admin-aviso" role="status" style={{ marginTop: "0.75rem" }}>
-          Falta preparar filas base para: {especialidadesSinFilas.map((e) => e.nombre).join(", ")}. Pulsá «Preparar y sincronizar planillas» o se generarán al abrir la jornada.
+          Falta preparar filas base para: {especialidadesSinFilas.map((e) => e.nombre).join(", ")}. Pulsá «Preparar y sincronizar planillas» y revisá el orden antes de abrir la jornada.
         </p>
       )}
 
@@ -271,8 +271,9 @@ export function PasoPlanillaYHabilitacion({
         >
           <p>
             {esBorrador
-              ? "Se generará la planilla base del reglamento en borrador y se sincronizarán las selecciones de las jornadas competitivas pendientes."
-              : "Se sincronizarán las selecciones de las jornadas competitivas que todavía están en borrador."}
+              ? "Se generará la planilla base del reglamento en borrador y se crearán las selecciones que falten en las jornadas pendientes."
+              : "Se crearán las selecciones que falten en las jornadas competitivas en borrador."}
+            {" "}Se conservarán las selecciones guardadas. Para agregarles filas, usá «Ajustar excepciones por noche».
           </p>
           <button type="button" disabled={sincronizando} onClick={() => setConfirmarSincronizacion(false)}>
             Cancelar

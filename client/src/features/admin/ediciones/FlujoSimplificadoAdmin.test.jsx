@@ -197,7 +197,7 @@ test("sincronizarPlanillaNoche updates existing non-empty selections when parade
       }),
       listarCandidatas: async () => ({
         ok: true,
-        cuerpo: { items: [{ id: "f2" }, { id: "f1" }] },
+        cuerpo: { items: [{ id: "f2" }, { id: "nueva" }, { id: "f1" }] },
       }),
       guardarSeleccion,
     },
@@ -321,10 +321,23 @@ test("sincronizarPlanillaEdicion auto-creates 1:1 compound subjects (BATERIA, BA
   expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "BANDA_MUSICAL" }));
   expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "CARRO" }));
   expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "CARROZA_REINA" }));
-  // Como filasGeneradas > 0, actualiza también esp-baile existente no vacía y crea esp-bat.
-  expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-baile", ["f-reina", "f-tem"]);
+  // La selección parcial de Baile no debe ampliarse al generar filas.
+  expect(guardarSeleccion).toHaveBeenCalledTimes(1);
+  expect(resultado.avisos.join(" ")).toMatch(/Ajustar excepciones por noche/);
   expect(guardarSeleccion).toHaveBeenCalledWith("e1", "v1", "n1", "esp-bat", ["f-arm"]);
   expect(crearSujetoComparsa).not.toHaveBeenCalledWith("e1", "c1", expect.objectContaining({ tipoSujeto: "TRAJE" }));
+});
+
+test("avisa si falla la lectura de la selección en una jornada", async () => {
+  const res = await sincronizarPlanillaEdicion({
+    edicionId: "e1", versionActiva: { id: "v1", estado: "CONGELADA" },
+    noches: [{ id: "n1", nombre: "Primera", tipo: "COMPETENCIA", estado: "DRAFT" }],
+    especialidades: [{ id: "esp1", nombre: "Baile" }],
+    api: {},
+    planillas: { obtenerSeleccion: async () => ({ ok: false }), listarCandidatas: vi.fn(), guardarSeleccion: vi.fn() },
+  });
+  expect(res.ok).toBe(false);
+  expect(res.mensaje).toMatch(/Primera.*Baile/);
 });
 
 test("sincronizarPlanillaEdicion tampoco crea sujetos ficticios TRAJE ante rubros infantiles nominativos", async () => {

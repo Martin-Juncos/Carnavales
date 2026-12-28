@@ -10,6 +10,7 @@ import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
 import { guardarPlanillaNoche } from "../../../src/modules/reglamento/planillas-noche.js";
 import { congelarBorradorTraspaso, recibirPlanilla } from "../../../src/modules/votacion/recepcion-planillas.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -135,6 +136,7 @@ async function prepararEscenario(pool) {
     especialidadId,
     filaIds: [filaUno, filaDos, filaInfo],
   });
+  await confirmarDesfile(pool, edicionId, versionId, admin);
   await pool.query(
     "UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $2, publicada_en = now() WHERE id = $1",
     [versionId, admin],

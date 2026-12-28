@@ -3,6 +3,7 @@ import { Modal } from "../../../components/Modal/Modal.jsx";
 import { Button } from "../../../components/Button/Button.jsx";
 import { moverElemento } from "../../../shared/utils/reordenar-lista.js";
 import styles from "./OrdenDesfileComparsa.module.css";
+import { diagnosticoOrdenComparsa, sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
 
 function firmaOrden(items) {
   return (items ?? []).map((item) => `${item.sujetoId}:${item.rubroId}`).join(",");
@@ -84,8 +85,11 @@ export function OrdenDesfileComparsa({
   const [confirmarGenerar, setConfirmarGenerar] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [generando, setGenerando] = useState(false);
+  const [pendientes, setPendientes] = useState([]);
+  const [sinRegistrar, setSinRegistrar] = useState([]);
   const cancelarRef = useRef(null);
   const cancelarGenerarRef = useRef(null);
+  const generandoRef = useRef(false);
   const ayudaOrdenId = useRef(`ayuda-orden-${comparsa.id}`).current;
   const asasRef = useRef(new Map());
   const enfocarClaveRef = useRef(null);
@@ -100,7 +104,7 @@ export function OrdenDesfileComparsa({
     setCargando(true);
     setError("");
     api.obtenerOrdenDesfileComparsa(edicion.id, versionId, comparsa.id, controlador.signal)
-      .then((res) => {
+      .then(async (res) => {
         if (controlador.signal.aborted) return;
         if (!res.ok) {
           setDatos(null);
@@ -108,6 +112,14 @@ export function OrdenDesfileComparsa({
           setError(res.cuerpo?.mensaje ?? "No se pudo cargar el orden de desfile.");
           return;
         }
+        const revisar = editableProp && res.cuerpo.editable !== false && versionActiva?.estado === "BORRADOR"
+          && api.generarPlanillaVersion && api.listarRubros && api.listarSujetosComparsa && api.listarPlanillaVersion;
+        const diagnostico = revisar
+          ? await diagnosticoOrdenComparsa(api, edicion.id, versionId, comparsa.id)
+          : { pendientes: [], sinRegistrar: [] };
+        if (controlador.signal.aborted) return;
+        setPendientes(diagnostico.pendientes);
+        setSinRegistrar(diagnostico.sinRegistrar);
         setDatos(res.cuerpo);
         setItems(aplanarBloques(agruparEnBloques(res.cuerpo?.items ?? [])));
       })
@@ -122,10 +134,10 @@ export function OrdenDesfileComparsa({
         if (!controlador.signal.aborted) setCargando(false);
       });
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, comparsa.id, recarga]);
+  }, [api, edicion.id, versionId, versionActiva?.estado, editableProp, comparsa.id, recarga]);
 
   const editable = Boolean(editableProp) && (datos?.editable ?? true);
-  const huboCambios = Boolean(datos) && firmaOrden(items) !== firmaOrden(datos.items);
+  const huboCambios = Boolean(datos) && firmaOrden(items) !== firmaOrden(aplanarBloques(agruparEnBloques(datos.items)));
 
   const mapaEspecialidades = new Map();
   for (const esp of especialidades) {
@@ -152,7 +164,7 @@ export function OrdenDesfileComparsa({
         items: bloque.items.filter((item) => (item.especialidades ?? []).some((e) => e.id === especialidadFiltro)),
       }))
       .filter((bloque) => bloque.items.length > 0);
-  const puedeArrastrar = editable && vistaTodas && !guardando && !generando;
+  const puedeArrastrar = editable && vistaTodas && !guardando && !generando && !pendientes.length;
 
   function moverAPosicion(desde, hasta, bloque, { enfocar = false } = {}) {
     if (desde === null || hasta === null || desde === hasta) return;
@@ -197,17 +209,18 @@ export function OrdenDesfileComparsa({
   }
 
   async function generarFilasAutomaticas() {
-    if (generando || guardando || !versionId || typeof api.generarPlanillaVersion !== "function") return;
+    if (generandoRef.current || generando || guardando || !versionId || typeof api.generarPlanillaVersion !== "function") return;
+    generandoRef.current = true;
     setGenerando(true);
     setError("");
     setAviso("");
     try {
-      const res = await api.generarPlanillaVersion(edicion.id, versionId);
+      const res = await sincronizarPlanillaEdicion({ edicionId: edicion.id, versionActiva, api, soloBase: true });
       if (!res.ok) {
-        setError(res.cuerpo?.mensaje ?? "No se pudieron generar las filas automáticas.");
+        setError(res.mensaje ?? "No se pudieron generar las filas automáticas.");
         return;
       }
-      const insertadas = res.cuerpo?.insertadas ?? res.cuerpo?.creadas ?? 0;
+      const insertadas = res.filasGeneradas;
       setAviso(
         insertadas > 0
           ? `Se generaron ${insertadas} filas automáticas en la planilla base.`
@@ -217,6 +230,7 @@ export function OrdenDesfileComparsa({
     } catch {
       setError("No se pudieron generar las filas automáticas. Revisá la conexión.");
     } finally {
+      generandoRef.current = false;
       setGenerando(false);
       setConfirmarGenerar(false);
     }
@@ -315,7 +329,7 @@ export function OrdenDesfileComparsa({
                 {editable && versionActiva?.estado === "BORRADOR" && typeof api.generarPlanillaVersion === "function" && (
                   <Button
                     variant="secondary"
-                    disabled={generando || guardando}
+                    disabled={generando || guardando || huboCambios}
                     onClick={() => setConfirmarGenerar(true)}
                   >
                     {generando ? "Generando…" : "Generar filas automáticas"}
@@ -323,6 +337,16 @@ export function OrdenDesfileComparsa({
                 )}
               </div>
 
+              {pendientes.length > 0 && (
+                <p className={styles.ayuda} role="status">
+                  Falta preparar: {pendientes.join(", ")}. Generá las filas automáticas antes de ordenar.
+                </p>
+              )}
+              {sinRegistrar.length > 0 && (
+                <p className={styles.ayuda} role="status">
+                  Sin registrar en Participación (si corresponde): {sinRegistrar.join(", ")}.
+                </p>
+              )}
               {!vistaTodas && (
                 <p className={styles.ayuda}>
                   Vista previa filtrada por especialidad. Volvé a «Todas» para reordenar el desfile.
@@ -415,6 +439,9 @@ export function OrdenDesfileComparsa({
                           )}
                           <span className={styles.posicion} aria-hidden="true">{idx + 1}</span>
                           <div className={styles.filaTexto}>
+                            {bloque.items.some(item => item.pendiente) && (
+                              <span className={styles.espBadge}>Pendiente de ordenar</span>
+                            )}
                             {esMultiple ? (
                               <>
                                 <p className={styles.filaRubro}>
@@ -496,7 +523,7 @@ export function OrdenDesfileComparsa({
                 {editable && (
                   <Button
                     variant="primary"
-                    disabled={guardando || generando || !huboCambios || items.length === 0}
+                    disabled={guardando || generando || pendientes.length > 0 || items.length === 0}
                     onClick={() => setConfirmar(true)}
                   >
                     Guardar orden de desfile
@@ -552,6 +579,7 @@ export function OrdenDesfileComparsa({
           <p>
             Esta acción genera las filas automáticas pendientes en la planilla base para{" "}
             <strong>todas las comparsas activas</strong> de la versión borrador {versionActiva?.numero}.
+            Se completarán los datos generales y la escala de 1 a 5 si faltan. Las selecciones por noche se conservan.
           </p>
         </Modal>
       )}
