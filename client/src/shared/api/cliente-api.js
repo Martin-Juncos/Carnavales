@@ -456,6 +456,18 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     consultarIncidenciasDesfile: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-desfile`,
         { metodo: "GET", cache: "no-store" }),
+    listarSustitucionesEscribano: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones`,
+        { metodo: "GET", cache: "no-store" }),
+    supervisarSustitucion: (edicionId, sustitucionId, cuerpo = {}) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones/${encodeURIComponent(sustitucionId)}/supervisar`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
+    listarResolucionesCoc: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { metodo: "GET", cache: "no-store" }),
+    registrarResolucionCoc: (edicionId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones`,
         { metodo: "GET", cache: "no-store" }),

@@ -8,6 +8,7 @@ import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizaci
 import { esReglamentoModerno } from "../../../../shared/version-reglas.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
 import { SupervisionJornada } from "../SupervisionJornada/SupervisionJornada.jsx";
+import { RegistroDesfile } from "./RegistroDesfile.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import styles from "../../PanelEscribano.module.css";
 
@@ -362,33 +363,39 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               </p>
             )}
             {vista === "resumen" && (
-              <ResumenEvento
-                evento={evento}
-                noches={nochesEvento}
-                tieneCierreTotal={tieneCierreTotal}
-                tienePenalizaciones={tienePenalizaciones}
-                tieneResultados={tieneResultados}
-                irA={irA}
-              />
+              <>
+                <ResumenEvento
+                  evento={evento}
+                  noches={nochesEvento}
+                  tieneCierreTotal={tieneCierreTotal}
+                  tienePenalizaciones={tienePenalizaciones}
+                  tieneResultados={tieneResultados}
+                  irA={irA}
+                />
+                {!tieneSupervision && <RegistroDesfile api={api} id={evento.id} />}
+              </>
             )}
 
             {vista === "supervision" && tieneSupervision && (
-              <SupervisionJornada
-                api={api}
-                evento={evento}
-                noches={nochesEvento}
-                nocheSeleccionadaId={noche?.id ?? null}
-                onSeleccionarNoche={setNocheId}
-                onIrACierre={(id) => {
-                  setNocheId(id);
-                  irA("noches");
-                }}
-                onNocheSuspendida={(id) => {
-                  setNoches((actual) => actual.map((item) =>
-                    item.id === id ? { ...item, estado: "SUSPENDED" } : item));
-                  setRevisionNoches((n) => n + 1);
-                }}
-              />
+              <>
+                <SupervisionJornada
+                  api={api}
+                  evento={evento}
+                  noches={nochesEvento}
+                  nocheSeleccionadaId={noche?.id ?? null}
+                  onSeleccionarNoche={setNocheId}
+                  onIrACierre={(id) => {
+                    setNocheId(id);
+                    irA("noches");
+                  }}
+                  onNocheSuspendida={(id) => {
+                    setNoches((actual) => actual.map((item) =>
+                      item.id === id ? { ...item, estado: "SUSPENDED" } : item));
+                    setRevisionNoches((n) => n + 1);
+                  }}
+                />
+                <RegistroDesfile api={api} id={evento.id} />
+              </>
             )}
 
             {vista === "noches" && (

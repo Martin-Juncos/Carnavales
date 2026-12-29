@@ -239,6 +239,69 @@ test("el Escribano no puede publicar un snapshot previo si existen impedimentos 
   expect(screen.getByText(impedimentosCalculo[0])).toBeVisible();
 });
 
+test("P14: empate pendiente en rubro exige motivo y referencia al acta y bloquea publicación hasta resolverlo", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "CLOSED" };
+  const empatePendiente = {
+    id: "emp-r1",
+    ambito: "RUBRO",
+    rubro: { id: "r1", codigo: "mejor_bailarina", nombre: "Mejor Bailarina" },
+    posicionEmpatada: 1,
+    puntajeEmpatado: 4.5,
+    estado: "PENDIENTE",
+    candidatos: [
+      { id: "s1", nombre: "Ana Pérez" },
+      { id: "s2", nombre: "Sofía Gómez" },
+    ],
+    resolucion: null,
+  };
+  const empateResuelto = {
+    ...empatePendiente,
+    estado: "RESUELTO",
+    resolucion: { ganadorId: "s2", motivo: "Decisión COC", referenciaActa: "Acta COC 15/2027" },
+  };
+  const snapshot = {
+    id: "calc-r1",
+    numero: 1,
+    estado: "CALCULADO",
+    comparsas: [],
+    rubros: [{
+      rubro: { id: "r1", codigo: "mejor_bailarina", nombre: "Mejor Bailarina", padreId: null },
+      resultados: [
+        { sujeto: { id: "s1", nombre: "Ana Pérez" }, comparsa: { id: "c1", nombre: "Aramí" }, posicion: 1, empatado: true, puntajeArtistico: 4.5, descuentoRubro: 0, puntajeNeto: 4.5 },
+        { sujeto: { id: "s2", nombre: "Sofía Gómez" }, comparsa: { id: "c2", nombre: "Aymará" }, posicion: 1, empatado: true, puntajeArtistico: 4.5, descuentoRubro: 0, puntajeNeto: 4.5 },
+      ],
+    }],
+    empates: [empatePendiente],
+  };
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot },
+    }),
+    resolverEmpate: vi.fn().mockResolvedValue({ ok: true, cuerpo: empateResuelto }),
+  };
+
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  const botonPublicar = await screen.findByRole("button", { name: "Publicar resultados oficiales" });
+  expect(botonPublicar).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Resolver empate" }));
+  const modal = screen.getByRole("dialog");
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar resolución" }));
+  expect(await within(modal).findByRole("alert")).toHaveTextContent(/motivo y referencia de acta/i);
+  expect(api.resolverEmpate).not.toHaveBeenCalled();
+
+  fireEvent.change(within(modal).getByLabelText("Ganador oficial"), { target: { value: "s2" } });
+  fireEvent.change(within(modal).getByLabelText("Motivo de resolución"), { target: { value: "Decisión COC" } });
+  fireEvent.change(within(modal).getByLabelText("Referencia de acta"), { target: { value: "Acta COC 15/2027" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar resolución" }));
+
+  expect(await screen.findByText(/Acta COC 15\/2027/)).toBeVisible();
+  expect(botonPublicar).toBeEnabled();
+  expect(api.resolverEmpate).toHaveBeenCalledWith("e1", "calc-r1", "emp-r1", {
+    ganadorId: "s2", motivoResolucion: "Decisión COC", referenciaActa: "Acta COC 15/2027",
+  });
+});
+
 test("el Escribano confirma la apertura antes de poder calcular", async () => {
   const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
   const api = {
