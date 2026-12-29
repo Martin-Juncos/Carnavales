@@ -1,6 +1,6 @@
 # Plan de adecuación · Goya 2027
 
-**Fase 10 completada técnicamente · 9/9 entregas completadas (40/40 pasos verificados sobre base descartable; C1–C6 y pruebas físicas pre-evento pendientes para certificación oficial).**
+**Fase 10 y Fase 11 completadas técnicamente (P0–P8 y P9–P17 verificadas sobre base descartable; ver [informe de aceptación Fase 11](ensayo-operativo-fase11.md); C1–C6 —incluido paso 48 de P10— y ensayo presencial con dispositivos físicos pendientes para certificación oficial).**
 Partir de la [matriz](spec.md) y la [guía funcional](../../voting/goya-2027-v2-3.md).
 P0–P8 son etapas de este plan, no las fases de revisión ni el antiguo plan P0.
 

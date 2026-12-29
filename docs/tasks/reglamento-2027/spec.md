@@ -1,6 +1,6 @@
 # Goya 2027 · Matriz de cumplimiento V2.3
 
-**Fase 10 completada técnicamente (P0–P8 verificadas sobre `feat/adecuacion-goya-2027-v2-3` con migraciones `0063`–`0068`; C1–C6 y pruebas físicas pre-evento pendientes para certificación oficial).**
+**Fase 10 y Fase 11 completadas técnicamente (P0–P17 verificadas sobre `feat/adecuacion-goya-2027-v2-3` con migraciones `0063`–`0068`; ver [informe de aceptación Fase 11](ensayo-operativo-fase11.md); C1–C6 —incluido paso 48 de P10— y ensayo presencial con dispositivos físicos pendientes para certificación oficial).**
 El escrutinio actual puede ordenar de forma distinta las mismas planillas.
 El objetivo es obtener resultados reproducibles sin alterar evidencia histórica.
 Consultar las [reglas, ejemplos y decisiones C1–C6](../../voting/goya-2027-v2-3.md)
