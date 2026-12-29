@@ -59,10 +59,12 @@ Antes de modificar comportamiento funcional, consultar las fuentes existentes y 
 4. Código, migraciones y pruebas: evidencia del comportamiento actual cuando se
    necesita verificar una afirmación técnica.
 
-**Estado documental vigente:** `docs/authentication/` documenta el flujo de
-autenticación implementado y `docs/voting/` contiene diseños de votación. No hay
-reglamento funcional general aprobado, ERD exhaustivo ni OpenAPI completo. Estas
-páginas no sustituyen esas aprobaciones. No se versiona actualmente
+**Goya 2027:** antes de cambiar padrón, planillas, puntuación, sanciones o actas,
+consulta [V2.3 y acuerdos](docs/voting/goya-2027-v2-3.md) y la
+[matriz de cumplimiento](docs/tasks/reglamento-2027/spec.md). Sustituyen la
+referencia provisional 2026 para esta edición. No aplicar decisiones pendientes
+como reglas aprobadas ni recalcular ediciones históricas. Los contratos `*-api.md`
+describen el programa actual, no la implementación futura. No se versiona actualmente
 `docs/historico/`; no cites documentos que no estén en el repositorio.
 No cites documentos inexistentes ni presentes como aprobada una decisión deducida. Si un cambio depende de una regla ausente, ambigua o pendiente, detente y señala el documento/regla que falta; pregunta al usuario o deja el bloqueo identificado. No inventar reglas de negocio que estén marcadas como pendientes.
 
@@ -154,8 +156,7 @@ Un ítem sin hijos es puntuable directamente.
 
 ## Puntuaciones
 
-Para la competencia de Carnavales 2027, tomando como base provisional el
-Reglamento del Carnaval de Ciudad de Goya 2026 aportado, las notas válidas son:
+Para Goya 2027 (V2.3), las notas válidas son:
 
 ```text
 1, 2, 3, 4, 5
@@ -179,7 +180,11 @@ Una anomalía o impugnación debe resolverse mediante mecanismos auditables, nun
 
 No existe descarte automático de nota máxima o mínima en las reglas actualmente confirmadas.
 
-El total de un ítem entre jurados es la suma de las puntuaciones correspondientes.
+En Goya 2027 los generales suman las notas asignadas (180 por noche);
+los individuales promedian por sujeto y jurados asignados (110 en conjunto
+según aclaración posterior). Programar tres jornadas, sin crear la premiación.
+No asumir el divisor de noches suspendidas ni el máximo provisional de 650.
+El siguiente comportamiento de selección describe el sistema existente:
 Para 2027+, las ediciones nuevas desde `0062` computan todas las noches
 `COMPETENCIA` cerradas, sin límite manual. Las existentes conservan las primeras
 N por orden según su límite guardado. Una noche suspendida no puntúa ni
@@ -191,15 +196,13 @@ de cómputo particulares.
 
 Los ítems padre se calculan mediante la suma de sus subítems.
 
-Para Carnavales 2027 se adoptan como base provisional las penalizaciones del
-reglamento aportado (titulado 2026): 0,50 puntos por minuto de retraso de
-ingreso o salida; 0,50 puntos por minuto de exceso del show de batería,
-descontados de ese rubro; más de 30 minutos de retraso implica ceder el turno y
-desfilar al final, con sanción por 30 minutos; no alcanzar el mínimo de
-integrantes impide puntuar para premios de comparsa, pero permite puntuar premios
-individuales. El reglamento indica que estas penalidades no afectan la
-evaluación artística del jurado. El flujo digital de autorización, evidencia y
-registro debe quedar especificado antes de implementar.
+Objetivo 2027: descontar 0,50 por minuto de retraso de ingreso o exceso de
+salida, sin tope. Superar 30 minutos de retraso de ingreso obliga a ceder el
+turno al final. El exceso del show se descuenta solo de Batería. El criterio
+de minutos completos es provisional. Ante incumplimiento de integrantes en las
+tres noches, distinguir exclusión del campeonato de elegibilidad individual.
+Exigir resolución y referencia al acta; no modificar notas artísticas ni
+gestionar sanciones económicas. Ver los pendientes C1–C6 de la guía V2.3.
 
 ---
 

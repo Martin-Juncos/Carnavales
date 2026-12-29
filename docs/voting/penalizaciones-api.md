@@ -1,5 +1,9 @@
 # API de penalizaciones digitales (P6B)
 
+> El tope de ingreso descrito aquí corresponde a la implementación actual.
+> [Goya V2.3 y acuerdos](goya-2027-v2-3.md) prevén eliminarlo para la nueva
+> versión, sin modificar penalizaciones ya registradas.
+
 Todas las rutas exigen una sesión activa con rol `ESCRIBANO` (`401` sin sesión,
 `403` sin rol), validación UUID de `:edicionId` y `:penalizacionId` (`404` si
 está mal formado) y devuelven `Cache-Control: no-store`. Ninguna respuesta
