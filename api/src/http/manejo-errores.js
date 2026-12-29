@@ -124,6 +124,8 @@ export const estadosDeError = {
   penalizacion_ya_anulada: 409,
   // Resultados y publicación
   edicion_no_cerrada: 409,
+  motor_no_habilitado: 409,
+  regla_pendiente_c1: 409,
   calculo_inexistente: 404,
   empate_inexistente: 404,
   empates_pendientes: 409,

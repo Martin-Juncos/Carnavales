@@ -1,5 +1,8 @@
 # API de cálculo de resultados, empates y publicación (P6C)
 
+> Contrato actual. Las diferencias de selección, promedio y clasificación
+> frente a [Goya V2.3](goya-2027-v2-3.md) están [pendientes](../tasks/reglamento-2027/spec.md).
+
 Todas las rutas devuelven `Cache-Control: no-store`. Ningún endpoint devuelve
 puntajes ni permite calcular antes del cierre total (`409 edicion_no_cerrada`).
 En ediciones `anio >= 2027` (migraciones `0047` y `0059`), después de cerrar se requiere además la apertura del escrutinio
@@ -32,9 +35,25 @@ Parámetros opcionales: `{ maxCarrosComparsa?: 1..20, categoriasGenerales?: ["PR
 El límite histórico predeterminado es 2. Para ediciones `anio >= 2027` se valida el rango de entrada
 y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
-- El servidor exige una sola versión `CONGELADA`. Para ediciones `anio >= 2027`
-  usa `GOYA_2027_V1`; las demás conservan `GOYA_2026_V1`. El cuerpo no elige el
-  algoritmo. En 2027+, las ediciones nuevas desde `0062` seleccionan todas las
+- El servidor exige una sola versión `CONGELADA`. Despacha por `edicion.version_motor`
+  (migración `0063`, no solo por `anio`): `GOYA_2026_V1` y `GOYA_2027_V1` se encuentran
+  habilitados. `GOYA_2027_V2_3` implementa `calcularResultados2027V23` (P3, aritmética
+  racional exacta `BigInt` con truncamiento a 2 decimales sin redondear, mejor carro
+  completo por noche, reutilización de Comisión de Frente y del mejor Grupo por sus
+  notas originales, promedio por jurados asignados, exclusión de infantiles/Comisión
+  individual/Princesas, separación de bruto/descuentos/neto y desempate de campeona
+  por generales), pero mientras **C1** siga pendiente de ratificación oficial exige
+  informar explícitamente `escenarioC1` (`{ seleccionNominado: "MEJOR_POR_NOCHE" |
+  "MEJOR_PROMEDIO_FINAL", acumulacionIndividuales: "PROMEDIO_NOCHES" | "SUMA_NOCHES" }`);
+  sin ese parámetro responde `409 motor_no_habilitado`. También admite
+  `criterioDesempateGenerales` (`"NETO"` por defecto o `"BRUTO"`, pendiente **C4**)
+  y `divisorNochesSuspendidasC3` (`"NOCHES_VALIDAS"`, obligatorio solo si hay
+  jornadas competitivas `SUSPENDED` o menos de 3 válidas; sin él responde
+  `409 regla_pendiente_c3`). En `GOYA_2027_V2_3`, las ausencias explícitas (`0`)
+  y las sustituciones registradas por jornada y rubro marcan a la `PERSONA` como
+  no elegible para el premio individual (`elegiblePremio: false`, sin afectar el
+  aporte válido de la comparsa ni inferir asistencia personal en colectivos por **C2**).
+  El cuerpo nunca reemplaza `edicion.version_motor`. En motores modernos (`!== GOYA_2026_V1`), las ediciones nuevas desde `0062` seleccionan todas las
   noches `COMPETENCIA` (`nochesPuntuables: null`). Solo las ediciones con
   límite histórico (1–3) seleccionan las primeras N noches `COMPETENCIA`
   por orden antes de comprobar el estado. Solo las elegidas que están `CLOSED`

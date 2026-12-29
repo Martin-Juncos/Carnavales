@@ -1,6 +1,16 @@
-import { calcularResultadosV1, calcularResultados2027, ErrorCalculo } from "./resultados.engine.js";
+import {
+  calcularResultadosV1,
+  calcularResultados2027,
+  calcularResultados2027V23,
+  ErrorCalculo,
+} from "./resultados.engine.js";
 export { calcularResultadosV1 } from "./resultados.engine.js";
 import { ErrorDominio } from "../../shared/errores.js";
+import {
+  VERSION_MOTOR_2026,
+  VERSION_MOTOR_2027_V2_3,
+  reglasDeVersion,
+} from "../../shared/version-reglas.js";
 // Motores versionados, snapshots inmutables,
 // resolución manual de empates y publicación oficial (P6C).
 // Invariante D15: ningún puntaje ni resultado es calculable o consultable antes
@@ -31,7 +41,23 @@ function normalizarParametros(datos) {
     categoriasGenerales = [...new Set(datos.categoriasGenerales)].sort();
   }
 
-  return { maxCarrosComparsa, categoriasGenerales };
+  const resultado = { maxCarrosComparsa, categoriasGenerales };
+  if (datos?.escenarioC1 !== undefined && datos.escenarioC1 !== null) {
+    const sel = datos.escenarioC1.seleccionNominado;
+    const acu = datos.escenarioC1.acumulacionIndividuales;
+    if (!["MEJOR_POR_NOCHE", "MEJOR_PROMEDIO_FINAL"].includes(sel)
+        || !["PROMEDIO_NOCHES", "SUMA_NOCHES"].includes(acu)) {
+      throw new ErrorResultado("campos_invalidos", "escenarioC1 inválido.", 400);
+    }
+    resultado.escenarioC1 = { seleccionNominado: sel, acumulacionIndividuales: acu };
+  }
+  if (datos?.criterioDesempateGenerales !== undefined && datos.criterioDesempateGenerales !== null) {
+    if (!["NETO", "BRUTO"].includes(datos.criterioDesempateGenerales)) {
+      throw new ErrorResultado("campos_invalidos", "criterioDesempateGenerales inválido.", 400);
+    }
+    resultado.criterioDesempateGenerales = datos.criterioDesempateGenerales;
+  }
+  return resultado;
 }
 
 function textoRequerido(valor, mensaje) {
@@ -49,7 +75,7 @@ function uuidRequerido(valor, mensaje) {
 
 async function leerEdicionCerrada(client, edicionId, paraLectura = false) {
   const { rows: [edicion] } = await client.query(
-    `SELECT id, nombre, anio, estado, cerrada_en, retirada_en
+    `SELECT id, nombre, anio, version_motor, version_plantilla, estado, cerrada_en, retirada_en
        FROM edicion WHERE id = $1 ${paraLectura ? "" : "FOR SHARE"}`,
     [edicionId],
   );
@@ -71,7 +97,7 @@ async function leerEdicionCerrada(client, edicionId, paraLectura = false) {
 
 export async function exigirEdicionCerrada(client, edicionId, { paraLectura = false } = {}) {
   const edicion = await leerEdicionCerrada(client, edicionId, paraLectura);
-  if (edicion.anio >= 2027) {
+  if (reglasDeVersion(edicion.version_motor).requiereAperturaEscrutinio) {
     const { rowCount } = await client.query(
       "SELECT 1 FROM auditoria WHERE edicion_id = $1 AND operacion = 'escrutinio_abierto'", [edicion.id],
     );
@@ -86,7 +112,7 @@ export async function consultarNochesPuntuablesCerradas(client, edicionId) {
   const { rows } = await client.query(
     `WITH noches_ordenadas AS (
        SELECT n.id, n.edicion_id, n.orden, n.estado, n.cuenta_para_puntaje,
-              e.anio, e.noches_puntuables,
+              e.version_motor, e.noches_puntuables,
               ROW_NUMBER() OVER (PARTITION BY n.edicion_id ORDER BY n.orden, n.id) AS posicion
          FROM noche n
          JOIN edicion e ON e.id = n.edicion_id
@@ -97,8 +123,8 @@ export async function consultarNochesPuntuablesCerradas(client, edicionId) {
        LEFT JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
        LEFT JOIN version_reglamento v ON v.id = i.version_id AND v.edicion_id = n.edicion_id
       WHERE n.edicion_id = $1 AND n.estado = 'CLOSED'
-        AND ((n.anio >= 2027 AND (n.noches_puntuables IS NULL OR n.posicion <= n.noches_puntuables))
-          OR (n.anio < 2027 AND n.cuenta_para_puntaje))
+        AND ((n.version_motor <> 'GOYA_2026_V1' AND (n.noches_puntuables IS NULL OR n.posicion <= n.noches_puntuables))
+          OR (n.version_motor = 'GOYA_2026_V1' AND n.cuenta_para_puntaje))
       ORDER BY n.orden, n.id`,
     [edicionId],
   );
@@ -110,7 +136,7 @@ export async function abrirEscrutinio(pool, { edicionId, actorId }) {
   try {
     await client.query("BEGIN");
     const edicion = await leerEdicionCerrada(client, edicionId);
-    if (edicion.anio < 2027) {
+    if (!reglasDeVersion(edicion.version_motor).requiereAperturaEscrutinio) {
       throw new ErrorResultado("apertura_no_aplicable", "Esta edición no requiere apertura de escrutinio.", 409);
     }
     await client.query(
@@ -288,9 +314,17 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     }
     const versionId = versiones[0].version_id;
     const noches = versiones.map((v) => v.id);
-    const es2027 = edicion.anio >= 2027;
+    const algoritmo = edicion.version_motor;
+    const esV23 = algoritmo === VERSION_MOTOR_2027_V2_3;
+    if (esV23 && !parametros.escenarioC1) {
+      throw new ErrorResultado(
+        "motor_no_habilitado",
+        "El motor GOYA_2027_V2_3 aún no está habilitado para calcular resultados oficiales sin escenario C1 ratificado.",
+        409,
+      );
+    }
+    const es2027 = algoritmo !== VERSION_MOTOR_2026;
     if (es2027) parametros.maxCarrosComparsa = 1;
-    const algoritmo = es2027 ? "GOYA_2027_V1" : "GOYA_2026_V1";
 
     const { rows: comparsas } = await client.query(
       "SELECT id, nombre, categoria FROM comparsa WHERE edicion_id = $1 AND activa ORDER BY id",
@@ -321,6 +355,7 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     // Solo puntajes de planillas oficiales recibidas que satisfacen la instantánea de noches puntuables cerradas.
     const { rows: puntajes } = await client.query(
       `SELECT ${es2027 ? 'n.id AS "nocheId", d.id AS "obligacionId",' : ""}
+              ${esV23 ? 'f.especialidad_id AS "especialidadId",' : ""}
               pr.id AS "planillaId", pr.hash_contenido AS "hashPlanilla",
               pu.fila_id AS "filaId", f.rubro_version_id AS "rubroVersionId",
               f.sujeto_id AS "sujetoId", s.comparsa_id AS "comparsaId",
@@ -373,7 +408,11 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       ? { algoritmo, versionId, ...entradas }
       : { versionId, parametros, puntajes, penalizaciones };
     const hashEntradas = createHash("sha256").update(JSON.stringify(huella)).digest("hex");
-    const calculado = es2027 ? calcularResultados2027(entradas) : calcularResultadosV1(entradas);
+    const calculado = esV23
+      ? calcularResultados2027V23(entradas)
+      : es2027
+        ? calcularResultados2027(entradas)
+        : calcularResultadosV1(entradas);
 
     const { rows: [{ siguiente }] } = await client.query(
       "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM calculo_resultado WHERE edicion_id = $1",
@@ -538,8 +577,8 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
       return snap;
     }
 
-    if (edicion.anio >= 2027 && calc.algoritmo !== "GOYA_2027_V1") {
-      throw new ErrorResultado("calculo_desactualizado", "Volvé a calcular con el motor 2027 antes de publicar.", 409);
+    if (edicion.version_motor !== VERSION_MOTOR_2026 && calc.algoritmo !== edicion.version_motor) {
+      throw new ErrorResultado("calculo_desactualizado", "Volvé a calcular con el motor de la edición antes de publicar.", 409);
     }
     const { rowCount: otroPublicado } = await client.query(
       "SELECT 1 FROM calculo_resultado WHERE edicion_id = $1 AND estado = 'PUBLICADO'",
@@ -600,6 +639,8 @@ export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
       id: edicion.id,
       nombre: edicion.nombre,
       anio: edicion.anio,
+      versionMotor: edicion.version_motor,
+      versionPlantilla: edicion.version_plantilla,
       estado: edicion.estado,
       cerradaEn: edicion.cerrada_en.toISOString(),
     },
@@ -656,6 +697,8 @@ export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
       id: edicion.id,
       nombre: edicion.nombre,
       anio: edicion.anio,
+      versionMotor: edicion.version_motor,
+      versionPlantilla: edicion.version_plantilla,
       estado: edicion.estado,
       cerradaEn: edicion.cerrada_en.toISOString(),
     },
