@@ -85,6 +85,7 @@ que no se traten como puntuaciones requeridas (D7).
   "asignacionId": "uuid",
   "acuse": null,
   "versionId": "uuid",
+  "escala": { "minimo": 1, "maximo": 5 },
   "recepcionHabilitada": false,
   "noche": { "id": "uuid", "nombre": "Primera noche", "orden": 1, "estado": "DRAFT" },
   "especialidad": { "id": "uuid", "nombre": "Vestuario", "codigo": "J1" },
@@ -258,7 +259,11 @@ Requiere sesión `JURADO` con asignación activa en esa noche. Responde `200` co
 ## `GET /api/jurado/reglamento/:edicionId`
 
 Requiere sesión `JURADO` con asignación activa en esa edición. Responde `200` con
-`Cache-Control: no-store` y el reglamento publicado o congelado en solo lectura.
+`Cache-Control: no-store` y el reglamento publicado o congelado en solo lectura,
+incluyendo `escala`, `especialidadesAsignadas` del jurado autenticado y
+`especialidades` asignadas en cada rubro. La PWA conserva una copia de solo
+lectura por `(juradoId, edicionId)` en `carnavales-cache-offline` para mostrar
+escala, criterios y especialidades también sin conexión (se limpia al cerrar sesión).
 
 ## `POST /api/jurado/reportes-problema`
 

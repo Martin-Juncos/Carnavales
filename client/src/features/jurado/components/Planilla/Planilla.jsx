@@ -859,6 +859,12 @@ export function Planilla({
               ? "El cierre incluye todas las comparsas de esta planilla. No se cierra una sola comparsa."
               : "Podés puntuar y confirmar esta planilla sin conexión; las puntuaciones se guardan en este dispositivo y se envían al recuperar conexión."}
           </p>
+          <p className={styles.pageSubtitle}>
+            Escala {planilla.escala?.minimo ?? 1} a {planilla.escala?.maximo ?? 5} · 0 = No se presentó
+            {requeridas.size > 0
+              ? ` · ${requeridas.size} ${requeridas.size === 1 ? "criterio asignado" : "criterios asignados"}`
+              : ""}
+          </p>
         </div>
 
         <div className={styles.footerActions}>

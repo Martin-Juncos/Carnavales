@@ -185,12 +185,22 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
           versionId ? [comparsaIds, versionId] : [comparsaIds],
         )
       : { rows: [] };
+    const { rows: escalaRows } = versionId
+      ? await client.query(
+          "SELECT minimo, maximo FROM escala_puntaje_version WHERE version_id = $1 AND edicion_id = $2",
+          [versionId, asignacion.edicion_id],
+        )
+      : { rows: [] };
+    const escala = escalaRows[0]
+      ? { minimo: escalaRows[0].minimo, maximo: escalaRows[0].maximo }
+      : null;
     await client.query("COMMIT");
 
     return {
       asignacionId: asignacion.id,
       acuse: recibida ? acuse(recibida) : null,
       versionId: versionId ?? null,
+      escala,
       recepcionHabilitada: receptiva && (!suplencia || Boolean(dispositivoId)),
       ...(suplencia && { requiereDispositivo: true }),
       ...(heredadas.length && { filasHeredadas: heredadas.map(({ fila_id }) => fila_id) }),

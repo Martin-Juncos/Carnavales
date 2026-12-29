@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esGoyaV23, esReglamentoModerno } from "../../../shared/version-reglas.js";
 import styles from "./PasoReglamento.module.css";
 import controles from "./ControlesEdicion.module.css";
 
@@ -376,7 +377,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
   const sinEspecialidad = ordenados.filter(
     (r) => !padresConHijos.has(r.id) && (r.especialidadIds ?? []).length === 0,
   ).length;
-  const sinModalidad = edicion.anio >= 2027 && editable
+  const esModerno = esReglamentoModerno(edicion);
+  const esV23 = esGoyaV23(edicion);
+  const sinModalidad = esModerno && editable
     ? ordenados.filter((r) => !r.padreId && !r.modalidadCalculo).length : 0;
 
   async function crearCategoria(evento) {
@@ -450,7 +453,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       orden,
       tipoSujeto: datos.tipoSujeto,
       tipoRubro: datos.tipoRubro || null,
-      ...(edicion.anio >= 2027
+      ...(esModerno
         ? calculoDelRubro(datos, { esInfantil })
         : (esInfantil ? { sumaAComparsa: false } : {})),
       evaluable: true,
@@ -673,7 +676,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           </div>
           <span className={styles.escala}>Escala fija: 1 a 5</span>
         </div>
-        {edicion.anio >= 2027 && (
+        {esModerno && (
           <details className={styles.reglas}>
             <summary>Cómo se calcula el puntaje</summary>
             <ul>
@@ -693,9 +696,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
         {mensaje?.grupo === "plantilla" && <Mensaje mensaje={mensaje} />}
         {editable && typeof api.aplicarPlantillaGoya === "function"
           && ((rubros?.length === 0 && categorias?.length === 0) || permiteReintentarPlantilla) && (
-          <section className={styles.plantilla} aria-label="Plantilla Goya">
+          <section className={styles.plantilla} aria-label={esV23 ? "Plantilla Goya 2027 V2.3" : "Plantilla Goya"}>
             <div>
-              <p className={styles.plantillaTitulo}>Plantilla Goya (proyecto 2027)</p>
+              <p className={styles.plantillaTitulo}>{esV23 ? "Plantilla Goya 2027 V2.3" : "Plantilla Goya (proyecto 2027)"}</p>
               <p className={styles.campoAyuda}>
                 Carga categorías, rubros y especialidades de referencia. Puedes editarlos hasta publicar el reglamento.
               </p>
@@ -706,7 +709,9 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
               disabled={aplicandoPlantilla || guardando}
               onClick={() => setConfirmarPlantilla(true)}
             >
-              {aplicandoPlantilla ? "Aplicando…" : (
+              {aplicandoPlantilla ? "Aplicando…" : esV23 ? (
+                "Aplicar plantilla Goya 2027 V2.3"
+              ) : (
                 <>Aplicar plantilla Goya<span className={styles.oculto}> (proyecto 2027)</span></>
               )}
             </button>
@@ -724,10 +729,16 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
               <p className={styles.meta}>
                 Fijos individuales: {resumenPlantilla.individuales} · Aleatorios: {resumenPlantilla.aleatorios} · Infantiles: {resumenPlantilla.infantiles}
               </p>
-              <p className={styles.resumenAlerta}>
-                Los {resumenPlantilla.infantiles} rubros infantiles se cargaron como fijos individuales sin aporte al puntaje general de comparsa.
-                Revisá Comisión de Frente: figura como fijo individual y como parte de Coreografía.
-              </p>
+              {esV23 ? (
+                <p className={styles.resumenAlerta}>
+                  Matriz general: 60/60/60 (180 por noche; Coreografía 20/10/0 con J2 en Grupos). Los {resumenPlantilla.infantiles} rubros infantiles quedaron como fijos individuales sin aporte al puntaje general ni evaluación de J3.
+                </p>
+              ) : (
+                <p className={styles.resumenAlerta}>
+                  Los {resumenPlantilla.infantiles} rubros infantiles se cargaron como fijos individuales sin aporte al puntaje general de comparsa.
+                  Revisá Comisión de Frente: figura como fijo individual y como parte de Coreografía.
+                </p>
+              )}
             </>}
             {Number(resumenPlantilla.adicionales) > 0 && (
               <p className={styles.resumenAlerta}>
@@ -762,7 +773,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
           <div className={styles.grupos}>
             {grupos.map((grupo) => (
               <GrupoRubros
-                es2027={edicion.anio >= 2027}
+                es2027={esModerno}
                 key={grupo.clave}
                 grupo={grupo}
                 categorias={listaCategorias}
@@ -868,18 +879,32 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       )}
       {confirmarPlantilla && (
         <Modal
-          title="Aplicar plantilla Goya"
+          title={esV23 ? "Aplicar plantilla Goya 2027 V2.3" : "Aplicar plantilla Goya"}
           closeDisabled={aplicandoPlantilla}
           onClose={() => { if (!aplicandoPlantilla) setConfirmarPlantilla(false); }}
         >
-          <p>
-            ¿Confirmás aplicar la plantilla Goya (proyecto 2027) sobre la versión {versionActiva?.numero}?
-            Se cargan categorías, rubros y especialidades de referencia. La plantilla es editable:
-            podés ajustarla hasta publicar el reglamento.
-          </p>
-          <p>Incluye 7 rubros fijos generales con 24 subrubros, 13 fijos individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos 2 y 3 de Reina del Carnaval.</p>
-          <p>Se completarán las especialidades faltantes de Baile, Vestuario y Batería según corresponda en cada rubro.</p>
-          <p>Los 9 rubros infantiles se cargan como fijos individuales para su categoría infantil y no suman al puntaje general de la comparsa. Revisá especialidades y cupos antes de publicar.</p>
+          {esV23 ? (
+            <>
+              <p>
+                ¿Confirmás aplicar la plantilla Goya 2027 V2.3 sobre la versión {versionActiva?.numero}?
+                Se cargan categorías, rubros y especialidades de referencia. La plantilla es editable:
+                podés ajustarla hasta publicar el reglamento.
+              </p>
+              <p>Incluye 7 rubros fijos generales con 24 subrubros (60/60/60 = 180 por noche; Coreografía 20/10/0 con J2 en Grupos), 12 fijos individuales (Comisión de Frente sin aporte duplicado), 11 aleatorios con cupo 4 y 11 infantiles.</p>
+              <p>Los 11 rubros infantiles solo se asignan a Baile y Vestuario (sin J3) y no suman al puntaje general de comparsa. Los cuatro premios de traje identifican a la persona evaluada.</p>
+            </>
+          ) : (
+            <>
+              <p>
+                ¿Confirmás aplicar la plantilla Goya (proyecto 2027) sobre la versión {versionActiva?.numero}?
+                Se cargan categorías, rubros y especialidades de referencia. La plantilla es editable:
+                podés ajustarla hasta publicar el reglamento.
+              </p>
+              <p>Incluye 7 rubros fijos generales con 24 subrubros, 13 fijos individuales, 8 aleatorios y 9 infantiles. Las princesas son los puestos 2 y 3 de Reina del Carnaval.</p>
+              <p>Se completarán las especialidades faltantes de Baile, Vestuario y Batería según corresponda en cada rubro.</p>
+              <p>Los 9 rubros infantiles se cargan como fijos individuales para su categoría infantil y no suman al puntaje general de la comparsa. Revisá especialidades y cupos antes de publicar.</p>
+            </>
+          )}
           <button type="button" disabled={aplicandoPlantilla} onClick={() => setConfirmarPlantilla(false)}>
             Cancelar
           </button>{" "}
@@ -890,7 +915,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       )}
       {rubroAEditar && (
         <EditarRubroModal
-          es2027={edicion.anio >= 2027}
+          es2027={esModerno}
           rubro={rubroAEditar}
           todosLosRubros={ordenados}
           tieneHijos={padresConHijos.has(rubroAEditar.id)}

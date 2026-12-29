@@ -131,6 +131,10 @@ export function claveCachePlanilla(juradoId, asignacionId) {
   return [juradoId, asignacionId, "__cache_planilla__"];
 }
 
+export function claveCacheReglamento(juradoId, edicionId) {
+  return [juradoId, edicionId, "__cache_reglamento__"];
+}
+
 export async function solicitarPersistenciaAlmacenamiento() {
   try {
     if (typeof navigator === "undefined" || typeof navigator.storage?.persist !== "function") {
