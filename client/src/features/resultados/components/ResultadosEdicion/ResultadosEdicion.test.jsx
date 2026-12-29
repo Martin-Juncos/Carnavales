@@ -752,3 +752,67 @@ test("evita descargas y verificaciones de integridad duplicadas mientras están 
   expect(await screen.findByRole("button", { name: "Descargar PDF" })).toBeEnabled();
   expect(await screen.findByRole("button", { name: "Verificar integridad" })).toBeEnabled();
 });
+
+test("P15: muestra premiación en orden inverso, individuales, infantiles y princesas derivadas", async () => {
+  const premiacion = {
+    ordenPremiacionInverso: [
+      { ambito: "RUBRO", nombre: "Reina Infantil", ganador: "Mía", comparsa: "Aramí" },
+      { ambito: "RUBRO", nombre: "Segunda Princesa", ganador: "Clara", comparsa: "Porambá" },
+      { ambito: "RUBRO", nombre: "Primera Princesa", ganador: "Ana", comparsa: "Aymará" },
+      { ambito: "RUBRO", nombre: "Reina del Carnaval", ganador: "Sofía", comparsa: "Aramí" },
+      { ambito: "COMPARSA", nombre: "Mejor Comparsa (Campeona)", ganador: "Aramí", comparsa: "Aramí", posicion: 1 },
+    ],
+    premiosIndividuales: [{ nombre: "Mejor Bailarina", ganador: "Sofía", comparsa: "Aramí" }],
+    premiosInfantiles: [{ nombre: "Reina Infantil", ganador: "Mía", comparsa: "Aramí" }],
+    princesas: [
+      { nombre: "Primera Princesa", ganador: "Ana", comparsa: "Aymará" },
+      { nombre: "Segunda Princesa", ganador: "Clara", comparsa: "Porambá" },
+    ],
+  };
+  const api = apiConActas({
+    obtenerPremiacionEdicion: vi.fn(async () => ({ ok: true, cuerpo: premiacion })),
+  });
+  render(<VistaResultadosEdicion api={api} edicion={edicionActas} puedeOperar />);
+
+  const sec = await screen.findByRole("region", { name: "Premiación en orden inverso" });
+  const items = await within(sec).findAllByRole("listitem");
+  expect(items.some((li) => /Mejor Comparsa \(Campeona\)/.test(li.textContent))).toBe(true);
+  expect(within(sec).getByText(/Derivan de la clasificación de Reina del Carnaval, sin votación propia/i)).toBeVisible();
+  expect(within(sec).getAllByText(/Reina Infantil/).length).toBeGreaterThanOrEqual(1);
+  expect(within(sec).getAllByText(/Mejor Bailarina/).length).toBeGreaterThanOrEqual(1);
+  expect(api.obtenerPremiacionEdicion).toHaveBeenCalledWith("e1", "calc1");
+});
+
+test("P15: ordena expediente completo primero, conserva historial y oculta custodia si no es Escribano", async () => {
+  const actaV2 = {
+    id: "acta2",
+    numero: 2,
+    generadaEn: "2027-02-01T04:00:00Z",
+    representaciones: [
+      { formato: "CSV", contentType: "text/csv; charset=utf-8", tamanioBytes: 100, sha256: "1".repeat(64) },
+      { formato: "PLANILLAS_CUSTODIA_PDF", contentType: "application/pdf", tamanioBytes: 500, sha256: "2".repeat(64) },
+      { formato: "PREMIOS_PDF", contentType: "application/pdf", tamanioBytes: 300, sha256: "3".repeat(64) },
+      { formato: "EXPEDIENTE_PDF", contentType: "application/pdf", tamanioBytes: 900, sha256: "4".repeat(64) },
+      { formato: "PDF", contentType: "application/pdf", tamanioBytes: 200, sha256: "5".repeat(64) },
+    ],
+  };
+  const { unmount } = render(
+    <VistaResultadosEdicion api={apiConActas({ items: [actaV2, actaEmitida] })} edicion={edicionActas} puedeOperar />,
+  );
+  const seccion = await screen.findByRole("region", { name: "Actas oficiales" });
+  expect(await within(seccion).findByText("Acta #2")).toBeVisible();
+  expect(within(seccion).getByText("Acta #1")).toBeVisible();
+  const botones = within(seccion).getAllByRole("button", { name: /^Descargar / });
+  expect(botones[0]).toHaveTextContent("Descargar Expediente completo (PDF)");
+  expect(within(seccion).getByRole("button", { name: /Planillas de custodia/i })).toBeVisible();
+  unmount();
+
+  const verificarActa = vi.fn(async () => ({ ok: true, cuerpo: { coincide: true, hashAlmacenado: "x", hashRecalculado: "x" } }));
+  render(<VistaResultadosEdicion api={apiConActas({ items: [actaV2], verificarActa })} edicion={edicionActas} />);
+  const seccionAdmin = await screen.findByRole("region", { name: "Actas oficiales" });
+  await within(seccionAdmin).findByText("Acta #2");
+  expect(within(seccionAdmin).queryByText(/Planillas de custodia/i)).toBeNull();
+  fireEvent.click(within(seccionAdmin).getByRole("button", { name: "Verificar integridad" }));
+  await vi.waitFor(() => expect(verificarActa).toHaveBeenCalled());
+  expect(verificarActa).not.toHaveBeenCalledWith("e1", "acta2", "PLANILLAS_CUSTODIA_PDF");
+});

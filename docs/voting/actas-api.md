@@ -66,8 +66,9 @@ UUID).
   SHA-256 sobre sus bytes exactos. Las ediciones `GOYA_2026_V1` y `GOYA_2027_V1`
   conservan exclusivamente `CSV` y `PDF`.
 - `PLANILLAS_CUSTODIA_PDF` queda restringido al rol `ESCRIBANO` (`403 sin_permiso`
-  para `ADMINISTRADOR`). El acta pública (`PDF` y `CSV`) no divulga notas
-  individuales por jurado.
+  para `ADMINISTRADOR` en descarga y verificación, y omitido en `GET /actas`
+  para usuarios sin rol `ESCRIBANO`). El acta pública (`PDF` y `CSV`) y el
+  expediente (`EXPEDIENTE_PDF`) no divulgan notas individuales por jurado.
 
 Forma de la respuesta `201`/`200` (sin bytes):
 
@@ -97,6 +98,8 @@ Mismo RBAC que [resultados-api.md](resultados-api.md): `401` sin sesión,
 
 - `200 { items: [ { id, calculoId, numero, generadaEn, representaciones: [...] } ] }`,
   mismos metadatos que la generación, sin bytes, ordenadas por `numero DESC`.
+  Para usuarios sin rol `ESCRIBANO` se filtra `PLANILLAS_CUSTODIA_PDF` de
+  `representaciones`.
 
 ### Descargar una representación
 
@@ -130,6 +133,7 @@ edición, o si no tiene representación generada en ese formato.
   del sistema — ver [actas-diseno.md §6](actas-diseno.md#6-verificación-de-integridad)
   sobre la distinción entre integridad y autenticidad).
 - `404 acta_inexistente` en las mismas condiciones que la descarga.
+- `403 sin_permiso` al verificar `PLANILLAS_CUSTODIA_PDF` sin rol `ESCRIBANO`.
 
 ### Consultar premiación en orden inverso
 

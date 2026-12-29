@@ -328,7 +328,20 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
   }
 }
 
-export async function listarActas(pool, { edicionId }) {
+async function esEscribano(pool, actorId) {
+  if (!actorId) return false;
+  const { rowCount } = await pool.query(
+    `SELECT 1
+       FROM usuario_rol ur
+       JOIN rol r ON r.id = ur.rol_id
+      WHERE ur.usuario_id = $1 AND r.codigo = 'ESCRIBANO'
+      LIMIT 1`,
+    [actorId],
+  );
+  return rowCount > 0;
+}
+
+export async function listarActas(pool, { edicionId, actorId }) {
   const edicionNorm = uuidRequerido(edicionId, "edicion_inexistente", "La edición no existe.");
   await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
   const { rows } = await pool.query(
@@ -336,7 +349,17 @@ export async function listarActas(pool, { edicionId }) {
       ORDER BY a.numero DESC`,
     [edicionNorm],
   );
-  return { items: rows.map(serializarActa) };
+  const puedeVerCustodia = actorId ? await esEscribano(pool, actorId) : true;
+  return {
+    items: rows.map((fila) => {
+      const acta = serializarActa(fila);
+      if (puedeVerCustodia) return acta;
+      return {
+        ...acta,
+        representaciones: acta.representaciones.filter((r) => r.formato !== "PLANILLAS_CUSTODIA_PDF"),
+      };
+    }),
+  };
 }
 
 async function leerRepresentacion(pool, { edicionId, actaId, formato }) {
@@ -356,18 +379,8 @@ async function leerRepresentacion(pool, { edicionId, actaId, formato }) {
 
 export async function descargarActa(pool, parametros) {
   const fila = await leerRepresentacion(pool, parametros);
-  if (fila.formato === "PLANILLAS_CUSTODIA_PDF") {
-    const { rowCount } = await pool.query(
-      `SELECT 1
-         FROM usuario_rol ur
-         JOIN rol r ON r.id = ur.rol_id
-        WHERE ur.usuario_id = $1 AND r.codigo = 'ESCRIBANO'
-        LIMIT 1`,
-      [parametros.actorId],
-    );
-    if (!rowCount) {
-      throw new ErrorActa("sin_permiso", "La custodia de planillas recibidas está reservada al Escribano.", 403);
-    }
+  if (fila.formato === "PLANILLAS_CUSTODIA_PDF" && !(await esEscribano(pool, parametros.actorId))) {
+    throw new ErrorActa("sin_permiso", "La custodia de planillas recibidas está reservada al Escribano.", 403);
   }
   await registrarAuditoria(pool, {
     actorId: parametros.actorId, operacion: `acta_resultado_descargada_${fila.formato.toLowerCase()}`,
@@ -385,6 +398,9 @@ export async function descargarActa(pool, parametros) {
 
 export async function verificarActa(pool, parametros) {
   const fila = await leerRepresentacion(pool, parametros);
+  if (fila.formato === "PLANILLAS_CUSTODIA_PDF" && parametros.actorId && !(await esEscribano(pool, parametros.actorId))) {
+    throw new ErrorActa("sin_permiso", "La custodia de planillas recibidas está reservada al Escribano.", 403);
+  }
   const hashRecalculado = sha256(fila.contenido);
   return {
     coincide: hashRecalculado === fila.hash_sha256,

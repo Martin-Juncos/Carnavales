@@ -44,7 +44,10 @@ export function crearRutasConsultaActas({ pool, obtenerSesion, autenticar = true
   router.get("/ediciones/:edicionId/actas", async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try {
-      response.json(await listarActas(pool, { edicionId: request.params.edicionId }));
+      response.json(await listarActas(pool, {
+        edicionId: request.params.edicionId,
+        actorId: request.usuario?.id,
+      }));
     } catch (error) {
       next(error);
     }
@@ -73,6 +76,7 @@ export function crearRutasConsultaActas({ pool, obtenerSesion, autenticar = true
     response.set("Cache-Control", "no-store");
     try {
       const verificacion = await verificarActa(pool, {
+        actorId: request.usuario?.id,
         edicionId: request.params.edicionId,
         actaId: request.params.actaId,
         formato: normalizarFormato(request.params.formato),

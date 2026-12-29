@@ -418,6 +418,8 @@ test("P7-32/33/35/36: secreto pre-apertura, resoluciones COC, expediente complet
         const txt = await textoPdf(bytes);
         assert.match(txt, /Acta COC 30\/2027/);
         assert.match(txt, /Acta Penal 1/);
+        assert.ok(!txt.includes("Jurado Secreto P7"));
+        assert.ok(!txt.includes("puntajeArtistico"));
       }
       if (rep.formato === "PENALIZACIONES_PDF") {
         const txt = await textoPdf(bytes);
@@ -426,10 +428,14 @@ test("P7-32/33/35/36: secreto pre-apertura, resoluciones COC, expediente complet
       }
     }
 
-    // ADMIN no puede descargar PLANILLAS_CUSTODIA_PDF pero sí PDF público.
+    // ADMIN no puede descargar ni verificar PLANILLAS_CUSTODIA_PDF y no lo ve en el listado; sí PDF público.
     sesion("admin");
+    const actasAdmin = await (await api(`/api/resultados/ediciones/${edicion}/actas`)).json();
+    const actaAdmin = actasAdmin.items.find((a) => a.id === acta1.id);
+    assert.ok(!actaAdmin.representaciones.some((r) => r.formato === "PLANILLAS_CUSTODIA_PDF"));
     assert.equal((await api(`/api/resultados/ediciones/${edicion}/actas/${acta1.id}/pdf/descargar`)).status, 200);
     assert.equal((await api(`/api/resultados/ediciones/${edicion}/actas/${acta1.id}/planillas_custodia_pdf/descargar`)).status, 403);
+    assert.equal((await api(`/api/resultados/ediciones/${edicion}/actas/${acta1.id}/planillas_custodia_pdf/verificar`)).status, 403);
 
     // Reemisión v2 conserva intacta la versión 1.
     sesion("esc");

@@ -477,6 +477,147 @@ function guardarBlob(blob, nombreArchivo) {
   return true;
 }
 
+const ORDEN_FORMATOS_ACTA = [
+  "EXPEDIENTE_PDF",
+  "PDF",
+  "CSV",
+  "CLASIFICACION_PDF",
+  "PREMIOS_PDF",
+  "PENALIZACIONES_PDF",
+  "DESGLOSE_COMPARSA_PDF",
+  "PLANILLAS_CUSTODIA_PDF",
+];
+
+const ETIQUETAS_FORMATOS_ACTA = {
+  EXPEDIENTE_PDF: "Expediente completo (PDF)",
+  PDF: "Acta oficial (PDF)",
+  CSV: "Acta oficial (CSV)",
+  CLASIFICACION_PDF: "Clasificación general (PDF)",
+  PREMIOS_PDF: "Premios individuales e infantiles (PDF)",
+  PENALIZACIONES_PDF: "Penalizaciones y resoluciones COC (PDF)",
+  DESGLOSE_COMPARSA_PDF: "Desglose por comparsa (PDF)",
+  PLANILLAS_CUSTODIA_PDF: "Planillas de custodia (PDF · solo Escribano)",
+};
+
+function representacionesVisibles(representaciones, puedeEmitir) {
+  const filtradas = (representaciones ?? []).filter((r) =>
+    puedeEmitir || r.formato !== "PLANILLAS_CUSTODIA_PDF");
+  return [...filtradas].sort((a, b) => {
+    const ia = ORDEN_FORMATOS_ACTA.indexOf(a.formato);
+    const ib = ORDEN_FORMATOS_ACTA.indexOf(b.formato);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+}
+
+function etiquetaBotonDescarga(formato) {
+  if (formato === "PDF" || formato === "CSV") return `Descargar ${formato}`;
+  return `Descargar ${ETIQUETAS_FORMATOS_ACTA[formato] ?? formato}`;
+}
+
+function PremiacionInversa({ api, edicion, calculoId }) {
+  const [premiacion, setPremiacion] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!calculoId || typeof api.obtenerPremiacionEdicion !== "function") {
+      setPremiacion(null);
+      return undefined;
+    }
+    let vigente = true;
+    api.obtenerPremiacionEdicion(edicion.id, calculoId).then((res) => {
+      if (!vigente) return;
+      if (!res?.ok) {
+        setError(res?.cuerpo?.mensaje ?? "No se pudo consultar la premiación.");
+        return;
+      }
+      setError("");
+      setPremiacion(res.cuerpo);
+    }).catch(() => {
+      if (vigente) setError("No se pudo consultar la premiación.");
+    });
+    return () => { vigente = false; };
+  }, [api, edicion.id, calculoId]);
+
+  if (!calculoId || typeof api.obtenerPremiacionEdicion !== "function") return null;
+
+  return (
+    <section aria-label="Premiación en orden inverso" className={styles.bloque}>
+      <h4 className={styles.bloqueTitulo}>Premiación en orden inverso</h4>
+      <p className={styles.bloqueSubtitulo}>
+        Orden de entrega de premios dejando a la comparsa campeona al final.
+      </p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !premiacion ? (
+        <p role="status">Cargando premiación…</p>
+      ) : (
+        <div className={styles.podio}>
+          <article className={`${styles.podioGrupo} ${styles.podioGrupoAncho}`}>
+            <h5>Orden de mérito inverso</h5>
+            <ol className={styles.podioLista}>
+              {(premiacion.ordenPremiacionInverso ?? []).map((item, idx) => (
+                <li key={`${item.ambito}-${item.nombre}-${idx}`} className={styles.podioItem}>
+                  <span className={styles.podioCargo}>{item.nombre}</span>
+                  <span className={styles.podioNombre}>
+                    {item.ganador ?? "—"}
+                    {item.comparsa && item.ambito !== "COMPARSA" ? ` · ${item.comparsa}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </article>
+          <article className={styles.podioGrupo}>
+            <h5>Premios individuales</h5>
+            {(premiacion.premiosIndividuales ?? []).length === 0 ? (
+              <p>Sin premios individuales.</p>
+            ) : (
+              <ul className={styles.podioLista}>
+                {premiacion.premiosIndividuales.map((p, idx) => (
+                  <li key={`${p.nombre}-${idx}`} className={styles.podioItem}>
+                    <span className={styles.podioCargo}>{p.nombre}</span>
+                    <span className={styles.podioNombre}>{p.ganador} · {p.comparsa}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+          <article className={styles.podioGrupo}>
+            <h5>Premios infantiles</h5>
+            {(premiacion.premiosInfantiles ?? []).length === 0 ? (
+              <p>Sin premios infantiles.</p>
+            ) : (
+              <ul className={styles.podioLista}>
+                {premiacion.premiosInfantiles.map((p, idx) => (
+                  <li key={`${p.nombre}-${idx}`} className={styles.podioItem}>
+                    <span className={styles.podioCargo}>{p.nombre}</span>
+                    <span className={styles.podioNombre}>{p.ganador} · {p.comparsa}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+          <article className={styles.podioGrupo}>
+            <h5>Posiciones derivadas (Princesas)</h5>
+            <p className={styles.bloqueSubtitulo}>Derivan de la clasificación de Reina del Carnaval, sin votación propia.</p>
+            {(premiacion.princesas ?? []).length === 0 ? (
+              <p>Sin posiciones derivadas.</p>
+            ) : (
+              <ul className={styles.podioLista}>
+                {premiacion.princesas.map((p, idx) => (
+                  <li key={`${p.nombre}-${idx}`} className={styles.podioItem}>
+                    <span className={styles.podioCargo}>{p.nombre}</span>
+                    <span className={styles.podioNombre}>{p.ganador} · {p.comparsa}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
   const [actas, setActas] = useState(null);
   const [errorCarga, setErrorCarga] = useState("");
@@ -606,7 +747,8 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
     verificandoRef.current.add(acta.id);
     cambiarEstado(acta.id, { verificando: true, verificacion: null, errorVerificacion: "" });
     try {
-      const resultados = await Promise.all((acta.representaciones ?? []).map(async (representacion) => {
+      const visibles = representacionesVisibles(acta.representaciones, puedeEmitir);
+      const resultados = await Promise.all(visibles.map(async (representacion) => {
         const formato = representacion.formato;
         const res = await api.verificarActa(edicion.id, acta.id, formato);
         if (!res.ok) {
@@ -668,10 +810,10 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                   </button>
                 </div>
                 <ul className={styles.listaRepresentaciones}>
-                  {(acta.representaciones ?? []).map((representacion) => (
+                  {representacionesVisibles(acta.representaciones, puedeEmitir).map((representacion) => (
                     <li key={representacion.formato} className={styles.representacion}>
                       <div>
-                        <strong>{representacion.formato}</strong>
+                        <strong>{ETIQUETAS_FORMATOS_ACTA[representacion.formato] ?? representacion.formato}</strong>
                         <span className={styles.representacionContentType}>{representacion.contentType}</span>
                         <code className={styles.hash}>SHA-256: {representacion.sha256}</code>
                         <span className={styles.bloqueSubtitulo}>{representacion.tamanioBytes} bytes</span>
@@ -683,7 +825,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                       >
                         {estado.descargandoFormatos?.[representacion.formato]
                           ? "Descargando…"
-                          : `Descargar ${representacion.formato}`}
+                          : etiquetaBotonDescarga(representacion.formato)}
                       </button>
                     </li>
                   ))}
@@ -1035,6 +1177,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
           {activo && (
             <>
               <Podio activo={activo} />
+              <PremiacionInversa api={api} edicion={edicion} calculoId={activo.id} />
               <TablaRanking comparsas={activo.comparsas} activo={activo} />
               <TablaRubros rubros={activo.rubros} activo={activo} />
             </>
