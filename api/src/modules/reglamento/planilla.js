@@ -184,7 +184,9 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN rubro_especialidad re ON re.rubro_version_id = rv.id
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
+         JOIN edicion ed ON ed.id = rv.edicion_id
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
+          AND (ed.version_motor IS DISTINCT FROM $3 OR rv.codigo IS DISTINCT FROM 'coreografia_comision_de_frente')
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
@@ -192,7 +194,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
              WHERE o.rubro_version_id = rv.id AND o.sujeto_id = s.id AND o.especialidad_id = re.especialidad_id
           )
        ON CONFLICT (rubro_version_id, sujeto_id, especialidad_id) DO NOTHING`,
-      [versionId, edicionId],
+      [versionId, edicionId, VERSION_MOTOR_2027_V2_3],
     );
     await registrarAuditoria(client, {
       actorId,

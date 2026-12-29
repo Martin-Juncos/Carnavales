@@ -5,6 +5,11 @@ de edición, contenido de reglamento y publicación (sin catálogo de reglas de 
 La apertura de noche está implementada. El cierre se realiza por separado
 desde la [API del Escribano](cierre-noche-api.md).
 
+En `GOYA_2027_V2_3`, Comisión de Frente se evalúa mediante la candidatura
+del grupo. Generar la planilla no agrega otra fila por comparsa. Antes de
+publicar, el checklist exige la candidatura activa por especialidad y detecta
+filas generales duplicadas en borradores anteriores. No se borran filas históricas.
+
 ## Creación y listado de ediciones
 
 | Método | Ruta | Qué hace |

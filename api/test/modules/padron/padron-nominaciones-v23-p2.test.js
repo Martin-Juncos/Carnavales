@@ -325,6 +325,34 @@ test("P2-11: parejas (2) y grupos (mín. 5) se registran por nombre y cantidad s
       assert.equal(resGrupoOk.status, 201);
       assert.equal(resGrupoOk.cuerpo.sujeto.cantidadIntegrantes, 5);
 
+      // P10: al generar dos veces, J1 y J2 evalúan únicamente la candidatura.
+      await pool.query(
+        `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre)
+         SELECT $1, $2, $3, 'COMPARSA', 'Aramí'
+         WHERE NOT EXISTS (SELECT 1 FROM sujeto_evaluable WHERE comparsa_id=$3 AND tipo_sujeto='COMPARSA')`,
+        [randomUUID(), edicionId, comparsaId],
+      );
+      for (let intento = 0; intento < 2; intento++) {
+        const generada = await pedir(base, `/${edicionId}/versiones/${versionId}/planilla/generar`, { metodo: "POST" });
+        assert.equal(generada.status, 200);
+      }
+      const comision = await pool.query(
+        `SELECT r.codigo, e.nombre FROM fila_planilla f
+           JOIN rubro_version r ON r.id=f.rubro_version_id
+           JOIN especialidad e ON e.id=f.especialidad_id
+          WHERE r.version_id=$1 AND NOT f.excluida
+            AND r.codigo IN ('coreografia_comision_de_frente','comision_de_frente')
+          ORDER BY e.nombre`, [versionId],
+      );
+      assert.deepEqual(comision.rows, ["Baile", "Vestuario"].map(nombre => ({
+        codigo: "comision_de_frente", nombre,
+      })));
+      const checklist = await pedir(base, `/${edicionId}/versiones/${versionId}/checklist-publicacion`);
+      assert.equal(checklist.status, 200);
+      assert.deepEqual(checklist.cuerpo.bloqueantes.filter(b =>
+        b.elementoId === rubrosPorCodigo.get("coreografia_comision_de_frente").id
+      ), []);
+
       // Cero participantes e integrantes ficticios creados
       assert.equal((await pool.query("SELECT count(*)::int AS total FROM participante WHERE edicion_id = $1", [edicionId])).rows[0].total, 0);
       assert.equal((await pool.query("SELECT count(*)::int AS total FROM integrante_grupo WHERE edicion_id = $1", [edicionId])).rows[0].total, 0);
