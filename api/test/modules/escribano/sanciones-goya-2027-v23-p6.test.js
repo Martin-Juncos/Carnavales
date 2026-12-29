@@ -160,6 +160,7 @@ async function conEdicion(run, { versionMotor = "GOYA_2027_V2_3", anio = 2027, v
         post,
         edicion,
         noche1: noches[0],
+        noches,
         comp,
         sujComp,
         sujBat,
@@ -174,6 +175,94 @@ async function conEdicion(run, { versionMotor = "GOYA_2027_V2_3", anio = 2027, v
     } finally {
       server.close();
     }
+  });
+}
+
+async function comprobarResolucion({ pool, post }, datos, puntos, cedioTurno, excluye = false) {
+  assert.equal((await post("/penalizaciones", { ...datos, referenciaActa: "" })).status, 400);
+  const alta = await post("/penalizaciones", datos);
+  assert.equal(alta.status, 201);
+  const item = await alta.json();
+  assert.equal(item.referenciaActa, datos.referenciaActa);
+  assert.equal(item.puntosDescuento, puntos);
+  assert.equal(item.cedioTurno, cedioTurno);
+  assert.equal(item.impidePremiosComparsa, excluye);
+  assert.equal(item.duracionRealSegundos, datos.duracionRealSegundos);
+  assert.equal((await post("/penalizaciones", datos)).status, 200);
+  const ruta = `/penalizaciones/${item.id}/anular`;
+  const anulacion = { confirmar: true, motivoAnulacion: "Rectificación" };
+  assert.equal((await post(ruta, anulacion)).status, 400);
+  const respuesta = await post(ruta, { ...anulacion, referenciaActaAnulacion: "Acta 2" });
+  assert.equal(respuesta.status, 200);
+  const anulada = await respuesta.json();
+  assert.equal(anulada.estado, "ANULADA");
+  assert.equal(anulada.anulacion.referenciaActa, "Acta 2");
+  const { rows } = await pool.query(
+    "SELECT operacion FROM auditoria WHERE operacion LIKE 'penalizacion_%' ORDER BY operacion");
+  assert.deepEqual(rows.map(r => r.operacion), ["penalizacion_anulada", "penalizacion_registrada"]);
+}
+
+test("P11: solo tres jornadas distintas de la comparsa permiten resolver la exclusión", { skip: !url }, async () => {
+  await conEdicion(async ctx => {
+    const { pool, post, get, edicion, noches, comp, pasada1 } = ctx;
+    const datos = { confirmar: true, operationId: randomUUID(), nocheId: noches[0], comparsaId: comp,
+      tipo: "MINIMO_INTEGRANTES", motivo: "Resolución COC", referenciaActa: "Acta 1" };
+    const declarado = { total: 120, bailarines: 90, menores: 30, ritmistas: 30, mayores11: 25 };
+    const observado = { ...declarado, total: 119, bailarines: 89 };
+    async function conteo(i, version, valores = observado) {
+      await pool.query(
+        `INSERT INTO control_desfile (operacion_id,edicion_id,noche_id,pasada_id,actor_id,version,tipo,observada_en,datos)
+         VALUES ($1,$2,$3,$4,'com',$5,'CONTEO',now(),$6)`,
+        [randomUUID(), edicion, noches[i], pasadas[i], version,
+          { declarado, observado: valores, listaConsultada: true, observaciones: "Conteo" }]);
+    }
+    const pasadas = [pasada1, randomUUID(), randomUUID()];
+    for (const i of [1, 2]) {
+      await pool.query(`INSERT INTO orden_presentacion (id,edicion_id,noche_id,comparsa_id,orden_presentacion,programado_en)
+        VALUES ($1,$2,$3,$4,1,now())`, [pasadas[i], edicion, noches[i], comp]);
+      await pool.query("UPDATE noche SET estado = 'OPEN', abierta_en = now() WHERE id = $1", [noches[i]]);
+      await pool.query(`INSERT INTO designacion_comisario (edicion_id,noche_id,usuario_id,ayudantes)
+        VALUES ($1,$2,'com',ARRAY['Eva','Luz','Leo'])`, [edicion, noches[i]]);
+    }
+    await conteo(0, 1);
+    await conteo(0, 2);
+    for (const i of [1, 2]) {
+      const rechazo = await post("/penalizaciones", datos);
+      assert.equal(rechazo.status, 409);
+      assert.equal((await rechazo.json()).error, "incumplimiento_integrantes_insuficiente");
+      assert.deepEqual((await (await get("/penalizaciones")).json()).items, []);
+      await conteo(i, 1);
+    }
+    await conteo(2, 2, declarado);
+    assert.equal((await post("/penalizaciones", datos)).status, 409);
+    await conteo(2, 3, { ...declarado, menores: 31 });
+    const pendiente = await post("/penalizaciones", datos);
+    assert.equal(pendiente.status, 409);
+    assert.equal((await pendiente.json()).error, "regla_pendiente_c3");
+    await conteo(2, 4);
+    await comprobarResolucion(ctx, datos, 0, false, true);
+  });
+});
+
+for (const [tipo, segundos, minutos, puntos, cesion] of [
+  ["RETRASO_INGRESO", 1800, 30, 15, false],
+  ["RETRASO_INGRESO", 1801, 30, 15, true],
+  ["RETRASO_INGRESO", 2700, 45, 22.5, true],
+  ["RETRASO_SALIDA", 1801, 30, 15, false],
+  ["EXCESO_SHOW_BATERIA", 540, 1, 0.5, false],
+]) {
+  test(`P11: ${tipo} ${segundos} s, resolución y auditoría`, { skip: !url }, async () => {
+    await conEdicion(async ctx => {
+      const datos = { confirmar: true, operationId: randomUUID(), nocheId: ctx.noche1, comparsaId: ctx.comp,
+        tipo, minutos, duracionRealSegundos: segundos, motivo: "Cronometraje", referenciaActa: "Acta 1" };
+      if (tipo === "EXCESO_SHOW_BATERIA") {
+        datos.rubroVersionId = ctx.rubroBateria;
+        for (const duracionRealSegundos of [299, 480]) {
+          assert.equal((await ctx.post("/penalizaciones", { ...datos, duracionRealSegundos })).status, 422);
+        }
+      }
+      await comprobarResolucion(ctx, datos, puntos, cesion);
+    });
   });
 }
 

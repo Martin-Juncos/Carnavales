@@ -56,6 +56,20 @@ anuladas (con detalle de anulación cuando corresponde).
   obligatoria al acta escrita.
 - `MINIMO_INTEGRANTES`: sin `minutos` ni `rubroVersionId` → `puntosDescuento = 0`
   e `impidePremiosComparsa = true` (mantiene premios individuales).
+  Solo en `GOYA_2027_V2_3`, la API consulta en la misma transacción el
+  consolidado del Comisario. Cuenta el último conteo de cada pasada programada
+  de la misma comparsa en jornadas competitivas distintas, sin suspendidas.
+  Con menos de tres jornadas con incumplimiento responde
+  `409 incumplimiento_integrantes_insuficiente`; si los incumplimientos son
+  distintos entre jornadas, `409 regla_pendiente_c3` hasta su ratificación.
+  No hay exclusión automática: el Escribano debe confirmar la resolución con acta.
+
+En V2.3 el panel envía el tiempo real en `duracionRealSegundos` y los minutos
+completos descontables por separado. A los 30:00 y 30:01 de retraso de ingreso
+descuenta 15,00 puntos; solo en el segundo caso se cede el turno. A los 45:00
+descuenta 22,50 puntos. Para Batería se carga la duración total: 4:59 genera
+una alerta, 8:00 no tiene exceso y 9:00 descuenta 0,50 puntos. No se registra
+un descuento si no hay un minuto completo sancionable (C4 provisional).
 
 Respuestas:
 - `201` creada; `200` si se repite exactamente el mismo `operationId` con los

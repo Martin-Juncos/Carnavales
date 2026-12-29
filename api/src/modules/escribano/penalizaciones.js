@@ -1,6 +1,7 @@
 import { ErrorDominio } from "../../shared/errores.js";
 import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import { informesComisario } from "./informes-comisario.js";
+import { consolidarIncidenciasEdicion } from "../comisario/consolidado-incidencias.js";
 // Servicio de penalizaciones digitales (P6B / D14 / Goya 2027 V2.3).
 // Las penalizaciones son evidencia separada de la evaluación artística del jurado:
 // solo el Escribano las registra o anula mientras la edición está OPEN, y quedan
@@ -381,6 +382,23 @@ function coincideConPrevia(previa, edicionId, datos, actorId) {
     && previa.referencia_acta === datos.referenciaActa;
 }
 
+async function verificarMinimoIntegrantes(client, edicionId, comparsaId) {
+  // El Comisario toma FOR UPDATE sobre la designación antes de agregar un conteo.
+  await client.query(
+    `SELECT noche_id FROM designacion_comisario
+      WHERE edicion_id = $1 ORDER BY noche_id FOR SHARE`, [edicionId]);
+  const consolidado = await consolidarIncidenciasEdicion(client, { edicionId });
+  const comparsa = consolidado.comparsas.find(c => c.id === comparsaId);
+  if (!comparsa?.requiereResolucionExclusion) {
+    throw new ErrorPenalizacion("incumplimiento_integrantes_insuficiente",
+      "La exclusión requiere incumplimientos de la misma comparsa en tres jornadas competitivas distintas.", 409);
+  }
+  if (comparsa.incumplimientosDistintosEntreNoches) {
+    throw new ErrorPenalizacion("regla_pendiente_c3",
+      "Falta ratificar cómo tratar incumplimientos distintos entre jornadas.", 409);
+  }
+}
+
 export async function registrarPenalizacion(pool, { edicionId, actorId, datos }) {
   const edicionNormalizada = edicionId.toLowerCase();
   const norm = normalizarRegistro(datos);
@@ -411,10 +429,15 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     }
 
     // Orden canónico de bloqueos: noche FOR SHARE -> edicion FOR SHARE.
-    const { rows: [noche] } = await client.query(
-      "SELECT id, tipo, estado FROM noche WHERE id = $1 AND edicion_id = $2 FOR SHARE",
-      [norm.nocheId, edicionNormalizada],
+    const { rows: noches } = await client.query(
+      `SELECT id, tipo, estado FROM noche WHERE edicion_id = $2
+         AND (id = $1 OR ($3 AND EXISTS (
+           SELECT 1 FROM edicion WHERE id = $2 AND version_motor = $4
+         )))
+       ORDER BY id FOR SHARE`,
+      [norm.nocheId, edicionNormalizada, norm.tipo === "MINIMO_INTEGRANTES", VERSION_MOTOR_2027_V2_3],
     );
+    const noche = noches.find(n => n.id === norm.nocheId);
     const { rows: [edicion] } = await client.query(
       "SELECT id, estado, version_motor, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
       [edicionNormalizada],
@@ -446,6 +469,10 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     );
     if (!programada) {
       throw new ErrorPenalizacion("comparsa_no_programada_en_noche", "La comparsa no está programada en esa noche.");
+    }
+
+    if (edicion.version_motor === VERSION_MOTOR_2027_V2_3 && norm.tipo === "MINIMO_INTEGRANTES") {
+      await verificarMinimoIntegrantes(client, edicionNormalizada, norm.comparsaId);
     }
 
     if (norm.rubroVersionId) {

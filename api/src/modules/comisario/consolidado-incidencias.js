@@ -159,47 +159,35 @@ export async function consolidarIncidenciasEdicion(pool, { edicionId }) {
     throw new ErrorDominio("edicion_inexistente", "La edición no existe.", 404);
   }
 
-  const [{ rows: noches }, { rows: comparsas }, { rows: pasadas }, { rows: marcas }, { rows: controles }] =
-    await Promise.all([
-      pool.query(
-        `SELECT id, orden, nombre, tipo, estado
-           FROM noche
-          WHERE edicion_id = $1
-          ORDER BY orden, id`,
-        [edicionId],
-      ),
-      pool.query(
-        `SELECT id, nombre, categoria
-           FROM comparsa
-          WHERE edicion_id = $1 AND activa
-          ORDER BY nombre, id`,
-        [edicionId],
-      ),
-      pool.query(
-        `SELECT id, noche_id AS "nocheId", comparsa_id AS "comparsaId",
-                orden_presentacion AS orden, programado_en AS "programadoEn"
-           FROM orden_presentacion
-          WHERE edicion_id = $1 AND estado = 'SCHEDULED'
-          ORDER BY noche_id, orden_presentacion`,
-        [edicionId],
-      ),
-      pool.query(
-        `SELECT pasada_id AS "pasadaId", tipo, version,
-                observada_en AS "observadaEn", programado_en AS "programadoEn"
-           FROM marca_desfile
-          WHERE edicion_id = $1
-          ORDER BY pasada_id, version`,
-        [edicionId],
-      ),
-      pool.query(
-        `SELECT operacion_id AS "operationId", noche_id AS "nocheId", pasada_id AS "pasadaId",
-                tipo, version, observada_en AS "observadaEn", datos
-           FROM control_desfile
-          WHERE edicion_id = $1
-          ORDER BY noche_id, pasada_id NULLS FIRST, version`,
-        [edicionId],
-      ),
-    ]);
+  // En el alta de una penalización se usa un único cliente transaccional.
+  const { rows: noches } = await pool.query(
+    `SELECT id, orden, nombre, tipo, estado
+       FROM noche
+      WHERE edicion_id = $1
+      ORDER BY orden, id`, [edicionId]);
+  const { rows: comparsas } = await pool.query(
+    `SELECT id, nombre, categoria
+       FROM comparsa
+      WHERE edicion_id = $1 AND activa
+      ORDER BY nombre, id`, [edicionId]);
+  const { rows: pasadas } = await pool.query(
+    `SELECT id, noche_id AS "nocheId", comparsa_id AS "comparsaId",
+            orden_presentacion AS orden, programado_en AS "programadoEn"
+       FROM orden_presentacion
+      WHERE edicion_id = $1 AND estado = 'SCHEDULED'
+      ORDER BY noche_id, orden_presentacion`, [edicionId]);
+  const { rows: marcas } = await pool.query(
+    `SELECT pasada_id AS "pasadaId", tipo, version,
+            observada_en AS "observadaEn", programado_en AS "programadoEn"
+       FROM marca_desfile
+      WHERE edicion_id = $1
+      ORDER BY pasada_id, version`, [edicionId]);
+  const { rows: controles } = await pool.query(
+    `SELECT operacion_id AS "operationId", noche_id AS "nocheId", pasada_id AS "pasadaId",
+            tipo, version, observada_en AS "observadaEn", datos
+       FROM control_desfile
+      WHERE edicion_id = $1
+      ORDER BY noche_id, pasada_id NULLS FIRST, version`, [edicionId]);
 
   return {
     edicion,
