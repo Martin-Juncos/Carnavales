@@ -66,16 +66,23 @@ export const estadosDeError = {
   datos_personales_no_permitidos: 400,
   cantidad_integrantes_invalida: 400,
   representacion_invalida: 400,
+  sustitucion_invalida: 400,
   participante_inexistente: 404,
   sujeto_inexistente: 404,
   referencia_inexistente: 404,
   integrante_inexistente: 404,
+  sustitucion_inexistente: 404,
   comparsa_con_padron: 409,
   comparsa_inactiva: 409,
   participante_ya_en_comparsa: 409,
   con_dependencias: 409,
   sujeto_no_grupo: 409,
   integrante_ya_en_grupo: 409,
+  sustitucion_duplicada: 409,
+  sustitucion_noche_no_draft: 409,
+  sustitucion_solo_persona: 409,
+  sustitucion_ya_supervisada: 409,
+  sustitucion_titular_no_nominado: 409,
   // Reglamento y planilla
   candidatura_invalida: 400,
   fuente_invalida: 400,
@@ -126,6 +133,7 @@ export const estadosDeError = {
   edicion_no_cerrada: 409,
   motor_no_habilitado: 409,
   regla_pendiente_c1: 409,
+  regla_pendiente_c3: 409,
   calculo_inexistente: 404,
   empate_inexistente: 404,
   empates_pendientes: 409,
@@ -250,6 +258,8 @@ export function manejarErrores(error, request, response, next) {
     }
     if (error.message === "RETIRO_REQUIERE_ADMINISTRADOR"
       || error.message === "ELIMINACION_REQUIERE_ADMINISTRADOR"
+      || error.message === "SUSTITUCION_REQUIERE_ADMINISTRADOR"
+      || error.message === "SUSTITUCION_REQUIERE_ESCRIBANO"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
       || error.message === "SUSPENSION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"

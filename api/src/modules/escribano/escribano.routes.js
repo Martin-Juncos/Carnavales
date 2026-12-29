@@ -20,6 +20,10 @@ import {
 } from "../resultados/resultados.js";
 import { generarActa } from "../actas/actas.js";
 import {
+  listarSustitucionesParticipante,
+  supervisarSustitucionParticipante,
+} from "../padron/sustituciones-participante.js";
+import {
   descargarActaJornada,
   generarActaPlanillaJornada,
   generarLoteActasJornada,
@@ -542,6 +546,45 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
         if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
           return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
         }
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/sustituciones", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const nocheId = typeof request.query.nocheId === "string" && request.query.nocheId !== ""
+        ? request.query.nocheId
+        : undefined;
+      response.json(await listarSustitucionesParticipante(pool, {
+        edicionId: request.params.edicionId,
+        nocheId,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/sustituciones/:sustitucionId/supervisar",
+    express.json({ limit: "4kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La supervisión requiere confirmación explícita.",
+        });
+      }
+      try {
+        response.json(await supervisarSustitucionParticipante(pool, {
+          edicionId: request.params.edicionId,
+          sustitucionId: request.params.sustitucionId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        }));
+      } catch (error) {
         next(error);
       }
     },

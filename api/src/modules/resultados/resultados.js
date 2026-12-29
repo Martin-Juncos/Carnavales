@@ -57,6 +57,12 @@ function normalizarParametros(datos) {
     }
     resultado.criterioDesempateGenerales = datos.criterioDesempateGenerales;
   }
+  if (datos?.divisorNochesSuspendidasC3 !== undefined && datos.divisorNochesSuspendidasC3 !== null) {
+    if (datos.divisorNochesSuspendidasC3 !== "NOCHES_VALIDAS") {
+      throw new ErrorResultado("campos_invalidos", "divisorNochesSuspendidasC3 inválido.", 400);
+    }
+    resultado.divisorNochesSuspendidasC3 = datos.divisorNochesSuspendidasC3;
+  }
   return resultado;
 }
 
@@ -403,7 +409,42 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
         throw new ErrorResultado("filas_incompletas", "Las filas recibidas no coinciden con las esperadas.", 409);
       }
     }
-    const entradas = { comparsas, sujetos, rubros, noches, puntajes, penalizaciones, parametros };
+    let sustituciones = [];
+    let nochesSuspendidas = 0;
+    if (esV23) {
+      const { rows: [susp] } = await client.query(
+        "SELECT count(*)::int AS total FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' AND estado = 'SUSPENDED'",
+        [edicionNorm],
+      );
+      nochesSuspendidas = susp?.total ?? 0;
+      if ((nochesSuspendidas > 0 || noches.length < 3) && !parametros.divisorNochesSuspendidasC3) {
+        throw new ErrorResultado(
+          "regla_pendiente_c3",
+          "Hay jornadas competitivas suspendidas (< 3 jornadas válidas). El divisor requiere resolución C3 antes de calcular.",
+          409,
+        );
+      }
+      const { rows: subs } = await client.query(
+        `SELECT noche_id AS "nocheId", rubro_version_id AS "rubroVersionId", titular_sujeto_id AS "titularSujetoId"
+           FROM sustitucion_participante
+          WHERE edicion_id = $1 AND noche_id = ANY($2::uuid[])
+          ORDER BY noche_id, rubro_version_id, titular_sujeto_id`,
+        [edicionNorm, noches],
+      );
+      sustituciones = subs;
+    }
+    const entradas = esV23
+      ? {
+          comparsas,
+          sujetos,
+          rubros,
+          noches,
+          puntajes,
+          penalizaciones,
+          sustituciones,
+          parametros: { ...parametros, nochesSuspendidas },
+        }
+      : { comparsas, sujetos, rubros, noches, puntajes, penalizaciones, parametros };
     const huella = es2027
       ? { algoritmo, versionId, ...entradas }
       : { versionId, parametros, puntajes, penalizaciones };
