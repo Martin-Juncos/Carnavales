@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "../../../components/Button/Button.jsx";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { esGoyaV23 } from "../../../shared/version-reglas.js";
 import styles from "./ConfiguracionEdicion.module.css";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 
@@ -246,6 +247,9 @@ export function SujetosSinPersona({
   alAlternarRubroGrupo,
 }) {
   const idSeccion = useId();
+  const tiposAlta = esGoyaV23(edicion)
+    ? TIPOS_SIN_PERSONA.filter((t) => t.codigo !== "TRAJE")
+    : TIPOS_SIN_PERSONA;
   const [sujetos, setSujetos] = useState(null);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -374,7 +378,10 @@ export function SujetosSinPersona({
                 <div className={styles.itemCardHeader}>
                   <div>
                     <h5 className={styles.itemTitle}>{sujeto.nombre}</h5>
-                    <p className={styles.itemMeta}>{etiquetaTipo[sujeto.tipoSujeto]}</p>
+                    <p className={styles.itemMeta}>
+                      {etiquetaTipo[sujeto.tipoSujeto]}
+                      {sujeto.cantidadIntegrantes ? ` · ${sujeto.cantidadIntegrantes} integrantes` : ""}
+                    </p>
                   </div>
                   {!soloLectura && (
                     <div className={styles.inlineActions}>
@@ -438,7 +445,7 @@ export function SujetosSinPersona({
           <label>
             Tipo
             <select name="tipoSujeto" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
-              {TIPOS_SIN_PERSONA.map((t) => (
+              {tiposAlta.map((t) => (
                 <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
               ))}
             </select>

@@ -37,6 +37,12 @@ export function traducirErrorReglamento(error, { esBorrado = false } = {}) {
         "La categoría tiene rubros configurados para sumar a comparsa o con modalidad fijo general. Ajustalos antes de marcarla como infantil.",
       );
     }
+    if (mensaje.includes("RUBRO_PREMIO_DERIVADO")) {
+      return new ErrorConfiguracion(
+        "rubro_premio_derivado",
+        "Primera y Segunda Princesa son puestos derivados de Reina del Carnaval y no llevan rubro ni filas propias.",
+      );
+    }
   }
   if (error.code === "23505") {
     if (error.constraint === "rubro_version_version_id_codigo_key" || error.constraint === "requisito_version_version_id_codigo_key") {

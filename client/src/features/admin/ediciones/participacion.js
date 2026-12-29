@@ -66,6 +66,17 @@ export function cupoNominados({ filas = [], comparsaId, rubroId, maximo }) {
   };
 }
 
+// Cuenta rubros distintos (no especialidades ni filas) en los que está nominada una persona.
+export function nominacionesPersona({ filas = [], sujetoId }) {
+  if (!sujetoId) return 0;
+  const rubros = new Set(
+    filas
+      .filter((fila) => !fila.excluida && fila.sujetoId === sujetoId)
+      .map((fila) => fila.rubroId),
+  );
+  return rubros.size;
+}
+
 // Forma exacta que espera api/src/modules/reglamento/planilla.js: sujeto × rubro × especialidad.
 export function cuerpoNominacion({ sujetoId, especialidadId }) {
   return { sujetoId, especialidadId };
