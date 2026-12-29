@@ -42,7 +42,8 @@ const ULTIMO_PASO = PASOS_EDICION.length - 1;
 
 // Solo las hojas reciben especialidades; la modalidad se define en la raíz.
 export function estadosDePasos({
-  estado, noches, especialidades, comparsas, rubros, rubrosSinEspecialidad, rubrosSinModalidad, exigirModalidad,
+  estado, noches, nochesCompetitivas, nochesPremiacion, requiereTresJornadas = false,
+  especialidades, comparsas, rubros, rubrosSinEspecialidad, rubrosSinModalidad, exigirModalidad,
   planilla, comparsasSinPlanilla,
 }) {
   const conteosConocidos = [noches, especialidades, comparsas, rubros, rubrosSinEspecialidad]
@@ -50,12 +51,15 @@ export function estadosDePasos({
   if (!conteosConocidos) return null;
 
   const abierta = estado === "OPEN" || estado === "CLOSED";
+  const jornadasCumplidas = requiereTresJornadas
+    ? (nochesCompetitivas ?? noches) === 3 && (nochesPremiacion ?? 0) === 0
+    : noches > 0;
   // La participación queda acreditada por la planilla de la versión (filas generadas y
   // nominaciones) en todas las comparsas activas. Si la edición ya está abierta, se da por cumplida.
   const todasConPlanilla = comparsasSinPlanilla === undefined || comparsasSinPlanilla === 0;
   const participacionCumplida = abierta || (typeof planilla === "number" && planilla > 0 && todasConPlanilla);
   const cumplidos = [
-    noches > 0 && especialidades > 0,
+    jornadasCumplidas && especialidades > 0,
     rubros > 0 && rubrosSinEspecialidad === 0 && (!exigirModalidad || rubrosSinModalidad === 0),
     comparsas > 0 && participacionCumplida,
     abierta,
@@ -130,13 +134,21 @@ async function cargarItems(llamada) {
 }
 
 export async function cargarResumenEdicion(api, edicionId, signal, versionId) {
-  const [noches, especialidades, listaComparsas, rubrosResumen, listaPlanilla] = await Promise.all([
-    contarItems(() => api.listarNochesEdicion?.(edicionId, signal)),
+  const [listaNoches, especialidades, listaComparsas, rubrosResumen, listaPlanilla] = await Promise.all([
+    cargarItems(() => api.listarNochesEdicion?.(edicionId, signal)),
     contarItems(() => api.listarEspecialidadesEdicion?.(edicionId, signal)),
     cargarItems(() => api.listarComparsas?.(edicionId, signal)),
     resumirRubros(api, edicionId, versionId, signal),
     versionId ? cargarItems(() => api.listarPlanillaVersion?.(edicionId, versionId, signal)) : null,
   ]);
+  const noches = listaNoches ? listaNoches.length : null;
+  const tieneTiposDeNoche = listaNoches?.some((n) => typeof n?.tipo === "string");
+  const nochesCompetitivas = tieneTiposDeNoche
+    ? listaNoches.filter((n) => n.tipo === "COMPETENCIA").length
+    : undefined;
+  const nochesPremiacion = tieneTiposDeNoche
+    ? listaNoches.filter((n) => n.tipo === "PREMIACION").length
+    : undefined;
   const comparsas = listaComparsas ? listaComparsas.length : null;
   const planilla = listaPlanilla ? listaPlanilla.length : null;
   let comparsasSinPlanilla;
@@ -149,6 +161,7 @@ export async function cargarResumenEdicion(api, edicionId, signal, versionId) {
   }
   return {
     noches,
+    ...(nochesCompetitivas !== undefined ? { nochesCompetitivas, nochesPremiacion } : {}),
     especialidades,
     comparsas,
     ...rubrosResumen,

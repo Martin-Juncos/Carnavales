@@ -31,6 +31,9 @@ export const estadosDeError = {
   // Ediciones, configuración y apertura
   nombre_invalido: 400,
   anio_invalido: 400,
+  noches_puntuables_invalidas: 400,
+  version_motor_invalida: 400,
+  version_plantilla_invalida: 400,
   clave_operacion_invalida: 400,
   version_invalida: 400,
   edicion_inexistente: 404,
@@ -41,6 +44,10 @@ export const estadosDeError = {
   edicion_con_dependencias: 409,
   edicion_retirada: 409,
   edicion_cerrada: 409,
+  version_reglas_congelada: 409,
+  premiacion_no_admitida: 409,
+  limite_noches_competitivas: 409,
+  calendario_incompleto_2027: 409,
   clave_reutilizada: 409,
   edicion_ya_abierta: 409,
   noche_ya_abierta: 409,
@@ -198,6 +205,30 @@ export function manejarErrores(error, request, response, next) {
     }
     if (error.message === "EDICION_EN_VOTACION") {
       return response.status(409).json({ error: "edicion_en_votacion", mensaje: "Hay una jornada competitiva en votación." });
+    }
+    if (error.message === "VERSION_REGLAS_CONGELADA") {
+      return response.status(409).json({
+        error: "version_reglas_congelada",
+        mensaje: "La versión de reglas y motor ya quedó congelada al abrir la edición.",
+      });
+    }
+    if (error.message === "PREMIACION_NO_ADMITIDA") {
+      return response.status(409).json({
+        error: "premiacion_no_admitida",
+        mensaje: "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
+      });
+    }
+    if (error.message === "LIMITE_NOCHES_COMPETITIVAS") {
+      return response.status(409).json({
+        error: "limite_noches_competitivas",
+        mensaje: "La versión Goya 2027 V2.3 admite como máximo 3 jornadas competitivas.",
+      });
+    }
+    if (error.message === "CALENDARIO_INCOMPLETO_2027") {
+      return response.status(409).json({
+        error: "calendario_incompleto_2027",
+        mensaje: "La versión Goya 2027 V2.3 requiere exactamente 3 jornadas competitivas.",
+      });
     }
     if (error.message === "RUBRO_PENALIZACION_INVALIDO") {
       return response.status(409).json({

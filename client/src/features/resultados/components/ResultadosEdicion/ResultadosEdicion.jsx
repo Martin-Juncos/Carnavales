@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esReglamentoModerno } from "../../../../shared/version-reglas.js";
 import panelStyles from "../../../../shared/styles/PanelEscenario.module.css";
 import styles from "./ResultadosEdicion.module.css";
 
@@ -103,7 +104,7 @@ export function SeccionResultadosEscribano({ api, edicion, onEscrutinioAbierto }
         <p>Elegí un evento para consultar sus resultados.</p>
       ) : edicion.estado !== "CLOSED" ? (
         <p role="status" className={`${panelStyles.statusBanner} ${panelStyles.statusWarn}`}>
-          Cierra la votación completa de la edición para {edicion.anio >= 2027 ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
+          Cierra la votación completa de la edición para {esReglamentoModerno(edicion) ? "poder abrir el escrutinio." : "habilitar el cálculo y la consulta de resultados."}
         </p>
       ) : (
         <VistaResultadosEdicion key={edicion.id} api={api} edicion={edicion} puedeOperar onEscrutinioAbierto={onEscrutinioAbierto} />
@@ -759,7 +760,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
   const [cargandoPuntajes, setCargandoPuntajes] = useState(false);
   const [errorPuntajes, setErrorPuntajes] = useState("");
   const datosRef = useRef(null);
-  const esperaAperturaConocida = edicion.anio >= 2027
+  const esperaAperturaConocida = esReglamentoModerno(edicion)
     && edicion.escrutinioAbierto === false
     && !escrutinioLocalAbierto
     && !forzarConsulta;

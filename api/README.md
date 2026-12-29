@@ -152,6 +152,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0060` | Cantidad configurable de noches puntuables por edición (`edicion.noches_puntuables`, `1`–`3`, defecto `3` en `anio >= 2027`); selecciona las primeras N noches `COMPETENCIA` por `(orden, id)` también en el cierre total sin promover otras si una se suspende. |
 | `0061` | Flag explícito `categoria_rubro.es_infantil` (backfill seguro solo en borradores no retirados sin rubros incompatibles) y triggers que bloquean `suma_a_comparsa = true` o `FIJO_GENERAL` en raíces infantiles, subrubros/descendientes y cambios de categoría o flag. |
 | `0062` | Las ediciones nuevas 2027+ computan todas las noches competitivas cerradas (`noches_puntuables IS NULL`). Las ya creadas conservan su límite. |
+| `0063` | Versión explícita `version_motor` (`GOYA_2026_V1`, `GOYA_2027_V1`, `GOYA_2027_V2_3`) y `version_plantilla` (`GOYA_BASE_V1`, `GOYA_PROYECTO_2027_V1`, `GOYA_2027_V2_3`) por edición, congelamiento al abrir y validación de calendario de 3 jornadas competitivas sin premiación para `GOYA_2027_V2_3`. Reemplaza los despachos SQL basados solo en `anio >= 2027` por `version_motor`. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

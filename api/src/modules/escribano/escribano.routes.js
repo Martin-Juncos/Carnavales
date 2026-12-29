@@ -51,7 +51,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
   router.get("/ediciones", async (_request, response, next) => {
     try {
       const { rows } = await pool.query(
-        `SELECT e.id, e.nombre, e.anio, e.estado, e.cerrada_en,
+        `SELECT e.id, e.nombre, e.anio, e.version_motor, e.version_plantilla, e.estado, e.cerrada_en,
                 EXISTS (
                   SELECT 1 FROM auditoria a
                    WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
@@ -65,6 +65,8 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           id: e.id,
           nombre: e.nombre,
           anio: e.anio,
+          versionMotor: e.version_motor,
+          versionPlantilla: e.version_plantilla,
           estado: e.estado,
           cerradaEn: e.cerrada_en ? e.cerrada_en.toISOString() : null,
           escrutinioAbierto: Boolean(e.escrutinio_abierto),

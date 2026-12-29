@@ -9,11 +9,15 @@ desde la [API del Escribano](cierre-noche-api.md).
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
-| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes; `version` incluye `{ id, numero, estado }` (o `null`). |
-| `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`. |
+| `GET` | `/` | Lista las ediciones operativas ordenadas por `anio` y fecha de creación descendentes; incluye `versionMotor`, `versionPlantilla` y `version` (`{ id, numero, estado }` o `null`). |
+| `POST` | `/` | Crea una edición en `CONFIGURING` con su primera versión en `BORRADOR`, `versionMotor` y `versionPlantilla` explícitas (valores por defecto según `anio`). |
+| `PATCH` | `/:edicionId` | Actualiza `versionMotor` y/o `versionPlantilla` únicamente mientras la edición está en `CONFIGURING` y todas sus noches siguen en `DRAFT`. |
 
 - `POST /api/admin/ediciones` requiere `nombre` (`400 nombre_invalido` si falta o está vacío). `anio` es opcional (`2027` por defecto); si se informa explícitamente, debe ser un entero positivo (`400 anio_invalido`). Se admite crear más de una edición con el mismo año (migración `0056`).
-- Para `anio >= 2027`, omitir `nochesPuntuables` al crear. Desde `0062`, la creación y el listado devuelven `null` para el modo automático y el listado conserva el entero de las ediciones anteriores. Enviar el campo, incluso con `null` o un límite anteriormente válido, responde `400 noches_puntuables_invalidas` sin crear la edición. Antes de 2027 no se devuelve este campo.
+- `versionMotor` (`GOYA_2026_V1`, `GOYA_2027_V1` o `GOYA_2027_V2_3`; defecto `GOYA_2027_V1` para `anio >= 2027` y `GOYA_2026_V1` para `anio < 2027`) y `versionPlantilla` (`GOYA_BASE_V1`, `GOYA_PROYECTO_2027_V1` o `GOYA_2027_V2_3`) se guardan en `edicion` (migración `0063`) para no deducir reglas solo del año. Valores inválidos responden `400 version_motor_invalida` o `400 version_plantilla_invalida`.
+- `PATCH /api/admin/ediciones/:edicionId` actualiza `versionMotor`/`versionPlantilla` solo en `CONFIGURING` sin noches fuera de `DRAFT` y audita `edicion_version_reglas_actualizada`. Al abrir la edición (o en BD) quedan congeladas (`409 version_reglas_congelada`). Cambiar a `GOYA_2027_V2_3` con noches `PREMIACION` o más de 3 `COMPETENCIA` responde `409 premiacion_no_admitida` o `409 limite_noches_competitivas`.
+- Para motores modernos (`versionMotor !== "GOYA_2026_V1"`), omitir `nochesPuntuables` al crear. Desde `0062`, la creación y el listado devuelven `null` para el modo automático y el listado conserva el entero de las ediciones anteriores. Enviar el campo, incluso con `null` o un límite anteriormente válido, responde `400 noches_puntuables_invalidas` sin crear la edición. En `GOYA_2026_V1` no se devuelve este campo.
+- En ediciones `GOYA_2027_V2_3`, solo se admiten hasta 3 noches `COMPETENCIA` y ninguna de tipo `PREMIACION` (`409 premiacion_no_admitida` / `409 limite_noches_competitivas`). Abrir la edición o publicar exige exactamente 3 jornadas competitivas (`409 calendario_incompleto_2027`), sin requerir jornada de premiación; en `OPEN` no se permite borrar ninguna de las 3.
 
 ## Retirar una edición
 
@@ -164,10 +168,12 @@ rubros, categorías, escala y especialidades descritas más arriba.
 | Estado previo | Respuesta |
 | --- | --- |
 | `version_reglamento.estado <> 'BORRADOR'` | `409 { error: "version_no_borrador" }` |
-| Fuente `GOYA_PROYECTO_2027_V1` o `GOYA_BASE_V1` | `200 { aplicada: false, razon: "ya_aplicada", resumen }`; conserva el catálogo y el formato del resumen de su versión |
+| Fuente `GOYA_2027_V2_3`, `GOYA_PROYECTO_2027_V1` o `GOYA_BASE_V1` | `200 { aplicada: false, razon: "ya_aplicada", resumen }`; conserva el catálogo y el formato del resumen de su versión |
 | Primera aplicación con categorías o rubros existentes | `409 { error: "plantilla_no_vacia" }` |
 | Primera aplicación en borrador sin categorías ni rubros | `200 { aplicada: true, resumen }` |
 | Fallo durante la carga | Se revierte todo; error traducido con los códigos existentes (p. ej. `409 codigo_existente`), sin SQL ni stack traces |
+
+Cuando `edicion.version_plantilla = 'GOYA_2027_V2_3'` (P1), se precarga `CATALOGO_GOYA_V2_3` con `fuente = 'GOYA_2027_V2_3'`: 4 categorías (`Categoría infantil` con `esInfantil: true`), 7 rubros generales con 24 subrubros (**60/60/60 = 180 puntos/noche**, Coreografía **20/10/0** con J2 en **Grupos** y no en Puesta en escena), 12 fijos individuales (`comision_de_frente` con `sumaAComparsa: false` para no duplicar su aporte), 11 aleatorios con cupo 4 (incluidos Elegancia, Simpatía y Mejor Grupo de Pasistas; trajes identificados con `PERSONA`, Reina del Carnaval con 3 puestos y sin filas separadas de Princesas) y 11 rubros infantiles (`sumaAComparsa: false`, solo Baile y Vestuario, sin Batería/J3). Los aleatorios conservan `sumaAComparsa: false` en BD por compatibilidad con `0055` hasta P3. La función `contrastarMatrizPlantillaV23(filas)` valida las 24 hojas celda por celda, detectando intercambios aunque los totales coincidan.
 
 Ejemplo con las tres especialidades de referencia:
 
@@ -504,14 +510,23 @@ montadas bajo el mismo prefijo `/api/admin/ediciones`. Mismas reglas de sesión 
 | `PATCH` / `DELETE` | `/:edicionId/comparsas/:comparsaId` | Modifica o borra. El borrado se bloquea si hay historial. |
 | `GET` / `POST` | `/:edicionId/participantes` | Lista o crea un participante (`nombreCompleto`, `esMenor`, `activo`). |
 | `PATCH` | `/:edicionId/participantes/:participanteId` | Modifica un participante. |
-| `GET` / `POST` | `/:edicionId/comparsas/:comparsaId/sujetos` | Lista o crea un sujeto evaluable de la comparsa (acepta `representacion` opcional). |
-| `PATCH` / `DELETE` | `/:edicionId/sujetos/:sujetoId` | Cambia el nombre y/o la `representacion`, o borra un sujeto sin historial. |
+| `GET` / `POST` | `/:edicionId/comparsas/:comparsaId/sujetos` | Lista o crea un sujeto evaluable de la comparsa (acepta `representacion` opcional y `cantidadIntegrantes` para `PAREJA`/`GRUPO`, migración `0064`). |
+| `PATCH` / `DELETE` | `/:edicionId/sujetos/:sujetoId` | Cambia el nombre, la `representacion` y/o `cantidadIntegrantes`, o borra un sujeto sin historial. |
 | `GET` / `POST` | `/:edicionId/sujetos/:sujetoId/integrantes` | Lista o agrega un integrante (`participanteId`) de un sujeto `GRUPO`. Migración `0034`. |
 | `DELETE` | `/:edicionId/sujetos/:sujetoId/integrantes/:participanteId` | Quita un integrante del grupo. |
 | `GET` / `PUT` | `/:edicionId/noches/:nocheId/orden` | Lee o reemplaza el orden de presentación de una noche. |
 
 - Un sujeto `PERSONA` exige `participanteId` y no lleva nombre; el resto de tipos exige `nombre`.
   El tipo y el participante se fijan al crear; para cambiarlos se borra y se crea de nuevo.
+- **Reglas Goya 2027 V2.3 (P2, migración `0064`):**
+  - El padrón solo registra participantes evaluados: enviar `dni`, `documento`, `fechaNacimiento` o `fecha_nacimiento` en `/participantes` o `/candidaturas` responde `400 datos_personales_no_permitidos`.
+  - Los cuatro rubros de traje (mayores e infantiles) usan `PERSONA` (con `representacion` opcional) en `GOYA_2027_V2_3`; los sujetos `TRAJE` históricos siguen leyéndose y editándose sin reconversión.
+  - `PAREJA` (exactamente `2`) y `GRUPO` (`2` a `500`; mínimo `5` en `comision_de_frente`, `evolucion_de_grupos` y `mejor_grupo`) se registran por nombre colectivo y `cantidadIntegrantes` sin exigir nómina individual ni participantes ficticios. Un valor inválido responde `400 cantidad_integrantes_invalida`.
+  - Límites de nominaciones V2.3 (atómicos en API y BD, orden de bloqueo `version_reglamento → rubro_version`): máximo `4` nominados personales por rubro aleatorio y comparsa (`409 nominados_comparsa_excedidos`) y máximo `3` rubros distintos por persona en la versión (`409 nominaciones_persona_excedidas`, sin contar filas por especialidad). Respetando C2, un `GRUPO` cuenta como 1 nominado y los colectivos no quedan alcanzados por el tope de 3 por persona.
+  - En `GOYA_2027_V2_3`, Primera y Segunda Princesa son puestos derivados de Reina del Carnaval: crear o renombrar un rubro con código `primera_princesa`/`segunda_princesa` o nombre con `princesa` responde `409 rubro_premio_derivado`.
+- **Sustituciones justificadas de participantes (P4, migración `0065`):**
+  - `GET /api/admin/ediciones/:edicionId/sustituciones` y `POST /api/admin/ediciones/:edicionId/sustituciones` (solo `ADMINISTRADOR`): registran y listan sustituciones por jornada (`nocheId` en `DRAFT`, **C5**) y rubro sobre sujetos `PERSONA` nominados (**C2**), con `sustitutoNombre`, `motivo` y `respaldo` obligatorios, sin alterar el padrón histórico ni desbloquear votos.
+  - `GET /api/escribano/ediciones/:edicionId/sustituciones` y `POST /api/escribano/ediciones/:edicionId/sustituciones/:sustitucionId/supervisar` (solo `ESCRIBANO`, exige `confirmar: true`): permiten auditar y supervisar cada sustitución de forma única e idempotente (`observacionEscribano` opcional). Ambas operaciones son append-only y auditan `sustitucion_participante_registrada` y `sustitucion_participante_supervisada`.
 - Un sujeto no se desactiva: `activo` no se acepta al crear ni al modificar (`400 sujeto_activo_no_editable`).
   Un error de carga se corrige borrando el sujeto, lo que solo se permite sin historial (`409 con_dependencias`).
   Las sanciones se registran como penalizaciones, no cambiando el sujeto.
