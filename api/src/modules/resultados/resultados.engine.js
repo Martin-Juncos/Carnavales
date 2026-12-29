@@ -821,7 +821,8 @@ export function calcularResultados2027V23({
       });
     }
 
-    const generalesNeto = ratMaxZero(ratSub(generalesBruto, descuentoRubros));
+    // La sanción se informa completa, pero su excedente no afecta a otros rubros.
+    const generalesNeto = ratAdd(puntajeFijos, puntajeCarros);
     const totalBruto = ratAdd(generalesBruto, individualesBruto);
     const descuentoGeneral = descuentoGeneralPorComparsa.get(comparsa.id) ?? ratZero;
     const totalNetoExacto = ratMaxZero(ratSub(ratAdd(generalesNeto, individualesBruto), descuentoGeneral));

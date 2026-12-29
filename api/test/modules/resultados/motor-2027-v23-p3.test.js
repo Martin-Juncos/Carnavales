@@ -428,6 +428,35 @@ test("P3-17: escenarios C1 aislados (650 no es constante) y nominados múltiples
   assert.equal(resSuma.resultadosComparsa[0].puntajeTotal, 15);
 });
 
+test("C4: el excedente de Batería no reduce otros rubros y el total no baja de cero", () => {
+  const noches = ["n1", "n2", "n3"];
+  const rubros = [
+    { id: "bateria", tipoSujeto: "BATERIA" },
+    { id: "musica", tipoSujeto: "COMPARSA" },
+  ].map(r => ({ ...r, codigo: r.id, tipoRubro: "NOMINATIVO", modalidadCalculo: "FIJO_GENERAL", sumaAComparsa: true, evaluable: true }));
+  const calcular = ingreso => motor.calcularResultados2027V23({
+    comparsas: [{ id: "A", categoria: "PRIMERA" }],
+    noches, rubros, parametros: paramsV23(),
+    sujetos: rubros.map(r => ({ id: r.id, comparsaId: "A", tipoSujeto: r.tipoSujeto })),
+    puntajes: noches.flatMap((nocheId, i) => rubros.map(r => ({
+      nocheId, rubroVersionId: r.id, sujetoId: r.id, filaId: r.id,
+      valor: r.id === "bateria" ? [3, 3, 2][i] : 5,
+    }))),
+    penalizaciones: [
+      { tipo: "EXCESO_SHOW_BATERIA", comparsaId: "A", rubroVersionId: "bateria", puntosDescuento: "10.00" },
+      { tipo: "RETRASO_INGRESO", comparsaId: "A", puntosDescuento: ingreso },
+    ],
+  }).resultadosComparsa[0];
+  const resultado = calcular("0.50");
+  assert.equal(resultado.descuentoRubros, 10);
+  assert.equal(resultado.detalle.rubros.find(r => r.codigo === "bateria").puntaje, 0);
+  assert.equal(resultado.detalle.generalesNeto, 15);
+  assert.equal(resultado.puntajeTotal, 14.5);
+  const excedido = calcular("20.00");
+  assert.equal(excedido.descuentoGeneral, 20);
+  assert.equal(excedido.puntajeTotal, 0);
+});
+
 test("P3-18 y P3-19: truncamiento exacto sin redondear (610.456 vs 610.459), descuentos separados y desempate por generales", () => {
   assert.deepEqual(motor.truncarRacional2(610456n, 1000n), { centavos: 61045n, numero: 610.45 });
   assert.deepEqual(motor.truncarRacional2(610459n, 1000n), { centavos: 61045n, numero: 610.45 });

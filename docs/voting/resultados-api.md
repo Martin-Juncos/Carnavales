@@ -107,6 +107,10 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
   `api/src/modules/resultados/precondiciones-calculo.js` y también bloquean en
   publicación y apertura de noche, manteniéndose la validación defensiva final
   en `resultados.engine.js`.
+- En `GOYA_2027_V2_3`, cada rubro y el total final tienen mínimo cero.
+  `descuentoRubros` y `descuentoGeneral` conservan los importes completos.
+  Si Batería obtiene 8 y la sanción es 10, aporta 0 y los 2 restantes no
+  se descuentan de los demás rubros. `generalesNeto` suma los aportes netos.
 - Los descuentos se aplican sobre puntajes consolidados. La clasificación y
   los empates usan unidades enteras de escala `100 × noches válidas`. Solo
   se redondea la presentación a dos decimales (mitades hacia arriba).
