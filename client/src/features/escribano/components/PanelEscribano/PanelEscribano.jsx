@@ -236,6 +236,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const nochesEvento = evento ? (noches ?? []).filter((item) => item.edicion.id === evento.id) : [];
   const noche = nochesEvento.find(({ id }) => id === nocheId)
     ?? nochesEvento.find(({ estado }) => estado === "OPEN")
+    ?? nochesEvento.find(({ estado }) => estado === "DRAFT")
     ?? null;
   const cerradas = nochesEvento.filter(({ estado }) => estado === "CLOSED").length;
   const cargando = !error && (!noches || (tieneCierreTotal && !ediciones));
@@ -361,14 +362,17 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               </p>
             )}
             {vista === "resumen" && (
-              <ResumenEvento
+              <><AperturaEdicion api={api} evento={evento} alAbrir={() => {
+                setEdiciones((actual) => actual?.map((item) => item.id === evento.id ? { ...item, estado: "OPEN" } : item));
+                setRevisionEdiciones((n) => n + 1);
+              }} /><ResumenEvento
                 evento={evento}
                 noches={nochesEvento}
                 tieneCierreTotal={tieneCierreTotal}
                 tienePenalizaciones={tienePenalizaciones}
                 tieneResultados={tieneResultados}
                 irA={irA}
-              />
+              /></>
             )}
 
             {vista === "supervision" && tieneSupervision && (
@@ -427,10 +431,15 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                         key={noche.id}
                         api={api}
                         noche={noche}
+                        eventoEstado={evento.estado}
                         alPausar={setModalCierreAbierto}
                         alCerrar={() => {
                           setNoches((actual) => actual.map((item) =>
                             item.id === noche.id ? { ...item, estado: "CLOSED" } : item));
+                          setRevisionNoches((n) => n + 1);
+                        }}
+                        alAbrir={() => {
+                          setNoches((actual) => actual.map((item) => item.id === noche.id ? { ...item, estado: "OPEN" } : item));
                           setRevisionNoches((n) => n + 1);
                         }}
                       />
@@ -590,15 +599,58 @@ function ResumenEvento({ evento, noches, tieneCierreTotal, tienePenalizaciones, 
   );
 }
 
-function CierreNoche({ api, noche, alCerrar, alPausar }) {
+function AperturaEdicion({ api, evento, alAbrir }) {
+  const [confirmar, setConfirmar] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
+  const clave = useRef(null);
+  if (evento.estado !== "CONFIGURING" || typeof api.abrirEdicionEscribano !== "function") return null;
+  async function abrir() {
+    clave.current ??= crypto.randomUUID();
+    setEnviando(true);
+    try {
+      const res = await api.abrirEdicionEscribano(evento.id, clave.current);
+      if (!res.ok) { setError(res.cuerpo?.mensaje ?? "No se pudo abrir el evento."); return; }
+      setConfirmar(false);
+      alAbrir();
+    } catch { setError("No se pudo abrir el evento. Revisá la conexión."); }
+    finally { setEnviando(false); }
+  }
+  return <section className={styles.stageCard}>
+    <h2 className={styles.stageTitle}>Apertura del evento</h2>
+    <p className={styles.stageDesc}>La configuración del concurso debe estar completa antes de abrir la votación.</p>
+    {error && <p role="alert">{error}</p>}
+    <Button variant="primary" onClick={() => setConfirmar(true)}>Abrir evento</Button>
+    {confirmar && <Modal title="Confirmar apertura del evento" onClose={() => !enviando && setConfirmar(false)} footer={<>
+      <Button variant="secondary" disabled={enviando} onClick={() => setConfirmar(false)}>Cancelar</Button>
+      <Button variant="primary" disabled={enviando} onClick={() => void abrir()}>Confirmar apertura</Button>
+    </>}><p>Vas a abrir {evento.nombre} para comenzar las jornadas de votación.</p></Modal>}
+  </section>;
+}
+
+function CierreNoche({ api, noche, eventoEstado, alCerrar, alPausar, alAbrir }) {
   const [estado, setEstado] = useState(null);
   const [error, setError] = useState("");
   const [intento, setIntento] = useState(0);
   const [confirmar, setConfirmar] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [confirmarApertura, setConfirmarApertura] = useState(false);
+  const claveApertura = useRef(null);
   const { id, edicion } = noche;
   const cerrada = noche.estado === "CLOSED";
   const suspendida = noche.estado === "SUSPENDED";
+  async function abrirJornada() {
+    claveApertura.current ??= crypto.randomUUID();
+    setEnviando(true);
+    setError("");
+    try {
+      const res = await api.abrirNocheEscribano(edicion.id, id, claveApertura.current);
+      if (!res.ok) { setError(res.cuerpo?.mensaje ?? "No se pudo abrir la jornada. Revisá su configuración."); return; }
+      setConfirmarApertura(false);
+      alAbrir();
+    } catch { setError("No se pudo abrir la jornada. Revisá la conexión."); }
+    finally { setEnviando(false); }
+  }
   // Mientras la noche está abierta, el estado se vuelve a consultar cada pocos segundos para ver
   // llegar las planillas de los jurados. Se pausa mientras se confirma o se envía el cierre.
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || suspendida || confirmar || enviando });
@@ -652,6 +704,17 @@ function CierreNoche({ api, noche, alCerrar, alPausar }) {
         <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
           Jornada suspendida (no computable). No admite cierre.
         </p>
+      ) : noche.estado === "DRAFT" ? (
+        <>
+          {error && <p role="alert" className={`${styles.statusBanner} ${styles.statusDanger}`}>{error}</p>}
+          <p className={styles.stageDesc}>La jornada aún no admite votos. Verificá jurados, planillas, reglamento y orden antes de abrirla.</p>
+          <Button variant="primary" disabled={eventoEstado !== "OPEN" || enviando || typeof api.abrirNocheEscribano !== "function"} onClick={() => setConfirmarApertura(true)}>Abrir jornada</Button>
+          {eventoEstado !== "OPEN" && <p>Primero abrí el evento.</p>}
+          {confirmarApertura && <Modal title="Confirmar apertura de jornada" onClose={() => !enviando && setConfirmarApertura(false)} footer={<>
+            <Button variant="secondary" disabled={enviando} onClick={() => setConfirmarApertura(false)}>Cancelar</Button>
+            <Button variant="primary" disabled={enviando} onClick={() => void abrirJornada()}>Confirmar apertura</Button>
+          </>}><p>Vas a abrir {noche.nombre}. Los jurados asignados podrán comenzar a votar.</p></Modal>}
+        </>
       ) : (
         <>
           {error ? (

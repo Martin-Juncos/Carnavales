@@ -141,6 +141,7 @@ export function SupervisionJornada({
   const [descargandoLote, setDescargandoLote] = useState(false);
   const [errorLote, setErrorLote] = useState("");
   const [avisoLote, setAvisoLote] = useState("");
+  const [descargandoResumen, setDescargandoResumen] = useState(false);
   const [estadosActa, setEstadosActa] = useState({});
   const [modalSuspension, setModalSuspension] = useState(false);
   const [motivoSuspension, setMotivoSuspension] = useState("");
@@ -415,6 +416,28 @@ export function SupervisionJornada({
       if (contextoRef.current === contextoInicial) {
         setDescargandoLote(false);
       }
+    }
+  }
+
+  async function descargarResumen() {
+    if (descargandoResumen || !evento?.id || !nocheActiva?.id) return;
+    const contextoInicial = contextoRef.current;
+    setDescargandoResumen(true);
+    setErrorLote("");
+    setAvisoLote("");
+    try {
+      const res = await api.descargarResumenNocturno(evento.id, nocheActiva.id);
+      if (contextoRef.current !== contextoInicial) return;
+      if (!res.ok) {
+        setErrorLote(res.cuerpo?.mensaje ?? "No se pudo generar el resumen nocturno.");
+        return;
+      }
+      guardarBlob(res.cuerpo?.blob, res.cuerpo?.nombreArchivo ?? "resumen-nocturno.pdf");
+      setAvisoLote("Descarga del resumen nocturno iniciada. Imprimilo, firmalo y guardalo en el sobre de la jornada.");
+    } catch {
+      if (contextoRef.current === contextoInicial) setErrorLote("No se pudo descargar el resumen nocturno.");
+    } finally {
+      if (contextoRef.current === contextoInicial) setDescargandoResumen(false);
     }
   }
 
@@ -887,6 +910,12 @@ export function SupervisionJornada({
                       </button>
                     )}
                   </div>
+                  {pdfHabilitado && typeof api.descargarResumenNocturno === "function" && (
+                    <button type="button" className={styles.btnPrimary} disabled={descargandoResumen} onClick={() => void descargarResumen()}>
+                      <IconoImpresora /> {descargandoResumen ? "Generando resumen…" : "Imprimir resumen nocturno (PDF)"}
+                    </button>
+                  )}
+                  {pdfHabilitado && <p className={styles.sectionLead}>Firmá el resumen nocturno y guardalo con las planillas firmadas en el mismo sobre. Dejá constancia de la entrega física a la custodia policial.</p>}
                   {avisoLote && (
                     <p role="status" className={`${styles.statusBanner} ${styles.statusOk}`}>
                       {avisoLote}

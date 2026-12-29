@@ -19,6 +19,9 @@ import {
   resolverEmpateResultado,
 } from "../resultados/resultados.js";
 import { generarActa } from "../actas/actas.js";
+import { obtenerResumenNocturno } from "../actas/resumen-nocturno.js";
+import { abrirEdicion } from "../ediciones/apertura-edicion.js";
+import { abrirNoche } from "../ediciones/apertura-noche.js";
 import {
   descargarActaJornada,
   generarActaPlanillaJornada,
@@ -73,6 +76,27 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     } catch (error) {
       next(error);
     }
+  });
+
+  router.post("/ediciones/:edicionId/apertura", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) return response.status(400).json({ error: "confirmacion_requerida" });
+    try {
+      response.json(await abrirEdicion(pool, {
+        edicionId: request.params.edicionId, claveOperacion: request.body.claveOperacion, actorId: request.usuario.id,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.post("/ediciones/:edicionId/noches/:nocheId/apertura", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) return response.status(400).json({ error: "confirmacion_requerida" });
+    try {
+      response.json(await abrirNoche(pool, {
+        edicionId: request.params.edicionId, nocheId: request.params.nocheId,
+        claveOperacion: request.body.claveOperacion, actorId: request.usuario.id,
+      }));
+    } catch (error) { next(error); }
   });
 
   router.get("/ediciones/:edicionId/cierre", async (request, response, next) => {
@@ -349,6 +373,23 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     try {
       const { edicionId, nocheId } = request.params;
       response.json(await listarActasJornada(pool, { edicionId, nocheId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/noches/:nocheId/resumen/descargar", limiteDescargas, async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const archivo = await obtenerResumenNocturno(pool, {
+        edicionId: request.params.edicionId,
+        nocheId: request.params.nocheId,
+        actorId: request.usuario.id,
+      });
+      response.set("Content-Type", "application/pdf")
+        .set("Content-Disposition", `attachment; filename="${archivo.filename}"`)
+        .set("X-Acta-SHA256", archivo.sha256)
+        .send(archivo.contenido);
     } catch (error) {
       next(error);
     }

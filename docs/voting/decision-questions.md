@@ -49,6 +49,10 @@ del 09/12 y el acceso automático por cierre total descritos en el historial v1.
   avance e integridad. Una suspensión no es un cierre.
 - Auditar cada entrega por servidor, incluidas repeticiones y cada documento
   del lote, con actor, acción, instante y documento. No se exige motivo.
+- Por solicitud expresa del responsable, el Escribano imprime al cerrar cada
+  jornada un resumen con notas y subtotales de control para firmarlo y guardarlo
+  en el mismo sobre. Solo se descarga con la noche `CLOSED`; no abre el
+  escrutinio general ni habilita a otros roles a consultar notas.
 - Tras el cierre total, el Escribano abre expresamente el escrutinio. Recién
   entonces pueden Escribano y Administrador consultar notas y resultados.
   Solo Escribano calcula, registra resoluciones, publica y emite actas.

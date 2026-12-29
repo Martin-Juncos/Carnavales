@@ -15,6 +15,8 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 - [Auditoría integral 2026 · Plan P3](auditoria-integral-2026/plan-p3.md): P3-A..P3-H y P4 ([verificacion-p4.md](auditoria-integral-2026/verificacion-p4.md)) completados en `fix/auditoria-integral-2026` (P3-B..P4 sin commit local aún): integridad offline del Comisario, noches puntuables configurables (`0060`), precondiciones compartidas, recuperación y reautenticación del Jurado, actualización manual de la PWA, flag `categoria_rubro.es_infantil` (`0061`), mejoras de paneles/lint 0/0, errores HTTP unificados, contratos actualizados y verificación de seguridad/PostgreSQL. Quedan pendientes la regla reglamentaria B2 (participación parcial entre noches) y el ensayo físico P5.
 - [Decisiones funcionales](../voting/decision-questions.md): fuente de verdad para
   reglas abiertas y confirmadas.
+- [Custodia nocturna del Escribano](escribano-custodia/spec.md): apertura de
+  evento/jornada y resumen firmado de las notas al cierre de cada noche.
 - La creación de una edición conserva un pendiente de verificación de extremo
   a extremo en su [ticket original](crear-edicion/issues/01-crear-consultar-edicion.md).
 

@@ -423,9 +423,19 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/lote`,
         { metodo: "POST", cuerpo: { confirmar: true } },
       ),
+    descargarResumenNocturno: (edicionId, nocheId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/resumen/descargar`,
+      ),
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { cache: "no-store", cuerpo: { confirmar: true } }),
+    abrirEdicionEscribano: (edicionId, claveOperacion) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/apertura`,
+        { cache: "no-store", cuerpo: { confirmar: true, claveOperacion } }),
+    abrirNocheEscribano: (edicionId, nocheId, claveOperacion) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/apertura`,
+        { cache: "no-store", cuerpo: { confirmar: true, claveOperacion } }),
     suspenderNoche: (edicionId, nocheId, cuerpo) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/suspender`,
         { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),

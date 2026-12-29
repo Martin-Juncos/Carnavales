@@ -1,5 +1,22 @@
 # API de actas individuales de registro de votación por jornada (`0039`)
 
+## Resumen nocturno de custodia (`0063`)
+
+Al cerrar una noche competitiva, el Escribano puede descargar
+`GET /api/escribano/ediciones/:edicionId/noches/:nocheId/resumen/descargar`.
+La ruta exige sesión `ESCRIBANO` y noche `CLOSED`; responde `409
+noche_no_habilitada` antes del cierre. El PDF incluye todas las notas recibidas,
+subtotales por jurado y comparsa, y un total aritmético de control. Estos
+subtotales no son resultados oficiales: no aplican las fórmulas por rubro,
+penalizaciones ni resoluciones de empate. Se imprime y firma para incluirlo en
+el mismo sobre que las planillas individuales.
+
+El primer acceso guarda los bytes en `resumen_nocturno`; los accesos siguientes
+devuelven exactamente el mismo archivo. `X-Acta-SHA256` corresponde a esos
+bytes. Cada descarga queda auditada. Este acceso del Escribano a notas de una
+noche cerrada es la excepción expresa a la ocultación de notas previa al cierre
+total; la API de supervisión y los demás roles no reciben esas notas.
+
 > **Contrato `0039`, actualizado para `anio >= 2027` por `0047` y `0059`.** Todas las rutas
 > viven bajo `/api/escribano`, exigen sesión activa con rol `ESCRIBANO`
 > (`401` sin sesión, `403 sin_permiso` para `JURADO` y `ADMINISTRADOR`) y
