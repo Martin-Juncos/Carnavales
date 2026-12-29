@@ -453,6 +453,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     obtenerContextoPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones/contexto`,
         { metodo: "GET", cache: "no-store" }),
+    consultarIncidenciasDesfile: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-desfile`,
+        { metodo: "GET", cache: "no-store" }),
     listarPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones`,
         { metodo: "GET", cache: "no-store" }),

@@ -3,6 +3,7 @@ import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "../../PanelEscribano.module.css";
 import { InformesComisario } from "./InformesComisario.jsx";
+import { ConsolidadoIncidencias } from "../PanelEscribano/ConsolidadoIncidencias.jsx";
 
 const etiquetasTipo = {
   RETRASO_INGRESO: "Retraso de ingreso",
@@ -106,6 +107,8 @@ export function PenalizacionesEscribano({ api, edicion, revisionEdiciones = 0 })
 function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const [contexto, setContexto] = useState(null);
   const [items, setItems] = useState(null);
+  const [consolidado, setConsolidado] = useState(null);
+  const [errorConsolidado, setErrorConsolidado] = useState("");
   const [errorCarga, setErrorCarga] = useState("");
   const [recarga, setRecarga] = useState(0);
 
@@ -148,6 +151,23 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setComparsaId((actual) => actual || primeraNoche?.comparsas[0]?.id || "");
     }).catch(() => {
       if (vigente) setErrorCarga("No se pudieron consultar las penalizaciones de la edición.");
+    });
+    return () => { vigente = false; };
+  }, [api, edicion.id, recarga, revisionEdiciones, pulso]);
+
+  useEffect(() => {
+    if (typeof api.consultarIncidenciasDesfile !== "function") return undefined;
+    let vigente = true;
+    api.consultarIncidenciasDesfile(edicion.id).then((res) => {
+      if (!vigente) return;
+      if (res?.ok) {
+        setErrorConsolidado("");
+        setConsolidado(res.cuerpo);
+      } else {
+        setErrorConsolidado("No se pudo actualizar el consolidado de incidencias.");
+      }
+    }).catch(() => {
+      if (vigente) setErrorConsolidado("No se pudo actualizar el consolidado de incidencias.");
     });
     return () => { vigente = false; };
   }, [api, edicion.id, recarga, revisionEdiciones, pulso]);
@@ -335,6 +355,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
     <div className={styles.stageBody}>
       <InformesComisario informes={informes} penalizaciones={items}
         registrarDesdePasada={abierta && !enviando ? registrarDesdePasada : undefined} />
+      {errorConsolidado && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>{errorConsolidado}</p>}
+      <ConsolidadoIncidencias datos={consolidado} />
       {alertasShowBateria.length > 0 && (
         <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
           Show de batería inferior a 5 min (alerta informativa sin descuento automático):{" "}

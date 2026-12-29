@@ -125,3 +125,108 @@ test("en GOYA_2027_V1 conserva tope de 30 min (15,00 pts)", async () => {
   expect(screen.getByText(/15,00 pts/)).toBeVisible();
   expect(screen.getByText(/tope 30 min/i)).toBeVisible();
 });
+
+test("P13: integra consolidado multinoche, dimensiones en informes y trazabilidad incidente → penalización", async () => {
+  const edicion = { id: "e", estado: "OPEN", versionMotor: "GOYA_2027_V2_3" };
+  const informe = {
+    id: "inf-1",
+    nocheId: "n1",
+    nombre: "Primera noche",
+    version: 2,
+    generadoEn: "2027-01-10T03:00:00Z",
+    autor: "Comisario Ana",
+    pendientes: [],
+    referencias: ["COMISARIO", "REPRESENTANTE_LEGAL"],
+    incidentesGenerales: [],
+    sha256: "abc123",
+    pasadas: [{
+      pasada: { id: "p1", comparsa: "Aramí" },
+      desarrollo: { ingreso: "2027-01-10T01:00:00Z", salida: "2027-01-10T02:00:00Z" },
+      conteos: [],
+      dimensiones: [{
+        operacionId: "dim-1",
+        version: 1,
+        referenciaActaInicial: "Acta Inicial 1/2027",
+        cronometrosSincronizados: true,
+        estructuras: [{ tipo: "CARRO", nombre: "Carro Sol", anchoM: 2.5, largoM: 3.5, alertas: ["ancho"] }],
+        alertas: ["Carro Sol: ancho"],
+      }],
+      incidentes: [{
+        operacionId: "inc-1",
+        version: 1,
+        observadaEn: "2027-01-10T01:30:00Z",
+        descripcion: "Retraso de ingreso: 31 minutos",
+        campos: { evidencia: "Cronómetro oficial" },
+        ampliaciones: [],
+      }],
+    }],
+  };
+  const consolidado = {
+    incidentesGenerales: [],
+    comparsas: [{
+      id: "c1",
+      nombre: "Aramí",
+      nochesConIncumplimientoIntegrantes: 2,
+      incumplimientosDistintosEntreNoches: false,
+      noches: [{
+        nocheId: "n1",
+        nocheNombre: "Primera noche",
+        alertasIntegrantes: ["menores"],
+        dimensionesAlertas: ["Carro Sol: ancho"],
+        incidentes: [{ operacionId: "inc-1", descripcion: "Retraso de ingreso: 31 minutos" }],
+        resumenTiempos: { retrasoIngresoSegundos: 1860, excesoSalidaSegundos: 0, bateriaSegundos: 360, cedeTurno: true },
+      }],
+    }],
+  };
+  const api = {
+    obtenerContextoPenalizaciones: async () => ({
+      ok: true,
+      cuerpo: {
+        edicion,
+        noches: [{ id: "n1", nombre: "Primera noche", comparsas: [{ id: "c1", pasadaId: "p1", nombre: "Aramí" }] }],
+        rubros: [{ id: "r7", codigo: "bateria", nombre: "Batería" }],
+        informes: [informe],
+        alertasShowBateria: [],
+      },
+    }),
+    listarPenalizaciones: async () => ({ ok: true, cuerpo: { items: [] } }),
+    consultarIncidenciasDesfile: vi.fn(async () => ({ ok: true, cuerpo: consolidado })),
+    registrarPenalizacion: vi.fn(async (_id, payload) => ({
+      ok: true,
+      cuerpo: {
+        id: "pen-1",
+        ...payload,
+        estado: "ACTIVA",
+        puntosDescuento: 15.5,
+        cedioTurno: true,
+        impidePremiosComparsa: false,
+        noche: { id: "n1", nombre: "Primera noche" },
+        comparsa: { id: "c1", nombre: "Aramí" },
+        informeVersion: 2,
+      },
+    })),
+  };
+
+  render(<PenalizacionesEscribano api={api} edicion={edicion} />);
+  expect(await screen.findByText(/2 jornadas con incumplimiento.*sin exclusión automática/i)).toBeVisible();
+  expect(screen.getByText(/31:00.*cede turno/i)).toBeVisible();
+  fireEvent.click(screen.getByText(/Primera noche · Versión 2/));
+  expect(screen.getByText(/Acta Inicial 1\/2027/)).toBeVisible();
+  expect(screen.getByText(/Carro Sol.*2\.5.*3\.5/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Registrar penalización desde este incidente" }));
+  cambiar("Motivo", "Demora documentada");
+  cambiar("Referencia de acta", "Acta COC 12/2027");
+  fireEvent.click(screen.getByRole("button", { name: "Registrar penalización" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar penalización" }));
+
+  await screen.findByText(/Acta COC 12\/2027/);
+  expect(api.registrarPenalizacion).toHaveBeenCalledWith("e", expect.objectContaining({
+    informeId: "inf-1",
+    incidenteId: "inc-1",
+    referenciaActa: "Acta COC 12/2027",
+    tipo: "RETRASO_INGRESO",
+    minutos: 31,
+    duracionRealSegundos: 1860,
+  }));
+});
