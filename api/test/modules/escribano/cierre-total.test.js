@@ -436,7 +436,16 @@ test("Escribano total-closure API enforces RBAC, confirmation, idempotency, priv
       assert.equal(lista.status, 200);
       assert.equal(lista.headers.get("cache-control"), "no-store");
       assert.deepEqual(await lista.json(), {
-        items: [{ id: ctx.edicionId, nombre: "Carnaval 2027", anio: 2027, estado: "OPEN", cerradaEn: null, escrutinioAbierto: false }],
+        items: [{
+          id: ctx.edicionId,
+          nombre: "Carnaval 2027",
+          anio: 2027,
+          versionMotor: "GOYA_2027_V1",
+          versionPlantilla: "GOYA_PROYECTO_2027_V1",
+          estado: "OPEN",
+          cerradaEn: null,
+          escrutinioAbierto: false,
+        }],
       });
 
       // Invalid UUID & unknown edition (validarIdentificadores responds 404 edicion_inexistente)

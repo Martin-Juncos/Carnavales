@@ -33,5 +33,6 @@ export const codigosDeIdentificador = {
   actaId: "acta_inexistente",
   planillaId: "planilla_inexistente",
   empateId: "empate_inexistente",
+  sustitucionId: "sustitucion_inexistente",
   elementoId: "recurso_inexistente",
 };

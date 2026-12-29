@@ -20,6 +20,10 @@ import {
   listarSujetos,
   quitarIntegranteGrupo,
 } from "./padron-evento.js";
+import {
+  listarSustitucionesParticipante,
+  registrarSustitucionParticipante,
+} from "./sustituciones-participante.js";
 
 // Envuelve un manejador asíncrono: responde el resultado o delega el error al middleware común.
 function ruta(manejar) {
@@ -183,6 +187,27 @@ export function crearRutasAdminPadron({ pool, obtenerSesion, autenticar = true }
         datos: request.body,
       }),
     );
+  }));
+
+  // Sustituciones justificadas de participantes por jornada y rubro (P4)
+  router.get("/:edicionId/sustituciones", ruta(async (request, response) => {
+    const nocheId = typeof request.query.nocheId === "string" && request.query.nocheId !== ""
+      ? request.query.nocheId
+      : undefined;
+    response.status(200).json(
+      await listarSustitucionesParticipante(pool, {
+        edicionId: request.params.edicionId,
+        nocheId,
+      }),
+    );
+  }));
+  router.post("/:edicionId/sustituciones", json, ruta(async (request, response) => {
+    const creada = await registrarSustitucionParticipante(pool, {
+      edicionId: request.params.edicionId,
+      actorId: actor(request),
+      datos: request.body,
+    });
+    response.status(201).json(creada);
   }));
 
   router.use(manejarErrores);

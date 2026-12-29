@@ -211,3 +211,47 @@ test("identifica categorías infantiles por esInfantil aunque el nombre no diga 
   expect(actualizarRubro.mock.calls[0][3].modalidadCalculo).toBe("FIJO_INDIVIDUAL");
   expect(actualizarRubro.mock.calls[0][3].sumaAComparsa).toBe(false);
 });
+
+test("en una edición GOYA_2027_V2_3 ofrece aplicar Plantilla Goya 2027 V2.3 y resume 12/11/11", async () => {
+  const edicionV23 = {
+    ...edicion,
+    versionMotor: "GOYA_2027_V2_3",
+    versionPlantilla: "GOYA_2027_V2_3",
+  };
+  const resumenV23 = {
+    categorias: 4,
+    rubrosGenerales: 7,
+    subrubros: 24,
+    individuales: 12,
+    aleatorios: 11,
+    infantiles: 11,
+    premiaciones: 36,
+    adicionales: 0,
+    especialidades: 3,
+  };
+  let rubros = [];
+  const api = {
+    listarRubros: vi.fn(async () => ({ ok: true, cuerpo: { items: rubros } })),
+    listarCategoriasRubro: vi.fn(async () => ({ ok: true, cuerpo: { items: [] } })),
+    aplicarPlantillaGoya: vi.fn(async () => {
+      rubros = [{ id: "r1", nombre: "Coreografía", orden: 1 }];
+      return { ok: true, status: 200, cuerpo: { aplicada: true, resumen: resumenV23 } };
+    }),
+  };
+  render(<PasoReglamento
+    edicion={edicionV23}
+    versionActiva={versionBorrador}
+    especialidades={[]}
+    api={api}
+    soloLectura={false}
+  />);
+
+  const boton = await screen.findByRole("button", { name: "Aplicar plantilla Goya 2027 V2.3" });
+  fireEvent.click(boton);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Aplicar plantilla Goya 2027 V2.3" })).getByRole("button", { name: "Aplicar plantilla" }));
+
+  await waitFor(() => expect(api.aplicarPlantillaGoya).toHaveBeenCalledWith("e1", "v1"));
+  expect(await screen.findByText(/Fijos individuales: 12 · Aleatorios: 11 · Infantiles: 11/)).toBeVisible();
+  expect(screen.getByText(/11 rubros infantiles quedaron como fijos individuales sin aporte/i)).toBeVisible();
+  expect(screen.getByText(/60\/60\/60/)).toBeVisible();
+});

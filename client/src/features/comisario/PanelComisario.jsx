@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { abrirJornada, historial, olvidarAcceso, recuperarAcceso, resumenLocal } from "./jornada-local.js";
 import { AccionesCuentaMenu, MenuLateral } from "../../components/MenuLateral/MenuLateral.jsx";
 import { Cronometro, Marcas } from "./Cronometro.jsx";
-import { Conteo, Incidentes, RegistroRapido } from "./Controles.jsx";
+import { Conteo, ControlDimensiones, Incidentes, RegistroRapido } from "./Controles.jsx";
 import { Documentos } from "./Documentos.jsx";
 import { EstadoVacio, Icono } from "./Icono.jsx";
 import styles from "./Comisario.module.css";
@@ -257,6 +257,14 @@ function VistaComparsa({
               registrar={registrarControl}
             />
           </div>
+
+          <ControlDimensiones
+            pasada={pasada}
+            datos={datosItems}
+            conflicto={conflicto}
+            soloLectura={soloLectura}
+            registrar={(tipo, datos, observadaEn) => registrarControl(tipo, datos, observadaEn, pasada.id)}
+          />
 
           <Marcas datos={datosMarcas} sinConexion={sinRed} />
         </div>

@@ -5,6 +5,13 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 ## Estado del repositorio
 
+- **Goya 2027 · fase 9:** [reglas V2.3 y aclaraciones](docs/voting/goya-2027-v2-3.md),
+  [matriz](docs/tasks/reglamento-2027/spec.md) y [plan](docs/tasks/reglamento-2027/plan-adecuacion-2027.md).
+  No implementado por esta revisión. Tres noches, 180 generales por noche y
+  110 individuales según aclaración, no los 120 impresos. El total de 650 y la
+  selección nocturna de nominados siguen provisionales. D24 y los ensayos V1
+  describen antecedentes: el nuevo objetivo elige el mejor carro por noche.
+
 - [Plantilla Goya](docs/tasks/plantilla-goya/spec.md): en un borrador sin categorías ni rubros, la etapa 2 (**Categorías y rubros**) precarga `GOYA_PROYECTO_2027_V1` (editable: 4 categorías incluida «Categoría infantil» con `esInfantil: true`, 7 generales con 24 subrubros, 13 individuales, 8 aleatorios y 9 infantiles sin aporte a comparsa; 0 rubros «A revisar»). Revisar especialidades, cupos y modalidades antes de publicar.
 
 - P0.3 (`0047`): [D15 para 2027](docs/voting/decision-questions.md) exige noche cerrada para PDF de custodia y apertura expresa por Escribano después del cierre total para notas y resultados. Se audita cada descarga. Pendiente ensayo físico de firma, lacrado y traslado.
@@ -43,7 +50,7 @@ un PR de `developer` hacia `main`.
 ## Pendientes de producto
 
 - **Actas oficiales (P6D):** implementadas en API (`0035`) y cliente: emisión, descarga y verificación en `ResultadosEdicion` del Escribano.
-- **Reglamento definitivo 2027:** confirmar el texto oficial y el calendario (`D1`, `D3`, `D13`). Desde el encabezado rojo de procedimiento sigue en borrador. Ver las [aclaraciones del 14/12/2026](docs/voting/decision-questions.md).
+- **Reglamento 2027:** resolver C1–C6 de la guía V2.3 antes de certificar. No extrapolar el corte de aprobación del borrador anterior.
 - **Parciales:** restricciones y excepciones auditables para cambios administrativos (`D5`) y formatos de importación asistida (`D8`).
 - **Diferido post-v1 / abierto:** flujo digital de impugnaciones (`D17`) y regla de participación parcial con filas variables entre noches (B2 de `plan-p3.md`). Los empates se resuelven manualmente según el contrato de resultados; no hay desempate automático. Votos tardíos y correcciones excepcionales siguen sin procedimiento aprobado.
 - **Diseño físico vs. jerarquía de ítems (`D25`):** `AGENTS.md` prevalece; los diseños históricos no reemplazan los contratos ni las migraciones vigentes.

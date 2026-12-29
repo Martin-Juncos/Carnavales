@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { reglasDeVersion } from "../../shared/version-reglas.js";
 import {
   construirContenidoActaJornada,
   ensamblarLotePdf,
@@ -192,8 +193,8 @@ async function emitirActaParaPlanilla(client, { edicion, noche, planilla, actorI
   return { acta: dto, pdfBuffer };
 }
 
-function exigirCustodia(anio, estado) {
-  if (anio >= 2027 && estado !== "CLOSED") {
+function exigirCustodia(versionMotor, estado) {
+  if (reglasDeVersion(versionMotor).custodiaPdfSoloCerrada && estado !== "CLOSED") {
     throw new ErrorActaJornada("noche_no_habilitada", "Los PDF de custodia requieren una jornada cerrada.", 409);
   }
 }
@@ -205,7 +206,7 @@ async function bloquearNocheYEdicion(client, edicionId, nocheId) {
     [nocheId, edicionId],
   );
   const { rows: [edicion] } = await client.query(
-    "SELECT id, nombre, anio, estado, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
+    "SELECT id, nombre, anio, version_motor, estado, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
     [edicionId],
   );
 
@@ -218,7 +219,7 @@ async function bloquearNocheYEdicion(client, edicionId, nocheId) {
   if (!noche || noche.tipo !== "COMPETENCIA") {
     throw new ErrorActaJornada("noche_inexistente", "La noche competitiva no existe en la edición.", 404);
   }
-  exigirCustodia(edicion.anio, noche.estado);
+  exigirCustodia(edicion.version_motor, noche.estado);
   if (noche.estado !== "OPEN" && noche.estado !== "CLOSED") {
     throw new ErrorActaJornada(
       "noche_no_habilitada",
@@ -315,7 +316,7 @@ export async function listarActasJornada(pool, { edicionId, nocheId }) {
   const nocheNorm = uuidRequerido(nocheId, "noche_inexistente", "La noche competitiva no existe en la edición.", 404);
 
   const { rows: [noche] } = await pool.query(
-    `SELECT n.id, n.estado, e.anio
+    `SELECT n.id, n.estado, e.version_motor
        FROM noche n
        JOIN edicion e ON e.id = n.edicion_id
       WHERE n.id = $1 AND n.edicion_id = $2 AND n.tipo = 'COMPETENCIA'
@@ -326,7 +327,7 @@ export async function listarActasJornada(pool, { edicionId, nocheId }) {
     throw new ErrorActaJornada("noche_inexistente", "La noche competitiva no existe en la edición.", 404);
   }
 
-  exigirCustodia(noche.anio, noche.estado);
+  exigirCustodia(noche.version_motor, noche.estado);
   const { rows } = await pool.query(
     `${seleccionActaJornada}
       WHERE a.edicion_id = $1 AND a.noche_id = $2
@@ -342,8 +343,8 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
   const actaNorm = uuidRequerido(actaId, "acta_inexistente", "El acta solicitada no existe.", 404);
 
   const { rows: [fila] } = await pool.query(
-    `SELECT a.id, a.numero, a.hash_sha256, a.content_type, e.anio, n.estado,
-            CASE WHEN e.anio < 2027 OR n.estado = 'CLOSED' THEN a.contenido END AS contenido
+    `SELECT a.id, a.numero, a.hash_sha256, a.content_type, e.version_motor, n.estado,
+            CASE WHEN e.version_motor = 'GOYA_2026_V1' OR n.estado = 'CLOSED' THEN a.contenido END AS contenido
        FROM acta_planilla_jornada a
        JOIN noche n ON n.id = a.noche_id AND n.edicion_id = a.edicion_id
        JOIN edicion e ON e.id = a.edicion_id
@@ -354,7 +355,7 @@ async function leerArchivoActaJornada(pool, { edicionId, nocheId, actaId }) {
   if (!fila) {
     throw new ErrorActaJornada("acta_inexistente", "El acta solicitada no existe.", 404);
   }
-  exigirCustodia(fila.anio, fila.estado);
+  exigirCustodia(fila.version_motor, fila.estado);
   return fila;
 }
 

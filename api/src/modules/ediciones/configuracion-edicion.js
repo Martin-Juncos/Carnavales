@@ -6,6 +6,7 @@ import {
   normalizarNombre,
   normalizarOrden,
 } from "../../shared/configuracion.js";
+import { reglasDeVersion } from "../../shared/version-reglas.js";
 
 export { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden };
 // Configuración administrativa de una edición: noches y especialidades.
@@ -121,6 +122,42 @@ export async function listarNoches(pool, edicionId) {
   return { items: rows.map(filaANoche) };
 }
 
+async function leerReglasEdicion(client, edicionId) {
+  const { rows: [edicion] } = await client.query(
+    "SELECT estado, version_motor FROM edicion WHERE id = $1 FOR KEY SHARE",
+    [edicionId],
+  );
+  return edicion;
+}
+
+async function validarReglasCalendarioV23(client, { edicionId, tipo, excluirNocheId = null }) {
+  const edicion = await leerReglasEdicion(client, edicionId);
+  if (!edicion || !reglasDeVersion(edicion.version_motor).requiereTresJornadasCompetitivas) {
+    return;
+  }
+  if (tipo === "PREMIACION") {
+    throw new ErrorConfiguracion(
+      "premiacion_no_admitida",
+      "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
+    );
+  }
+  if (tipo === "COMPETENCIA") {
+    const { rows: [{ total }] } = await client.query(
+      `SELECT count(*)::int AS total
+         FROM noche
+        WHERE edicion_id = $1 AND tipo = 'COMPETENCIA'
+          AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+      [edicionId, excluirNocheId],
+    );
+    if (total >= 3) {
+      throw new ErrorConfiguracion(
+        "limite_noches_competitivas",
+        "La versión Goya 2027 V2.3 admite como máximo 3 jornadas competitivas.",
+      );
+    }
+  }
+}
+
 // Crea una noche en DRAFT. Se admite tanto en CONFIGURING como en OPEN.
 export async function crearNoche(pool, { edicionId, actorId, datos }) {
   const nombre = normalizarNombre(datos?.nombre);
@@ -133,6 +170,7 @@ export async function crearNoche(pool, { edicionId, actorId, datos }) {
   try {
     await client.query("BEGIN");
     await exigirEdicion(client, edicionId, { proteger: true });
+    await validarReglasCalendarioV23(client, { edicionId, tipo });
     const { rows: [noche] } = await client.query(
       `INSERT INTO noche (edicion_id, orden, nombre, fecha, tipo, cuenta_para_puntaje)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -178,7 +216,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      `SELECT id, estado FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
+      `SELECT id, estado, tipo FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
       [nocheId, edicionId],
     );
     if (rows.length === 0) {
@@ -186,6 +224,9 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
     }
     if (rows[0].estado !== "DRAFT") {
       throw new ErrorConfiguracion("noche_no_editable", "Solo se modifica una noche en DRAFT.");
+    }
+    if (cambios.tipo && cambios.tipo !== rows[0].tipo) {
+      await validarReglasCalendarioV23(client, { edicionId, tipo: cambios.tipo, excluirNocheId: nocheId });
     }
 
     const columnas = Object.keys(cambios);
@@ -226,7 +267,7 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      `SELECT id, estado FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
+      `SELECT id, estado, tipo FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
       [nocheId, edicionId],
     );
     if (rows.length === 0) {
@@ -234,6 +275,14 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
     }
     if (rows[0].estado !== "DRAFT") {
       throw new ErrorConfiguracion("noche_no_editable", "Solo se borra una noche en DRAFT.");
+    }
+    const edicion = await leerReglasEdicion(client, edicionId);
+    if (edicion && reglasDeVersion(edicion.version_motor).requiereTresJornadasCompetitivas
+        && rows[0].tipo === "COMPETENCIA" && edicion.estado === "OPEN") {
+      throw new ErrorConfiguracion(
+        "calendario_incompleto_2027",
+        "La edición Goya 2027 V2.3 abierta requiere conservar sus 3 jornadas competitivas.",
+      );
     }
     const { rows: dependencias } = await client.query(
       `SELECT 1 FROM asignacion_jurado WHERE noche_id = $1

@@ -9,8 +9,11 @@ import {
   normalizarNombre,
 } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
+import { normalizarCantidadIntegrantes, rechazarDatosPersonalesNoPermitidos } from "../padron/padron-evento.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RUBROS_GRUPO_MINIMO_5 = new Set(["comision_de_frente", "evolucion_de_grupos", "mejor_grupo"]);
 
 function traducirErrorPlanilla(error) {
   const mensaje = error.message ?? "";
@@ -29,6 +32,19 @@ function traducirErrorPlanilla(error) {
     }
     if (mensaje.includes("NOMINADOS_EXCEDIDOS")) {
       return new ErrorConfiguracion("nominados_excedidos", "El rubro ya alcanzó su máximo de nominados.");
+    }
+    if (mensaje.includes("NOMINACIONES_PERSONA_EXCEDIDAS")) {
+      return new ErrorConfiguracion(
+        "nominaciones_persona_excedidas",
+        "La persona ya alcanzó el máximo de 3 nominaciones en rubros distintos para esta versión.",
+      );
+    }
+    if (mensaje.includes("CANTIDAD_INTEGRANTES_INVALIDA")
+      || error.constraint === "sujeto_evaluable_cantidad_integrantes_chk") {
+      return new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "La cantidad de integrantes no es válida para el tipo de sujeto o el rubro seleccionado.",
+      );
     }
   }
   if (error.code === "23505") {
@@ -168,7 +184,9 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN rubro_especialidad re ON re.rubro_version_id = rv.id
          JOIN sujeto_evaluable s ON s.edicion_id = rv.edicion_id AND s.tipo_sujeto = rv.tipo_sujeto AND s.activo
          JOIN comparsa c ON c.id = s.comparsa_id AND c.activa
+         JOIN edicion ed ON ed.id = rv.edicion_id
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
+          AND (ed.version_motor IS DISTINCT FROM $3 OR rv.codigo IS DISTINCT FROM 'coreografia_comision_de_frente')
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
@@ -176,7 +194,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
              WHERE o.rubro_version_id = rv.id AND o.sujeto_id = s.id AND o.especialidad_id = re.especialidad_id
           )
        ON CONFLICT (rubro_version_id, sujeto_id, especialidad_id) DO NOTHING`,
-      [versionId, edicionId],
+      [versionId, edicionId, VERSION_MOTOR_2027_V2_3],
     );
     await registrarAuditoria(client, {
       actorId,
@@ -289,11 +307,13 @@ function normalizarCandidatura(datos) {
   if (!sujeto || !tipos.has(sujeto.tipoSujeto)) {
     throw new ErrorConfiguracion("candidatura_invalida", "Indicá un tipo de participante válido.");
   }
+  rechazarDatosPersonalesNoPermitidos(sujeto);
   const representacion = sujeto.representacion == null ? null
     : typeof sujeto.representacion === "string" ? sujeto.representacion.trim() || null : undefined;
   if (representacion === undefined || (representacion && representacion.length > 1000)) {
     throw new ErrorConfiguracion("candidatura_invalida", "La representación debe ser texto de hasta 1000 caracteres.");
   }
+  const cantidadIntegrantes = normalizarCantidadIntegrantes(sujeto.tipoSujeto, sujeto.cantidadIntegrantes);
   let persona = null;
   let nombre = null;
   if (sujeto.tipoSujeto === "PERSONA") {
@@ -322,7 +342,15 @@ function normalizarCandidatura(datos) {
       throw new ErrorConfiguracion("candidatura_invalida", "Revisá los nombres de los integrantes: deben estar completos y sin repetidos.");
     }
   }
-  return { sujetoTipo: sujeto.tipoSujeto, persona, nombre, representacion, integrantes, rubroIds };
+  return {
+    sujetoTipo: sujeto.tipoSujeto,
+    persona,
+    nombre,
+    representacion,
+    cantidadIntegrantes,
+    integrantes,
+    rubroIds,
+  };
 }
 
 // Reutiliza un participante existente de la misma comparsa (p. ej. cargado antes como integrante de grupo)
@@ -369,6 +397,11 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
   const candidatura = normalizarCandidatura(datos);
   return transaccion(pool, async client => {
     await exigirEdicion(client, edicionId, { proteger: true });
+    const { rows: [edicion] } = await client.query(
+      "SELECT version_motor FROM edicion WHERE id = $1",
+      [edicionId],
+    );
+    const v23 = edicion?.version_motor === VERSION_MOTOR_2027_V2_3;
     await client.query(
       "SELECT id FROM version_reglamento WHERE id=$1 AND edicion_id=$2 FOR UPDATE",
       [versionId, edicionId],
@@ -411,7 +444,7 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
     }
     if (candidatura.rubroIds.length) {
       const { rows } = await client.query(
-        `SELECT rv.id, rv.tipo_sujeto, rv.tipo_rubro,
+        `SELECT rv.id, rv.codigo, rv.tipo_sujeto, rv.tipo_rubro,
                 array_remove(array_agg(DISTINCT re.especialidad_id), NULL) AS especialidad_ids,
                 EXISTS (SELECT 1 FROM rubro_version h WHERE h.padre_id=rv.id) AS tiene_hijos
            FROM rubro_version rv
@@ -468,12 +501,28 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
       if (!rowCount) throw new ErrorConfiguracion("participante_inexistente", "La persona seleccionada no está activa en el padrón.");
     }
 
+    let cantidadIntegrantesFinal = candidatura.cantidadIntegrantes ?? null;
+    if (v23 && !sujetoExistente) {
+      if (candidatura.sujetoTipo === "PAREJA") {
+        cantidadIntegrantesFinal = normalizarCantidadIntegrantes("PAREJA", candidatura.cantidadIntegrantes, { obligatorio: true });
+      } else if (candidatura.sujetoTipo === "GRUPO") {
+        cantidadIntegrantesFinal = normalizarCantidadIntegrantes("GRUPO", candidatura.cantidadIntegrantes, { obligatorio: true });
+        if (rubros.some((r) => RUBROS_GRUPO_MINIMO_5.has(r.codigo)) && cantidadIntegrantesFinal < 5) {
+          throw new ErrorConfiguracion(
+            "cantidad_integrantes_invalida",
+            "Comisión de Frente y los grupos de pasistas requieren al menos 5 integrantes.",
+          );
+        }
+      }
+    }
+
     const sujeto = sujetoExistente ?? (await client.query(
       `INSERT INTO sujeto_evaluable
-        (edicion_id,comparsa_id,tipo_sujeto,participante_id,nombre,representacion)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       RETURNING id,tipo_sujeto,participante_id,nombre,representacion`,
-      [edicionId, comparsaId, candidatura.sujetoTipo, participanteId, candidatura.nombre, candidatura.representacion],
+        (edicion_id,comparsa_id,tipo_sujeto,participante_id,nombre,representacion,cantidad_integrantes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING id,tipo_sujeto,participante_id,nombre,representacion,cantidad_integrantes`,
+      [edicionId, comparsaId, candidatura.sujetoTipo, participanteId, candidatura.nombre,
+        candidatura.representacion, cantidadIntegrantesFinal],
     )).rows[0];
     let participanteNombre = null;
     if (participanteId) {
@@ -539,6 +588,7 @@ export async function registrarCandidatura(pool, { edicionId, versionId, compars
         id: sujeto.id, tipoSujeto: sujeto.tipo_sujeto,
         participanteId: sujeto.participante_id, participanteNombre, nombre: sujeto.nombre,
         representacion: sujeto.representacion,
+        cantidadIntegrantes: sujeto.cantidad_integrantes ?? null,
       },
       nominaciones: rubros.map(r => r.id),
       filasCreadas,

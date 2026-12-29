@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
 import { Button } from "../../../components/Button/Button.jsx";
+import { esGoyaV23 } from "../../../shared/version-reglas.js";
 import {
   aceptaNominacion, claveParticipacion, cupoNominados, filasPorComparsaRubro, jerarquiaRubros, nombreSujeto,
-  participacionDesdePlanilla, sujetosDelTipo,
+  nominacionesPersona, participacionDesdePlanilla, sujetosDelTipo,
 } from "./participacion.js";
 import styles from "./PasoParticipacion.module.css";
+import { Sustituciones } from "./Sustituciones.jsx";
+
+const RUBROS_GRUPO_MINIMO_5 = new Set(["comision_de_frente", "evolucion_de_grupos", "mejor_grupo"]);
+const MAX_NOMINACIONES_PERSONA_V23 = 3;
 
 function resultado(res) {
   if (!res.ok) {
     const mensajes = {
       nominados_comparsa_excedidos: "La comparsa alcanzó el máximo de nominados del rubro.",
       nominados_excedidos: "El rubro alcanzó su máximo de nominados.",
+      nominaciones_persona_excedidas: "La persona alcanzó el máximo de 3 nominaciones en rubros distintos.",
+      cantidad_integrantes_invalida: "La cantidad de integrantes no es válida para este tipo de sujeto o competencia.",
+      datos_personales_no_permitidos: "El padrón solo registra participantes evaluados, sin DNI ni fecha de nacimiento.",
+      rubro_premio_derivado: "Primera y Segunda Princesa son puestos derivados de Reina del Carnaval y no llevan filas propias.",
       fila_existente: "Ese sujeto ya está nominado en esta especialidad.",
     };
     throw new Error(mensajes[res.cuerpo?.error] ?? res.cuerpo?.mensaje ?? "No se pudo completar la operación.");
@@ -121,6 +130,10 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
         const mensaje = {
           nominados_comparsa_excedidos: "La comparsa alcanzó el cupo de esa competencia.",
           nominados_excedidos: "La competencia alcanzó el cupo total.",
+          nominaciones_persona_excedidas: "La persona alcanzó el máximo de 3 nominaciones en rubros distintos.",
+          cantidad_integrantes_invalida: "La cantidad de integrantes no es válida para este tipo de sujeto o competencia.",
+          datos_personales_no_permitidos: "El padrón solo registra participantes evaluados, sin DNI ni fecha de nacimiento.",
+          rubro_premio_derivado: "Primera y Segunda Princesa son puestos derivados de Reina del Carnaval y no llevan filas propias.",
           rubro_sin_especialidad: "Asigná una especialidad a la competencia en el paso de rubros.",
         }[res.cuerpo?.error] ?? res.cuerpo?.mensaje ?? "No se pudo guardar la fila.";
         throw new Error(mensaje);
@@ -158,6 +171,7 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
           {!raices.length && <p>Cargá primero las categorías y los rubros.</p>}
           {raices.length > 0 && (
             <CargadorCandidaturas
+              edicion={edicion}
               categorias={categorias}
               alCerrar={alCerrar}
               guardando={guardando}
@@ -219,6 +233,9 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
             })}
           </div>
           </details>
+          {esGoyaV23(edicion) && <Sustituciones key={`${id}:${version}:${comparsa.id}`}
+            api={api} edicionId={id} comparsa={comparsa} soloLectura={soloLectura}
+            sujetos={sujetos} filas={filas} rubros={rubros} />}
           {sujetos.length > 0 && children}
         </div>
       )}
@@ -237,9 +254,10 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
 const TIPOS_UNICOS = new Set(["BATERIA", "BANDA_MUSICAL", "TEMA_INEDITO", "CARROZA_REINA"]);
 
 function CargadorCandidaturas({
-  rubros, sujetos, participantes, filas, comparsaId, comparsaNombre, editable,
+  edicion, rubros, sujetos, participantes, filas, comparsaId, comparsaNombre, editable,
   ocupado, nombresEspecialidades, alGuardar, categorias, alCerrar, alLimpiar, guardando,
 }) {
+  const v23 = esGoyaV23(edicion);
   const padres = new Set(rubros.map(r => r.padreId).filter(Boolean));
   const hojas = rubros.filter(r => !padres.has(r.id));
   const tipos = [...new Set(hojas.map(r => r.tipoSujeto).filter(t => t && t !== "COMPARSA"))];
@@ -254,6 +272,7 @@ function CargadorCandidaturas({
   const [personaParaTraje, setPersonaParaTraje] = useState("");
   const [nombreTexto, setNombreTexto] = useState("");
   const [representacionTexto, setRepresentacionTexto] = useState("");
+  const [cantidadGrupo, setCantidadGrupo] = useState("5");
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState("Todos");
@@ -275,6 +294,11 @@ function CargadorCandidaturas({
   const automaticos = hojasDeTipo.filter(r => !aceptaNominacion(r));
   const participantesUsados = new Set(sujetos.filter(s => s.participanteId).map(s => s.participanteId));
   const participantesLibres = participantes.filter(p => p.activo !== false && !participantesUsados.has(p.id));
+  const rubrosActualesPersona = v23 && tipo === "PERSONA" && modo === "existente" && sujetoExistente
+    ? nominacionesPersona({ filas, sujetoId: sujetoExistente })
+    : 0;
+  const totalNominacionesPersona = rubrosActualesPersona + seleccion.length;
+  const topePersonaAlcanzado = v23 && tipo === "PERSONA" && totalNominacionesPersona >= MAX_NOMINACIONES_PERSONA_V23;
   const filasPorSujeto = new Map();
   for (const fila of filas.filter(f => f.comparsaId === comparsaId)) {
     if (!filasPorSujeto.has(fila.sujetoId)) filasPorSujeto.set(fila.sujetoId, []);
@@ -297,11 +321,22 @@ function CargadorCandidaturas({
     if (tipo === "PERSONA" && modo === "nuevo" && !participanteExistente
         && !String(datos.get("nombreCompleto") ?? "").trim()) return setError("Escribí el nombre de la persona.");
     if (tipo !== "PERSONA" && modo === "nuevo" && !String(datos.get("nombre") ?? "").trim()) {
-      return setError(tipo === "PAREJA" ? "Escribí los nombres de ambos integrantes." : "Escribí el nombre del sujeto.");
+      return setError(tipo === "PAREJA" && !v23 ? "Escribí los nombres de ambos integrantes." : "Escribí el nombre del sujeto.");
     }
 
-    if (tipo === "PAREJA" && modo === "nuevo" && !datos.get("segundo")?.trim()) {
+    if (tipo === "PAREJA" && modo === "nuevo" && !v23 && !datos.get("segundo")?.trim()) {
       return setError("Escribí el nombre del segundo integrante.");
+    }
+    let cantidadGrupoNum = null;
+    if (v23 && tipo === "GRUPO" && modo === "nuevo") {
+      cantidadGrupoNum = Number(cantidadGrupo);
+      if (!Number.isInteger(cantidadGrupoNum) || cantidadGrupoNum < 2 || cantidadGrupoNum > 500) {
+        return setError("Indicá una cantidad entera de integrantes entre 2 y 500.");
+      }
+      const requiereMinimo5 = rubroIds.some((id) => RUBROS_GRUPO_MINIMO_5.has(porId.get(id)?.codigo));
+      if (requiereMinimo5 && cantidadGrupoNum < 5) {
+        return setError("Comisión de Frente y los grupos de pasistas requieren al menos 5 integrantes.");
+      }
     }
     const sujeto = modo === "existente"
       ? { sujetoId: sujetoExistente }
@@ -311,9 +346,13 @@ function CargadorCandidaturas({
           : { tipoSujeto: tipo, nombreCompleto: String(datos.get("nombreCompleto")).trim(), esMenor: datos.has("esMenor") }
         : {
           tipoSujeto: tipo,
-          nombre: tipo === "PAREJA" ? `${datos.get("nombre").trim()} y ${datos.get("segundo").trim()}` : datos.get("nombre").trim(),
+          nombre: tipo === "PAREJA" && !v23
+            ? `${datos.get("nombre").trim()} y ${datos.get("segundo").trim()}`
+            : datos.get("nombre").trim(),
           representacion: String(datos.get("representacion") ?? "").trim() || null,
-          ...(tipo === "GRUPO" ? {
+          ...(v23 && tipo === "PAREJA" ? { cantidadIntegrantes: 2 } : {}),
+          ...(v23 && tipo === "GRUPO" ? { cantidadIntegrantes: cantidadGrupoNum } : {}),
+          ...(!v23 && tipo === "GRUPO" ? {
             integrantes: String(datos.get("integrantes") ?? "").split(/\r?\n/).map(n => n.trim()).filter(Boolean),
           } : {}),
         };
@@ -340,6 +379,7 @@ function CargadorCandidaturas({
     setPersonaParaTraje("");
     setNombreTexto("");
     setRepresentacionTexto("");
+    setCantidadGrupo("5");
     setError("");
     setSeleccion([]);
     setBusqueda("");
@@ -349,6 +389,13 @@ function CargadorCandidaturas({
   return (
     <section className={styles.carga} aria-label={`Carga de participantes de ${comparsaNombre}`}>
       {!tipos.length && <p>Los rubros de comparsa se generan en Planilla y apertura. Configurá los demás tipos en Categorías y rubros.</p>}
+      {v23 && (
+        <p className={styles.avisoUnico}>
+          Solo se registran participantes evaluados (sin DNI ni fecha de nacimiento).
+          La lista de buena fe, las edades (infantiles 4–11, Reina mayor de 18) y las incompatibilidades de Mejor Pareja se verifican externamente.
+          Primera y Segunda Princesa son puestos derivados de Reina del Carnaval y no llevan filas propias.
+        </p>
+      )}
       {editable && tipo && <form key={`${tipo}:${modo}`} className={styles.formularioCandidatura} onSubmit={enviar} aria-busy={ocupado}>
         <h4><span>1</span>Datos básicos</h4>
         <div className={styles.formCabecera}>
@@ -409,7 +456,7 @@ function CargadorCandidaturas({
                 </select>
               </label>
             )}
-            <label>{tipo === "PAREJA" ? "Primer integrante" : "Nombre"}
+            <label>{tipo === "PAREJA" ? (v23 ? "Nombre de la pareja" : "Primer integrante") : tipo === "GRUPO" && v23 ? "Nombre del grupo" : "Nombre"}
               <input
                 name="nombre"
                 autoComplete="off"
@@ -418,8 +465,26 @@ function CargadorCandidaturas({
                 disabled={ocupado}
               />
             </label>
-            {tipo === "PAREJA" && <label>Segundo integrante<input name="segundo" disabled={ocupado} /></label>}
-            {tipo === "GRUPO" && (
+            {tipo === "PAREJA" && !v23 && <label>Segundo integrante<input name="segundo" disabled={ocupado} /></label>}
+            {tipo === "PAREJA" && v23 && (
+              <label>Cantidad de integrantes
+                <input type="number" name="cantidadIntegrantes" value={2} readOnly disabled={ocupado} />
+              </label>
+            )}
+            {tipo === "GRUPO" && v23 && (
+              <label>Cantidad de integrantes
+                <input
+                  type="number"
+                  name="cantidadIntegrantes"
+                  min={2}
+                  max={500}
+                  value={cantidadGrupo}
+                  onChange={e => setCantidadGrupo(e.target.value)}
+                  disabled={ocupado}
+                />
+              </label>
+            )}
+            {tipo === "GRUPO" && !v23 && (
               <label className={styles.campoAncho}>Integrantes (opcional, uno por línea)
                 <textarea name="integrantes" rows={3} placeholder="Podés cargarlos ahora o sumarlos después desde «Corregir nombres…»." disabled={ocupado} />
               </label>
@@ -446,8 +511,16 @@ function CargadorCandidaturas({
         )}
         {nominables.length > 0 && <>
           <h4><span>2</span>Competencias nominativas
-            <b aria-live="polite">{seleccion.length} {seleccion.length === 1 ? "seleccionada" : "seleccionadas"}</b>
-            <small>Las especialidades se asignan automáticamente desde los rubros.</small>
+            <b aria-live="polite">
+              {v23 && tipo === "PERSONA"
+                ? `${totalNominacionesPersona}/${MAX_NOMINACIONES_PERSONA_V23} nominaciones`
+                : `${seleccion.length} ${seleccion.length === 1 ? "seleccionada" : "seleccionadas"}`}
+            </b>
+            <small>
+              {v23 && tipo === "PERSONA"
+                ? "Máximo 3 rubros distintos por persona y 4 nominados personales por rubro y comparsa."
+                : "Las especialidades se asignan automáticamente desde los rubros."}
+            </small>
           </h4>
           <div className={styles.filtros}>
             <label>
@@ -470,16 +543,18 @@ function CargadorCandidaturas({
               ? filas.find(f => f.comparsaId === comparsaId && !f.excluida && f.rubroId === r.id
                 && (modo !== "existente" || f.sujetoId !== sujetoExistente))
               : null;
+            const marcada = seleccion.includes(r.id);
+            const bloqueadaPorTopePersona = topePersonaAlcanzado && !marcada;
             return <label key={r.id}>
-              <input type="checkbox" name={`rubro_${r.id}`} checked={seleccion.includes(r.id)}
+              <input type="checkbox" name={`rubro_${r.id}`} checked={marcada}
                 onChange={e => setSeleccion(e.target.checked ? [...seleccion, r.id] : seleccion.filter(id => id !== r.id))}
-                disabled={ocupado || yaAsignado || completo || otra || Boolean(titularFijo) || !r.especialidadIds?.length} />
+                disabled={ocupado || yaAsignado || completo || otra || Boolean(titularFijo) || bloqueadaPorTopePersona || !r.especialidadIds?.length} />
               <span>{r.padreId ? `${porId.get(r.padreId)?.nombre} › ` : ""}{r.nombre}
               <small>{r.nominadosMaximosPorComparsa ? `Cupo ${r.nominadosMaximosPorComparsa} · ` : ""}
               {r.especialidadIds?.length
                 ? r.especialidadIds.map(id => nombresEspecialidades.get(id) ?? "Especialidad").join(", ")
                 : "Falta asignar especialidad"}
-              {yaAsignado ? " · ya registrado" : otra ? ` · solo para ${candidata.sujetoNombre}` : titularFijo ? ` · cubierto por ${titularFijo.sujetoNombre}` : completo ? " · cupo completo" : ""}
+              {yaAsignado ? " · ya registrado" : otra ? ` · solo para ${candidata.sujetoNombre}` : titularFijo ? ` · cubierto por ${titularFijo.sujetoNombre}` : completo ? " · cupo completo" : bloqueadaPorTopePersona ? " · tope de 3 nominaciones por persona" : ""}
               </small></span></label>;
           })}
           </div>
@@ -510,7 +585,7 @@ function CargadorCandidaturas({
               && !filasPorSujeto.get(s.id)?.some(f => f.rubroId === r.id)).map(r => `${r.nombre} (pendiente de generación)`);
             return <li key={s.id}>
               <strong>{nombreSujeto(s)}</strong>
-              <span>{etiquetaTipo(s.tipoSujeto)}</span>
+              <span>{etiquetaTipo(s.tipoSujeto)}{s.cantidadIntegrantes ? ` · ${s.cantidadIntegrantes} integrantes` : ""}</span>
               <span>{s.representacion || "Sin representación cargada"}</span>
               <span>{[...new Set([...nominaciones, ...fijos])].join(", ") || "Sin competencia asociada todavía"}</span>
             </li>;

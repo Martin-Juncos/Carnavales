@@ -4,12 +4,19 @@
 
 import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
-import { CATEGORIA_REVISION, CODIGO_ADVERTENCIA_REVISION, FUENTE_GOYA, FUENTE_GOYA_ANTERIOR } from "./plantilla-goya.js";
+import { reglasDeVersion, VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
+import {
+  CATEGORIA_REVISION,
+  CODIGO_ADVERTENCIA_REVISION,
+  FUENTE_GOYA,
+  FUENTE_GOYA_ANTERIOR,
+  FUENTE_GOYA_V2_3,
+} from "./plantilla-goya.js";
 import { analizarEstructuraCalculo } from "../resultados/precondiciones-calculo.js";
 
 async function exigirVersion(pool, edicionId, versionId) {
   const { rows: [version] } = await pool.query(
-    `SELECT v.id, v.estado, v.fuente, e.anio
+    `SELECT v.id, v.estado, v.fuente, e.anio, e.version_motor AS "versionMotor", e.version_plantilla AS "versionPlantilla"
        FROM version_reglamento v
        JOIN edicion e ON e.id = v.edicion_id
       WHERE v.id = $1 AND v.edicion_id = $2`,
@@ -50,7 +57,32 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     }
   }
 
-  if (version.anio >= 2027) {
+  const reglas = reglasDeVersion(version.versionMotor);
+  if (reglas.requiereTresJornadasCompetitivas) {
+    const { rows: [calendario] } = await pool.query(
+      `SELECT count(*) FILTER (WHERE tipo = 'COMPETENCIA')::int AS competencia,
+              count(*) FILTER (WHERE tipo = 'PREMIACION')::int AS premiacion
+         FROM noche
+        WHERE edicion_id = $1`,
+      [edicionId],
+    );
+    if (calendario.premiacion > 0) {
+      bloqueantes.push({
+        codigo: "premiacion_no_admitida",
+        mensaje: "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
+        enlace: `/ediciones/${edicionId}/noches`,
+      });
+    }
+    if (calendario.competencia !== 3) {
+      bloqueantes.push({
+        codigo: "calendario_incompleto_2027",
+        mensaje: `La versión Goya 2027 V2.3 requiere exactamente 3 jornadas competitivas (actualmente ${calendario.competencia}).`,
+        enlace: `/ediciones/${edicionId}/noches`,
+      });
+    }
+  }
+
+  if (reglas.requiereModalidad) {
     const { rows: rubros } = await pool.query(
       `SELECT rv.id, rv.nombre, rv.padre_id AS "padreId", rv.tipo_sujeto AS "tipoSujeto",
               rv.modalidad_calculo AS "modalidadCalculo", rv.suma_a_comparsa AS "sumaAComparsa",
@@ -132,7 +164,8 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
   // No se publica un nominativo con combinaciones activas que todavía no tengan fila.
   const { rows: filasFaltantes } = await pool.query(
     `SELECT rv.id AS rubro_id, rv.nombre AS rubro_nombre, s.id AS sujeto_id,
-            s.nombre AS sujeto_nombre, c.nombre AS comparsa_nombre, re.especialidad_id
+            s.nombre AS sujeto_nombre, c.nombre AS comparsa_nombre, re.especialidad_id,
+            ($3 AND rv.codigo = 'coreografia_comision_de_frente') AS comision_unica
        FROM rubro_version rv
        JOIN rubro_especialidad re ON re.rubro_version_id = rv.id
        JOIN sujeto_evaluable s
@@ -144,15 +177,25 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
-        AND o.id IS NULL
+        AND CASE WHEN $3 AND rv.codigo = 'coreografia_comision_de_frente' THEN
+          (o.id IS NOT NULL AND NOT o.excluida) OR NOT EXISTS (
+            SELECT 1 FROM rubro_version premio
+            JOIN fila_planilla f ON f.rubro_version_id = premio.id AND NOT f.excluida
+            JOIN sujeto_evaluable grupo ON grupo.id = f.sujeto_id AND grupo.activo
+            WHERE premio.version_id = rv.version_id AND premio.codigo = 'comision_de_frente'
+              AND grupo.comparsa_id = c.id AND f.especialidad_id = re.especialidad_id
+          )
+        ELSE o.id IS NULL END
       ORDER BY rv.orden, c.nombre, s.nombre`,
-    [versionId, edicionId],
+    [versionId, edicionId, version.versionMotor === VERSION_MOTOR_2027_V2_3],
   );
   for (const fila of filasFaltantes) {
     bloqueantes.push({
       codigo: "fila_nominativa_faltante",
       elementoId: fila.rubro_id,
-      mensaje: `Falta generar «${fila.rubro_nombre}» para ${fila.sujeto_nombre ?? "sujeto"} de ${fila.comparsa_nombre}.`,
+      mensaje: fila.comision_unica
+        ? `Revisa Comisión de Frente de ${fila.comparsa_nombre}: debe evaluarse mediante la candidatura del grupo, sin fila adicional de comparsa.`
+        : `Falta generar «${fila.rubro_nombre}» para ${fila.sujeto_nombre ?? "sujeto"} de ${fila.comparsa_nombre}.`,
       enlace: `/ediciones/${edicionId}/versiones/${versionId}/planilla`,
     });
   }
@@ -248,7 +291,7 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
 
   // Advertencia no bloqueante: la plantilla Goya deja rubros pendientes de decisión del
   // administrador, que puede editarlos antes de publicar. No se autoriza ninguna adjudicación.
-  if ([FUENTE_GOYA, FUENTE_GOYA_ANTERIOR].includes(version.fuente)) {
+  if ([FUENTE_GOYA_V2_3, FUENTE_GOYA, FUENTE_GOYA_ANTERIOR].includes(version.fuente)) {
     const { rows: [pendientes] } = await pool.query(
       `SELECT count(*) FILTER (WHERE c.nombre = $2)::int AS revision,
               count(*) FILTER (WHERE rv.tipo_rubro='ALEATORIO' AND NOT EXISTS (
@@ -260,8 +303,10 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
     const enlace = `/ediciones/${edicionId}/versiones/${versionId}/rubros`;
     advertencias.push({
       codigo: "plantilla_goya_configuracion",
-      mensaje: version.fuente === FUENTE_GOYA
-        ? "Verificá especialidades y cupos. Comisión de Frente figura como fijo individual y dentro de Coreografía. Revisá ambas evaluaciones antes de publicar."
+      mensaje: version.fuente === FUENTE_GOYA_V2_3
+        ? "Plantilla Goya 2027 V2.3 aplicada (60/60/60 en generales, Coreografía 20/10/0 y 11 infantiles sin aporte). Verificá especialidades y cupos antes de publicar."
+        : version.fuente === FUENTE_GOYA
+          ? "Verificá especialidades y cupos. Comisión de Frente figura como fijo individual y dentro de Coreografía. Revisá ambas evaluaciones antes de publicar."
         : "Verificá especialidades, modalidades y cupos de la plantilla. Son provisionales; revisá especialmente Mejor grupo.",
       enlace,
     });

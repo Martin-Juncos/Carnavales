@@ -86,13 +86,24 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar("/api/invitaciones/consultar", { cuerpo: { token }, cache: "no-store" }),
     // Listado administrativo de ediciones (GET), de la más reciente a la más antigua.
     listarEdiciones: () => llamar("/api/admin/ediciones", { metodo: "GET" }),
-    // Crea una edición vacía con nombre (año opcional).
-    crearEdicion: (nombre, anio) => llamar("/api/admin/ediciones", {
-      cuerpo: {
-        nombre,
-        ...(anio !== undefined && anio !== null && anio !== "" ? { anio } : {}),
-      },
-    }),
+    // Crea una edición vacía con nombre (año u opciones de versión opcionales).
+    crearEdicion: (nombre, anioOOpciones) => {
+      const opciones = anioOOpciones && typeof anioOOpciones === "object"
+        ? anioOOpciones
+        : { anio: anioOOpciones };
+      return llamar("/api/admin/ediciones", {
+        cuerpo: {
+          nombre,
+          ...(opciones.anio !== undefined && opciones.anio !== null && opciones.anio !== "" ? { anio: opciones.anio } : {}),
+          ...(opciones.versionMotor ? { versionMotor: opciones.versionMotor } : {}),
+          ...(opciones.versionPlantilla ? { versionPlantilla: opciones.versionPlantilla } : {}),
+        },
+      });
+    },
+    actualizarEdicion: (id, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}`, {
+        metodo: "PATCH", cuerpo,
+      }),
     retirarEdicion: (id) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/retiro`, {
         cuerpo: { confirmar: true },
@@ -203,6 +214,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}`, {
         metodo: "DELETE",
       }),
+    listarSustitucionesAdmin: (id, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { metodo: "GET", cache: "no-store", signal }),
+    registrarSustitucion: (id, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { cuerpo }),
     listarParticipantes: (edicionId, opciones) => {
       const signal = opciones instanceof AbortSignal ? opciones : opciones?.signal;
       const comparsaId = !(opciones instanceof AbortSignal) ? opciones?.comparsaId : undefined;
@@ -438,6 +453,21 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     obtenerContextoPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones/contexto`,
         { metodo: "GET", cache: "no-store" }),
+    consultarIncidenciasDesfile: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-desfile`,
+        { metodo: "GET", cache: "no-store" }),
+    listarSustitucionesEscribano: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones`,
+        { metodo: "GET", cache: "no-store" }),
+    supervisarSustitucion: (edicionId, sustitucionId, cuerpo = {}) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones/${encodeURIComponent(sustitucionId)}/supervisar`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
+    listarResolucionesCoc: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { metodo: "GET", cache: "no-store" }),
+    registrarResolucionCoc: (edicionId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones`,
         { metodo: "GET", cache: "no-store" }),
@@ -455,6 +485,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     },
     obtenerPuntajesDetallados: (edicionId) =>
       llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/puntajes`, { metodo: "GET", cache: "no-store" }),
+    obtenerPremiacionEdicion: (edicionId, calculoId) => {
+      const qs = calculoId ? `?calculoId=${encodeURIComponent(calculoId)}` : "";
+      return llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/premiacion${qs}`, {
+        metodo: "GET", cache: "no-store",
+      });
+    },
     abrirEscrutinio: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/escrutinio`,
         { cache: "no-store", cuerpo: { confirmar: true } }),

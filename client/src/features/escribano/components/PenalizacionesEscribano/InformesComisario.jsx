@@ -47,7 +47,7 @@ export function InformesComisario({ informes, penalizaciones, registrarDesdePasa
           <ul>{informe.pendientes.map((texto, i) => <li key={i}>{texto}</li>)}</ul>
           {!!informe.incidentesGenerales.length && <h4>Incidentes generales</h4>}
           <Constancias incidentes={informe.incidentesGenerales} penalizaciones={penalizaciones} />
-          {informe.pasadas.map(({ pasada, desarrollo, conteos, incidentes }) => (
+          {informe.pasadas.map(({ pasada, desarrollo, conteos, dimensiones = [], incidentes }) => (
             <section key={pasada.id}>
               <h4>{pasada.comparsa}</h4>
               <p>Ingreso: {fecha(desarrollo?.ingreso)} · Salida: {fecha(desarrollo?.salida)}</p>
@@ -57,6 +57,23 @@ export function InformesComisario({ informes, penalizaciones, registrarDesdePasa
                 {" "}Bailarines: {c.observado.bailarines} (de 4 a 11 años: {c.observado.menores}).
                 {" "}Ritmistas: {c.observado.ritmistas} (mayores de 11: {c.observado.mayores11}). {c.observaciones}
               </p>)}
+              {dimensiones.map(d => (
+                <div key={d.operacionId ?? d.version}>
+                  <p>
+                    Dimensiones #{d.version}
+                    {d.referenciaActaInicial ? ` · ${d.referenciaActaInicial}` : ""}
+                    {typeof d.cronometrosSincronizados === "boolean"
+                      ? ` · Cronómetros sincronizados: ${d.cronometrosSincronizados ? "Sí" : "No"}`
+                      : ""}
+                  </p>
+                  {(d.estructuras ?? []).map((e, idx) => (
+                    <p key={idx}>
+                      {e.nombre || e.tipo}: {e.anchoM} m × {e.largoM} m
+                      {e.alertas?.length ? ` · Alertas: ${e.alertas.join(", ")}` : ""}
+                    </p>
+                  ))}
+                </div>
+              ))}
               {!incidentes.length && <p>Sin incidentes registrados.</p>}
               <Constancias incidentes={incidentes} penalizaciones={penalizaciones}
                 registrar={registrarDesdePasada?.(informe, pasada.id)} />

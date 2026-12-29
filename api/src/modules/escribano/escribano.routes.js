@@ -4,6 +4,7 @@ import { codigosDeIdentificador, validarIdentificadores } from "../../http/ident
 import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
 import { avisosInformes } from "./informes-comisario.js";
+import { consolidarIncidenciasEdicion } from "../comisario/consolidado-incidencias.js";
 import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
 import { cerrarEdicion, cerrarNoche, suspenderNoche } from "./cierres.js";
 import {
@@ -12,6 +13,7 @@ import {
   obtenerContextoPenalizaciones,
   registrarPenalizacion,
 } from "./penalizaciones.js";
+import { listarResolucionesCoc, registrarResolucionCoc } from "./resoluciones-coc.js";
 import {
   abrirEscrutinio,
   calcularResultadosEdicion,
@@ -20,6 +22,10 @@ import {
 } from "../resultados/resultados.js";
 import { generarActa } from "../actas/actas.js";
 import {
+  listarSustitucionesParticipante,
+  supervisarSustitucionParticipante,
+} from "../padron/sustituciones-participante.js";
+import {
   descargarActaJornada,
   generarActaPlanillaJornada,
   generarLoteActasJornada,
@@ -27,7 +33,7 @@ import {
   verificarActaJornada,
 } from "../actas/actas-jornada.js";
 
-export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = false }) {
+export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = false, reglasOficiales }) {
   const router = express.Router();
   router.use(requerirEscribano({ pool, obtenerSesion }));
   validarIdentificadores(router, codigosDeIdentificador);
@@ -51,7 +57,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
   router.get("/ediciones", async (_request, response, next) => {
     try {
       const { rows } = await pool.query(
-        `SELECT e.id, e.nombre, e.anio, e.estado, e.cerrada_en,
+        `SELECT e.id, e.nombre, e.anio, e.version_motor, e.version_plantilla, e.estado, e.cerrada_en,
                 EXISTS (
                   SELECT 1 FROM auditoria a
                    WHERE a.edicion_id = e.id AND a.operacion = 'escrutinio_abierto'
@@ -65,11 +71,22 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           id: e.id,
           nombre: e.nombre,
           anio: e.anio,
+          versionMotor: e.version_motor,
+          versionPlantilla: e.version_plantilla,
           estado: e.estado,
           cerradaEn: e.cerrada_en ? e.cerrada_en.toISOString() : null,
           escrutinioAbierto: Boolean(e.escrutinio_abierto),
         })),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/incidencias-desfile", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await consolidarIncidenciasEdicion(pool, { edicionId: request.params.edicionId }));
     } catch (error) {
       next(error);
     }
@@ -220,7 +237,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           edicionId: request.params.edicionId,
           actorId: request.usuario.id,
           datos: request.body,
-        });
+        }, reglasOficiales);
         response.status(201).json(snapshot);
       } catch (error) {
         next(error);
@@ -264,7 +281,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           edicionId: request.params.edicionId,
           calculoId: request.params.calculoId,
           actorId: request.usuario.id,
-        });
+        }, reglasOficiales);
         response.status(200).json(snapshot);
       } catch (error) {
         next(error);
@@ -540,6 +557,78 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
         if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
           return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
         }
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/resoluciones-coc", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await listarResolucionesCoc(pool, { edicionId: request.params.edicionId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/resoluciones-coc",
+    express.json({ limit: "8kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La resolución requiere confirmación explícita.",
+        });
+      }
+      try {
+        const { repetida, resolucion } = await registrarResolucionCoc(pool, {
+          edicionId: request.params.edicionId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response.status(repetida ? 200 : 201).json(resolucion);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/sustituciones", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const nocheId = typeof request.query.nocheId === "string" && request.query.nocheId !== ""
+        ? request.query.nocheId
+        : undefined;
+      response.json(await listarSustitucionesParticipante(pool, {
+        edicionId: request.params.edicionId,
+        nocheId,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/sustituciones/:sustitucionId/supervisar",
+    express.json({ limit: "4kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La supervisión requiere confirmación explícita.",
+        });
+      }
+      try {
+        response.json(await supervisarSustitucionParticipante(pool, {
+          edicionId: request.params.edicionId,
+          sustitucionId: request.params.sustitucionId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        }));
+      } catch (error) {
         next(error);
       }
     },

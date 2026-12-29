@@ -59,7 +59,7 @@ export async function consultarReglamentoJurado(pool, { juradoId, edicionId }) {
   if (!version) {
     return { version: null, edicion: { id: edicionId }, rubros: [], requisitos: [], premios: [], escala: null };
   }
-  const [rubros, requisitos, premios, escala] = await Promise.all([
+  const [rubros, requisitos, premios, escala, rubroEspecialidades, especialidadesAsignadas] = await Promise.all([
     pool.query(
       `SELECT id, codigo, nombre, padre_id, orden, tipo_sujeto, tipo_rubro,
               modalidad_calculo, puestos_premiados, nominados_maximos,
@@ -84,7 +84,35 @@ export async function consultarReglamentoJurado(pool, { juradoId, edicionId }) {
       "SELECT minimo, maximo FROM escala_puntaje_version WHERE version_id = $1 AND edicion_id = $2",
       [version.id, edicionId],
     ),
+    pool.query(
+      `SELECT re.rubro_version_id, e.id, e.codigo, e.nombre
+         FROM rubro_especialidad re
+         JOIN rubro_version rv ON rv.id = re.rubro_version_id
+         JOIN especialidad e ON e.id = re.especialidad_id AND e.edicion_id = re.edicion_id
+        WHERE rv.version_id = $1 AND rv.edicion_id = $2
+        ORDER BY e.orden, e.id`,
+      [version.id, edicionId],
+    ),
+    pool.query(
+      `SELECT DISTINCT e.id, e.codigo, e.nombre, e.orden
+         FROM asignacion_jurado a
+         JOIN especialidad e ON e.id = a.especialidad_id AND e.edicion_id = a.edicion_id
+        WHERE a.jurado_id = $1 AND a.edicion_id = $2 AND a.estado = 'ACTIVA'
+        ORDER BY e.orden, e.id`,
+      [juradoId, edicionId],
+    ),
   ]);
+  const especialidadesPorRubro = new Map();
+  for (const fila of rubroEspecialidades.rows) {
+    if (!especialidadesPorRubro.has(fila.rubro_version_id)) {
+      especialidadesPorRubro.set(fila.rubro_version_id, []);
+    }
+    especialidadesPorRubro.get(fila.rubro_version_id).push({
+      id: fila.id,
+      codigo: fila.codigo,
+      nombre: fila.nombre,
+    });
+  }
   return {
     version: {
       id: version.id,
@@ -94,6 +122,11 @@ export async function consultarReglamentoJurado(pool, { juradoId, edicionId }) {
     },
     edicion: { id: edicionId, nombre: version.edicion_nombre, anio: version.anio },
     escala: escala.rows[0] ?? null,
+    especialidadesAsignadas: especialidadesAsignadas.rows.map((fila) => ({
+      id: fila.id,
+      codigo: fila.codigo,
+      nombre: fila.nombre,
+    })),
     rubros: rubros.rows.map((fila) => ({
       id: fila.id,
       codigo: fila.codigo,
@@ -108,6 +141,7 @@ export async function consultarReglamentoJurado(pool, { juradoId, edicionId }) {
       nominadosMaximosPorComparsa: fila.nominados_maximos_por_comparsa,
       evaluable: fila.evaluable,
       permiteNoPresentado: fila.permite_no_presentado,
+      especialidades: especialidadesPorRubro.get(fila.id) ?? [],
     })),
     requisitos: requisitos.rows.map((fila) => ({
       id: fila.id,

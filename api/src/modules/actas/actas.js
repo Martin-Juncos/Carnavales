@@ -3,18 +3,39 @@
 
 import { createHash } from "node:crypto";
 import { ErrorDominio } from "../../shared/errores.js";
+import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import {
   consultarNochesPuntuablesCerradas,
   exigirEdicionCerrada,
   hidratarSnapshot,
 } from "../resultados/resultados.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
-import { construirContenidoActa, derivarPremiosDeSnapshot, generarCsv, generarPdf } from "./acta-contenido.js";
+import {
+  construirContenidoActa,
+  construirOrdenPremiacionInverso,
+  derivarPremiosDeSnapshot,
+  generarCsv,
+  generarPdf,
+} from "./acta-contenido.js";
+import {
+  generarPdfClasificacion,
+  generarPdfDesgloseComparsa,
+  generarPdfExpedienteCompleto,
+  generarPdfPenalizaciones,
+  generarPdfPlanillasCustodia,
+  generarPdfPremios,
+} from "./expediente-documentos.js";
 
 const patronUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formatos = new Map([
   ["PDF", { extension: "pdf", contentType: "application/pdf" }],
   ["CSV", { extension: "csv", contentType: "text/csv; charset=utf-8" }],
+  ["EXPEDIENTE_PDF", { extension: "pdf", contentType: "application/pdf" }],
+  ["CLASIFICACION_PDF", { extension: "pdf", contentType: "application/pdf" }],
+  ["PREMIOS_PDF", { extension: "pdf", contentType: "application/pdf" }],
+  ["PENALIZACIONES_PDF", { extension: "pdf", contentType: "application/pdf" }],
+  ["DESGLOSE_COMPARSA_PDF", { extension: "pdf", contentType: "application/pdf" }],
+  ["PLANILLAS_CUSTODIA_PDF", { extension: "pdf", contentType: "application/pdf" }],
 ]);
 
 export class ErrorActa extends ErrorDominio {}
@@ -71,20 +92,78 @@ async function leerActa(client, where, parametros) {
   return rows[0] ? serializarActa(rows[0]) : null;
 }
 
-async function leerPenalizaciones(client, edicionId) {
+async function leerPenalizaciones(client, edicionId, { incluirAnuladas = false } = {}) {
   const noches = await consultarNochesPuntuablesCerradas(client, edicionId);
   const { rows } = await client.query(
-    `SELECT p.tipo, c.nombre AS comparsa, p.minutos, p.motivo, p.referencia_acta AS "referenciaActa"
+    `SELECT p.tipo, c.nombre AS comparsa, p.minutos, p.puntos_descuento AS "puntosDescuento",
+            p.estado, p.motivo, p.referencia_acta AS "referenciaActa"
        FROM penalizacion p
        JOIN comparsa c ON c.id = p.comparsa_id
        JOIN noche n ON n.id = p.noche_id
       WHERE p.edicion_id = $1
-        AND p.estado = 'ACTIVA'
+        AND ($3::boolean OR p.estado = 'ACTIVA')
         AND n.id = ANY($2::uuid[])
       ORDER BY p.registrada_en, p.id`,
-    [edicionId, noches.map(({ id }) => id)],
+    [edicionId, noches.map(({ id }) => id), incluirAnuladas],
   );
   return rows;
+}
+
+async function leerResolucionesCocParaActa(client, edicionId) {
+  const { rows } = await client.query(
+    `SELECT id, tipo, alcance, decision, referencia_acta AS "referenciaActa",
+            autoridad, registrada_en AS "registradaEn"
+       FROM resolucion_coc
+      WHERE edicion_id = $1
+      ORDER BY registrada_en ASC, id`,
+    [edicionId],
+  );
+  return rows;
+}
+
+async function leerPlanillasCustodiaParaActa(client, edicionId) {
+  const { rows } = await client.query(
+    `SELECT pr.id, pr.hash_contenido AS "hashContenido",
+            n.nombre AS "nocheNombre", esp.nombre AS "especialidadNombre",
+            u.nombre AS "juradoNombre"
+       FROM planilla_recibida pr
+       JOIN asignacion_jurado a ON a.id = pr.asignacion_id
+       JOIN noche n ON n.id = a.noche_id
+       JOIN especialidad esp ON esp.id = a.especialidad_id
+       JOIN usuario u ON u.id = a.jurado_id
+      WHERE a.edicion_id = $1
+      ORDER BY n.orden, esp.orden, u.nombre`,
+    [edicionId],
+  );
+  return rows;
+}
+
+export async function obtenerPremiacionEdicion(pool, { edicionId, calculoId } = {}) {
+  const edicionNorm = uuidRequerido(edicionId, "edicion_inexistente", "La edición no existe.");
+  await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
+
+  let calculoTarget = null;
+  if (calculoId) {
+    calculoTarget = uuidRequerido(calculoId, "calculo_inexistente", "El cálculo indicado no existe.");
+  } else {
+    const { rows: [pub] } = await pool.query(
+      `SELECT id FROM calculo_resultado
+        WHERE edicion_id = $1 AND estado = 'PUBLICADO'
+        ORDER BY numero DESC LIMIT 1`,
+      [edicionNorm],
+    );
+    if (!pub) {
+      throw new ErrorActa("resultado_no_publicado", "Todavía no hay un resultado publicado.", 409);
+    }
+    calculoTarget = pub.id;
+  }
+
+  const snapshot = await hidratarSnapshot(pool, calculoTarget);
+  if (!snapshot || snapshot.edicionId !== edicionNorm) {
+    throw new ErrorActa("calculo_inexistente", "El cálculo indicado no existe en esta edición.", 404);
+  }
+  const premiacion = construirOrdenPremiacionInverso(snapshot);
+  return { edicionId: edicionNorm, calculoId: calculoTarget, ...premiacion };
 }
 
 export async function generarActa(pool, { edicionId, calculoId, actorId, datos }) {
@@ -173,6 +252,45 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
       { formato: "PDF", contenido: pdf, contentType: formatos.get("PDF").contentType },
     ];
 
+    if (edicion.version_motor === VERSION_MOTOR_2027_V2_3) {
+      const premiacion = construirOrdenPremiacionInverso(snapshot);
+      const penalizacionesCompletas = await leerPenalizaciones(client, edicionNorm, { incluirAnuladas: true });
+      const resolucionesCoc = await leerResolucionesCocParaActa(client, edicionNorm);
+      const planillasCustodia = await leerPlanillasCustodiaParaActa(client, edicionNorm);
+      const baseExp = {
+        edicion: { id: edicion.id, nombre: edicion.nombre, anio: edicion.anio },
+        numero: siguiente,
+        snapshot,
+        premiacion,
+        penalizaciones: penalizacionesCompletas,
+        resolucionesCoc,
+        planillasCustodia,
+      };
+      const [
+        expedientePdf,
+        clasificacionPdf,
+        premiosPdf,
+        penalizacionesPdf,
+        desglosePdf,
+        custodiaPdf,
+      ] = await Promise.all([
+        generarPdfExpedienteCompleto(baseExp),
+        generarPdfClasificacion(baseExp),
+        generarPdfPremios(baseExp),
+        generarPdfPenalizaciones(baseExp),
+        generarPdfDesgloseComparsa(baseExp),
+        generarPdfPlanillasCustodia(baseExp),
+      ]);
+      representaciones.push(
+        { formato: "EXPEDIENTE_PDF", contenido: expedientePdf, contentType: "application/pdf" },
+        { formato: "CLASIFICACION_PDF", contenido: clasificacionPdf, contentType: "application/pdf" },
+        { formato: "PREMIOS_PDF", contenido: premiosPdf, contentType: "application/pdf" },
+        { formato: "PENALIZACIONES_PDF", contenido: penalizacionesPdf, contentType: "application/pdf" },
+        { formato: "DESGLOSE_COMPARSA_PDF", contenido: desglosePdf, contentType: "application/pdf" },
+        { formato: "PLANILLAS_CUSTODIA_PDF", contenido: custodiaPdf, contentType: "application/pdf" },
+      );
+    }
+
     const { rows: [cabecera] } = await client.query(
       `INSERT INTO acta_resultado (edicion_id, calculo_id, numero, generada_por, operation_id)
        VALUES ($1, $2, $3, $4, $5) RETURNING id, generada_en`,
@@ -210,7 +328,20 @@ export async function generarActa(pool, { edicionId, calculoId, actorId, datos }
   }
 }
 
-export async function listarActas(pool, { edicionId }) {
+async function esEscribano(pool, actorId) {
+  if (!actorId) return false;
+  const { rowCount } = await pool.query(
+    `SELECT 1
+       FROM usuario_rol ur
+       JOIN rol r ON r.id = ur.rol_id
+      WHERE ur.usuario_id = $1 AND r.codigo = 'ESCRIBANO'
+      LIMIT 1`,
+    [actorId],
+  );
+  return rowCount > 0;
+}
+
+export async function listarActas(pool, { edicionId, actorId }) {
   const edicionNorm = uuidRequerido(edicionId, "edicion_inexistente", "La edición no existe.");
   await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
   const { rows } = await pool.query(
@@ -218,7 +349,17 @@ export async function listarActas(pool, { edicionId }) {
       ORDER BY a.numero DESC`,
     [edicionNorm],
   );
-  return { items: rows.map(serializarActa) };
+  const puedeVerCustodia = actorId ? await esEscribano(pool, actorId) : true;
+  return {
+    items: rows.map((fila) => {
+      const acta = serializarActa(fila);
+      if (puedeVerCustodia) return acta;
+      return {
+        ...acta,
+        representaciones: acta.representaciones.filter((r) => r.formato !== "PLANILLAS_CUSTODIA_PDF"),
+      };
+    }),
+  };
 }
 
 async function leerRepresentacion(pool, { edicionId, actaId, formato }) {
@@ -238,21 +379,28 @@ async function leerRepresentacion(pool, { edicionId, actaId, formato }) {
 
 export async function descargarActa(pool, parametros) {
   const fila = await leerRepresentacion(pool, parametros);
+  if (fila.formato === "PLANILLAS_CUSTODIA_PDF" && !(await esEscribano(pool, parametros.actorId))) {
+    throw new ErrorActa("sin_permiso", "La custodia de planillas recibidas está reservada al Escribano.", 403);
+  }
   await registrarAuditoria(pool, {
     actorId: parametros.actorId, operacion: `acta_resultado_descargada_${fila.formato.toLowerCase()}`,
     entidadTipo: "acta_resultado", entidadId: parametros.actaId.toLowerCase(), edicionId: parametros.edicionId,
   });
   const configuracion = formatos.get(fila.formato);
+  const sufijo = fila.formato === "PDF" || fila.formato === "CSV" ? "" : `-${fila.formato.toLowerCase()}`;
   return {
     contenido: fila.contenido,
     contentType: fila.content_type,
-    filename: `acta-${parametros.edicionId.toLowerCase()}-v${fila.numero}.${configuracion.extension}`,
+    filename: `acta-${parametros.edicionId.toLowerCase()}-v${fila.numero}${sufijo}.${configuracion.extension}`,
     sha256: fila.hash_sha256,
   };
 }
 
 export async function verificarActa(pool, parametros) {
   const fila = await leerRepresentacion(pool, parametros);
+  if (fila.formato === "PLANILLAS_CUSTODIA_PDF" && parametros.actorId && !(await esEscribano(pool, parametros.actorId))) {
+    throw new ErrorActa("sin_permiso", "La custodia de planillas recibidas está reservada al Escribano.", 403);
+  }
   const hashRecalculado = sha256(fila.contenido);
   return {
     coincide: hashRecalculado === fila.hash_sha256,
