@@ -22,10 +22,8 @@ export async function generarPdfResumenNocturno({ edicion, noche, planillas, act
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
   let pagina;
   let y;
-  let numeroPagina = 0;
   function nuevaPagina() {
     pagina = pdf.addPage([595, 842]);
-    numeroPagina += 1;
     y = 795;
     pagina.drawText(texto(`RESUMEN DE VOTACION - ${edicion.nombre} ${edicion.anio}`), { x: 35, y, size: 12, font: negrita });
     y -= 22;
