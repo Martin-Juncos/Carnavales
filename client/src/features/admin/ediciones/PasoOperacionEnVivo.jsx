@@ -26,6 +26,8 @@ const MENSAJE_BLOQUEANTE = {
   especialidades_con_planilla_vacia: "Hay especialidades con planilla vacía sin confirmar",
   filas_planilla_fuera_de_contexto: "La planilla de la jornada incluye filas que ya no corresponden al desfile.",
   comisario_sin_designar: "Designá un comisario activo para esta jornada antes de abrirla.",
+  calendario_incompleto_2027: "La versión Goya 2027 V2.3 requiere exactamente 3 jornadas competitivas.",
+  premiacion_no_admitida: "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
 };
 
 function listarNombres(items) {

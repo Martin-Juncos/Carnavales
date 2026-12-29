@@ -1,6 +1,6 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { crearEdicion, eliminarEdicion, listarEdiciones, retirarEdicion } from "./ediciones.js";
+import { actualizarEdicion, crearEdicion, eliminarEdicion, listarEdiciones, retirarEdicion } from "./ediciones.js";
 import { manejarErrores } from "../../http/manejo-errores.js";
 import {
   actualizarEspecialidad,
@@ -51,16 +51,32 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
     }
   });
 
-  // POST / — crea una edición vacía; las ediciones 2027+ admiten 1–3 noches puntuables.
+  // POST / — crea una edición vacía con versión explícita de motor y plantilla.
   router.post("/", express.json(), async (request, response, next) => {
     try {
       const edicion = await crearEdicion(pool, {
         nombre: request.body?.nombre,
         anio: request.body?.anio,
         nochesPuntuables: request.body?.nochesPuntuables,
+        versionMotor: request.body?.versionMotor,
+        versionPlantilla: request.body?.versionPlantilla,
         creadaPor: request.usuario.id,
       });
       response.status(201).json(edicion);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // PATCH /:edicionId — actualiza versión de motor/plantilla mientras está en CONFIGURING.
+  router.patch("/:edicionId", express.json(), async (request, response, next) => {
+    try {
+      const edicion = await actualizarEdicion(pool, {
+        edicionId: request.params.edicionId,
+        actorId: request.usuario.id,
+        datos: request.body,
+      });
+      response.status(200).json(edicion);
     } catch (error) {
       next(error);
     }

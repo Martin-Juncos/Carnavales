@@ -135,6 +135,12 @@ test("migrate aplica las migraciones en orden y es idempotente", { skip }, async
       "0060-cantidad-noches-puntuables.sql",
       "0061-categoria-infantil.sql",
       "0062-noches-automaticas.sql",
+      "0063-version-reglas-edicion.sql",
+      "0064-padron-colectivos-y-cupos-2027.sql",
+      "0065-sustituciones-participantes-2027.sql",
+      "0066-control-dimensiones-comisario-2027.sql",
+      "0067-penalizaciones-goya-2027-v2-3.sql",
+      "0068-resoluciones-coc-y-expediente-2027.sql",
     ]);
 
     const segunda = await migrate(pool, migrationsDirectory);

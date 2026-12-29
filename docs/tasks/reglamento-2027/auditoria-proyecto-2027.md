@@ -1,5 +1,7 @@
 # Goya 2027: auditoría del tramo aprobado
 
+> Antecedente histórico. Consultar la [matriz vigente V2.3](spec.md).
+
 **14/12/2026 · `feat/brecha-estructural-2027` · `24b349a`**
 
 **Corte confirmado por el responsable:** el último contenido aprobado es «MEJOR GRUPO INFANTIL» (§425). El primer texto rojo (`FF0000`) es «PROCEDIMIENTO PARA LA PUNTUACION DEL JURADO» (§427). Desde ese título inclusive hasta el final es borrador, aunque se vuelva a usar negro. Esta revisión sustituye la comparación inicial con el documento completo.

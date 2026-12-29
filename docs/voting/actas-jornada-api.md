@@ -1,6 +1,6 @@
 # API de actas individuales de registro de votación por jornada (`0039`)
 
-## Resumen nocturno de custodia (`0063`)
+## Resumen nocturno de custodia (`0069`)
 
 Al cerrar una noche competitiva, el Escribano puede descargar
 `GET /api/escribano/ediciones/:edicionId/noches/:nocheId/resumen/descargar`.

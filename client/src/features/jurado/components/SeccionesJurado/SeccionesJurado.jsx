@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { cacheOfflinePorDefecto, claveCacheOrdenPasada, claveCacheReglamento } from "../../utils/planilla-local.js";
 import styles from "./SeccionesJurado.module.css";
 
 function nochesUnicas(contextos = []) {
@@ -62,10 +63,10 @@ export function ProgresoJurado({ contextos = [] }) {
   );
 }
 
-export function OrdenPasadaJurado({ api, contextos = [] }) {
+export function OrdenPasadaJurado({ api, contextos = [], juradoId, cacheOffline = cacheOfflinePorDefecto }) {
   const noches = useMemo(() => nochesUnicas(contextos), [contextos]);
   const [nocheId, setNocheId] = useState(noches[0]?.id ?? "");
-  const [estado, setEstado] = useState({ cargando: Boolean(noches[0]), error: "", items: [], nocheNombre: "" });
+  const [estado, setEstado] = useState({ cargando: Boolean(noches[0]), error: "", items: [], nocheNombre: "", offline: false });
   const idSelect = useId();
 
   useEffect(() => {
@@ -74,50 +75,97 @@ export function OrdenPasadaJurado({ api, contextos = [] }) {
 
   useEffect(() => {
     if (!nocheId) {
-      setEstado({ cargando: false, error: "", items: [], nocheNombre: "" });
+      setEstado({ cargando: false, error: "", items: [], nocheNombre: "", offline: false });
       return undefined;
     }
     let vigente = true;
-    setEstado((prev) => ({ ...prev, cargando: true, error: "" }));
+    const clave = juradoId ? claveCacheOrdenPasada(juradoId, nocheId) : null;
+    async function cargarDesdeCache() {
+      if (!clave || typeof cacheOffline?.leer !== "function") return null;
+      try {
+        return await cacheOffline.leer(clave);
+      } catch {
+        return null;
+      }
+    }
+    setEstado((prev) => ({ ...prev, cargando: true, error: "", offline: false }));
     if (typeof api?.obtenerOrdenPasadaJurado !== "function") {
-      setEstado({ cargando: false, error: "No se pudo consultar el orden de pasada.", items: [], nocheNombre: "" });
+      setEstado({ cargando: false, error: "No se pudo consultar el orden de pasada.", items: [], nocheNombre: "", offline: false });
       return undefined;
     }
     api.obtenerOrdenPasadaJurado(nocheId)
-      .then((res) => {
+      .then(async (res) => {
         if (!vigente) return;
         if (!res?.ok) {
+          const cache = await cargarDesdeCache();
+          if (!vigente) return;
+          if (cache && Array.isArray(cache.items)) {
+            setEstado({
+              cargando: false,
+              error: "",
+              items: cache.items,
+              nocheNombre: cache.nocheNombre ?? "",
+              offline: true,
+            });
+            return;
+          }
           setEstado({
             cargando: false,
             error: res?.cuerpo?.mensaje ?? "No se pudo consultar el orden de pasada.",
             items: [],
             nocheNombre: "",
+            offline: false,
+          });
+          return;
+        }
+        if (clave && typeof cacheOffline?.escribir === "function") {
+          try {
+            await cacheOffline.escribir(clave, res.cuerpo);
+          } catch {
+            // El caché offline no bloquea la lectura en línea.
+          }
+        }
+        if (vigente) {
+          setEstado({
+            cargando: false,
+            error: "",
+            items: res.cuerpo?.items ?? [],
+            nocheNombre: res.cuerpo?.nocheNombre ?? "",
+            offline: false,
+          });
+        }
+      })
+      .catch(async () => {
+        if (!vigente) return;
+        const cache = await cargarDesdeCache();
+        if (!vigente) return;
+        if (cache && Array.isArray(cache.items)) {
+          setEstado({
+            cargando: false,
+            error: "",
+            items: cache.items,
+            nocheNombre: cache.nocheNombre ?? "",
+            offline: true,
           });
           return;
         }
         setEstado({
           cargando: false,
-          error: "",
-          items: res.cuerpo?.items ?? [],
-          nocheNombre: res.cuerpo?.nocheNombre ?? "",
+          error: "No se pudo consultar el orden de pasada. Revisá la conexión.",
+          items: [],
+          nocheNombre: "",
+          offline: false,
         });
-      })
-      .catch(() => {
-        if (vigente) {
-          setEstado({
-            cargando: false,
-            error: "No se pudo consultar el orden de pasada. Revisá la conexión.",
-            items: [],
-            nocheNombre: "",
-          });
-        }
       });
     return () => { vigente = false; };
-  }, [api, nocheId]);
+  }, [api, nocheId, juradoId, cacheOffline]);
 
   return (
     <section aria-labelledby="titulo-orden-jurado" className={styles.section}>
       <h2 id="titulo-orden-jurado" className={styles.title}>Orden de pasada</h2>
+      {estado.offline && (
+        <p role="status" className={styles.muted}>Sin conexión: mostrando la última copia guardada del orden de pasada.</p>
+      )}
       {noches.length === 0 ? (
         <p className={styles.muted}>No tenés jornadas asignadas para consultar el orden de pasada.</p>
       ) : (
@@ -159,53 +207,85 @@ export function OrdenPasadaJurado({ api, contextos = [] }) {
   );
 }
 
-export function ReglamentoJurado({ api, contextos = [] }) {
+export function ReglamentoJurado({ api, contextos = [], juradoId, cacheOffline = cacheOfflinePorDefecto }) {
   const edicion = useMemo(() => {
     const primera = contextos.find((c) => c?.noche?.edicion?.id);
     return primera?.noche?.edicion ?? null;
   }, [contextos]);
-  const [estado, setEstado] = useState({ cargando: Boolean(edicion?.id), error: "", datos: null });
+  const [estado, setEstado] = useState({ cargando: Boolean(edicion?.id), error: "", datos: null, offline: false });
 
   useEffect(() => {
     if (!edicion?.id) {
-      setEstado({ cargando: false, error: "", datos: null });
+      setEstado({ cargando: false, error: "", datos: null, offline: false });
       return undefined;
     }
     let vigente = true;
-    setEstado({ cargando: true, error: "", datos: null });
+    const clave = juradoId ? claveCacheReglamento(juradoId, edicion.id) : null;
+    async function cargarDesdeCache() {
+      if (!clave || typeof cacheOffline?.leer !== "function") return null;
+      try {
+        return await cacheOffline.leer(clave);
+      } catch {
+        return null;
+      }
+    }
+    setEstado({ cargando: true, error: "", datos: null, offline: false });
     if (typeof api?.obtenerReglamentoJurado !== "function") {
-      setEstado({ cargando: false, error: "No se pudo consultar el reglamento.", datos: null });
+      setEstado({ cargando: false, error: "No se pudo consultar el reglamento.", datos: null, offline: false });
       return undefined;
     }
     api.obtenerReglamentoJurado(edicion.id)
-      .then((res) => {
+      .then(async (res) => {
         if (!vigente) return;
         if (!res?.ok) {
+          const cache = await cargarDesdeCache();
+          if (!vigente) return;
+          if (cache?.version) {
+            setEstado({ cargando: false, error: "", datos: cache, offline: true });
+            return;
+          }
           setEstado({
             cargando: false,
             error: res?.cuerpo?.mensaje ?? "No se pudo consultar el reglamento.",
             datos: null,
+            offline: false,
           });
           return;
         }
-        setEstado({ cargando: false, error: "", datos: res.cuerpo });
-      })
-      .catch(() => {
-        if (vigente) {
-          setEstado({
-            cargando: false,
-            error: "No se pudo consultar el reglamento. Revisá la conexión.",
-            datos: null,
-          });
+        if (clave && typeof cacheOffline?.escribir === "function") {
+          try {
+            await cacheOffline.escribir(clave, res.cuerpo);
+          } catch {
+            // El caché offline no bloquea la lectura en línea.
+          }
         }
+        if (vigente) setEstado({ cargando: false, error: "", datos: res.cuerpo, offline: false });
+      })
+      .catch(async () => {
+        if (!vigente) return;
+        const cache = await cargarDesdeCache();
+        if (!vigente) return;
+        if (cache?.version) {
+          setEstado({ cargando: false, error: "", datos: cache, offline: true });
+          return;
+        }
+        setEstado({
+          cargando: false,
+          error: "No se pudo consultar el reglamento. Revisá la conexión.",
+          datos: null,
+          offline: false,
+        });
       });
     return () => { vigente = false; };
-  }, [api, edicion?.id]);
+  }, [api, edicion?.id, juradoId, cacheOffline]);
 
   return (
     <section aria-labelledby="titulo-reglamento-jurado" className={styles.section}>
       <h2 id="titulo-reglamento-jurado" className={styles.title}>Reglamento</h2>
       <p className={styles.muted}>Consulta en solo lectura. El reglamento vigente se congela al abrir la jornada.</p>
+      {estado.offline && (
+        <p role="status" className={styles.muted}>Sin conexión: mostrando la última copia guardada del reglamento.</p>
+      )}
       {!edicion?.id && <p className={styles.muted}>No tenés una edición asignada para consultar.</p>}
       {estado.cargando && <p role="status">Consultando reglamento…</p>}
       {estado.error && <p role="alert" className={styles.error}>{estado.error}</p>}
@@ -220,7 +300,12 @@ export function ReglamentoJurado({ api, contextos = [] }) {
             </p>
             {estado.datos.escala && (
               <p>
-                Escala de puntaje: {estado.datos.escala.minimo} a {estado.datos.escala.maximo}.
+                Escala de puntaje: {estado.datos.escala.minimo} a {estado.datos.escala.maximo} (0 = No se presentó).
+              </p>
+            )}
+            {(estado.datos.especialidadesAsignadas ?? []).length > 0 && (
+              <p>
+                Especialidades asignadas: {estado.datos.especialidadesAsignadas.map((e) => e.nombre).join(", ")}.
               </p>
             )}
           </div>
@@ -235,6 +320,11 @@ export function ReglamentoJurado({ api, contextos = [] }) {
                     {rubro.nombre}
                     {rubro.evaluable === false ? <span className={styles.muted}> · no puntuable</span> : null}
                   </span>
+                  {(rubro.especialidades ?? []).length > 0 && (
+                    <span className={styles.muted}>
+                      {rubro.especialidades.map((e) => e.nombre).join(", ")}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

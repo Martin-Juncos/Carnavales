@@ -268,7 +268,13 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura, especiali
     // También se muestran las parejas anteriores sin rubro y las altas parcialmente nominadas.
     for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
       if (sujeto.tipoSujeto === "PAREJA") {
-        porSujeto.set(sujeto.id, { sujetoId: sujeto.id, nombre: sujeto.nombre, tipoSujeto: "PAREJA", rubros: new Map() });
+        porSujeto.set(sujeto.id, {
+          sujetoId: sujeto.id,
+          nombre: sujeto.nombre,
+          tipoSujeto: "PAREJA",
+          cantidadIntegrantes: sujeto.cantidadIntegrantes ?? null,
+          rubros: new Map(),
+        });
       } else if (sujeto.tipoSujeto === "PERSONA") {
         porSujeto.set(sujeto.id, {
           sujetoId: sujeto.id,
@@ -1055,7 +1061,9 @@ function PanelComparsa({
                       </button>
                     )}
                     {persona.tipoSujeto === "PAREJA" && (
-                      <p className={styles.ayudaBloque}>Pareja · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}</p>
+                      <p className={styles.ayudaBloque}>
+                        Pareja{persona.cantidadIntegrantes ? ` · ${persona.cantidadIntegrantes} integrantes` : ""} · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}
+                      </p>
                     )}
                     <div className={styles.integranteRubros} role="group" aria-label={`Rubros de ${persona.nombre}`}>
                       {gruposRubros.map((grupo) => ({

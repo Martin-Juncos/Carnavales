@@ -3,6 +3,7 @@ import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "../../PanelEscribano.module.css";
 import { InformesComisario } from "./InformesComisario.jsx";
+import { ConsolidadoIncidencias } from "../PanelEscribano/ConsolidadoIncidencias.jsx";
 
 const etiquetasTipo = {
   RETRASO_INGRESO: "Retraso de ingreso",
@@ -27,19 +28,36 @@ function sugerencia(descripcion) {
 }
 
 function esBateria(rubro) {
-  return /^(?:show de )?bater[ií]a$/i.test(rubro.nombre.trim());
+  return String(rubro.codigo ?? "").toLowerCase() === "bateria"
+    || /^(?:show de )?bater[ií]a$/i.test(rubro.nombre.trim())
+    || /bater[ií]a/i.test(rubro.nombre);
 }
 
-function describirEfecto(tipo, minutosTexto) {
+function tiempoReal(segundos) {
+  return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
+}
+
+function describirEfecto(tipo, minutosTexto, esV23 = false, duracionRealSegundos) {
   if (!tipo) return "Seleccioná el tipo de penalización para calcular el efecto.";
   if (tipo === "MINIMO_INTEGRANTES") {
+    if (esV23) return "Requiere resolución con acta e incumplimientos en tres jornadas. Excluye del campeonato, no de los premios individuales.";
     return "Sin descuento numérico · Impide premios de comparsa (mantiene individuales).";
   }
   const minutos = Number(minutosTexto);
+  if (esV23 && tipo === "EXCESO_SHOW_BATERIA" && duracionRealSegundos > 0) {
+    if (duracionRealSegundos < 300) return "Show inferior a 5 min: alerta sin descuento.";
+    if (minutos <= 0) return "No hay minutos completos de exceso sobre los 8 minutos.";
+  }
   if (!Number.isInteger(minutos) || minutos <= 0) {
     return "Ingresá minutos enteros positivos para calcular el descuento (0,50 pts/min).";
   }
   if (tipo === "RETRASO_INGRESO") {
+    if (esV23) {
+      const pts = formatearPuntos(minutos * 0.5);
+      return duracionRealSegundos > 1800
+        ? `Descuento calculado: ${pts} (sin tope · cede turno y desfila al final).`
+        : `Descuento calculado: ${pts}.`;
+    }
     const aplicados = Math.min(minutos, 30);
     const pts = formatearPuntos(aplicados * 0.5);
     return minutos > 30
@@ -52,10 +70,17 @@ function describirEfecto(tipo, minutosTexto) {
     : `Descuento calculado: ${pts}.`;
 }
 
-function describirItem(item) {
+function describirItem(item, esV23 = false) {
   if (item.impidePremiosComparsa) return "Impide premios de comparsa (mantiene individuales)";
   const pts = formatearPuntos(item.puntosDescuento);
-  if (item.cedioTurno) return `${pts} (${item.minutos} min · tope 30 min · cedió turno)`;
+  if (esV23 && item.duracionRealSegundos != null) {
+    return `${pts} (${tiempoReal(item.duracionRealSegundos)} reales · ${item.minutos} min de descuento${item.cedioTurno ? " · cedió turno" : ""}${item.rubro ? ` · ${item.rubro.nombre}` : ""})`;
+  }
+  if (item.cedioTurno) {
+    return esV23
+      ? `${pts} (${item.minutos} min · sin tope · cedió turno)`
+      : `${pts} (${item.minutos} min · tope 30 min · cedió turno)`;
+  }
   if (item.rubro) return `${pts} (${item.minutos} min · ${item.rubro.nombre})`;
   return `${pts} (${item.minutos} min)`;
 }
@@ -82,6 +107,8 @@ export function PenalizacionesEscribano({ api, edicion, revisionEdiciones = 0 })
 function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const [contexto, setContexto] = useState(null);
   const [items, setItems] = useState(null);
+  const [consolidado, setConsolidado] = useState(null);
+  const [errorConsolidado, setErrorConsolidado] = useState("");
   const [errorCarga, setErrorCarga] = useState("");
   const [recarga, setRecarga] = useState(0);
 
@@ -91,6 +118,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   const selectorTipo = useRef(null);
   const [tipo, setTipo] = useState("RETRASO_INGRESO");
   const [minutos, setMinutos] = useState("1");
+  const [segundos, setSegundos] = useState("0");
   const [rubroVersionId, setRubroVersionId] = useState("");
   const [motivo, setMotivo] = useState("");
   const [referenciaActa, setReferenciaActa] = useState("");
@@ -127,11 +155,40 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
     return () => { vigente = false; };
   }, [api, edicion.id, recarga, revisionEdiciones, pulso]);
 
+  useEffect(() => {
+    if (typeof api.consultarIncidenciasDesfile !== "function") return undefined;
+    let vigente = true;
+    api.consultarIncidenciasDesfile(edicion.id).then((res) => {
+      if (!vigente) return;
+      if (res?.ok) {
+        setErrorConsolidado("");
+        setConsolidado(res.cuerpo);
+      } else {
+        setErrorConsolidado("No se pudo actualizar el consolidado de incidencias.");
+      }
+    }).catch(() => {
+      if (vigente) setErrorConsolidado("No se pudo actualizar el consolidado de incidencias.");
+    });
+    return () => { vigente = false; };
+  }, [api, edicion.id, recarga, revisionEdiciones, pulso]);
+
   const estadoEdicion = contexto?.edicion?.estado ?? edicion.estado;
+  const esV23 = (contexto?.edicion?.versionMotor ?? edicion?.versionMotor) === "GOYA_2027_V2_3";
+  const conTiempoReal = esV23 && tipo && tipo !== "MINIMO_INTEGRANTES";
+  const duracionRealSegundos = Number(minutos) * 60 + Number(segundos);
+  const minutosDescuento = Number(minutos) - (esV23 && tipo === "EXCESO_SHOW_BATERIA" ? 8 : 0);
+  const tiempoInvalido = conTiempoReal && (
+    segundos === "" || !Number.isInteger(Number(segundos)) || Number(segundos) < 0 || Number(segundos) > 59
+    || !Number.isInteger(minutosDescuento) || minutosDescuento < 1 || duracionRealSegundos > 599940
+  );
+  const alertasShowBateria = contexto?.alertasShowBateria ?? [];
   const cerrada = estadoEdicion === "CLOSED";
   const abierta = estadoEdicion === "OPEN";
   const noches = contexto?.noches ?? [];
-  const rubros = [...(contexto?.rubros ?? [])].sort((a, b) => Number(esBateria(b)) - Number(esBateria(a)));
+  const rubrosBase = [...(contexto?.rubros ?? [])].sort((a, b) => Number(esBateria(b)) - Number(esBateria(a)));
+  const rubros = esV23 && tipo === "EXCESO_SHOW_BATERIA"
+    ? rubrosBase.filter(esBateria)
+    : rubrosBase;
   const rubro = rubros.find(r => r.id === rubroVersionId);
   const nocheActual = noches.find((n) => n.id === nocheId);
   const comparsas = nocheActual?.comparsas ?? [];
@@ -152,6 +209,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   function cambiarTipo(nuevoTipo) {
     setTipo(nuevoTipo);
     setMinutos("");
+    setSegundos("0");
     setRubroVersionId("");
     setErrorForm("");
   }
@@ -166,7 +224,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setComparsaId(destino.id);
       setOrigen(`${informe.id}:${incidente.operacionId}`);
       cambiarTipo(propuesta?.tipo ?? "");
-      setMinutos(propuesta?.minutos ?? "");
+      // El incidente describe el exceso, no la duración real del show.
+      if (!esV23 || propuesta?.tipo !== "EXCESO_SHOW_BATERIA") setMinutos(propuesta?.minutos ?? "");
       setMotivo("");
       setReferenciaActa("");
       selectorTipo.current?.focus();
@@ -188,6 +247,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
   function prepararRegistro(evento) {
     evento.preventDefault();
     setErrorForm("");
+    if (tiempoInvalido) return;
     const motivoLimpio = motivo.trim();
     const actaLimpia = referenciaActa.trim();
     if (origen && !seleccion) {
@@ -206,7 +266,8 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       motivo: motivoLimpio,
       referenciaActa: actaLimpia,
       ...(seleccion ? { informeId: seleccion.informeId, incidenteId: seleccion.incidenteId } : {}),
-      ...(tipo !== "MINIMO_INTEGRANTES" ? { minutos: Number(minutos) } : {}),
+      ...(tipo !== "MINIMO_INTEGRANTES" ? { minutos: minutosDescuento } : {}),
+      ...(conTiempoReal ? { duracionRealSegundos } : {}),
       ...(tipo === "EXCESO_SHOW_BATERIA" ? { rubroVersionId } : {}),
     };
     if (tipo !== "MINIMO_INTEGRANTES" && (!Number.isInteger(payload.minutos) || payload.minutos <= 0 || payload.minutos > 9999)) {
@@ -235,6 +296,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
       setPendienteRegistro(null);
       setErrorModalRegistro("");
       setMinutos("");
+      setSegundos("0");
       setRubroVersionId("");
       setMotivo("");
       setReferenciaActa("");
@@ -293,6 +355,14 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
     <div className={styles.stageBody}>
       <InformesComisario informes={informes} penalizaciones={items}
         registrarDesdePasada={abierta && !enviando ? registrarDesdePasada : undefined} />
+      {errorConsolidado && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>{errorConsolidado}</p>}
+      <ConsolidadoIncidencias datos={consolidado} />
+      {alertasShowBateria.length > 0 && (
+        <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>
+          Show de batería inferior a 5 min (alerta informativa sin descuento automático):{" "}
+          {alertasShowBateria.map((a) => `${a.comparsaNombre} (${a.nocheNombre}, ${a.duracionSegundos} s)`).join(" · ")}.
+        </p>
+      )}
       {cerrada && <p role="status" className={`${styles.statusBanner} ${styles.statusNeutral}`}>Las penalizaciones quedaron congeladas por el cierre total.</p>}
       {!cerrada && !abierta && <p role="status" className={`${styles.statusBanner} ${styles.statusWarn}`}>La edición todavía no está abierta para registrar penalizaciones.</p>}
 
@@ -344,6 +414,18 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
               <input name="penalizacionMinutos" type="number" min="1" max="9999" step="1" value={minutos} onChange={(e) => setMinutos(e.target.value)} required disabled={enviando} />
             </label>
           )}
+          {conTiempoReal && (
+            <>
+              <label>
+                Segundos
+                <input name="penalizacionSegundos" type="number" min="0" max="59" step="1" value={segundos} onChange={e => setSegundos(e.target.value)} required disabled={enviando} />
+              </label>
+              <p className={styles.formFull}>
+                {tipo === "EXCESO_SHOW_BATERIA" ? "Ingresá la duración total del show, no solo el exceso." : "Ingresá el retraso real."}
+                {" "}El descuento usa minutos completos (criterio provisional C4).
+              </p>
+            </>
+          )}
           {tipo === "EXCESO_SHOW_BATERIA" && (
             <label>
               Rubro afectado
@@ -353,7 +435,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
               </select>
             </label>
           )}
-          <p className={`${styles.formFull} ${styles.statusBanner} ${styles.statusWarn}`}>{describirEfecto(tipo, minutos)}</p>
+          <p className={`${styles.formFull} ${styles.statusBanner} ${styles.statusWarn}`}>{describirEfecto(tipo, minutosDescuento, esV23, duracionRealSegundos)}</p>
           <label>
             Motivo
             <input name="penalizacionMotivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} required disabled={enviando} />
@@ -364,7 +446,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
           </label>
           {errorForm && <p role="alert" className={`${styles.formFull} ${styles.statusBanner} ${styles.statusDanger}`}>{errorForm}</p>}
           <div className={styles.formFull}>
-            <button type="submit" className={styles.btnPrimary} disabled={enviando || !comparsas.length}>
+            <button type="submit" className={styles.btnPrimary} disabled={enviando || !comparsas.length || tiempoInvalido}>
               Registrar penalización
             </button>
           </div>
@@ -391,7 +473,7 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
                   <td>{item.noche.nombre}</td>
                   <td>{item.comparsa.nombre}</td>
                   <td>{etiquetasTipo[item.tipo] ?? item.tipo}</td>
-                  <td>{describirItem(item)}</td>
+                  <td>{describirItem(item, esV23)}</td>
                   <td>
                     <div>{item.motivo}</div>
                     <small>{item.referenciaActa}</small>
@@ -440,9 +522,10 @@ function DetallePenalizaciones({ api, edicion, revisionEdiciones }) {
             <strong>{comparsas.find((c) => c.id === pendienteRegistro.comparsaId)?.nombre}</strong>{" "}
             en <strong>{nocheActual?.nombre}</strong>.
           </p>
-          {pendienteRegistro.minutos && <p>Minutos: <strong>{pendienteRegistro.minutos}</strong></p>}
+          {pendienteRegistro.duracionRealSegundos != null && <p>Tiempo real: <strong>{tiempoReal(pendienteRegistro.duracionRealSegundos)}</strong></p>}
+          {pendienteRegistro.minutos && <p>{esV23 ? "Minutos de descuento" : "Minutos"}: <strong>{pendienteRegistro.minutos}</strong></p>}
           {pendienteRegistro.rubroVersionId && rubro && <p>Rubro afectado: <strong>{rubro.codigo} · {rubro.nombre}</strong></p>}
-          <p>{describirEfecto(pendienteRegistro.tipo, pendienteRegistro.minutos)}</p>
+          <p>{describirEfecto(pendienteRegistro.tipo, pendienteRegistro.minutos, esV23, pendienteRegistro.duracionRealSegundos)}</p>
           <p>Acta: <strong>{pendienteRegistro.referenciaActa}</strong></p>
           {seleccion && <p>{seleccion.texto}</p>}
           {errorModalRegistro && <p role="alert">{errorModalRegistro}</p>}

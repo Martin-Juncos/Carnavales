@@ -16,6 +16,13 @@ import {
 import styles from "../../ConfiguracionEdicion.module.css";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import {
+  OPCIONES_VERSION_MOTOR,
+  esGoyaV23,
+  esReglamentoModerno,
+  etiquetaVersionMotor,
+  etiquetaVersionPlantilla,
+} from "../../../../../shared/version-reglas.js";
 
 const planillasPorDefecto = crearClientePlanillasNoche();
 
@@ -57,8 +64,10 @@ function codigoDeEspecialidad(nombre, especialidades) {
 
 export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planillas = planillasPorDefecto }) {
   const titulo = useId();
+  const idVersionMotor = useId();
   const encabezado = useRef(null);
   const [pasoActivo, setPasoActivo] = useState("jornadas");
+  const [edicionActual, setEdicionActual] = useState(edicion);
   const [noches, setNoches] = useState([]);
   const [especialidades, setEspecialidades] = useState([]);
   const [resumen, setResumen] = useState({
@@ -72,11 +81,27 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const [confirmarNuevaVersion, setConfirmarNuevaVersion] = useState(false);
   const [creandoVersion, setCreandoVersion] = useState(false);
   const [avisoVersion, setAvisoVersion] = useState("");
+  const [motorSeleccionado, setMotorSeleccionado] = useState(edicion.versionMotor ?? "");
+  const [confirmarCambioMotor, setConfirmarCambioMotor] = useState(false);
+  const [guardandoMotor, setGuardandoMotor] = useState(false);
+  const [errorMotor, setErrorMotor] = useState("");
+  const [avisoMotor, setAvisoMotor] = useState("");
+
+  useEffect(() => {
+    setEdicionActual(edicion);
+    setEstadoActual(edicion.estado);
+    setMotorSeleccionado(edicion.versionMotor ?? "");
+  }, [edicion]);
 
   // Los listados de noches y especialidades también alimentan el conteo del progreso.
   const registrarNoches = useCallback((items) => {
     setNoches(items);
-    setResumen((previo) => ({ ...previo, noches: items.length }));
+    setResumen((previo) => ({
+      ...previo,
+      noches: items.length,
+      nochesCompetitivas: items.filter((n) => n.tipo === "COMPETENCIA").length,
+      nochesPremiacion: items.filter((n) => n.tipo === "PREMIACION").length,
+    }));
   }, []);
   const registrarEspecialidades = useCallback((items) => {
     setEspecialidades(items);
@@ -149,17 +174,45 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
     }
   }
 
+  async function confirmarCambioVersionMotor() {
+    if (guardandoMotor || !motorSeleccionado || typeof api.actualizarEdicion !== "function") return;
+    setGuardandoMotor(true);
+    setErrorMotor("");
+    setAvisoMotor("");
+    try {
+      const res = await api.actualizarEdicion(edicionActual.id, { versionMotor: motorSeleccionado });
+      if (res.ok && res.cuerpo) {
+        setEdicionActual((prev) => ({ ...prev, ...res.cuerpo }));
+        setMotorSeleccionado(res.cuerpo.versionMotor ?? motorSeleccionado);
+        setAvisoMotor("Versión de reglas actualizada.");
+        alAgregar?.();
+      } else {
+        setErrorMotor(res.cuerpo?.mensaje ?? "No se pudo cambiar la versión de reglas.");
+      }
+    } catch {
+      setErrorMotor("No se pudo cambiar la versión de reglas. Revisá la conexión.");
+    } finally {
+      setGuardandoMotor(false);
+      setConfirmarCambioMotor(false);
+    }
+  }
+
   const soloLectura = estadoActual === "CLOSED";
   const congelado = noches.some((n) => n.estado !== "DRAFT");
+  const versionCongelada = estadoActual !== "CONFIGURING" || congelado;
+  const esV23 = esGoyaV23(edicionActual);
   const nochesCompetitivas = noches.filter((n) => n.tipo === "COMPETENCIA");
+  const limiteTresAlcanzado = esV23 && nochesCompetitivas.length >= 3;
   const puedeEditarOrdenDesfile = !soloLectura
     && (nochesCompetitivas.length === 0 || nochesCompetitivas.some((n) => n.estado === "DRAFT"));
   const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
     && versionActiva.estado !== "BORRADOR"
     && typeof api.crearVersionDesdePublicada === "function";
+  const puedeEditarMotor = !versionCongelada && typeof api.actualizarEdicion === "function";
   const pasos = estadosDePasos({
     estado: estadoActual, ...resumen,
-    exigirModalidad: edicion.anio >= 2027 && versionActiva?.estado === "BORRADOR",
+    requiereTresJornadas: esV23,
+    exigirModalidad: esReglamentoModerno(edicionActual) && versionActiva?.estado === "BORRADOR",
   });
   const progreso = pasos ? progresoDeEdicion(pasos) : null;
   const indicePaso = PASOS.findIndex((p) => p.id === pasoActivo);
@@ -261,12 +314,54 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
       {pasoActivo === "jornadas" && (
         <>
+          <section className="admin-configuracion-grupo" aria-label="Versión de reglas y motor">
+            <h3>Versión de reglas y motor</h3>
+            <p>
+              <strong>{etiquetaVersionMotor(edicionActual.versionMotor, edicionActual.anio)}</strong>
+              {edicionActual.versionPlantilla && ` · ${etiquetaVersionPlantilla(edicionActual.versionPlantilla)}`}
+              {versionCongelada && " · Versión congelada"}
+            </p>
+            {puedeEditarMotor && (
+              <div className={styles.formularioEdicion}>
+                <label htmlFor={idVersionMotor}>
+                  Versión de motor y reglas
+                  <select
+                    id={idVersionMotor}
+                    name="versionMotor"
+                    value={motorSeleccionado || edicionActual.versionMotor || "GOYA_2027_V1"}
+                    disabled={guardandoMotor}
+                    onChange={(e) => setMotorSeleccionado(e.target.value)}
+                  >
+                    {OPCIONES_VERSION_MOTOR.map((op) => (
+                      <option key={op.valor} value={op.valor}>{op.etiqueta}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={guardandoMotor || !motorSeleccionado || motorSeleccionado === edicionActual.versionMotor}
+                  onClick={() => { setErrorMotor(""); setConfirmarCambioMotor(true); }}
+                >
+                  Guardar versión de reglas
+                </button>
+              </div>
+            )}
+            {errorMotor && <p className="admin-aviso" role="alert">{errorMotor}</p>}
+            {avisoMotor && <p role="status">{avisoMotor}</p>}
+          </section>
+
           <Coleccion
             edicionId={edicion.id} titulo="Noches" nombreColeccion="noches" accion="Agregar noche"
             listar={api.listarNochesEdicion} crear={api.crearNocheEdicion}
             actualizar={api.actualizarNocheEdicion} tituloEdicion="Editar noche"
             alAgregar={alAgregar} alCargar={registrarNoches}
-            ordenAutomatico soloLectura={soloLectura} placeholderNombre="Ej: Noche 1"
+            ordenAutomatico soloLectura={soloLectura} ocultarAlta={limiteTresAlcanzado} placeholderNombre="Ej: Noche 1"
+            avisoCabecera={esV23
+              ? `${nochesCompetitivas.length} de 3 jornadas competitivas programadas. No se requiere jornada de premiación.`
+              : ""}
+            avisoLimite={limiteTresAlcanzado
+              ? "Ya están programadas las 3 jornadas competitivas."
+              : ""}
             puedeEditarItem={(noche) => noche.estado === "DRAFT"}
             columnas={["Orden", "Nombre", "Fecha", "Tipo", "Estado"]}
             celdas={(noche) => [noche.orden, noche.nombre, formatearFechaNoche(noche.fecha), tipoNoche[noche.tipo] ?? noche.tipo,
@@ -279,14 +374,19 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
                 <label>Tipo
                   <select name="tipo" defaultValue={noche.tipo}>
                     <option value="COMPETENCIA">Competitiva</option>
-                    <option value="PREMIACION">Premiación</option>
+                    {!esV23 && <option value="PREMIACION">Premiación</option>}
                   </select>
                 </label>
               </>
             )}
           >
             <label>Fecha (opcional)<input name="fecha" type="date" /></label>
-            <label>Tipo<select name="tipo"><option value="COMPETENCIA">Competitiva</option><option value="PREMIACION">Premiación</option></select></label>
+            <label>Tipo
+              <select name="tipo">
+                <option value="COMPETENCIA">Competitiva</option>
+                {!esV23 && <option value="PREMIACION">Premiación</option>}
+              </select>
+            </label>
           </Coleccion>
 
           <Coleccion
@@ -319,7 +419,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       {pasoActivo === "evaluacion" && (
         <PasoReglamento
           alCargarEspecialidades={registrarEspecialidades}
-          edicion={edicion}
+          edicion={edicionActual}
           versionActiva={versionActiva}
           especialidades={especialidades}
           api={api}
@@ -329,14 +429,14 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
       )}
 
       {pasoActivo === "comparsas" && (
-        <PasoPadron key={versionActiva?.id} edicion={edicion} versionActiva={versionActiva}
+        <PasoPadron key={versionActiva?.id} edicion={edicionActual} versionActiva={versionActiva}
           api={api} especialidades={especialidades} soloLectura={soloLectura || congelado}
           puedeEditarOrdenDesfile={puedeEditarOrdenDesfile} />
       )}
 
       {pasoActivo === "habilitacion" && (
         <PasoPlanillaYHabilitacion
-          edicion={edicion}
+          edicion={edicionActual}
           estadoEdicionActual={estadoActual}
           versionActiva={versionActiva}
           noches={noches}
@@ -358,6 +458,25 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
             alAgregar?.();
           }}
         />
+      )}
+
+      {confirmarCambioMotor && (
+        <Modal
+          title="Cambiar versión de reglas"
+          closeDisabled={guardandoMotor}
+          onClose={() => { if (!guardandoMotor) setConfirmarCambioMotor(false); }}
+        >
+          <p>
+            Vas a cambiar la edición a <strong>{etiquetaVersionMotor(motorSeleccionado, edicionActual.anio)}</strong>.
+            Esta versión quedará congelada cuando se abra la edición.
+          </p>
+          <button type="button" disabled={guardandoMotor} onClick={() => setConfirmarCambioMotor(false)}>
+            Cancelar
+          </button>{" "}
+          <button type="button" disabled={guardandoMotor} onClick={confirmarCambioVersionMotor}>
+            {guardandoMotor ? "Guardando…" : "Confirmar cambio"}
+          </button>
+        </Modal>
       )}
 
       {confirmarNuevaVersion && (
@@ -405,7 +524,8 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 function Coleccion({
   edicionId, titulo, nombreColeccion, accion, listar, crear, actualizar, tituloEdicion,
   alAgregar, alCargar, columnas, celdas, construir, construirEdicion, camposEdicion,
-  puedeEditarItem, ordenAutomatico, soloLectura, placeholderNombre, children,
+  puedeEditarItem, ordenAutomatico, soloLectura, ocultarAlta = false, avisoCabecera = "",
+  avisoLimite = "", placeholderNombre, children,
 }) {
   const id = useId();
   const [items, setItems] = useState(null);
@@ -513,6 +633,7 @@ function Coleccion({
   return (
     <section aria-labelledby={id} className="admin-configuracion-grupo">
       <h3 id={id}>{titulo}</h3>
+      {avisoCabecera && <p role="status">{avisoCabecera}</p>}
       {errorCarga ? (
         <div className="admin-aviso">
           <p role="alert">{errorCarga}</p>
@@ -543,12 +664,13 @@ function Coleccion({
               </table>
             </div>
           )}
-          {!soloLectura && <form onSubmit={agregar} aria-busy={guardando}>
+          {!soloLectura && !ocultarAlta && <form onSubmit={agregar} aria-busy={guardando}>
             <label>Nombre<input name="nombre" placeholder={placeholderNombre} required disabled={guardando} /></label>
             {!ordenAutomatico && <label>Orden<input name="orden" type="number" min="1" step="1" required disabled={guardando} /></label>}
             {children && <fieldset className="admin-configuracion-campos" disabled={guardando}>{children}</fieldset>}
             <button type="submit" disabled={guardando}>{guardando ? "Guardando…" : accion}</button>
           </form>}
+          {!soloLectura && ocultarAlta && avisoLimite && <p role="status">{avisoLimite}</p>}
           {errorGuardado && <p className="admin-aviso" role="alert">{errorGuardado}</p>}
           {aviso && <p role="status">{aviso}</p>}
         </>

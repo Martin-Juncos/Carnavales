@@ -5,6 +5,7 @@
 
 import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import { listarOrdenPasadaEfectivo } from "./orden-pasada.js";
 
 const categoriasDeComparsa = new Set(["PRIMERA", "AGRUPACION"]);
@@ -23,8 +24,59 @@ export const tiposDeSujeto = new Set([
 
 const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url, color_primario";
 const columnasParticipante = "id, edicion_id, nombre_completo, es_menor, activo";
-const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion";
+const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion, cantidad_integrantes";
 const largoMaximoRepresentacion = 1000;
+const CAMPOS_PERSONALES_NO_PERMITIDOS = ["dni", "documento", "fechaNacimiento", "fecha_nacimiento"];
+
+export function rechazarDatosPersonalesNoPermitidos(datos) {
+  if (!datos || typeof datos !== "object") return;
+  for (const campo of CAMPOS_PERSONALES_NO_PERMITIDOS) {
+    if (Object.hasOwn(datos, campo) && datos[campo] !== undefined) {
+      throw new ErrorConfiguracion(
+        "datos_personales_no_permitidos",
+        "El padrón solo registra participantes evaluados, sin DNI ni fecha de nacimiento.",
+      );
+    }
+  }
+}
+
+export function normalizarCantidadIntegrantes(tipoSujeto, valor, { obligatorio = false } = {}) {
+  if (tipoSujeto !== "PAREJA" && tipoSujeto !== "GRUPO") {
+    if (valor !== undefined && valor !== null) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Solo una pareja o un grupo registra cantidad de integrantes.",
+      );
+    }
+    return null;
+  }
+  if (tipoSujeto === "PAREJA") {
+    if (valor === undefined || valor === null) return obligatorio ? 2 : null;
+    if (!Number.isInteger(valor) || valor !== 2) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Una pareja debe registrar exactamente 2 integrantes.",
+      );
+    }
+    return 2;
+  }
+  if (valor === undefined || valor === null) {
+    if (obligatorio) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Indicá la cantidad de integrantes del grupo (entre 2 y 500).",
+      );
+    }
+    return null;
+  }
+  if (!Number.isInteger(valor) || valor < 2 || valor > 500) {
+    throw new ErrorConfiguracion(
+      "cantidad_integrantes_invalida",
+      "La cantidad de integrantes del grupo debe ser un entero entre 2 y 500.",
+    );
+  }
+  return valor;
+}
 
 const PATRON_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO_DATA_URL = 400000;
@@ -92,6 +144,7 @@ function filaASujeto(fila) {
     nombre: fila.nombre,
     activo: fila.activo,
     representacion: fila.representacion ?? null,
+    cantidadIntegrantes: fila.cantidad_integrantes ?? null,
   };
 }
 
@@ -113,6 +166,13 @@ function traducirErrorPadron(error, { esBorrado = false } = {}) {
     }
     if (mensaje.includes("SUJETO_NO_GRUPO")) {
       return new ErrorConfiguracion("sujeto_no_grupo", "Solo un grupo tiene integrantes.");
+    }
+    if (mensaje.includes("CANTIDAD_INTEGRANTES_INVALIDA")
+      || error.constraint === "sujeto_evaluable_cantidad_integrantes_chk") {
+      return new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "La cantidad de integrantes no es válida para el tipo de sujeto.",
+      );
     }
     if (error.constraint?.startsWith("sujeto_evaluable_check")) {
       return new ErrorConfiguracion("sujeto_datos_invalidos", "Los datos del sujeto no son coherentes con su tipo.");
@@ -337,6 +397,7 @@ export async function listarParticipantes(pool, edicionId, { comparsaId } = {}) 
 }
 
 export async function crearParticipante(pool, { edicionId, actorId, datos }) {
+  rechazarDatosPersonalesNoPermitidos(datos);
   const nombreCompleto = normalizarNombre(datos?.nombreCompleto);
   const esMenor =
     datos?.esMenor === undefined ? false : normalizarBooleano(datos.esMenor, "es_menor_invalido");
@@ -362,6 +423,7 @@ export async function crearParticipante(pool, { edicionId, actorId, datos }) {
 }
 
 export async function actualizarParticipante(pool, { edicionId, participanteId, actorId, datos }) {
+  rechazarDatosPersonalesNoPermitidos(datos);
   const cambios = {};
   if (camposPresentes(datos, ["nombreCompleto"]).length) {
     cambios.nombre_completo = normalizarNombre(datos.nombreCompleto);
@@ -454,15 +516,25 @@ function rechazarActivo(datos) {
 export async function crearSujeto(pool, { edicionId, comparsaId, actorId, datos }) {
   rechazarActivo(datos);
   const sujeto = normalizarSujeto(datos);
+  const representacion = normalizarRepresentacion(datos?.representacion);
 
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
+    const { rows: [edicion] } = await client.query(
+      "SELECT version_motor FROM edicion WHERE id = $1",
+      [edicionId],
+    );
+    const cantidadIntegrantes = normalizarCantidadIntegrantes(
+      sujeto.tipoSujeto,
+      datos?.cantidadIntegrantes,
+      { obligatorio: edicion?.version_motor === VERSION_MOTOR_2027_V2_3 && sujeto.tipoSujeto === "PAREJA" },
+    );
     const { rows: [fila] } = await client.query(
-      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, representacion)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, representacion, cantidad_integrantes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${columnasSujeto}`,
       [edicionId, comparsaId, sujeto.tipoSujeto, sujeto.participanteId, sujeto.nombre,
-        normalizarRepresentacion(datos?.representacion)],
+        representacion, cantidadIntegrantes],
     );
     await registrarAuditoria(client, {
       actorId,
@@ -578,7 +650,7 @@ export async function quitarIntegranteGrupo(pool, { edicionId, sujetoId, partici
   });
 }
 
-// Solo se cambian el nombre y la representación. Tipo, participante y estado se fijan al crear.
+// Solo se cambian el nombre, la representación y la cantidad de integrantes. Tipo, participante y estado se fijan al crear.
 export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, datos }) {
   rechazarActivo(datos);
   const cambios = {};
@@ -586,6 +658,7 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
   if (camposPresentes(datos, ["representacion"]).length) {
     cambios.representacion = normalizarRepresentacion(datos.representacion);
   }
+  const actualizaCantidad = camposPresentes(datos, ["cantidadIntegrantes"]).length > 0;
 
   return transaccion(pool, async (client) => {
     const { rows: [actual] } = await client.query(
@@ -597,6 +670,9 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
     }
     if (actual.tipo_sujeto === "PERSONA" && cambios.nombre !== undefined) {
       throw new ErrorConfiguracion("sujeto_datos_invalidos", "El nombre de una persona sale de su participante.");
+    }
+    if (actualizaCantidad) {
+      cambios.cantidad_integrantes = normalizarCantidadIntegrantes(actual.tipo_sujeto, datos.cantidadIntegrantes);
     }
     const fila = await actualizarFila(client, {
       tabla: "sujeto_evaluable",

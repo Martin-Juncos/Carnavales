@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { limitesComposicion } from "./controles.js";
+import { evaluarDimensiones, limitesComposicion } from "./controles.js";
 
 const ANCHO_PAGINA = 595.28;
 const ALTO_PAGINA = 841.89;
@@ -205,6 +205,31 @@ function normalizarConteos(controles, categoria) {
   });
 }
 
+function normalizarDimensiones(controles) {
+  return controles.filter((c) => c.tipo === "DIMENSIONES").map((control) => {
+    const evaluacion = evaluarDimensiones(control.datos);
+    return {
+      operacionId: control.operationId,
+      version: control.version,
+      observadaEn: control.observadaEn,
+      recibidaEn: control.recibidaEn,
+      referenciaActaInicial: texto(control.datos?.referenciaActaInicial).trim(),
+      cronometrosSincronizados: typeof control.datos?.cronometrosSincronizados === "boolean"
+        ? control.datos.cronometrosSincronizados
+        : null,
+      observaciones: texto(control.datos?.observaciones) || null,
+      estructuras: evaluacion.estructurasEvaluadas.map((e) => ({
+        tipo: texto(e.tipo),
+        nombre: texto(e.nombre).trim(),
+        anchoM: Number(e.anchoM),
+        largoM: Number(e.largoM),
+        alertas: e.alertas,
+      })),
+      alertas: evaluacion.alertas,
+    };
+  });
+}
+
 function normalizarIncidentes(controles) {
   const incidentes = controles.filter((c) => c.tipo === "INCIDENTE");
   const ampliaciones = controles.filter((c) => c.tipo === "AMPLIACION");
@@ -291,6 +316,7 @@ export function construirContenidoPlanilla({
 }) {
   const pasadaNormal = normalizarPasada(pasada);
   const conteos = normalizarConteos(controles, pasadaNormal.categoria);
+  const dimensiones = normalizarDimensiones(controles);
   const incidentes = normalizarIncidentes(controles);
   return {
     muestra: "MUESTRA PARA VALIDACIÓN",
@@ -320,6 +346,7 @@ export function construirContenidoPlanilla({
     })),
     desarrollo: desarrolloDesdeMarcas(marcas),
     conteos,
+    dimensiones,
     incidentes,
     pendientes: pendientesDePasada({ marcas, conteos, incidentes }),
     rectificacion: rectificacionDesde(entero(version) ?? 1, motivoRectificacion, reemplaza),
@@ -344,12 +371,14 @@ export function construirContenidoInforme({
     const marcas = marcasPorPasada.get(pasada.id) ?? [];
     const propios = controles.filter((c) => c.pasadaId === pasada.id);
     const conteos = normalizarConteos(propios, pasada.categoria);
+    const dimensiones = normalizarDimensiones(propios);
     const incidentes = normalizarIncidentes(propios);
     return {
       pasada: normalizarPasada(pasada),
       desarrollo: desarrolloDesdeMarcas(marcas),
       marcas,
       conteos,
+      dimensiones,
       incidentes,
       pendientes: pendientesDePasada({ marcas, conteos, incidentes }),
     };
@@ -765,6 +794,37 @@ export async function generarPdfDocumento(contenido, { codigoVerificacion } = {}
     });
   }
 
+  function dimensiones(items) {
+    if (!items?.length) return;
+    items.forEach((registro, indice) => {
+      parrafoNegrita(`Control de dimensiones ${indice + 1} · ${formatearFechaHora(registro.observadaEn)}`, { tamano: 9 });
+      parrafo(`Acta inicial: ${registro.referenciaActaInicial}.`, { tamano: 8.5 });
+      if (registro.cronometrosSincronizados !== null) {
+        parrafo(`Cronómetros sincronizados: ${registro.cronometrosSincronizados ? "sí" : "no"}.`, { tamano: 8.5 });
+      }
+      const filas = (registro.estructuras ?? []).map((e) => [
+        e.tipo === "CARROZA_REINA" ? "Carroza reina" : "Carro",
+        e.nombre,
+        String(e.anchoM),
+        String(e.largoM),
+      ]);
+      if (filas.length) {
+        tabla([
+          { titulo: "Tipo", ancho: ANCHO_UTIL * 0.24 },
+          { titulo: "Nombre", ancho: ANCHO_UTIL * 0.44 },
+          { titulo: "Ancho (m)", ancho: ANCHO_UTIL * 0.16, alinear: "centro" },
+          { titulo: "Largo (m)", ancho: ANCHO_UTIL * 0.16, alinear: "centro" },
+        ], filas, { tamano: 8.5 });
+      }
+      if (registro.alertas?.length) {
+        parrafo(`Alertas informativas: ${registro.alertas.join("; ")}. Sin sanción automática.`, {
+          tamano: 8.5, color: COLOR_WARN_BORDER,
+        });
+      }
+      if (registro.observaciones) parrafo(`Observaciones: ${registro.observaciones}`, { tamano: 8.5 });
+    });
+  }
+
   function incidentes(items) {
     if (!items.length) {
       parrafo("Sin incidentes registrados.", { tamano: 9, color: COLOR_MUTED });
@@ -838,6 +898,10 @@ export async function generarPdfDocumento(contenido, { codigoVerificacion } = {}
     desarrollo(contenido.desarrollo);
     tituloSeccion("Composición observada");
     conteos(contenido.conteos);
+    if (contenido.dimensiones?.length) {
+      tituloSeccion("Control de dimensiones");
+      dimensiones(contenido.dimensiones);
+    }
     tituloSeccion("Incidentes y constancias");
     incidentes(contenido.incidentes);
     tituloSeccion("Pendientes al emitir");
@@ -877,6 +941,7 @@ export async function generarPdfDocumento(contenido, { codigoVerificacion } = {}
         { tamano: 10, color: COLOR_ROSE });
       desarrollo(p.desarrollo);
       conteos(p.conteos);
+      if (p.dimensiones?.length) dimensiones(p.dimensiones);
       incidentes(p.incidentes);
       if (p.pendientes.length) {
         parrafo(`Pendientes: ${p.pendientes.join(" ")}`, { tamano: 8, sangria: 8, color: COLOR_WARN_BORDER });

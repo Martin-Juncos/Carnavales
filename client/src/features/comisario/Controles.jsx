@@ -258,6 +258,288 @@ export function Conteo({
   );
 }
 
+const ETIQUETAS_ESTRUCTURA = {
+  CARRO: "Carro",
+  CARROZA_REINA: "Carroza reina",
+};
+const MINIMOS_ESTRUCTURA = {
+  CARRO: { anchoM: 2, largoM: 3 },
+  CARROZA_REINA: { anchoM: 2, largoM: 4 },
+};
+
+function estructuraVacia() {
+  return { tipo: "CARRO", nombre: "", anchoM: "", largoM: "" };
+}
+
+function alertasDimensionesLocal(datos) {
+  const alertas = [];
+  if (datos?.cronometrosSincronizados === false) {
+    alertas.push("Cronómetros sin sincronizar");
+  }
+  for (const e of datos?.estructuras ?? []) {
+    const min = MINIMOS_ESTRUCTURA[e.tipo];
+    if (!min) continue;
+    if (Number(e.anchoM) < min.anchoM) alertas.push(`${e.nombre}: ancho menor al mínimo (${min.anchoM} m)`);
+    if (Number(e.largoM) < min.largoM) alertas.push(`${e.nombre}: largo menor al mínimo (${min.largoM} m)`);
+  }
+  return alertas;
+}
+
+export function ControlDimensiones({
+  datos,
+  pasada,
+  soloLectura = false,
+  conflicto = false,
+  registrar,
+}) {
+  const [abierto, abrir] = useState(false);
+  const [referenciaActaInicial, setReferenciaActaInicial] = useState("");
+  const [cronometrosSincronizados, setCronometrosSincronizados] = useState(false);
+  const [observaciones, setObservaciones] = useState("");
+  const [estructuras, setEstructuras] = useState([estructuraVacia()]);
+  const [error, avisar] = useState("");
+
+  const items = datos?.items ?? [];
+  const ultimo = items.findLast((item) => item.tipo === "DIMENSIONES") ?? null;
+  const bloqueado = soloLectura || conflicto;
+  const alertasUltimo = ultimo?.alertas?.length ? ultimo.alertas : alertasDimensionesLocal(ultimo?.datos);
+
+  function actualizarEstructura(indice, campo, valor) {
+    setEstructuras((prev) => prev.map((item, i) => (i === indice ? { ...item, [campo]: valor } : item)));
+  }
+
+  function agregarEstructura() {
+    setEstructuras((prev) => [...prev, estructuraVacia()]);
+  }
+
+  function quitarEstructura(indice) {
+    setEstructuras((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== indice) : prev));
+  }
+
+  function enviar(evento) {
+    evento.preventDefault();
+    const referencia = referenciaActaInicial.trim();
+    if (!referencia) {
+      avisar("Indicá la referencia del acta inicial.");
+      return;
+    }
+    const lista = [];
+    for (const [i, item] of estructuras.entries()) {
+      const nombre = item.nombre.trim();
+      const anchoM = Number(item.anchoM);
+      const largoM = Number(item.largoM);
+      if (!nombre || !Number.isFinite(anchoM) || anchoM <= 0 || !Number.isFinite(largoM) || largoM <= 0) {
+        avisar(`Revisá la estructura ${i + 1}: nombre y medidas positivas en metros.`);
+        return;
+      }
+      lista.push({ tipo: item.tipo, nombre, anchoM, largoM });
+    }
+    const datosControl = {
+      referenciaActaInicial: referencia,
+      cronometrosSincronizados: Boolean(cronometrosSincronizados),
+      estructuras: lista,
+    };
+    const obs = observaciones.trim();
+    if (obs) datosControl.observaciones = obs;
+    avisar("");
+    const ok = registrar("DIMENSIONES", datosControl);
+    if (ok) {
+      abrir(false);
+      setReferenciaActaInicial("");
+      setCronometrosSincronizados(false);
+      setObservaciones("");
+      setEstructuras([estructuraVacia()]);
+    }
+  }
+
+  return (
+    <section className={styles.card} aria-label="Control de dimensiones">
+      <div className={styles.cardHead}>
+        <h2 className={styles.cardTitle}>
+          <Icono nombre="orden" />
+          <span>Control de dimensiones</span>
+        </h2>
+        {ultimo && <span className={`${styles.tag} ${styles.tagOk}`}>Dimensiones registradas</span>}
+      </div>
+
+      {!abierto && !ultimo && (
+        <p className={styles.hint}>
+          Registrá las medidas de carros (base 2 × 3 m) y carrozas reina (mín. 2 × 4 m) con referencia al acta inicial. Sin sanción automática.
+        </p>
+      )}
+
+      {!abierto && ultimo && (
+        <>
+          <p className={styles.hint}>
+            Acta inicial: <strong>{ultimo.datos?.referenciaActaInicial}</strong>
+            {" · "}
+            Cronómetros: {ultimo.datos?.cronometrosSincronizados ? "sincronizados" : "sin sincronizar"}.
+          </p>
+          <div className={styles.countGrid}>
+            {(ultimo.datos?.estructuras ?? []).map((e, indice) => (
+              <div key={`${e.tipo}-${e.nombre}-${indice}`} className={styles.countRow}>
+                <span>{ETIQUETAS_ESTRUCTURA[e.tipo] ?? e.tipo} · {e.nombre}</span>
+                <span className={styles.countVals}>
+                  <b>{e.anchoM} × {e.largoM} m</b>
+                </span>
+              </div>
+            ))}
+          </div>
+          {alertasUltimo.length > 0 && (
+            <p className={styles.hint} role="status">
+              Alertas informativas: {alertasUltimo.join("; ")}. Sin sanción automática.
+            </p>
+          )}
+          {alertasUltimo.length === 0 && (
+            <p className={styles.hint}>
+              Sin alertas de dimensiones. Sin sanción automática.
+            </p>
+          )}
+          {ultimo.datos?.observaciones && (
+            <p className={styles.hint}>{ultimo.datos.observaciones}</p>
+          )}
+        </>
+      )}
+
+      {abierto && (
+        <form onSubmit={enviar}>
+          <label className={styles.fieldLabel}>
+            Referencia del acta inicial
+            <input
+              className={styles.input}
+              type="text"
+              required
+              maxLength={500}
+              value={referenciaActaInicial}
+              onChange={(evento) => setReferenciaActaInicial(evento.target.value)}
+            />
+          </label>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={cronometrosSincronizados}
+              onChange={(evento) => setCronometrosSincronizados(evento.target.checked)}
+            />
+            Cronómetros sincronizados al inicio
+          </label>
+
+          {estructuras.map((item, indice) => (
+            <div key={indice} className={styles.formCard}>
+              <div className={styles.formGrid}>
+                <label className={styles.fieldLabel}>
+                  Tipo de estructura {indice + 1}
+                  <select
+                    className={styles.select}
+                    aria-label={`Tipo de estructura ${indice + 1}`}
+                    value={item.tipo}
+                    onChange={(evento) => actualizarEstructura(indice, "tipo", evento.target.value)}
+                  >
+                    <option value="CARRO">Carro (base 2 × 3 m)</option>
+                    <option value="CARROZA_REINA">Carroza reina (mín. 2 × 4 m)</option>
+                  </select>
+                </label>
+                <label className={styles.fieldLabel}>
+                  Nombre de estructura {indice + 1}
+                  <input
+                    className={styles.input}
+                    type="text"
+                    required
+                    maxLength={200}
+                    aria-label={`Nombre de estructura ${indice + 1}`}
+                    value={item.nombre}
+                    onChange={(evento) => actualizarEstructura(indice, "nombre", evento.target.value)}
+                  />
+                </label>
+                <label className={styles.fieldLabel}>
+                  Ancho (m) estructura {indice + 1}
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min="0.01"
+                    max="50"
+                    step="0.01"
+                    required
+                    aria-label={`Ancho (m) estructura ${indice + 1}`}
+                    value={item.anchoM}
+                    onChange={(evento) => actualizarEstructura(indice, "anchoM", evento.target.value)}
+                  />
+                </label>
+                <label className={styles.fieldLabel}>
+                  Largo (m) estructura {indice + 1}
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min="0.01"
+                    max="50"
+                    step="0.01"
+                    required
+                    aria-label={`Largo (m) estructura ${indice + 1}`}
+                    value={item.largoM}
+                    onChange={(evento) => actualizarEstructura(indice, "largoM", evento.target.value)}
+                  />
+                </label>
+              </div>
+              {estructuras.length > 1 && (
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary} ${styles.btnCompact}`}
+                  onClick={() => quitarEstructura(indice)}
+                >
+                  Quitar
+                </button>
+              )}
+            </div>
+          ))}
+
+          <div className={styles.formActions}>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnSecondary} ${styles.btnCompact}`}
+              onClick={agregarEstructura}
+            >
+              Agregar estructura
+            </button>
+          </div>
+
+          <label className={`${styles.fieldLabel} ${styles.hintTop}`}>
+            Observaciones
+            <textarea
+              className={styles.textarea}
+              maxLength={2000}
+              value={observaciones}
+              onChange={(evento) => setObservaciones(evento.target.value)}
+            />
+          </label>
+          {error && <p role="alert" className={styles.tagDanger}>{error}</p>}
+          <div className={`${styles.formActions} ${styles.hintTop}`}>
+            <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`}>
+              Guardar dimensiones
+            </button>
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnSecondary}`}
+              onClick={() => { abrir(false); avisar(""); }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {!abierto && (
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.btnSecondary} ${styles.btnBlock} ${styles.hintTop}`}
+          disabled={bloqueado || !pasada}
+          onClick={() => { avisar(""); abrir(true); }}
+        >
+          Registrar dimensiones
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function FormularioIncidente({
   origen = null,
   etiqueta = "",

@@ -148,4 +148,40 @@ describe("cargarResumenEdicion", () => {
 
     expect(resumen.comparsasSinPlanilla).toBe(1);
   });
+
+  it("en GOYA_2027_V2_3 exige 3 jornadas competitivas y no requiere premiación", async () => {
+    const base = {
+      estado: "CONFIGURING",
+      especialidades: 3,
+      comparsas: 0,
+      rubros: 0,
+      rubrosSinEspecialidad: 0,
+      requiereTresJornadas: true,
+    };
+
+    const conDos = estadosDePasos({ ...base, noches: 2, nochesCompetitivas: 2, nochesPremiacion: 0 });
+    expect(conDos[0].estado).toBe("en_curso");
+
+    const conPremiacion = estadosDePasos({ ...base, noches: 4, nochesCompetitivas: 3, nochesPremiacion: 1 });
+    expect(conPremiacion[0].estado).toBe("en_curso");
+
+    const conTres = estadosDePasos({ ...base, noches: 3, nochesCompetitivas: 3, nochesPremiacion: 0 });
+    expect(conTres[0].estado).toBe("completo");
+
+    const resumen = await cargarResumenEdicion({
+      listarNochesEdicion: async () => ({
+        ok: true,
+        cuerpo: {
+          items: [
+            { id: "n1", tipo: "COMPETENCIA" },
+            { id: "n2", tipo: "COMPETENCIA" },
+            { id: "n3", tipo: "PREMIACION" },
+          ],
+        },
+      }),
+    }, "e1");
+    expect(resumen.noches).toBe(3);
+    expect(resumen.nochesCompetitivas).toBe(2);
+    expect(resumen.nochesPremiacion).toBe(1);
+  });
 });

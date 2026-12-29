@@ -451,3 +451,65 @@ test("mantiene separados los errores de noches y eventos en PanelEscribano (F3)"
   render(<PanelEscribano api={api} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron consultar las noches.");
 });
+
+test("P14: muestra impedimentos de cierre por jornada, detalle de planillas pendientes y acceso a RegistroDesfile", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "OPEN", versionMotor: "GOYA_2027_V2_3" };
+  const api = {
+    listarNochesEscribano: async () => ({
+      ok: true,
+      cuerpo: {
+        items: [
+          { id: "n1", nombre: "Noche 1", estado: "OPEN", edicion: { id: "e1", nombre: "Carnaval 2027" } },
+          { id: "n2", nombre: "Noche 2", estado: "SUSPENDED", edicion: { id: "e1", nombre: "Carnaval 2027" } },
+          { id: "n3", nombre: "Noche 3", estado: "DRAFT", edicion: { id: "e1", nombre: "Carnaval 2027" } },
+        ],
+      },
+    }),
+    listarEdicionesEscribano: async () => ({ ok: true, cuerpo: { items: [edicion] } }),
+    consultarCierreNoche: vi.fn(async (_e, nocheId) => {
+      if (nocheId === "n1") {
+        return {
+          ok: true,
+          cuerpo: {
+            nocheId: "n1",
+            puedeCerrar: false,
+            motivo: "planillas_pendientes",
+            avance: {
+              esperadas: 2,
+              recibidas: 1,
+              planillas: [
+                { id: "p1", jurado: "Ana Baile", especialidad: "Baile", recibida: true, recibidaEn: "2027-01-10T02:00:00Z" },
+                { id: "p2", jurado: "Luis Vestuario", especialidad: "Vestuario", recibida: false },
+              ],
+            },
+          },
+        };
+      }
+      return { ok: true, cuerpo: { nocheId: "n3", puedeCerrar: false, motivo: "noche_no_abierta" } };
+    }),
+    consultarIncidenciasDesfile: vi.fn(async () => ({
+      ok: true,
+      cuerpo: { incidentesGenerales: [{ operacionId: "op1", descripcion: "Corte breve de audio" }], comparsas: [] },
+    })),
+    cerrarNoche: vi.fn(),
+  };
+
+  render(<PanelEscribano api={api} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Incidencias, sustituciones y resoluciones" }));
+  expect(await screen.findByText(/Corte breve de audio/)).toBeVisible();
+
+  await abrirMenu();
+  fireEvent.click(screen.getByRole("button", { name: /^Cierre de noche/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Noche 1/ }));
+  expect(await screen.findByText("Hay planillas esperadas que el servidor todavía no recibió.")).toBeVisible();
+  expect(screen.getByText("Luis Vestuario")).toBeVisible();
+  expect(screen.getByText("Pendiente")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Cerrar noche" })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: /Noche 2/ }));
+  expect(await screen.findByText("Jornada suspendida (no computable). No admite cierre.")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: /Noche 3/ }));
+  expect(await screen.findByText(/La jornada aún no admite votos/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Abrir jornada" })).toBeDisabled();
+});

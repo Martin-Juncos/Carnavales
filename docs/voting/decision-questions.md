@@ -1,5 +1,9 @@
 # Decisiones funcionales pendientes de votación
 
+Para Goya 2027 consultar primero [V2.3, acuerdos y pendientes C1–C6](goya-2027-v2-3.md).
+Las decisiones anteriores documentan su versión; no trasladar a V2.3 el tope
+de ingreso, la selección acumulada de carros ni el calendario de borradores.
+
 **Actualización de D10 (`0062`):** la selección manual de una a tres noches
 solo se conserva para ediciones existentes. En las nuevas de 2027 en adelante
 puntúan automáticamente todas las jornadas de competencia cerradas. Las

@@ -211,6 +211,97 @@ test("after recalculating, choosing an older snapshot reloads it", async () => {
   expect(api.obtenerResultadosEdicion).toHaveBeenLastCalledWith("e1", "calc1");
 });
 
+test("el Escribano ve los motivos de bloqueo antes de confirmar el cálculo", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const impedimentosCalculo = ["C1: falta ratificar la selección.", "C3: falta ratificar el divisor."];
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [], activo: null, impedimentosCalculo },
+    }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  expect(await screen.findByRole("button", { name: "Calcular resultados" })).toBeDisabled();
+  for (const motivo of impedimentosCalculo) expect(screen.getByText(motivo)).toBeVisible();
+});
+
+test("el Escribano no puede publicar un snapshot previo si existen impedimentos de reglas oficiales", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const snapshot = { id: "c1", numero: 1, estado: "CALCULADO", comparsas: [], rubros: [], empates: [] };
+  const impedimentosCalculo = ["C1: falta ratificar la selección."];
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot, impedimentosCalculo },
+    }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  expect(await screen.findByRole("button", { name: "Publicar resultados oficiales" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Recalcular nuevo snapshot" })).toBeDisabled();
+  expect(screen.getByText(impedimentosCalculo[0])).toBeVisible();
+});
+
+test("P14: empate pendiente en rubro exige motivo y referencia al acta y bloquea publicación hasta resolverlo", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval 2027", anio: 2027, estado: "CLOSED" };
+  const empatePendiente = {
+    id: "emp-r1",
+    ambito: "RUBRO",
+    rubro: { id: "r1", codigo: "mejor_bailarina", nombre: "Mejor Bailarina" },
+    posicionEmpatada: 1,
+    puntajeEmpatado: 4.5,
+    estado: "PENDIENTE",
+    candidatos: [
+      { id: "s1", nombre: "Ana Pérez" },
+      { id: "s2", nombre: "Sofía Gómez" },
+    ],
+    resolucion: null,
+  };
+  const empateResuelto = {
+    ...empatePendiente,
+    estado: "RESUELTO",
+    resolucion: { ganadorId: "s2", motivo: "Decisión COC", referenciaActa: "Acta COC 15/2027" },
+  };
+  const snapshot = {
+    id: "calc-r1",
+    numero: 1,
+    estado: "CALCULADO",
+    comparsas: [],
+    rubros: [{
+      rubro: { id: "r1", codigo: "mejor_bailarina", nombre: "Mejor Bailarina", padreId: null },
+      resultados: [
+        { sujeto: { id: "s1", nombre: "Ana Pérez" }, comparsa: { id: "c1", nombre: "Aramí" }, posicion: 1, empatado: true, puntajeArtistico: 4.5, descuentoRubro: 0, puntajeNeto: 4.5 },
+        { sujeto: { id: "s2", nombre: "Sofía Gómez" }, comparsa: { id: "c2", nombre: "Aymará" }, posicion: 1, empatado: true, puntajeArtistico: 4.5, descuentoRubro: 0, puntajeNeto: 4.5 },
+      ],
+    }],
+    empates: [empatePendiente],
+  };
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot },
+    }),
+    resolverEmpate: vi.fn().mockResolvedValue({ ok: true, cuerpo: empateResuelto }),
+  };
+
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  const botonPublicar = await screen.findByRole("button", { name: "Publicar resultados oficiales" });
+  expect(botonPublicar).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Resolver empate" }));
+  const modal = screen.getByRole("dialog");
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar resolución" }));
+  expect(await within(modal).findByRole("alert")).toHaveTextContent(/motivo y referencia de acta/i);
+  expect(api.resolverEmpate).not.toHaveBeenCalled();
+
+  fireEvent.change(within(modal).getByLabelText("Ganador oficial"), { target: { value: "s2" } });
+  fireEvent.change(within(modal).getByLabelText("Motivo de resolución"), { target: { value: "Decisión COC" } });
+  fireEvent.change(within(modal).getByLabelText("Referencia de acta"), { target: { value: "Acta COC 15/2027" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Confirmar resolución" }));
+
+  expect(await screen.findByText(/Acta COC 15\/2027/)).toBeVisible();
+  expect(botonPublicar).toBeEnabled();
+  expect(api.resolverEmpate).toHaveBeenCalledWith("e1", "calc-r1", "emp-r1", {
+    ganadorId: "s2", motivoResolucion: "Decisión COC", referenciaActa: "Acta COC 15/2027",
+  });
+});
+
 test("el Escribano confirma la apertura antes de poder calcular", async () => {
   const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
   const api = {
@@ -660,4 +751,68 @@ test("evita descargas y verificaciones de integridad duplicadas mientras están 
 
   expect(await screen.findByRole("button", { name: "Descargar PDF" })).toBeEnabled();
   expect(await screen.findByRole("button", { name: "Verificar integridad" })).toBeEnabled();
+});
+
+test("P15: muestra premiación en orden inverso, individuales, infantiles y princesas derivadas", async () => {
+  const premiacion = {
+    ordenPremiacionInverso: [
+      { ambito: "RUBRO", nombre: "Reina Infantil", ganador: "Mía", comparsa: "Aramí" },
+      { ambito: "RUBRO", nombre: "Segunda Princesa", ganador: "Clara", comparsa: "Porambá" },
+      { ambito: "RUBRO", nombre: "Primera Princesa", ganador: "Ana", comparsa: "Aymará" },
+      { ambito: "RUBRO", nombre: "Reina del Carnaval", ganador: "Sofía", comparsa: "Aramí" },
+      { ambito: "COMPARSA", nombre: "Mejor Comparsa (Campeona)", ganador: "Aramí", comparsa: "Aramí", posicion: 1 },
+    ],
+    premiosIndividuales: [{ nombre: "Mejor Bailarina", ganador: "Sofía", comparsa: "Aramí" }],
+    premiosInfantiles: [{ nombre: "Reina Infantil", ganador: "Mía", comparsa: "Aramí" }],
+    princesas: [
+      { nombre: "Primera Princesa", ganador: "Ana", comparsa: "Aymará" },
+      { nombre: "Segunda Princesa", ganador: "Clara", comparsa: "Porambá" },
+    ],
+  };
+  const api = apiConActas({
+    obtenerPremiacionEdicion: vi.fn(async () => ({ ok: true, cuerpo: premiacion })),
+  });
+  render(<VistaResultadosEdicion api={api} edicion={edicionActas} puedeOperar />);
+
+  const sec = await screen.findByRole("region", { name: "Premiación en orden inverso" });
+  const items = await within(sec).findAllByRole("listitem");
+  expect(items.some((li) => /Mejor Comparsa \(Campeona\)/.test(li.textContent))).toBe(true);
+  expect(within(sec).getByText(/Derivan de la clasificación de Reina del Carnaval, sin votación propia/i)).toBeVisible();
+  expect(within(sec).getAllByText(/Reina Infantil/).length).toBeGreaterThanOrEqual(1);
+  expect(within(sec).getAllByText(/Mejor Bailarina/).length).toBeGreaterThanOrEqual(1);
+  expect(api.obtenerPremiacionEdicion).toHaveBeenCalledWith("e1", "calc1");
+});
+
+test("P15: ordena expediente completo primero, conserva historial y oculta custodia si no es Escribano", async () => {
+  const actaV2 = {
+    id: "acta2",
+    numero: 2,
+    generadaEn: "2027-02-01T04:00:00Z",
+    representaciones: [
+      { formato: "CSV", contentType: "text/csv; charset=utf-8", tamanioBytes: 100, sha256: "1".repeat(64) },
+      { formato: "PLANILLAS_CUSTODIA_PDF", contentType: "application/pdf", tamanioBytes: 500, sha256: "2".repeat(64) },
+      { formato: "PREMIOS_PDF", contentType: "application/pdf", tamanioBytes: 300, sha256: "3".repeat(64) },
+      { formato: "EXPEDIENTE_PDF", contentType: "application/pdf", tamanioBytes: 900, sha256: "4".repeat(64) },
+      { formato: "PDF", contentType: "application/pdf", tamanioBytes: 200, sha256: "5".repeat(64) },
+    ],
+  };
+  const { unmount } = render(
+    <VistaResultadosEdicion api={apiConActas({ items: [actaV2, actaEmitida] })} edicion={edicionActas} puedeOperar />,
+  );
+  const seccion = await screen.findByRole("region", { name: "Actas oficiales" });
+  expect(await within(seccion).findByText("Acta #2")).toBeVisible();
+  expect(within(seccion).getByText("Acta #1")).toBeVisible();
+  const botones = within(seccion).getAllByRole("button", { name: /^Descargar / });
+  expect(botones[0]).toHaveTextContent("Descargar Expediente completo (PDF)");
+  expect(within(seccion).getByRole("button", { name: /Planillas de custodia/i })).toBeVisible();
+  unmount();
+
+  const verificarActa = vi.fn(async () => ({ ok: true, cuerpo: { coincide: true, hashAlmacenado: "x", hashRecalculado: "x" } }));
+  render(<VistaResultadosEdicion api={apiConActas({ items: [actaV2], verificarActa })} edicion={edicionActas} />);
+  const seccionAdmin = await screen.findByRole("region", { name: "Actas oficiales" });
+  await within(seccionAdmin).findByText("Acta #2");
+  expect(within(seccionAdmin).queryByText(/Planillas de custodia/i)).toBeNull();
+  fireEvent.click(within(seccionAdmin).getByRole("button", { name: "Verificar integridad" }));
+  await vi.waitFor(() => expect(verificarActa).toHaveBeenCalled());
+  expect(verificarActa).not.toHaveBeenCalledWith("e1", "acta2", "PLANILLAS_CUSTODIA_PDF");
 });

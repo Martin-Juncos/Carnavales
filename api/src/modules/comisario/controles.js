@@ -2,16 +2,56 @@ import { registrarAuditoria } from "../../shared/auditoria.js";
 import { operacionValida, uuid } from "./operacion.js";
 
 export const limitesComposicion = Object.freeze({ total: 120, bailarines: 90, menores: 30, ritmistas: 30, mayores11: 25 });
+export const limitesDimensiones = Object.freeze({
+  CARRO: Object.freeze({ anchoM: 2, largoM: 3 }),
+  CARROZA_REINA: Object.freeze({ anchoM: 2, largoM: 4 }),
+});
+const tiposEstructura = new Set(Object.keys(limitesDimensiones));
 const grupos = Object.keys(limitesComposicion);
 const textos = ["participantes", "evidencia", "servicio", "coc", "descargo", "resolucion"];
 const objeto = valor => valor !== null && typeof valor === "object" && !Array.isArray(valor);
 const texto = valor => typeof valor === "string" && valor.trim() !== "" && valor.length <= 2000 && !valor.includes("\0");
+const textoAcotado = (valor, max) => typeof valor === "string" && valor.trim() !== "" && valor.length <= max && !valor.includes("\0");
+const medida = valor => typeof valor === "number" && Number.isFinite(valor) && valor > 0 && valor <= 50;
 
 function composicion(datos) {
   return objeto(datos) && Object.keys(datos).length === grupos.length
     && grupos.every(k => Number.isSafeInteger(datos[k]) && datos[k] >= 0)
     && datos.bailarines + datos.ritmistas <= datos.total
     && datos.menores <= datos.bailarines && datos.mayores11 <= datos.ritmistas;
+}
+
+function estructuraValida(elem) {
+  if (!objeto(elem)) return false;
+  const claves = Object.keys(elem);
+  if (claves.length !== 4 || !claves.every(k => ["tipo", "nombre", "anchoM", "largoM"].includes(k))) {
+    return false;
+  }
+  return tiposEstructura.has(elem.tipo)
+    && textoAcotado(elem.nombre, 200)
+    && medida(elem.anchoM)
+    && medida(elem.largoM);
+}
+
+export function evaluarDimensiones(datos) {
+  const estructuras = Array.isArray(datos?.estructuras) ? datos.estructuras : [];
+  const alertas = [];
+  if (datos?.cronometrosSincronizados === false) {
+    alertas.push("cronometros_no_sincronizados");
+  }
+  const estructurasEvaluadas = estructuras.map((estructura) => {
+    const limite = limitesDimensiones[estructura.tipo];
+    const propias = [];
+    if (limite) {
+      if (estructura.anchoM < limite.anchoM) propias.push("ancho_inferior_minimo");
+      if (estructura.largoM < limite.largoM) propias.push("largo_inferior_minimo");
+    }
+    if (propias.length) {
+      alertas.push(`${estructura.tipo.toLowerCase()}:${estructura.nombre}:${propias.join(",")}`);
+    }
+    return { ...estructura, minimo: limite ?? null, alertas: propias };
+  });
+  return { alertas, estructurasEvaluadas };
 }
 
 function validar({ tipo, datos }, pasadaId) {
@@ -21,6 +61,15 @@ function validar({ tipo, datos }, pasadaId) {
       && typeof datos.listaConsultada === "boolean"
       && Object.keys(datos).every(k => ["declarado", "observado", "listaConsultada"].includes(k)
         || (k === "observaciones" && texto(datos[k])));
+  }
+  if (tipo === "DIMENSIONES") {
+    if (!pasadaId) return false;
+    if (!textoAcotado(datos.referenciaActaInicial, 500)) return false;
+    if (!Array.isArray(datos.estructuras) || datos.estructuras.length < 1 || datos.estructuras.length > 50) return false;
+    if (!datos.estructuras.every(estructuraValida)) return false;
+    if ("cronometrosSincronizados" in datos && typeof datos.cronometrosSincronizados !== "boolean") return false;
+    if ("observaciones" in datos && !texto(datos.observaciones)) return false;
+    return Object.keys(datos).every(k => ["referenciaActaInicial", "cronometrosSincronizados", "estructuras", "observaciones"].includes(k));
   }
   if (tipo === "INCIDENTE") {
     if (!texto(datos.descripcion)) return false;
@@ -33,6 +82,9 @@ function validar({ tipo, datos }, pasadaId) {
 }
 
 function evaluar(item, categoria) {
+  if (item.tipo === "DIMENSIONES") {
+    return { ...item, ...evaluarDimensiones(item.datos), sinSancionAutomatica: true };
+  }
   if (item.tipo !== "CONTEO") return item;
   const { declarado, observado } = item.datos;
   const diferencias = Object.fromEntries(grupos.map(k => [k, observado[k] - declarado[k]]));
@@ -103,8 +155,16 @@ export async function procesarControles(pool, actorId, { nocheId, pasadaId = nul
     }
     await client.query("COMMIT");
     confirmada = true;
-    return { status, cuerpo: { categoria, soloLectura: jornada.soloLectura,
-      limites: categoria === "PRIMERA" ? limitesComposicion : null, items: items.map(item => evaluar(item, categoria)) } };
+    return {
+      status,
+      cuerpo: {
+        categoria,
+        soloLectura: jornada.soloLectura,
+        limites: categoria === "PRIMERA" ? limitesComposicion : null,
+        ...(pasadaId ? { limitesDimensiones } : {}),
+        items: items.map(item => evaluar(item, categoria)),
+      },
+    };
   } catch (e) {
     if (e.constraint === "control_incidente_origen" || e.code === "23505") return error(409, "control_conflictivo");
     throw e;

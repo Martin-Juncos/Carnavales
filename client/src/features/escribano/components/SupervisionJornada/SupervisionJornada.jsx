@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esReglamentoModerno } from "../../../../shared/version-reglas.js";
 import styles from "./SupervisionJornada.module.css";
 
 const ESTADO_NOCHE = {
@@ -197,6 +198,8 @@ export function SupervisionJornada({
     setCargandoInicial(Boolean(nocheActivaId));
   }, [evento?.id, nocheActivaId]);
 
+  const esModerno = esReglamentoModerno(evento);
+
   useEffect(() => {
     if (!evento?.id || !nocheActivaId) return undefined;
     let vigente = true;
@@ -204,7 +207,7 @@ export function SupervisionJornada({
 
     setRefrescando(true);
     const estadoActual = nocheActivaEstado ?? datosRef.current?.noche?.estado;
-    const admiteActas = (estado) => evento.anio >= 2027 ? estado === "CLOSED" : estado !== "DRAFT";
+    const admiteActas = (estado) => esModerno ? estado === "CLOSED" : estado !== "DRAFT";
     const consultoActas = admiteActas(estadoActual) && typeof api.listarActasJornada === "function";
     const promesaSupervision = api.consultarSupervisionNoche(evento.id, nocheActivaId, controller.signal);
     const promesaActas = consultoActas
@@ -262,7 +265,7 @@ export function SupervisionJornada({
       vigente = false;
       controller.abort();
     };
-  }, [api, evento?.id, evento?.anio, nocheActivaId, nocheActivaEstado, pulso, intentoManual]);
+  }, [api, evento?.id, esModerno, nocheActivaId, nocheActivaEstado, pulso, intentoManual]);
 
   async function verificarCustodia(planillaId) {
     if (!evento?.id || !nocheActiva?.id || !planillaId || typeof api.verificarCustodiaPlanilla !== "function") return;
@@ -498,7 +501,7 @@ export function SupervisionJornada({
 
   const estadoNoche = ESTADO_NOCHE[datos?.noche?.estado ?? nocheActiva.estado] ?? ESTADO_NOCHE.DRAFT;
   const planillas = datos?.planillas ?? [];
-  const pdfHabilitado = !(evento?.anio >= 2027) || datos?.noche?.estado === "CLOSED";
+  const pdfHabilitado = !esReglamentoModerno(evento) || datos?.noche?.estado === "CLOSED";
   const resumen = datos?.resumen ?? {
     enCarga: 0,
     confirmadas: 0,

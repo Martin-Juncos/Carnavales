@@ -5,8 +5,10 @@ import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLate
 import { Modal } from "../../../../components/Modal/Modal.jsx";
 import { IndicadorEnVivo } from "../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esReglamentoModerno } from "../../../../shared/version-reglas.js";
 import { PenalizacionesEscribano } from "../PenalizacionesEscribano/PenalizacionesEscribano.jsx";
 import { SupervisionJornada } from "../SupervisionJornada/SupervisionJornada.jsx";
+import { RegistroDesfile } from "./RegistroDesfile.jsx";
 import { SeccionResultadosEscribano } from "../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import styles from "../../PanelEscribano.module.css";
 
@@ -362,36 +364,43 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               </p>
             )}
             {vista === "resumen" && (
-              <><AperturaEdicion api={api} evento={evento} alAbrir={() => {
-                setEdiciones((actual) => actual?.map((item) => item.id === evento.id ? { ...item, estado: "OPEN" } : item));
-                setRevisionEdiciones((n) => n + 1);
-              }} /><ResumenEvento
-                evento={evento}
-                noches={nochesEvento}
-                tieneCierreTotal={tieneCierreTotal}
-                tienePenalizaciones={tienePenalizaciones}
-                tieneResultados={tieneResultados}
-                irA={irA}
-              /></>
+              <>
+                <AperturaEdicion api={api} evento={evento} alAbrir={() => {
+                  setEdiciones((actual) => actual?.map((item) => item.id === evento.id ? { ...item, estado: "OPEN" } : item));
+                  setRevisionEdiciones((n) => n + 1);
+                }} />
+                <ResumenEvento
+                  evento={evento}
+                  noches={nochesEvento}
+                  tieneCierreTotal={tieneCierreTotal}
+                  tienePenalizaciones={tienePenalizaciones}
+                  tieneResultados={tieneResultados}
+                  irA={irA}
+                />
+                {!tieneSupervision && <RegistroDesfile api={api} id={evento.id} />}
+              </>
             )}
 
             {vista === "supervision" && tieneSupervision && (
-              <SupervisionJornada
-                api={api}
-                evento={evento}
-                noches={nochesEvento}
-                nocheSeleccionadaId={noche?.id ?? null}
-                onSeleccionarNoche={setNocheId}
-                onIrACierre={(id) => {
-                  setNocheId(id);
-                  irA("noches");
-                }}
-                onNocheSuspendida={(id) => {
-                  setNoches((actual) => actual.map((item) =>
-                    item.id === id ? { ...item, estado: "SUSPENDED" } : item));
-                  setRevisionNoches((n) => n + 1);
-                }}
-              />
+              <>
+                <SupervisionJornada
+                  api={api}
+                  evento={evento}
+                  noches={nochesEvento}
+                  nocheSeleccionadaId={noche?.id ?? null}
+                  onSeleccionarNoche={setNocheId}
+                  onIrACierre={(id) => {
+                    setNocheId(id);
+                    irA("noches");
+                  }}
+                  onNocheSuspendida={(id) => {
+                    setNoches((actual) => actual.map((item) =>
+                      item.id === id ? { ...item, estado: "SUSPENDED" } : item));
+                    setRevisionNoches((n) => n + 1);
+                  }}
+                />
+                <RegistroDesfile api={api} id={evento.id} />
+              </>
             )}
 
             {vista === "noches" && (
@@ -461,7 +470,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                   <div>
                     <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
                     <p className={styles.stageDesc}>
-                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {evento?.anio >= 2027 && "Luego abrí el escrutinio en Resultados y publicación."}
+                      Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {esReglamentoModerno(evento) && "Luego abrí el escrutinio en Resultados y publicación."}
                     </p>
                   </div>
                 </div>
@@ -656,9 +665,9 @@ function CierreNoche({ api, noche, eventoEstado, alCerrar, alPausar, alAbrir }) 
   const { pulso } = useActualizacionEnVivo({ intervaloMs: 5_000, pausado: cerrada || suspendida || confirmar || enviando });
 
   useEffect(() => {
-    alPausar?.(confirmar || enviando);
+    alPausar?.(confirmar || confirmarApertura || enviando);
     return () => alPausar?.(false);
-  }, [alPausar, confirmar, enviando]);
+  }, [alPausar, confirmar, confirmarApertura, enviando]);
 
   useEffect(() => {
     if (cerrada || suspendida) return;
@@ -953,7 +962,7 @@ function CierreTotalEdicion({ api, edicion, revisionNoches, alCerrar, alPausar }
             >
               <p>
                 Vas a cerrar definitivamente la votación completa de <strong>{edicion.nombre} ({edicion.anio})</strong>.
-                Esta acción es irreversible: bloquea nuevas noches y votos. {edicion.anio >= 2027 && "Las notas seguirán reservadas hasta que abras el escrutinio."}
+                Esta acción es irreversible: bloquea nuevas noches y votos. {esReglamentoModerno(edicion) && "Las notas seguirán reservadas hasta que abras el escrutinio."}
               </p>
               <AvisosInformes avisos={estado?.avisosInformes} />
             </Modal>

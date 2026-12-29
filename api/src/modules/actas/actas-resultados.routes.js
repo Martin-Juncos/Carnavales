@@ -5,7 +5,13 @@ import express from "express";
 import { requerirAlgunRol } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
-import { descargarActa, listarActas, normalizarFormato, verificarActa } from "./actas.js";
+import {
+  descargarActa,
+  listarActas,
+  normalizarFormato,
+  obtenerPremiacionEdicion,
+  verificarActa,
+} from "./actas.js";
 
 export function crearRutasConsultaActas({ pool, obtenerSesion, autenticar = true, limitarPeticiones = false }) {
   const router = express.Router();
@@ -22,10 +28,26 @@ export function crearRutasConsultaActas({ pool, obtenerSesion, autenticar = true
     obtenerClave: (request) => request.usuario.id,
   });
 
+  router.get("/ediciones/:edicionId/premiacion", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const calculoId = typeof request.query?.calculoId === "string" ? request.query.calculoId : undefined;
+      response.json(await obtenerPremiacionEdicion(pool, {
+        edicionId: request.params.edicionId,
+        calculoId,
+      }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/ediciones/:edicionId/actas", async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try {
-      response.json(await listarActas(pool, { edicionId: request.params.edicionId }));
+      response.json(await listarActas(pool, {
+        edicionId: request.params.edicionId,
+        actorId: request.usuario?.id,
+      }));
     } catch (error) {
       next(error);
     }
@@ -54,6 +76,7 @@ export function crearRutasConsultaActas({ pool, obtenerSesion, autenticar = true
     response.set("Cache-Control", "no-store");
     try {
       const verificacion = await verificarActa(pool, {
+        actorId: request.usuario?.id,
         edicionId: request.params.edicionId,
         actaId: request.params.actaId,
         formato: normalizarFormato(request.params.formato),

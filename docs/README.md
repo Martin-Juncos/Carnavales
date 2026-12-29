@@ -95,7 +95,7 @@ despliegue, que siguen siendo pasos distintos.
 - [Diseño de actas individuales por jornada](voting/actas-jornada-diseno.md) y su
   [contrato de API](voting/actas-jornada-api.md): aprobados e implementados en la
   migración `0039`.
-- [Reglamento 2027](tasks/reglamento-2027/spec.md): trabajo diferido hasta contar con el reglamento actualizado.
+- Goya 2027: [V2.3 y aclaraciones](voting/goya-2027-v2-3.md), [matriz de cumplimiento](tasks/reglamento-2027/spec.md) y [plan de adecuación](tasks/reglamento-2027/plan-adecuacion-2027.md). Objetivo funcional, no contrato desplegado.
 - [Seguimiento de tareas](tasks/README.md): estado por funcionalidad
   y enlaces a los tickets originales. No es una referencia de la API.
 

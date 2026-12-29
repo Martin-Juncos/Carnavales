@@ -6,6 +6,7 @@ import { VistaResultadosEdicion } from "../../../../resultados/components/Result
 import { cargarResumenEdicion, estadosDePasos, progresoDeEdicion } from "../../resumen-edicion.js";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esGoyaV23 } from "../../../../../shared/version-reglas.js";
 import styles from "./PanelEdiciones.module.css";
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
@@ -205,6 +206,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
     if (!resumen) return null;
     const pasos = estadosDePasos({
       estado: edicion.estado,
+      requiereTresJornadas: esGoyaV23(edicion),
       ...resumen,
     });
     return pasos ? progresoDeEdicion(pasos) : null;
