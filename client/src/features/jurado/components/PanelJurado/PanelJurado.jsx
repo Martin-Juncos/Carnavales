@@ -423,7 +423,9 @@ export function PanelJurado({
               </button>
             </div>
             {vistaMenu === "progreso" && <ProgresoJurado contextos={listaContextos} />}
-            {vistaMenu === "orden" && <OrdenPasadaJurado api={api} contextos={listaContextos} />}
+            {vistaMenu === "orden" && (
+              <OrdenPasadaJurado api={api} contextos={listaContextos} juradoId={juradoId} cacheOffline={cacheOffline} />
+            )}
             {vistaMenu === "reglamento" && (
               <ReglamentoJurado api={api} contextos={listaContextos} juradoId={juradoId} cacheOffline={cacheOffline} />
             )}
