@@ -214,6 +214,10 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}`, {
         metodo: "DELETE",
       }),
+    listarSustitucionesAdmin: (id, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { metodo: "GET", cache: "no-store", signal }),
+    registrarSustitucion: (id, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { cuerpo }),
     listarParticipantes: (edicionId, opciones) => {
       const signal = opciones instanceof AbortSignal ? opciones : opciones?.signal;
       const comparsaId = !(opciones instanceof AbortSignal) ? opciones?.comparsaId : undefined;

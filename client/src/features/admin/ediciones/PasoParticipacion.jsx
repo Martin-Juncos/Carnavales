@@ -7,6 +7,7 @@ import {
   nominacionesPersona, participacionDesdePlanilla, sujetosDelTipo,
 } from "./participacion.js";
 import styles from "./PasoParticipacion.module.css";
+import { Sustituciones } from "./Sustituciones.jsx";
 
 const RUBROS_GRUPO_MINIMO_5 = new Set(["comision_de_frente", "evolucion_de_grupos", "mejor_grupo"]);
 const MAX_NOMINACIONES_PERSONA_V23 = 3;
@@ -232,6 +233,9 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
             })}
           </div>
           </details>
+          {esGoyaV23(edicion) && <Sustituciones key={`${id}:${version}:${comparsa.id}`}
+            api={api} edicionId={id} comparsa={comparsa} soloLectura={soloLectura}
+            sujetos={sujetos} filas={filas} rubros={rubros} />}
           {sujetos.length > 0 && children}
         </div>
       )}

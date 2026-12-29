@@ -43,6 +43,14 @@ function montarParticipacion({ sujetos = [], filas = [], registrar } = {}) {
     listarPlanillaVersion: vi.fn(async () => ({ ok: true, cuerpo: { items: filas } })),
     listarSujetosComparsa: vi.fn(async () => ({ ok: true, cuerpo: { items: sujetos } })),
     registrarCandidatura,
+    listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [
+      { id: "n1", nombre: "Primera", estado: "DRAFT", tipo: "COMPETENCIA" },
+      { id: "n2", nombre: "Segunda", estado: "OPEN", tipo: "COMPETENCIA" },
+    ] } }),
+    listarSustitucionesAdmin: async () => ({ ok: true, cuerpo: { items: [] } }),
+    registrarSustitucion: vi.fn(async (_, datos) => ({ ok: true, cuerpo: {
+      ...datos, id: "sust1", titularNombre: "Ana Díaz", rubroNombre: "Reina", nocheNombre: "Primera",
+    } })),
   };
   render(
     <PasoParticipacion
@@ -59,6 +67,28 @@ function montarParticipacion({ sujetos = [], filas = [], registrar } = {}) {
   );
   return { api, registrarCandidatura };
 }
+
+test("sustitución de una persona nominada: solo borradores, confirmación e historial", async () => {
+  const { api } = montarParticipacion({
+    sujetos: [{ id: "s1", tipoSujeto: "PERSONA", nombre: "Ana Díaz", activo: true }],
+    filas: [{ sujetoId: "s1", rubroId: "r-reina", comparsaId: "c1" }],
+  });
+  fireEvent.click(await screen.findByText("Sustituciones"));
+  const panel = within(await screen.findByRole("region", { name: "Sustituciones de Aramí" }));
+  await panel.findByRole("option", { name: "Primera" });
+  expect(panel.queryByText("Segunda")).toBeNull();
+  for (const [label, value] of [["Reemplazante", "Eva Pérez"], ["Motivo", "Lesión"], ["Respaldo", "Acta 12"]]) {
+    fireEvent.change(panel.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(panel.getByText("Registrar sustitución"));
+  expect(api.registrarSustitucion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Confirmar sustitución"));
+  await panel.findByText(/Ana Díaz → Eva Pérez/);
+  expect(api.registrarSustitucion).toHaveBeenCalledWith("e-v23", {
+    nocheId: "n1", titularSujetoId: "s1", sustitutoNombre: "Eva Pérez", motivo: "Lesión",
+    respaldo: "Acta 12", comparsaId: "c1", rubroVersionId: "r-reina",
+  });
+});
 
 test("V2.3 muestra aviso de premios derivados y controles externos, sin DNI ni fecha de nacimiento, y limita 3 nominaciones por persona", async () => {
   const { registrarCandidatura } = montarParticipacion();

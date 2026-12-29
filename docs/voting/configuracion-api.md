@@ -10,6 +10,11 @@ del grupo. Generar la planilla no agrega otra fila por comparsa. Antes de
 publicar, el checklist exige la candidatura activa por especialidad y detecta
 filas generales duplicadas en borradores anteriores. No se borran filas históricas.
 
+En el padrón de la comparsa, abre Participantes y competencias → Sustituciones.
+Elige la jornada en borrador y la candidatura, completa el reemplazante, el motivo
+y la referencia de respaldo. Revisa la confirmación antes de registrar. El historial
+indica si el Escribano supervisó la sustitución.
+
 ## Creación y listado de ediciones
 
 | Método | Ruta | Qué hace |
