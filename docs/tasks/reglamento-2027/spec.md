@@ -1,6 +1,6 @@
 # Goya 2027 · Matriz de cumplimiento V2.3
 
-**Fase 10 en curso (P0–P6 completadas y verificadas sobre `feat/adecuacion-goya-2027-v2-3` + `0063`–`0067`; C1–C6 pendientes de ratificación oficial).**
+**Fase 10 en curso (P0–P7 completadas y verificadas sobre `feat/adecuacion-goya-2027-v2-3` + `0063`–`0068`; C1–C6 pendientes de ratificación oficial).**
 El escrutinio actual puede ordenar de forma distinta las mismas planillas.
 El objetivo es obtener resultados reproducibles sin alterar evidencia histórica.
 Consultar las [reglas, ejemplos y decisiones C1–C6](../../voting/goya-2027-v2-3.md)
@@ -24,8 +24,8 @@ que existe soporte, no que se haya probado el flujo completo.
 | VI · Clasificación | **P3 implementado en motor.** Truncamiento exacto a 2 decimales sin redondear antes de ordenar, desempate de 1ª posición por generales y bloqueo `409 empates_pendientes` hasta resolución COC. | Ratificación C4 (bruto vs neto) y flujo UI P7. | P3 ✓, P7 |
 | VI–VII · Ausencias | **P4 implementado (`0065`).** `sustitucion_participante` append-only (Admin registra en `DRAFT` sobre `PERSONA`, Escribano supervisa), distinción ausencia `0` vs celda incompleta, separación elegibilidad personal vs aporte comparsa y exclusión de jornada `SUSPENDED` con bloqueo `409 regla_pendiente_c3`. | Ratificación C2 (colectivos), C3 (divisor/reprogramaciones) y C5 (sustitución con planilla abierta). | P4 ✓ |
 | VIII · Penalizaciones | **P6 implementado (`0067`).** [Contrato actualizado](../../voting/penalizaciones-api.md): sin tope de 15 pts solo en `GOYA_2027_V2_3` (V1/2026 intactos), `duracionRealSegundos` para separar cesión de turno (`> 1800 s`) de minutos completos (C4 provisional), `EXCESO_SHOW_BATERIA` restringido a Batería y alerta informativa `< 5 min`, rechazo de adjuntos/sanciones económicas y auditoría append-only. | Ratificación C4 (fracciones de minuto y desempate neto/bruto). | P6 ✓ |
-| IX · Escrutinio | Parcial. Apertura expresa y [actas de jornada](../../voting/actas-jornada-api.md). | Comprobar custodia y secreto; la equivalencia legal sigue pendiente. | P7 |
-| IX · Copias | Parcial. [Actas oficiales](../../voting/actas-api.md) con hash no equivalen al expediente completo. | Descargas independientes y conjunta; distribución externa. | P7 |
+| IX · Escrutinio | **P7 implementado (`0068`).** Apertura expresa obligatoria verificada por rol, `resolucion_coc` append-only exclusiva de `ESCRIBANO`, `GET /premiacion` con orden inverso y exclusión de inelegibles. | Validación física externa y C5/C6. | P7 ✓ |
+| IX · Copias | **P7 implementado (`0068`).** Expediente completo (`EXPEDIENTE_PDF`) y 5 PDFs independientes emitidos en la misma versión con SHA-256 independiente, sin notas individuales en acta pública y `PLANILLAS_CUSTODIA_PDF` restringido a `ESCRIBANO`. | Distribución externa y C6. | P7 ✓ |
 | X · Presentaciones oficiales | Externo. Reina y Rey del Carnaval representan al evento. | La suplencia protocolar no modifica premios ni puntajes. | P7 |
 | XI · Cláusula de protección | Externo. La aplicación no aprueba reformas ni nuevas sanciones. | Conservar reglas congeladas, documentar excepciones y ensayar reproducción. | P0, P8 |
 

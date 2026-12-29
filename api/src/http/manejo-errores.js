@@ -146,6 +146,8 @@ export const estadosDeError = {
   // Actas oficiales (P6D)
   operation_id_requerido: 400,
   formato_invalido: 400,
+  resolucion_coc_invalida: 400,
+  sin_permiso: 403,
   acta_inexistente: 404,
   resultado_no_publicado: 409,
   // Actas por jornada
@@ -262,6 +264,7 @@ export function manejarErrores(error, request, response, next) {
       || error.message === "ELIMINACION_REQUIERE_ADMINISTRADOR"
       || error.message === "SUSTITUCION_REQUIERE_ADMINISTRADOR"
       || error.message === "SUSTITUCION_REQUIERE_ESCRIBANO"
+      || error.message === "RESOLUCION_COC_REQUIERE_ESCRIBANO"
       || error.message === "PENALIZACION_REQUIERE_ESCRIBANO"
       || error.message === "SUSPENSION_REQUIERE_ESCRIBANO"
       || error.message === "RESULTADO_REQUIERE_ESCRIBANO"

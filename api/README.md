@@ -157,6 +157,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0065` | P4: tabla `sustitucion_participante` append-only (registro por `ADMINISTRADOR` en jornadas `DRAFT` sobre sujetos `PERSONA` respetando C2/C5, supervisión única por `ESCRIBANO`, auditoría e integración con `eliminar_edicion_completa`). |
 | `0066` | P5: función `dimensiones_coherentes(jsonb)` y soporte de `tipo = 'DIMENSIONES'` en `control_desfile` (solo ámbito de pasada, referencia al acta inicial, medidas de `CARRO` y `CARROZA_REINA`, cronómetros sincronizados opcionales) manteniendo triggers append-only. |
 | `0067` | P6 (`GOYA_2027_V2_3`): agrega `duracion_real_segundos` opcional en `penalizacion`, elimina el tope de 15 pts en `RETRASO_INGRESO` solo para `GOYA_2027_V2_3` (preservando V1/2026), separa cesión de turno (`> 1800 s`) de minutos completos (C4 provisional) y restringe `EXCESO_SHOW_BATERIA` al rubro Batería. |
+| `0068` | P7 (`GOYA_2027_V2_3`): tabla `resolucion_coc` append-only (exclusiva de `ESCRIBANO`), ampliación de formatos en `acta_representacion` (`EXPEDIENTE_PDF`, `CLASIFICACION_PDF`, `PREMIOS_PDF`, `PENALIZACIONES_PDF`, `DESGLOSE_COMPARSA_PDF`, `PLANILLAS_CUSTODIA_PDF`), actualización de `validar_entrega_acta` e integración con `eliminar_edicion_completa` (base `0065`). |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

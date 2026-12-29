@@ -13,6 +13,7 @@ import {
   obtenerContextoPenalizaciones,
   registrarPenalizacion,
 } from "./penalizaciones.js";
+import { listarResolucionesCoc, registrarResolucionCoc } from "./resoluciones-coc.js";
 import {
   abrirEscrutinio,
   calcularResultadosEdicion,
@@ -556,6 +557,39 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
         if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
           return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
         }
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/resoluciones-coc", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await listarResolucionesCoc(pool, { edicionId: request.params.edicionId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/resoluciones-coc",
+    express.json({ limit: "8kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La resolución requiere confirmación explícita.",
+        });
+      }
+      try {
+        const { repetida, resolucion } = await registrarResolucionCoc(pool, {
+          edicionId: request.params.edicionId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response.status(repetida ? 200 : 201).json(resolucion);
+      } catch (error) {
         next(error);
       }
     },

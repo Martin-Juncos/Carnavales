@@ -186,10 +186,12 @@ export async function hidratarSnapshot(client, calculoId) {
     `SELECT rrs.*, rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre,
             rv.tipo_rubro, rv.tipo_sujeto, rv.suma_a_comparsa, rv.padre_id, rv.orden AS rubro_orden,
             rv.puestos_premiados,
+            COALESCE(cat.es_infantil, false) AS categoria_es_infantil,
             s.nombre AS sujeto_nombre, p.nombre_completo AS participante_nombre,
             c.nombre AS comparsa_nombre
        FROM resultado_rubro_sujeto rrs
        JOIN rubro_version rv ON rv.id = rrs.rubro_version_id
+       LEFT JOIN categoria_rubro cat ON cat.id = rv.categoria_id
        JOIN sujeto_evaluable s ON s.id = rrs.sujeto_id
        LEFT JOIN participante p ON p.id = s.participante_id
        JOIN comparsa c ON c.id = rrs.comparsa_id
@@ -211,6 +213,7 @@ export async function hidratarSnapshot(client, calculoId) {
           sumaAComparsa: f.suma_a_comparsa,
           padreId: f.padre_id,
           puestosPremiados: f.puestos_premiados ?? 1,
+          categoriaEsInfantil: Boolean(f.categoria_es_infantil),
         },
         resultados: [],
       });

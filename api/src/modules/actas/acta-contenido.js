@@ -118,9 +118,11 @@ export function derivarPremiosDeSnapshot(snapshot) {
     const rubro = bloque?.rubro ?? {};
     if (rubro.padreId || !Array.isArray(bloque?.resultados) || bloque.resultados.length === 0) continue;
     const puestos = Math.max(1, Number(rubro.puestosPremiados ?? 1));
-    const ordenados = [...bloque.resultados].sort(
-      (a, b) => (a.posicion - b.posicion) || ((b.puntajeNeto ?? 0) - (a.puntajeNeto ?? 0)),
-    );
+    const ordenados = [...bloque.resultados]
+      .filter((r) => r.detalle?.elegiblePremio !== false)
+      .sort(
+        (a, b) => (a.posicion - b.posicion) || ((b.puntajeNeto ?? 0) - (a.puntajeNeto ?? 0)),
+      );
     const usados = new Set();
 
     for (let puesto = 1; puesto <= puestos; puesto += 1) {
@@ -179,11 +181,61 @@ export function derivarPremiosDeSnapshot(snapshot) {
         ganador: texto(elegido.sujeto?.nombre) ?? texto(elegido.sujeto) ?? null,
         comparsa: texto(elegido.comparsa?.nombre) ?? texto(elegido.comparsa) ?? null,
         resolucion,
+        esInfantil: Boolean(rubro.categoriaEsInfantil),
       });
     }
   }
 
   return premios;
+}
+
+export function construirOrdenPremiacionInverso(snapshot, premios = derivarPremiosDeSnapshot(snapshot)) {
+  const datos = snapshot ?? {};
+  const premiosRubro = premios.filter((p) => p.ambito === "RUBRO");
+  const premiosInfantiles = premiosRubro.filter((p) => p.esInfantil === true);
+  const premiosMayores = premiosRubro.filter((p) => p.esInfantil !== true);
+  const princesas = premiosMayores.filter((p) => p.nombre === "Primera Princesa" || p.nombre === "Segunda Princesa");
+  const premiosIndividuales = premiosMayores.filter((p) => p.modalidad === "INDIVIDUAL");
+
+  // Ordenar puestos múltiples de un mismo rubro de manera inversa (ej. Segunda Princesa -> Primera Princesa -> Reina).
+  const porRubro = new Map();
+  const ordenRubros = [];
+  for (const premio of premiosMayores) {
+    const clave = premio.rubro?.codigo ?? premio.rubro?.nombre ?? premio.nombre;
+    if (!porRubro.has(clave)) {
+      porRubro.set(clave, []);
+      ordenRubros.push(clave);
+    }
+    porRubro.get(clave).push(premio);
+  }
+  const mayoresInverso = ordenRubros.flatMap((clave) =>
+    [...porRubro.get(clave)].sort((a, b) => (b.posicion ?? 1) - (a.posicion ?? 1)));
+
+  // Comparsas habilitadas en orden inverso de mérito: campeona (posición 1) al final.
+  const comparsasInverso = (datos.comparsas ?? [])
+    .filter((c) => !c.descalificadaComparsa && !c.descalificada && Number.isFinite(Number(c.posicion)))
+    .sort((a, b) => Number(b.posicion) - Number(a.posicion))
+    .map((c) => {
+      const nombreComparsa = texto(c.comparsa?.nombre) ?? texto(c.comparsaNombre) ?? texto(c.nombre);
+      return {
+        nombre: Number(c.posicion) === 1 ? "Mejor Comparsa (Campeona)" : `Comparsa (${c.posicion}.° puesto)`,
+        modalidad: "GRUPAL",
+        ambito: "COMPARSA",
+        rubro: null,
+        posicion: Number(c.posicion),
+        ganador: nombreComparsa,
+        comparsa: nombreComparsa,
+        esInfantil: false,
+      };
+    });
+
+  return {
+    premios,
+    premiosInfantiles,
+    premiosIndividuales,
+    princesas,
+    ordenPremiacionInverso: [...premiosInfantiles, ...mayoresInverso, ...comparsasInverso],
+  };
 }
 
 export function construirContenidoActa({
