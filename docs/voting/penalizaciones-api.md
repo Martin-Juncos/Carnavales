@@ -1,8 +1,11 @@
 # API de penalizaciones digitales (P6B)
 
-> El tope de ingreso descrito aquí corresponde a la implementación actual.
-> [Goya V2.3 y acuerdos](goya-2027-v2-3.md) prevén eliminarlo para la nueva
-> versión, sin modificar penalizaciones ya registradas.
+> **Actualización P6 (`0067`):** en ediciones `GOYA_2027_V2_3`, `RETRASO_INGRESO`
+> no tiene tope de 15 puntos (30 min), se admite `duracionRealSegundos` para
+> separar la cesión de turno (`> 1800 s` reales) del descuento en minutos
+> completos (criterio provisional C4), y `EXCESO_SHOW_BATERIA` se restringe al
+> rubro Batería. Las versiones `GOYA_2026_V1` y `GOYA_2027_V1` conservan el tope
+> histórico y los registros previos no se modifican.
 
 Todas las rutas exigen una sesión activa con rol `ESCRIBANO` (`401` sin sesión,
 `403` sin rol), validación UUID de `:edicionId` y `:penalizacionId` (`404` si
@@ -12,9 +15,10 @@ expone puntajes de jurados (`D15`).
 ## Consultar contexto de penalizaciones
 
 `GET /api/escribano/ediciones/:edicionId/penalizaciones/contexto` devuelve la
-edición, sus noches `COMPETENCIA` en `OPEN` o `CLOSED` (con las comparsas
-programadas en `SCHEDULED`) y los rubros evaluables de la versión publicada o
-congelada (usados al cargar `EXCESO_SHOW_BATERIA`).
+edición (incluyendo `versionMotor`), sus noches `COMPETENCIA` en `OPEN` o `CLOSED` (con las comparsas
+programadas en `SCHEDULED`), los rubros evaluables de la versión publicada o
+congelada (usados al cargar `EXCESO_SHOW_BATERIA`) y `alertasShowBateria`
+(shows `< 300 s` informativos sin sanción automática).
 
 Responde `404 edicion_inexistente` si la edición no existe o está retirada.
 
@@ -31,16 +35,25 @@ anuladas (con detalle de anulación cuando corresponde).
 `motivo`, `referenciaActa` y, según el tipo (`D14`):
 
 - `RETRASO_INGRESO`: `minutos` entero `> 0`, `rubroVersionId` ausente/nulo →
-  `0,50` pts/min con tope de `30` min (`15,00` pts máx.) y `cedioTurno = minutos > 30`.
+  en `GOYA_2026_V1`/`GOYA_2027_V1`: `0,50` pts/min con tope de `30` min (`15,00`
+  pts máx.) y `cedioTurno = minutos > 30`. En `GOYA_2027_V2_3` (`0067`): `0,50`
+  pts/min **sin tope** (40 min = 20,00 pts); si se informa `duracionRealSegundos`
+  (entero positivo), exige `minutos = floor(duracionRealSegundos / 60)`
+  (criterio provisional `PROVISIONAL_C4_MINUTOS_COMPLETOS`) y
+  `cedioTurno = duracionRealSegundos > 1800` (30:00 no cede, 30:59 cede).
 - `RETRASO_SALIDA`: `minutos` entero `> 0`, `rubroVersionId` ausente/nulo →
-  `0,50` pts/min.
+  `0,50` pts/min. En `GOYA_2027_V2_3` admite `duracionRealSegundos` coherente.
 - `EXCESO_SHOW_BATERIA`: `minutos` entero `> 0` y `rubroVersionId` evaluable de
-  la versión vigente → `0,50` pts/min descontados de ese rubro en P6C.
-  Un padre evaluable, como Batería, puede recibir el descuento aunque su
-  puntaje se calcule a partir de sus hijos. Esto no habilita puntuación manual
-  del padre. La API rechaza rubros no evaluables o ajenos a la versión vigente
-  (`409 rubro_penalizacion_invalido`). La interfaz prioriza Batería sin
-  preseleccionarla; exige elegir el rubro y lo identifica en la confirmación.
+  la versión vigente → `0,50` pts/min descontados una sola vez de ese rubro.
+  En `GOYA_2027_V2_3` (`0067`) solo se admite el rubro Batería (por código,
+  nombre o padre raíz) y, si se informa `duracionRealSegundos`, exige
+  `duracionRealSegundos > 480` y `minutos = floor((duracionRealSegundos - 480) / 60)`.
+  Un show inferior a 5 minutos (`< 300 s`) genera alerta informativa en
+  `alertasShowBateria` sin sanción automática (`422 penalizacion_invalida` si se
+  intenta sancionar).
+- Se rechazan adjuntos (`400 adjuntos_no_permitidos`) y sanciones económicas
+  (`400 sancion_economica_no_permitida`). Solo se registra `referenciaActa`
+  obligatoria al acta escrita.
 - `MINIMO_INTEGRANTES`: sin `minutos` ni `rubroVersionId` → `puntosDescuento = 0`
   e `impidePremiosComparsa = true` (mantiene premios individuales).
 

@@ -122,6 +122,8 @@ export const estadosDeError = {
   // Penalizaciones
   confirmacion_requerida: 400,
   penalizacion_invalida: 422,
+  adjuntos_no_permitidos: 400,
+  sancion_economica_no_permitida: 400,
   penalizacion_inexistente: 404,
   comparsa_inexistente: 404,
   edicion_no_abierta: 409,

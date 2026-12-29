@@ -156,6 +156,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0064` | P2 (`GOYA_2027_V2_3`): columna `sujeto_evaluable.cantidad_integrantes` para `PAREJA` (`2`) y `GRUPO` (`2`–`500`, mínimo `5` en comisión de frente/grupos de pasistas), topes atómicos de 4 nominados personales por rubro aleatorio/comparsa y 3 rubros distintos por persona (respetando C2), y bloqueo de rubros separados de Princesas (`RUBRO_PREMIO_DERIVADO`). |
 | `0065` | P4: tabla `sustitucion_participante` append-only (registro por `ADMINISTRADOR` en jornadas `DRAFT` sobre sujetos `PERSONA` respetando C2/C5, supervisión única por `ESCRIBANO`, auditoría e integración con `eliminar_edicion_completa`). |
 | `0066` | P5: función `dimensiones_coherentes(jsonb)` y soporte de `tipo = 'DIMENSIONES'` en `control_desfile` (solo ámbito de pasada, referencia al acta inicial, medidas de `CARRO` y `CARROZA_REINA`, cronómetros sincronizados opcionales) manteniendo triggers append-only. |
+| `0067` | P6 (`GOYA_2027_V2_3`): agrega `duracion_real_segundos` opcional en `penalizacion`, elimina el tope de 15 pts en `RETRASO_INGRESO` solo para `GOYA_2027_V2_3` (preservando V1/2026), separa cesión de turno (`> 1800 s`) de minutos completos (C4 provisional) y restringe `EXCESO_SHOW_BATERIA` al rubro Batería. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

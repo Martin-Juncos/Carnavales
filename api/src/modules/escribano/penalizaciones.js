@@ -1,6 +1,7 @@
 import { ErrorDominio } from "../../shared/errores.js";
+import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import { informesComisario } from "./informes-comisario.js";
-// Servicio de penalizaciones digitales (P6B / D14).
+// Servicio de penalizaciones digitales (P6B / D14 / Goya 2027 V2.3).
 // Las penalizaciones son evidencia separada de la evaluación artística del jurado:
 // solo el Escribano las registra o anula mientras la edición está OPEN, y quedan
 // congeladas al cerrar la votación completa (CLOSED).
@@ -12,6 +13,54 @@ const tiposValidos = new Set([
   "EXCESO_SHOW_BATERIA",
   "MINIMO_INTEGRANTES",
 ]);
+const tiposEconomicos = new Set(["MULTA", "ECONOMICA", "SANCION_ECONOMICA"]);
+const clavesAdjuntos = ["adjunto", "adjuntos", "archivo", "archivos", "pdf", "foto", "fotos", "documentoAdjunto"];
+const clavesEconomicas = ["monto", "multa", "importe", "sancionEconomica"];
+const CRITERIO_C4 = "PROVISIONAL_C4_MINUTOS_COMPLETOS";
+
+export const SEGUNDOS_CESION_TURNO = 1800;
+export const SEGUNDOS_BATERIA_MINIMO = 300;
+export const SEGUNDOS_BATERIA_MAXIMO = 480;
+
+export function evaluarDuracionShowBateria(duracionSegundos) {
+  if (!Number.isInteger(duracionSegundos) || duracionSegundos < 0) {
+    throw new ErrorPenalizacion("penalizacion_invalida", "La duración del show de batería es inválida.");
+  }
+  if (duracionSegundos < SEGUNDOS_BATERIA_MINIMO) {
+    return {
+      duracionSegundos,
+      sancionable: false,
+      alerta: "SHOW_BATERIA_INFERIOR_5_MIN",
+      minutosExceso: 0,
+      puntosDescuento: 0,
+    };
+  }
+  if (duracionSegundos <= SEGUNDOS_BATERIA_MAXIMO) {
+    return {
+      duracionSegundos,
+      sancionable: false,
+      alerta: null,
+      minutosExceso: 0,
+      puntosDescuento: 0,
+    };
+  }
+  const minutosExceso = Math.floor((duracionSegundos - SEGUNDOS_BATERIA_MAXIMO) / 60);
+  return {
+    duracionSegundos,
+    sancionable: minutosExceso > 0,
+    alerta: "SHOW_BATERIA_SUPERA_8_MIN",
+    minutosExceso,
+    puntosDescuento: Number((minutosExceso * 0.5).toFixed(2)),
+    criterioFraccionMinuto: CRITERIO_C4,
+  };
+}
+
+function esRubroBateria(rubro) {
+  return String(rubro.codigo ?? "").toLowerCase() === "bateria"
+    || /bater[ií]a/i.test(String(rubro.nombre ?? ""))
+    || String(rubro.padre_codigo ?? "").toLowerCase() === "bateria"
+    || /bater[ií]a/i.test(String(rubro.padre_nombre ?? ""));
+}
 
 export class ErrorPenalizacion extends ErrorDominio {}
 
@@ -29,6 +78,15 @@ function textoRequerido(valor, mensaje) {
 }
 
 function normalizarRegistro(datos) {
+  if (datos && typeof datos === "object") {
+    if (clavesAdjuntos.some((k) => datos[k] !== undefined && datos[k] !== null && datos[k] !== "")) {
+      throw new ErrorPenalizacion("adjuntos_no_permitidos", "No se permiten archivos adjuntos; registrá solo la referencia al acta escrita.", 400);
+    }
+    if (tiposEconomicos.has(String(datos.tipo ?? "").trim().toUpperCase())
+        || clavesEconomicas.some((k) => datos[k] !== undefined && datos[k] !== null)) {
+      throw new ErrorPenalizacion("sancion_economica_no_permitida", "Las sanciones económicas están fuera del alcance del sistema.", 400);
+    }
+  }
   const operationId = uuidValido(datos?.operationId, "El identificador de operación debe ser un UUID válido.");
   const nocheId = uuidValido(datos?.nocheId, "La noche es obligatoria.");
   const comparsaId = uuidValido(datos?.comparsaId, "La comparsa es obligatoria.");
@@ -41,20 +99,28 @@ function normalizarRegistro(datos) {
   const vincular = datos.informeId != null || datos.incidenteId != null;
 
   let minutos = null;
+  let duracionRealSegundos = null;
   let rubroVersionId = null;
-  let puntosDescuento = 0;
-  let cedioTurno = false;
   let impidePremiosComparsa = false;
 
   if (tipo === "MINIMO_INTEGRANTES") {
     if (datos?.minutos !== undefined && datos?.minutos !== null) {
       throw new ErrorPenalizacion("penalizacion_invalida", "El incumplimiento de mínimo de integrantes no lleva minutos.");
     }
+    if (datos?.duracionRealSegundos !== undefined && datos?.duracionRealSegundos !== null) {
+      throw new ErrorPenalizacion("penalizacion_invalida", "El incumplimiento de mínimo de integrantes no lleva duración.");
+    }
     if (datos?.rubroVersionId !== undefined && datos?.rubroVersionId !== null) {
       throw new ErrorPenalizacion("penalizacion_invalida", "El incumplimiento de mínimo de integrantes no lleva rubro.");
     }
     impidePremiosComparsa = true;
   } else {
+    if (datos?.duracionRealSegundos !== undefined && datos?.duracionRealSegundos !== null) {
+      if (!Number.isInteger(datos.duracionRealSegundos) || datos.duracionRealSegundos <= 0 || datos.duracionRealSegundos > 599940) {
+        throw new ErrorPenalizacion("penalizacion_invalida", "La duración real debe ser un entero positivo de segundos.");
+      }
+      duracionRealSegundos = datos.duracionRealSegundos;
+    }
     if (!Number.isInteger(datos?.minutos) || datos.minutos <= 0 || datos.minutos > 9999) {
       throw new ErrorPenalizacion("penalizacion_invalida", "Los minutos deben ser un número entero positivo.");
     }
@@ -64,17 +130,8 @@ function normalizarRegistro(datos) {
         throw new ErrorPenalizacion("penalizacion_invalida", "El exceso del show de batería requiere un rubro evaluable.");
       }
       rubroVersionId = datos.rubroVersionId.trim().toLowerCase();
-      puntosDescuento = Number((minutos * 0.5).toFixed(2));
-    } else {
-      if (datos?.rubroVersionId !== undefined && datos?.rubroVersionId !== null) {
-        throw new ErrorPenalizacion("penalizacion_invalida", "Los retrasos de ingreso o salida no llevan rubro específico.");
-      }
-      if (tipo === "RETRASO_INGRESO") {
-        cedioTurno = minutos > 30;
-        puntosDescuento = Number((Math.min(minutos, 30) * 0.5).toFixed(2));
-      } else {
-        puntosDescuento = Number((minutos * 0.5).toFixed(2));
-      }
+    } else if (datos?.rubroVersionId !== undefined && datos?.rubroVersionId !== null) {
+      throw new ErrorPenalizacion("penalizacion_invalida", "Los retrasos de ingreso o salida no llevan rubro específico.");
     }
   }
 
@@ -87,11 +144,66 @@ function normalizarRegistro(datos) {
     rubroVersionId,
     tipo,
     minutos,
-    puntosDescuento,
-    cedioTurno,
+    duracionRealSegundos,
     impidePremiosComparsa,
     motivo,
     referenciaActa,
+  };
+}
+
+function resolverCalculoPenalizacion(norm, versionMotor) {
+  const esV23 = versionMotor === VERSION_MOTOR_2027_V2_3;
+  if (!esV23 && norm.duracionRealSegundos !== null) {
+    throw new ErrorPenalizacion("penalizacion_invalida", "duracionRealSegundos solo está habilitado en Goya 2027 V2.3.");
+  }
+  if (norm.tipo === "MINIMO_INTEGRANTES") {
+    return { puntosDescuento: 0, cedioTurno: false };
+  }
+  if (norm.tipo === "RETRASO_INGRESO") {
+    if (!esV23) {
+      return {
+        puntosDescuento: Number((Math.min(norm.minutos, 30) * 0.5).toFixed(2)),
+        cedioTurno: norm.minutos > 30,
+      };
+    }
+    if (norm.duracionRealSegundos !== null) {
+      const minutosCompletos = Math.floor(norm.duracionRealSegundos / 60);
+      if (norm.duracionRealSegundos < 60 || norm.minutos !== minutosCompletos) {
+        throw new ErrorPenalizacion("penalizacion_invalida", "Los minutos no coinciden con los minutos completos de la duración real.");
+      }
+      return {
+        puntosDescuento: Number((norm.minutos * 0.5).toFixed(2)),
+        cedioTurno: norm.duracionRealSegundos > SEGUNDOS_CESION_TURNO,
+      };
+    }
+    return {
+      puntosDescuento: Number((norm.minutos * 0.5).toFixed(2)),
+      cedioTurno: norm.minutos > 30,
+    };
+  }
+  if (norm.tipo === "RETRASO_SALIDA") {
+    if (norm.duracionRealSegundos !== null) {
+      const minutosCompletos = Math.floor(norm.duracionRealSegundos / 60);
+      if (norm.duracionRealSegundos < 60 || norm.minutos !== minutosCompletos) {
+        throw new ErrorPenalizacion("penalizacion_invalida", "Los minutos no coinciden con los minutos completos de la duración real.");
+      }
+    }
+    return {
+      puntosDescuento: Number((norm.minutos * 0.5).toFixed(2)),
+      cedioTurno: false,
+    };
+  }
+  // EXCESO_SHOW_BATERIA
+  if (norm.duracionRealSegundos !== null) {
+    const evalBat = evaluarDuracionShowBateria(norm.duracionRealSegundos);
+    if (!evalBat.sancionable || norm.minutos !== evalBat.minutosExceso) {
+      throw new ErrorPenalizacion("penalizacion_invalida", "La duración del show de batería no corresponde a un exceso sancionable coherente.");
+    }
+    return { puntosDescuento: evalBat.puntosDescuento, cedioTurno: false };
+  }
+  return {
+    puntosDescuento: Number((norm.minutos * 0.5).toFixed(2)),
+    cedioTurno: false,
   };
 }
 
@@ -107,6 +219,10 @@ function filaAPenalizacion(fila) {
       : null,
     tipo: fila.tipo,
     minutos: fila.minutos,
+    ...(fila.duracion_real_segundos != null ? {
+      duracionRealSegundos: fila.duracion_real_segundos,
+      criterioFraccionMinuto: CRITERIO_C4,
+    } : {}),
     puntosDescuento: Number(fila.puntos_descuento),
     cedioTurno: fila.cedio_turno,
     impidePremiosComparsa: fila.impide_premios_comparsa,
@@ -129,7 +245,7 @@ function filaAPenalizacion(fila) {
 
 const consultaPenalizaciones = `
   SELECT p.id, p.operation_id, p.edicion_id, p.noche_id, p.comparsa_id, p.rubro_version_id,
-         p.tipo, p.minutos, p.puntos_descuento, p.cedio_turno, p.impide_premios_comparsa,
+         p.tipo, p.minutos, p.duracion_real_segundos, p.puntos_descuento, p.cedio_turno, p.impide_premios_comparsa,
          p.motivo, p.referencia_acta, p.estado, p.registrada_en,
          p.informe_id, p.incidente_id, d.version AS informe_version,
          p.anulada_en, p.motivo_anulacion, p.referencia_acta_anulacion,
@@ -150,7 +266,9 @@ async function cargarPenalizacion(client, id) {
 
 export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
   const { rows: [edicion] } = await pool.query(
-    "SELECT id, nombre, anio, estado FROM edicion WHERE id = $1 AND retirada_en IS NULL",
+    `SELECT id, nombre, anio, version_motor AS "versionMotor", estado
+       FROM edicion
+      WHERE id = $1 AND retirada_en IS NULL`,
     [edicionId],
   );
   if (!edicion) throw new ErrorPenalizacion("edicion_inexistente", "La edición no existe.");
@@ -193,9 +311,29 @@ export async function obtenerContextoPenalizaciones(pool, { edicionId }) {
     [edicionId],
   );
 
+  const { rows: alertasBat } = await pool.query(
+    `SELECT n.id AS "nocheId", n.nombre AS "nocheNombre",
+            c.id AS "comparsaId", c.nombre AS "comparsaNombre",
+            round(EXTRACT(EPOCH FROM (fin.observada_en - ini.observada_en)))::int AS "duracionSegundos"
+       FROM marca_desfile ini
+       JOIN marca_desfile fin ON fin.pasada_id = ini.pasada_id
+        AND ini.tipo = 'INICIO_BATERIA' AND fin.tipo = 'FIN_BATERIA'
+       JOIN orden_presentacion op ON op.id = ini.pasada_id
+       JOIN noche n ON n.id = op.noche_id
+       JOIN comparsa c ON c.id = op.comparsa_id
+      WHERE op.edicion_id = $1
+        AND EXTRACT(EPOCH FROM (fin.observada_en - ini.observada_en)) < $2
+      ORDER BY n.orden, c.nombre`,
+    [edicionId, SEGUNDOS_BATERIA_MINIMO],
+  );
+
   return {
     edicion,
     informes: await informesComisario(pool, edicionId),
+    alertasShowBateria: alertasBat.map((a) => ({
+      ...a,
+      alerta: "SHOW_BATERIA_INFERIOR_5_MIN",
+    })),
     noches: noches.map((n) => ({
       id: n.id,
       orden: n.orden,
@@ -238,6 +376,7 @@ function coincideConPrevia(previa, edicionId, datos, actorId) {
     && (previa.rubro_version_id ?? null) === datos.rubroVersionId
     && previa.tipo === datos.tipo
     && (previa.minutos ?? null) === datos.minutos
+    && (previa.duracion_real_segundos ?? null) === datos.duracionRealSegundos
     && previa.motivo === datos.motivo
     && previa.referencia_acta === datos.referenciaActa;
 }
@@ -277,7 +416,7 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
       [norm.nocheId, edicionNormalizada],
     );
     const { rows: [edicion] } = await client.query(
-      "SELECT id, estado, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
+      "SELECT id, estado, version_motor, retirada_en FROM edicion WHERE id = $1 FOR SHARE",
       [edicionNormalizada],
     );
     if (!edicion) throw new ErrorPenalizacion("edicion_inexistente", "La edición no existe.");
@@ -288,6 +427,7 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     if (edicion.estado !== "OPEN") {
       throw new ErrorPenalizacion("edicion_no_abierta", "La edición debe estar abierta para registrar penalizaciones.");
     }
+    const { puntosDescuento, cedioTurno } = resolverCalculoPenalizacion(norm, edicion.version_motor);
     if (!noche) throw new ErrorPenalizacion("noche_inexistente", "La noche no existe en la edición.", 404);
     if (noche.tipo !== "COMPETENCIA" || (noche.estado !== "OPEN" && noche.estado !== "CLOSED")) {
       throw new ErrorPenalizacion("noche_no_penalizable", "Solo se pueden registrar penalizaciones sobre noches competitivas abiertas o cerradas.");
@@ -309,8 +449,11 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
     }
 
     if (norm.rubroVersionId) {
-      const { rowCount: rubroValido } = await client.query(
-        `SELECT 1 FROM rubro_version rv JOIN version_reglamento v ON v.id = rv.version_id
+      const { rows: [rubroValido] } = await client.query(
+        `SELECT rv.codigo, rv.nombre, padre.codigo AS padre_codigo, padre.nombre AS padre_nombre
+           FROM rubro_version rv
+           JOIN version_reglamento v ON v.id = rv.version_id
+           LEFT JOIN rubro_version padre ON padre.id = rv.padre_id
           WHERE rv.id = $1 AND rv.edicion_id = $2 AND v.estado IN ('PUBLICADA', 'CONGELADA')
             AND rv.evaluable`,
         [norm.rubroVersionId, edicionId],
@@ -318,14 +461,19 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
       if (!rubroValido) {
         throw new ErrorPenalizacion("rubro_penalizacion_invalido", "El rubro no corresponde a un rubro evaluable del reglamento vigente.");
       }
+      if (edicion.version_motor === VERSION_MOTOR_2027_V2_3
+          && norm.tipo === "EXCESO_SHOW_BATERIA"
+          && !esRubroBateria(rubroValido)) {
+        throw new ErrorPenalizacion("rubro_penalizacion_invalido", "El exceso del show de batería solo puede descontarse sobre Batería.");
+      }
     }
 
     const { rows: [creada] } = await client.query(
       `INSERT INTO penalizacion
          (operation_id, edicion_id, noche_id, comparsa_id, rubro_version_id, tipo, minutos,
-          puntos_descuento, cedio_turno, impide_premios_comparsa, motivo, referencia_acta, registrada_por,
-          informe_id, incidente_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          duracion_real_segundos, puntos_descuento, cedio_turno, impide_premios_comparsa,
+          motivo, referencia_acta, registrada_por, informe_id, incidente_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING id`,
       [
         norm.operationId,
@@ -335,8 +483,9 @@ export async function registrarPenalizacion(pool, { edicionId, actorId, datos })
         norm.rubroVersionId,
         norm.tipo,
         norm.minutos,
-        norm.puntosDescuento,
-        norm.cedioTurno,
+        norm.duracionRealSegundos,
+        puntosDescuento,
+        cedioTurno,
         norm.impidePremiosComparsa,
         norm.motivo,
         norm.referenciaActa,
