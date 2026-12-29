@@ -19,15 +19,21 @@ Las decisiones reglamentarias **C1–C6** (incluido el paso 48 de P10) y el **en
 
 ## Ensayo operativo P17: oráculo independiente vs API
 
-Configuración íntegramente por HTTP (solo `usuario` y `usuario_rol` cargados en SQL inicial): edición `GOYA_2027_V2_3`, plantilla Goya V2.3, 3 comparsas `PRIMERA` (`Aramí`, `Aymará`, `Porambá`), 2 carros en `Aramí` con alternancia por noche, `CARROZA_REINA`, `BATERIA`, `BANDA_MUSICAL`, `TEMA_INEDITO`, candidaturas `PERSONA`/`PAREJA`/`GRUPO` (2 grupos en `mejor_grupo`: `#1=5`, `#2=3`), 3 noches `COMPETENCIA`, órdenes de presentación/desfile, planillas por especialidad/noche, asignaciones J1/J2/J3, comisarios y sustitución `DRAFT` supervisada.
+Configuración íntegramente por HTTP (solo `usuario` y `usuario_rol` cargados en SQL inicial): edición `GOYA_2027_V2_3`, plantilla Goya V2.3, 6 comparsas `PRIMERA` (`Aramí`, `Aymará`, `Porambá`, `Itá Verá`, `Oh Bahía`, `Tropical`), 2 carros en `Aramí` con alternancia por noche, `CARROZA_REINA`, `BATERIA`, `BANDA_MUSICAL`, `TEMA_INEDITO`, candidaturas `PERSONA`/`PAREJA`/`GRUPO` (2 grupos en `mejor_grupo`: `#1=5`, `#2=3`), 3 noches `COMPETENCIA`, órdenes de presentación/desfile, planillas por especialidad/noche, asignaciones J1/J2/J3, comisarios y sustitución `DRAFT` supervisada.
 
 Escenario de prueba (el fixture de reglas oficiales se inyecta **solo en memoria del test**; `api/src/modules/resultados/reglas-oficiales.js` permanece con `ratificadas = Object.freeze([])`):
 
 | Comparsa | Generales bruto (oráculo / API) | Individuales (oráculo / API) | Desc. rubros | Desc. general | Total truncado (oráculo / API) | Posición | Exclusión |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Aramí | `453` / `453` | `89` / `89` | `0.5` | `15` | `526.5` / `526.5` | `1` | No |
-| Aymará | `438` / `438` | `90` / `90` | `0` | `22.5` | `505.5` / `505.5` | `2` | No |
+| Tropical | `540` / `540` | `110` / `110` | `0` | `0` | `650` / `650` | `1` | No |
+| Oh Bahía | `438` / `438` | `89` / `89` | `0` | `0` | `527` / `527` | `2` | No |
+| Aramí | `453` / `453` | `89` / `89` | `0.5` | `15` | `526.5` / `526.5` | `3` | No |
+| Aymará | `438` / `438` | `90` / `90` | `0` | `22.5` | `505.5` / `505.5` | `4` | No |
+| Itá Verá | `336` / `336` | `68` / `68` | `0` | `0` | `404` / `404` | `5` | No |
 | Porambá | `438` / `438` | `88.55` / `88.55` | `0` | `0` | `526.55` / `526.55` | `null` | Sí (3 noches) |
+
+El detalle del escenario ficticio y su alcance está en el
+[ensayo de evento con seis comparsas](ensayo-evento-seis-comparsas.md).
 
 Verificaciones funcionales clave del ensayo P17:
 

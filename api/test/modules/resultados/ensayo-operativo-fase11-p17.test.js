@@ -333,9 +333,9 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
       }));
       const rubroPorCodigo = new Map(rubros.map((r) => [r.codigo, r]));
 
-      // Crear 3 comparsas PRIMERA
+      // Crear las 6 comparsas de referencia para el ensayo de Goya 2027.
       const comparsas = [];
-      for (const nombre of ["Aramí", "Aymará", "Porambá"]) {
+      for (const nombre of ["Aramí", "Aymará", "Porambá", "Itá Verá", "Oh Bahía", "Tropical"]) {
         const { data: comp } = await json("POST", `/api/admin/ediciones/${edId}/comparsas`, {
           nombre, categoria: "PRIMERA",
         }, 201);
@@ -595,6 +595,8 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
             const rubroId = f.rubro.id;
             let valor = 4;
             let noPresentado = false;
+            if (compId === comparsas[3].id) valor = 3;
+            if (compId === comparsas[5].id) valor = 5;
 
             // Alternancia de carros en Aramí: Carro Sol gana N1/N3 (5 vs 2), Carro Luna gana N2 (5 vs 2)
             if (compId === arami.id && f.sujeto.nombre.startsWith("Carro ")) {
@@ -834,9 +836,19 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
       assert.equal(porNombre.get("Aramí").puntajeTotal, 526.5, resumenComparsas);
       assert.equal(porNombre.get("Aymará").puntajeTotal, 505.5, resumenComparsas);
       assert.equal(porNombre.get("Porambá").puntajeTotal, 526.55, resumenComparsas);
+      assert.equal(porNombre.get("Itá Verá").puntajeTotal, 404, resumenComparsas);
+      assert.equal(porNombre.get("Oh Bahía").puntajeTotal, 527, resumenComparsas);
+      assert.equal(porNombre.get("Tropical").puntajeTotal, 650, resumenComparsas);
       assert.equal(porNombre.get("Porambá").descalificadaComparsa, true, resumenComparsas);
-      assert.equal(porNombre.get("Aramí").posicion, 1, resumenComparsas);
-      assert.equal(porNombre.get("Aymará").posicion, 2, resumenComparsas);
+      assert.equal(porNombre.get("Aramí").posicion, 3, resumenComparsas);
+      assert.equal(porNombre.get("Aymará").posicion, 4, resumenComparsas);
+      assert.equal(porNombre.get("Itá Verá").descalificadaComparsa, false, resumenComparsas);
+      assert.equal(porNombre.get("Oh Bahía").descalificadaComparsa, false, resumenComparsas);
+      assert.equal(porNombre.get("Tropical").descalificadaComparsa, false, resumenComparsas);
+      assert.equal(porNombre.get("Tropical").posicion, 1, resumenComparsas);
+      assert.equal(porNombre.get("Oh Bahía").posicion, 2, resumenComparsas);
+      assert.equal(porNombre.get("Itá Verá").posicion, 5, resumenComparsas);
+      assert.equal(porNombre.size, 6, "El escrutinio debe incluir las seis comparsas del escenario.");
 
       // Verificar elegibilidad individual: Reina de Aramí (sustituida) y Reina de Porambá (ausente en N2) -> false
       const bloqueReina = publicado.rubros.find((b) => b.rubro.codigo === "reina_del_carnaval");
