@@ -1,6 +1,6 @@
 # Plan de adecuación · Goya 2027
 
-**Fase 10 en curso · 8/9 entregas completadas (36/40 pasos verificados; C1–C6 pendientes de ratificación para activación oficial).**
+**Fase 10 completada técnicamente · 9/9 entregas completadas (40/40 pasos verificados sobre base descartable; C1–C6 y pruebas físicas pre-evento pendientes para certificación oficial).**
 Partir de la [matriz](spec.md) y la [guía funcional](../../voting/goya-2027-v2-3.md).
 P0–P8 son etapas de este plan, no las fases de revisión ni el antiguo plan P0.
 
@@ -14,7 +14,7 @@ P0–P8 son etapas de este plan, no las fases de revisión ni el antiguo plan P0
 | P5 · alta | [Control del Comisario](issues/06-controles.md) | 4 | **Completado** (4/4; C3/C4 pendientes) | P0, C3 |
 | P6 · crítica | [Sanciones](issues/07-sanciones.md) | 4 | **Completado** (4/4; C4 pendiente) | P3, P5, C4, C5 |
 | P7 · alta | [Escrutinio y copias](issues/08-escrutinio.md) | 5 | **Completado** (5/5; C5/C6 pendientes) | P3–P6, C5, C6 |
-| P8 · obligatoria | [Ensayo integral](issues/09-ensayo.md) | 4 | Pendiente | P0–P7 |
+| P8 · obligatoria | [Ensayo integral](issues/09-ensayo.md) | 4 | **Completado** (4/4; C1–C6 pendientes) | P0–P7 |
 
 Empezar por versión, plantilla y ejemplos numéricos independientes. Las C1–C6
 bloquean solo las reglas afectadas. No activar una variante provisional en una

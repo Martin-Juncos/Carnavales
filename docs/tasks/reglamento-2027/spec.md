@@ -1,6 +1,6 @@
 # Goya 2027 · Matriz de cumplimiento V2.3
 
-**Fase 10 en curso (P0–P7 completadas y verificadas sobre `feat/adecuacion-goya-2027-v2-3` + `0063`–`0068`; C1–C6 pendientes de ratificación oficial).**
+**Fase 10 completada técnicamente (P0–P8 verificadas sobre `feat/adecuacion-goya-2027-v2-3` con migraciones `0063`–`0068`; C1–C6 y pruebas físicas pre-evento pendientes para certificación oficial).**
 El escrutinio actual puede ordenar de forma distinta las mismas planillas.
 El objetivo es obtener resultados reproducibles sin alterar evidencia histórica.
 Consultar las [reglas, ejemplos y decisiones C1–C6](../../voting/goya-2027-v2-3.md)
@@ -27,7 +27,7 @@ que existe soporte, no que se haya probado el flujo completo.
 | IX · Escrutinio | **P7 implementado (`0068`).** Apertura expresa obligatoria verificada por rol, `resolucion_coc` append-only exclusiva de `ESCRIBANO`, `GET /premiacion` con orden inverso y exclusión de inelegibles. | Validación física externa y C5/C6. | P7 ✓ |
 | IX · Copias | **P7 implementado (`0068`).** Expediente completo (`EXPEDIENTE_PDF`) y 5 PDFs independientes emitidos en la misma versión con SHA-256 independiente, sin notas individuales en acta pública y `PLANILLAS_CUSTODIA_PDF` restringido a `ESCRIBANO`. | Distribución externa y C6. | P7 ✓ |
 | X · Presentaciones oficiales | Externo. Reina y Rey del Carnaval representan al evento. | La suplencia protocolar no modifica premios ni puntajes. | P7 |
-| XI · Cláusula de protección | Externo. La aplicación no aprueba reformas ni nuevas sanciones. | Conservar reglas congeladas, documentar excepciones y ensayar reproducción. | P0, P8 |
+| XI · Cláusula de protección | **P0 y P8 verificados.** Reglas congeladas por `version_motor`/`version_plantilla`, ensayo integral independiente (`ensayo-integral-goya-2027-v23-p8.test.js`) y reproducción intacta de `GOYA_2027_V1` y `GOYA_2026_V1` sobre el esquema `0068`. | Ratificación formal C1–C6 y ensayo físico previo al evento. | P0 ✓, P8 ✓ |
 
 **Aceptación global:** reproducir desde planillas recibidas los parciales,
 descuentos, clasificación, premios y documentos; comprobar permisos y auditoría

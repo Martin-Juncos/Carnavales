@@ -211,14 +211,27 @@ export function construirOrdenPremiacionInverso(snapshot, premios = derivarPremi
   const mayoresInverso = ordenRubros.flatMap((clave) =>
     [...porRubro.get(clave)].sort((a, b) => (b.posicion ?? 1) - (a.posicion ?? 1)));
 
-  // Comparsas habilitadas en orden inverso de mérito: campeona (posición 1) al final.
+  // Comparsas habilitadas en orden inverso de mérito: campeona (posición 1, o ganadora de empate resuelto) al final.
+  const empateComparsaResuelto = (datos.empates ?? []).find(
+    (e) => e.ambito === "COMPARSA" && e.estado === "RESUELTO" && e.resolucion,
+  );
+  const ganadoraEmpateId = empateComparsaResuelto?.resolucion?.ganadorId
+    ?? empateComparsaResuelto?.resolucion?.ganador_id
+    ?? null;
+  const esGanadoraEmpate = (c) => Boolean(ganadoraEmpateId && (c.comparsa?.id ?? c.comparsaId) === ganadoraEmpateId);
+
   const comparsasInverso = (datos.comparsas ?? [])
     .filter((c) => !c.descalificadaComparsa && !c.descalificada && Number.isFinite(Number(c.posicion)))
-    .sort((a, b) => Number(b.posicion) - Number(a.posicion))
+    .sort((a, b) => {
+      const diffPos = Number(b.posicion) - Number(a.posicion);
+      if (diffPos !== 0) return diffPos;
+      return Number(esGanadoraEmpate(a)) - Number(esGanadoraEmpate(b));
+    })
     .map((c) => {
       const nombreComparsa = texto(c.comparsa?.nombre) ?? texto(c.comparsaNombre) ?? texto(c.nombre);
+      const campeona = Number(c.posicion) === 1 && (!c.empatado || esGanadoraEmpate(c));
       return {
-        nombre: Number(c.posicion) === 1 ? "Mejor Comparsa (Campeona)" : `Comparsa (${c.posicion}.° puesto)`,
+        nombre: campeona ? "Mejor Comparsa (Campeona)" : `Comparsa (${c.posicion}.° puesto)`,
         modalidad: "GRUPAL",
         ambito: "COMPARSA",
         rubro: null,
