@@ -155,6 +155,7 @@ y [referencia de rutas](../docs/authentication/api-reference.md).
 | `0063` | Versión explícita `version_motor` (`GOYA_2026_V1`, `GOYA_2027_V1`, `GOYA_2027_V2_3`) y `version_plantilla` (`GOYA_BASE_V1`, `GOYA_PROYECTO_2027_V1`, `GOYA_2027_V2_3`) por edición, congelamiento al abrir y validación de calendario de 3 jornadas competitivas sin premiación para `GOYA_2027_V2_3`. Reemplaza los despachos SQL basados solo en `anio >= 2027` por `version_motor`. |
 | `0064` | P2 (`GOYA_2027_V2_3`): columna `sujeto_evaluable.cantidad_integrantes` para `PAREJA` (`2`) y `GRUPO` (`2`–`500`, mínimo `5` en comisión de frente/grupos de pasistas), topes atómicos de 4 nominados personales por rubro aleatorio/comparsa y 3 rubros distintos por persona (respetando C2), y bloqueo de rubros separados de Princesas (`RUBRO_PREMIO_DERIVADO`). |
 | `0065` | P4: tabla `sustitucion_participante` append-only (registro por `ADMINISTRADOR` en jornadas `DRAFT` sobre sujetos `PERSONA` respetando C2/C5, supervisión única por `ESCRIBANO`, auditoría e integración con `eliminar_edicion_completa`). |
+| `0066` | P5: función `dimensiones_coherentes(jsonb)` y soporte de `tipo = 'DIMENSIONES'` en `control_desfile` (solo ámbito de pasada, referencia al acta inicial, medidas de `CARRO` y `CARROZA_REINA`, cronómetros sincronizados opcionales) manteniendo triggers append-only. |
 
 Todas las rutas (incluidas aperturas, cierres y eliminación completa) usan la
 conexión principal `DATABASE_URL` con verificación de sesión y rol en base de

@@ -4,6 +4,7 @@ import { codigosDeIdentificador, validarIdentificadores } from "../../http/ident
 import { crearMiddlewareLimite } from "../../http/limite-peticiones.js";
 import { consultarAvancePlanillas } from "./avance-planillas.js";
 import { avisosInformes } from "./informes-comisario.js";
+import { consolidarIncidenciasEdicion } from "../comisario/consolidado-incidencias.js";
 import { consultarSupervisionNoche, verificarCustodiaPlanilla } from "./supervision-noche.js";
 import { cerrarEdicion, cerrarNoche, suspenderNoche } from "./cierres.js";
 import {
@@ -76,6 +77,15 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           escrutinioAbierto: Boolean(e.escrutinio_abierto),
         })),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/ediciones/:edicionId/incidencias-desfile", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await consolidarIncidenciasEdicion(pool, { edicionId: request.params.edicionId }));
     } catch (error) {
       next(error);
     }

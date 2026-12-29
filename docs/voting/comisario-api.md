@@ -77,9 +77,16 @@ La base admite una designación activa por jornada y al menos tres ayudantes. La
 
 La migración `0049` conserva marcas inmutables por programación. Se requiere el
 mismo acceso que para consultar la jornada y una pasada activa de esa noche.
-`GET` devuelve `{ servidorEn, estado, marcas }`. Cada marca incluye `tipo`,
+`GET` devuelve `{ servidorEn, estado, marcas, resumenTiempos }`. Cada marca incluye `tipo`,
 `version`, `fuente` (`DISPOSITIVO`), `observadaEn`, `recibidaEn` y copia de
 `programadoEn` al registrarla. La API indica `CLOSED` si la edición está cerrada.
+`resumenTiempos` es estrictamente informativo (`sinSancionAutomatica: true`) y calcula:
+- `concentracionAnticipacionSegundos` (`PRESENCIA` vs `programadoEn`; alerta `CONCENTRACION_TARDIA` si `< 900 s` / 15 min).
+- `retrasoIngresoSegundos` (`max(0, INGRESO - programadoEn)`; alerta `RETRASO_INGRESO` si `> 0`).
+- `cedeTurno` (`true` y alerta `RETRASO_INGRESO_SUPERA_30_MIN` si `> 1800 s` / 30 min).
+- `desfileSegundos` (`INGRESO` a `SALIDA`; alerta `DESFILE_SUPERA_60_MIN` si `> 3600 s` / 60 min).
+- `bateriaSegundos` (`INICIO_BATERIA` a `FIN_BATERIA`; alertas `BATERIA_INFERIOR_5_MIN` si `< 300 s` y `BATERIA_SUPERA_8_MIN` si `> 480 s`).
+- `interrupcionesSegundos` (suma de tramos cerrados `INTERRUPCION`/`REANUDACION`).
 
 Ejemplo de `POST` al registrar la primera marca:
 
@@ -110,13 +117,13 @@ Ejemplo de `POST` al registrar la primera marca:
   referencia, el protocolo de sincronización y la captura de premiación posterior
   al cierre total requieren definición antes de su uso oficial.
 
-## `GET` y `POST` de controles (`0050`)
+## `GET` y `POST` de controles (`0050`, `0066`)
 
 - `/api/comisario/noches/:nocheId/controles`: incidentes generales y sus ampliaciones.
-- `/api/comisario/noches/:nocheId/pasadas/:pasadaId/controles`: conteos, incidentes y ampliaciones de la programación activa de esa jornada.
+- `/api/comisario/noches/:nocheId/pasadas/:pasadaId/controles`: conteos, dimensiones, incidentes y ampliaciones de la programación activa de esa jornada.
 
 La cuenta requiere rol y designación activos. Los dos métodos devuelven
-`{ categoria, limites, soloLectura, items }`. Los registros se ordenan por
+`{ categoria, limites, limitesDimensiones?, soloLectura, items }` (`limitesDimensiones` se incluye cuando el ámbito es una pasada). Los registros se ordenan por
 `version` e incluyen `recibidaEn` del servidor. Cada ámbito tiene su propia
 secuencia, independiente de las marcas de tiempo.
 
@@ -145,6 +152,15 @@ Ejemplo de `POST` para una pasada:
   un mínimo. No modifica puntajes ni define elegibilidad.
 - `INCIDENTE`: `datos.descripcion` obligatoria. Opcionales: `participantes`,
   `evidencia` (referencia), `servicio`, `coc`, `descargo`, `resolucion`.
+- `DIMENSIONES` (`0066`, solo en ámbito de pasada): `datos.referenciaActaInicial`
+  obligatoria (1–500 caracteres), `datos.estructuras` (1 a 50 elementos con
+  `tipo` en `CARRO` o `CARROZA_REINA`, `nombre` 1–200 caracteres, `anchoM` y
+  `largoM` numéricos `> 0` y `<= 50`). Opcionales: `cronometrosSincronizados`
+  (booleano) y `observaciones` (1–2000 caracteres). La API evalúa alertas
+  informativas (`CARRO` base `2 × 3 m`, `CARROZA_REINA` mínimo `2 × 4 m`, y
+  `cronometros_no_sincronizados` si es `false`) con `sinSancionAutomatica: true`.
+  Los registros `DIMENSIONES` se incluyen en la planilla de pasada y en el
+  informe nocturno PDF/JSON.
 - `AMPLIACION`: `datos.incidenteId` es el `operationId` del incidente del mismo
   ámbito. Requiere al menos uno de los campos opcionales anteriores. Todos
   los textos suministrados deben ser no vacíos y de hasta 2000 caracteres. La
@@ -205,3 +221,20 @@ Las versiones del informe nocturno quedan disponibles para consulta del
 Escribano en [Penalizaciones](penalizaciones-api.md). La consulta no equivale a
 recepción firmada. Ninguna de estas rutas concede al Comisario facultad de
 sancionar o acceso a las planillas del Jurado.
+
+## Consolidado multinoche para el Escribano
+
+- `GET /api/escribano/ediciones/:edicionId/incidencias-desfile`: exclusivo de
+  `ESCRIBANO` (`401` sin sesión, `403` para `COMISARIO`, `ADMINISTRADOR` y
+  `JURADO`, `Cache-Control: no-store`). Consolida marcas (`resumenTiempos`),
+  último `CONTEO`, último `DIMENSIONES` e incidentes de las noches
+  `COMPETENCIA` no suspendidas (las `SUSPENDED` y `PREMIACION` se listan en
+  `nochesOmitidas`).
+- Por comparsa devuelve `nochesConIncumplimientoIntegrantes`,
+  `estadoIntegrantes` (`SIN_INCUMPLIMIENTOS`, `ALERTA_NO_EXCLUYENTE` con 1–2
+  noches, `REQUIERE_RESOLUCION_EXCLUSION` con 3 noches),
+  `requiereResolucionExclusion`, `excluidaAutomaticamente: false`,
+  `elegibilidadIndividualAfectada: false` e
+  `incumplimientosDistintosEntreNoches` (señalando la decisión pendiente C3).
+  Siempre devuelve `sinSancionAutomatica: true` y nunca consulta planillas ni
+  puntajes del jurado.
