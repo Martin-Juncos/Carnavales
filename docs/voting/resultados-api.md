@@ -31,7 +31,7 @@ Todas exigen sesión activa con rol `ESCRIBANO` (`401`/`403`) y cuerpo JSON con
 
 `POST /api/escribano/ediciones/:edicionId/resultados/calcular`
 
-Parámetros opcionales: `{ maxCarrosComparsa?: 1..20, categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
+Para V2.3 el panel envía únicamente `{ confirmar: true }`. Los motores históricos admiten `{ maxCarrosComparsa?: 1..20, categoriasGenerales?: ["PRIMERA" | "AGRUPACION"] (default ["PRIMERA"]), confirmar: true }`.
 El límite histórico predeterminado es 2. Para ediciones `anio >= 2027` se valida el rango de entrada
 y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
 
@@ -42,18 +42,26 @@ y se fija `maxCarrosComparsa: 1` en cálculo, parámetros persistidos y huella.
   completo por noche, reutilización de Comisión de Frente y del mejor Grupo por sus
   notas originales, promedio por jurados asignados, exclusión de infantiles/Comisión
   individual/Princesas, separación de bruto/descuentos/neto y desempate de campeona
-  por generales), pero mientras **C1** siga pendiente de ratificación oficial exige
-  informar explícitamente `escenarioC1` (`{ seleccionNominado: "MEJOR_POR_NOCHE" |
-  "MEJOR_PROMEDIO_FINAL", acumulacionIndividuales: "PROMEDIO_NOCHES" | "SUMA_NOCHES" }`);
-  sin ese parámetro responde `409 motor_no_habilitado`. También admite
-  `criterioDesempateGenerales` (`"NETO"` por defecto o `"BRUTO"`, pendiente **C4**)
-  y `divisorNochesSuspendidasC3` (`"NOCHES_VALIDAS"`, obligatorio solo si hay
-  jornadas competitivas `SUSPENDED` o menos de 3 válidas; sin él responde
-  `409 regla_pendiente_c3`). En `GOYA_2027_V2_3`, las ausencias explícitas (`0`)
+  por generales). En `GOYA_2027_V2_3`, las ausencias explícitas (`0`)
   y las sustituciones registradas por jornada y rubro marcan a la `PERSONA` como
   no elegible para el premio individual (`elegiblePremio: false`, sin afectar el
   aporte válido de la comparsa ni inferir asistencia personal en colectivos por **C2**).
-  El cuerpo nunca reemplaza `edicion.version_motor`. En motores modernos (`!== GOYA_2026_V1`), las ediciones nuevas desde `0062` seleccionan todas las
+  El cuerpo nunca reemplaza `edicion.version_motor`.
+- **P9 · V2.3:** el catálogo interno `reglas-oficiales.js` requiere una única
+  revisión ratificada por edición, motor y versión congelada del reglamento.
+  Está vacío: los escenarios de ensayo no habilitan cálculos oficiales.
+  La API ignora los parámetros de cálculo enviados por el cliente, incluidos
+  `escenarioC1`, `divisorNochesSuspendidasC3`, categorías y criterio de desempate.
+  Sin selección de nominado y acumulación de individuales ratificadas responde
+  `409 motor_no_habilitado` (C1). Si hay suspensiones o menos de tres jornadas
+  válidas también se exige un divisor ratificado (C3; `409 regla_pendiente_c3`
+  cuando solo falta este). No se fija un máximo provisional.
+  Tras abrir el escrutinio, `GET /api/resultados/ediciones/:edicionId` incluye
+  `impedimentosCalculo` con los motivos del bloqueo o `[]`. La consulta conserva
+  los snapshots anteriores. El cálculo incorpora `parametros.revisionReglas` y
+  las decisiones aplicadas a la huella. Antes de publicar se vuelven a comprobar:
+  una revisión distinta exige recalcular (`409 calculo_desactualizado`).
+- En motores modernos (`!== GOYA_2026_V1`), las ediciones nuevas desde `0062` seleccionan todas las
   noches `COMPETENCIA` (`nochesPuntuables: null`). Solo las ediciones con
   límite histórico (1–3) seleccionan las primeras N noches `COMPETENCIA`
   por orden antes de comprobar el estado. Solo las elegidas que están `CLOSED`

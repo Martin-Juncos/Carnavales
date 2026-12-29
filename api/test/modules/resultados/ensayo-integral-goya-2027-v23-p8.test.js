@@ -35,14 +35,14 @@ async function textoPdf(bytes) {
   }).join("\n");
 }
 
-function crearServidor(pool) {
+function crearServidor(pool, reglasOficiales) {
   let actor = null;
   const obtenerSesion = () => (actor ? { user: { id: actor } } : null);
   const app = express();
   app.use("/api/jurado", crearRutasJurado({ pool, obtenerSesion }));
   app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion }));
-  app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
-  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
+  app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, reglasOficiales }));
+  app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion, reglasOficiales }));
   app.use("/api/resultados", crearRutasConsultaActas({ pool, obtenerSesion }));
   app.use(manejarErrores);
   return {
@@ -362,7 +362,8 @@ test("P8-37/38/39: ensayo integral GOYA_2027_V2_3 con verificación independient
     await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_en = now(), abierta_por = 'admin' WHERE id = $1", [edicion]);
     await pool.query("UPDATE version_reglamento SET estado = 'CONGELADA', congelada_en = now() WHERE id = $1", [version]);
 
-    const { app, sesion } = crearServidor(pool);
+    const reglas = [];
+    const { app, sesion } = crearServidor(pool, reglas);
     const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -540,14 +541,34 @@ test("P8-37/38/39: ensayo integral GOYA_2027_V2_3 con verificación independient
       // Apertura explícita del escrutinio
       sesion("esc");
       assert.equal((await post(`/api/escribano/ediciones/${edicion}/escrutinio`, { confirmar: true })).status, 200);
-      assert.equal((await post(`/api/escribano/ediciones/${edicion}/resultados/calcular`, { confirmar: true })).status, 409);
-
-      const rCalc = await post(`/api/escribano/ediciones/${edicion}/resultados/calcular`, {
-        confirmar: true,
+      const calcular = (datos = {}) => post(`/api/escribano/ediciones/${edicion}/resultados/calcular`, { confirmar: true, ...datos });
+      const consultar = async () => (await api(`/api/resultados/ediciones/${edicion}`)).json();
+      const fixture = {
+        edicionId: edicion, versionId: version, motor: "GOYA_2027_V2_3", revision: "ensayo-P8",
         escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
-      });
+      };
+      reglas.push({ ...fixture, edicionId: randomUUID() }, { ...fixture, versionId: randomUUID() });
+      const bloqueo = await calcular();
+      assert.equal(bloqueo.status, 409);
+      const mensaje = "C1: falta ratificar la selección del nominado y la acumulación de individuales.";
+      assert.deepEqual(await bloqueo.json(), { error: "motor_no_habilitado", mensaje });
+      assert.equal((await calcular({ ...fixture, divisorNochesSuspendidasC3: "NOCHES_VALIDAS" })).status, 409);
+      const previo = await consultar();
+      assert.deepEqual(previo.impedimentosCalculo, [mensaje]);
+      assert.deepEqual(previo.snapshots, []);
+      reglas.push(fixture);
+      assert.deepEqual((await consultar()).impedimentosCalculo, []);
+      const rCalc = await calcular();
       assert.equal(rCalc.status, 201);
       const calc = await rCalc.json();
+      assert.equal(calc.parametros.revisionReglas, fixture.revision);
+      assert.deepEqual(calc.parametros.escenarioC1, fixture.escenarioC1);
+      const alternativo = await calcular({
+        escenarioC1: { seleccionNominado: "MEJOR_PROMEDIO_FINAL", acumulacionIndividuales: "SUMA_NOCHES" },
+        categoriasGenerales: ["AGRUPACION"], criterioDesempateGenerales: "BRUTO",
+      });
+      assert.equal(alternativo.status, 201);
+      assert.equal((await alternativo.json()).hashEntradas, calc.hashEntradas);
 
       // === CONTRASTE ARITMÉTICO 100% INDEPENDIENTE DEL MOTOR ===
       // mejor_grupo (ALEATORIO) también aporta su promedio nocturno como individual separado del aporte de Coreografía (§V.1.4 vs §V.3.13).

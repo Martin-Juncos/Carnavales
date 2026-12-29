@@ -863,6 +863,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
         edicion: prev?.edicion ?? edicion,
         snapshots: [nuevo, ...(prev?.snapshots ?? []).filter((s) => s.id !== nuevo.id)],
         activo: nuevo,
+        ...(prev?.impedimentosCalculo ? { impedimentosCalculo: prev.impedimentosCalculo } : {}),
       }));
       setCalculoSeleccionado(nuevo.id);
       setConfirmarCalculo(false);
@@ -1006,16 +1007,22 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
             )}
           </div>
 
+          {puedeOperar && activo?.estado !== "PUBLICADO" && datos.impedimentosCalculo?.length > 0 && (
+            <div role="status">
+              <strong>No se pueden calcular resultados</strong>
+              <ul>{datos.impedimentosCalculo.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
+            </div>
+          )}
           <div className={styles.acciones}>
             {puedeOperar && activo?.estado !== "PUBLICADO" && (
-              <button type="button" disabled={enviando} onClick={() => { setErrorModal(""); setConfirmarCalculo(true); }}>
+              <button type="button" disabled={enviando || datos.impedimentosCalculo?.length > 0} onClick={() => { setErrorModal(""); setConfirmarCalculo(true); }}>
                 {activo ? "Recalcular nuevo snapshot" : "Calcular resultados"}
               </button>
             )}
             {puedeOperar && activo?.estado === "CALCULADO" && (
               <button
                 type="button"
-                disabled={enviando || hayEmpatesPendientes}
+                disabled={enviando || hayEmpatesPendientes || datos.impedimentosCalculo?.length > 0}
                 onClick={() => { setErrorModal(""); setConfirmarPublicar(true); }}
               >
                 Publicar resultados oficiales

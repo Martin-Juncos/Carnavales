@@ -8,9 +8,9 @@ export { calcularResultadosV1 } from "./resultados.engine.js";
 import { ErrorDominio } from "../../shared/errores.js";
 import {
   VERSION_MOTOR_2026,
-  VERSION_MOTOR_2027_V2_3,
   reglasDeVersion,
 } from "../../shared/version-reglas.js";
+import { resolverReglasOficiales } from "./reglas-oficiales.js";
 // Motores versionados, snapshots inmutables,
 // resolución manual de empates y publicación oficial (P6C).
 // Invariante D15: ningún puntaje ni resultado es calculable o consultable antes
@@ -300,9 +300,36 @@ export async function hidratarSnapshot(client, calculoId) {
   };
 }
 
-export async function calcularResultadosEdicion(pool, { edicionId, actorId, datos }) {
+async function prepararCalculo(client, edicion, catalogo) {
+  const versiones = await consultarNochesPuntuablesCerradas(client, edicion.id);
+  const versionId = versiones[0]?.version_id;
+  if (!versionId || versiones.some((v) => v.version_id !== versionId || v.version_estado !== "CONGELADA")) {
+    throw new ErrorResultado("sin_datos_calculo", "No se encontró una única versión congelada en las noches puntuables cerradas.", 409);
+  }
+  const noches = versiones.map((v) => v.id);
+  const { esV23, jornadasCompetitivasObjetivo } = reglasDeVersion(edicion.version_motor);
+  if (!esV23) return { versionId, noches, esV23 };
+
+  const { rows: [{ total: nochesSuspendidas }] } = await client.query(
+    "SELECT count(*)::int AS total FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' AND estado = 'SUSPENDED'",
+    [edicion.id],
+  );
+  const requiereC3 = nochesSuspendidas > 0 || noches.length < jornadasCompetitivasObjetivo;
+  const { regla, impedimentos } = resolverReglasOficiales(edicion, versionId, requiereC3, catalogo);
+  const oficiales = impedimentos.length ? null : {
+    ...normalizarParametros(regla), maxCarrosComparsa: 1, revisionReglas: regla.revision,
+  };
+  return { versionId, noches, esV23, nochesSuspendidas, oficiales, impedimentos };
+}
+
+function exigirReglas({ impedimentos }) {
+  if (impedimentos?.length) {
+    throw new ErrorResultado(impedimentos[0].codigo, impedimentos.map((i) => i.mensaje).join(" "), 409);
+  }
+}
+
+export async function calcularResultadosEdicion(pool, { edicionId, actorId, datos }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
-  const parametros = normalizarParametros(datos);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -317,21 +344,11 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       throw new ErrorResultado("resultado_ya_publicado", "La edición ya tiene resultados oficiales publicados.", 409);
     }
 
-    const versiones = await consultarNochesPuntuablesCerradas(client, edicionNorm);
-    if (!versiones.length || versiones.some((v) => v.version_id !== versiones[0].version_id || v.version_estado !== "CONGELADA")) {
-      throw new ErrorResultado("sin_datos_calculo", "No se encontró una única versión congelada en las noches puntuables cerradas.", 409);
-    }
-    const versionId = versiones[0].version_id;
-    const noches = versiones.map((v) => v.id);
+    const contexto = await prepararCalculo(client, edicion, reglasOficiales);
+    exigirReglas(contexto);
+    const { versionId, noches, esV23, nochesSuspendidas } = contexto;
+    const parametros = contexto.oficiales ?? normalizarParametros(datos);
     const algoritmo = edicion.version_motor;
-    const esV23 = algoritmo === VERSION_MOTOR_2027_V2_3;
-    if (esV23 && !parametros.escenarioC1) {
-      throw new ErrorResultado(
-        "motor_no_habilitado",
-        "El motor GOYA_2027_V2_3 aún no está habilitado para calcular resultados oficiales sin escenario C1 ratificado.",
-        409,
-      );
-    }
     const es2027 = algoritmo !== VERSION_MOTOR_2026;
     if (es2027) parametros.maxCarrosComparsa = 1;
 
@@ -413,20 +430,7 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       }
     }
     let sustituciones = [];
-    let nochesSuspendidas = 0;
     if (esV23) {
-      const { rows: [susp] } = await client.query(
-        "SELECT count(*)::int AS total FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' AND estado = 'SUSPENDED'",
-        [edicionNorm],
-      );
-      nochesSuspendidas = susp?.total ?? 0;
-      if ((nochesSuspendidas > 0 || noches.length < 3) && !parametros.divisorNochesSuspendidasC3) {
-        throw new ErrorResultado(
-          "regla_pendiente_c3",
-          "Hay jornadas competitivas suspendidas (< 3 jornadas válidas). El divisor requiere resolución C3 antes de calcular.",
-          409,
-        );
-      }
       const { rows: subs } = await client.query(
         `SELECT noche_id AS "nocheId", rubro_version_id AS "rubroVersionId", titular_sujeto_id AS "titularSujetoId"
            FROM sustitucion_participante
@@ -601,7 +605,7 @@ export async function resolverEmpateResultado(pool, { edicionId, calculoId, empa
   }
 }
 
-export async function publicarResultadoEdicion(pool, { edicionId, calculoId, actorId }) {
+export async function publicarResultadoEdicion(pool, { edicionId, calculoId, actorId }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
   const client = await pool.connect();
   try {
@@ -610,7 +614,7 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
     const edicion = await exigirEdicionCerrada(client, edicionNorm);
 
     const { rows: [calc] } = await client.query(
-      "SELECT id, estado, algoritmo FROM calculo_resultado WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
+      "SELECT id, estado, algoritmo, version_reglamento_id, parametros FROM calculo_resultado WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
       [calculoId, edicionNorm],
     );
     if (!calc) throw new ErrorResultado("calculo_inexistente", "El cálculo indicado no existe en esta edición.", 404);
@@ -623,6 +627,14 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
 
     if (edicion.version_motor !== VERSION_MOTOR_2026 && calc.algoritmo !== edicion.version_motor) {
       throw new ErrorResultado("calculo_desactualizado", "Volvé a calcular con el motor de la edición antes de publicar.", 409);
+    }
+    if (reglasDeVersion(edicion.version_motor).esV23) {
+      const contexto = await prepararCalculo(client, edicion, reglasOficiales);
+      exigirReglas(contexto);
+      const guardados = { ...normalizarParametros(calc.parametros), revisionReglas: calc.parametros.revisionReglas };
+      if (calc.version_reglamento_id !== contexto.versionId || JSON.stringify(guardados) !== JSON.stringify(contexto.oficiales)) {
+        throw new ErrorResultado("calculo_desactualizado", "Se debe recalcular con las reglas ratificadas antes de publicar.", 409);
+      }
     }
     const { rowCount: otroPublicado } = await client.query(
       "SELECT 1 FROM calculo_resultado WHERE edicion_id = $1 AND estado = 'PUBLICADO'",
@@ -655,7 +667,7 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
   }
 }
 
-export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
+export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
   const edicion = await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
 
@@ -678,7 +690,22 @@ export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
   }
 
   const activo = elegidoId ? await hidratarSnapshot(pool, elegidoId) : null;
+  let impedimentosCalculo;
+  if (reglasDeVersion(edicion.version_motor).esV23) {
+    if (snapshots.some((s) => s.estado === "PUBLICADO")) {
+      impedimentosCalculo = ["La edición ya tiene resultados oficiales publicados."];
+    } else {
+      try {
+        const contexto = await prepararCalculo(pool, edicion, reglasOficiales);
+        impedimentosCalculo = contexto.impedimentos.map((i) => i.mensaje);
+      } catch (error) {
+        if (!(error instanceof ErrorResultado)) throw error;
+        impedimentosCalculo = [error.message];
+      }
+    }
+  }
   return {
+    ...(impedimentosCalculo && { impedimentosCalculo }),
     edicion: {
       id: edicion.id,
       nombre: edicion.nombre,

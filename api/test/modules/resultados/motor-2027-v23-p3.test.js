@@ -629,11 +629,11 @@ test("P3-19 BD: GOYA_2027_V2_3 bloquea sin escenarioC1, persiste snapshot reprod
     );
 
     // Con escenarioC1 -> calcula snapshot GOYA_2027_V2_3 con empate persistente en 1er puesto
+    const reglas = [{ edicionId, versionId, motor: "GOYA_2027_V2_3", revision: "ensayo-P3", escenarioC1: ESCENARIO_A }];
     const snap = await calcularResultadosEdicion(pool, {
       edicionId,
       actorId: escribano,
-      datos: { escenarioC1: ESCENARIO_A },
-    });
+    }, reglas);
     assert.equal(snap.algoritmo, "GOYA_2027_V2_3");
     assert.equal(snap.comparsas.length, 2);
     assert.equal(snap.comparsas[0].puntajeTotal, 15);
@@ -644,7 +644,7 @@ test("P3-19 BD: GOYA_2027_V2_3 bloquea sin escenarioC1, persiste snapshot reprod
 
     // Publicar bloqueado hasta resolución COC
     await assert.rejects(
-      () => publicarResultadoEdicion(pool, { edicionId, calculoId: snap.id, actorId: escribano }),
+      () => publicarResultadoEdicion(pool, { edicionId, calculoId: snap.id, actorId: escribano }, reglas),
       (err) => err.codigo === "empates_pendientes",
     );
 
@@ -655,7 +655,11 @@ test("P3-19 BD: GOYA_2027_V2_3 bloquea sin escenarioC1, persiste snapshot reprod
       actorId: escribano,
       datos: { ganadorId: compA, motivoResolucion: "Resolución COC", referenciaActa: "ACTA-COC-2027-01" },
     });
-    const publicado = await publicarResultadoEdicion(pool, { edicionId, calculoId: snap.id, actorId: escribano });
+    const solicitud = { edicionId, calculoId: snap.id, actorId: escribano };
+    await assert.rejects(() => publicarResultadoEdicion(pool, solicitud), { codigo: "motor_no_habilitado" });
+    await assert.rejects(() => publicarResultadoEdicion(pool, solicitud, [{ ...reglas[0], revision: "otra" }]),
+      { codigo: "calculo_desactualizado" });
+    const publicado = await publicarResultadoEdicion(pool, solicitud, reglas);
     assert.equal(publicado.estado, "PUBLICADO");
   });
 });

@@ -237,7 +237,11 @@ async function conEdicionCerrada(run) {
     let actor = null;
     const obtenerSesion = () => (actor ? { user: { id: actor } } : null);
     const app = express();
-    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion }));
+    const reglasOficiales = [{
+      edicionId: edicion, versionId: version, motor: "GOYA_2027_V2_3", revision: "ensayo-P7",
+      escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
+    }];
+    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, reglasOficiales }));
     app.use("/api/resultados", crearRutasResultados({ pool, obtenerSesion }));
     app.use("/api/resultados", crearRutasConsultaActas({ pool, obtenerSesion }));
     app.use(manejarErrores);
@@ -362,7 +366,6 @@ test("P7-32/33/35/36: secreto pre-apertura, resoluciones COC, expediente complet
     assert.equal((await post(`/api/escribano/ediciones/${edicion}/escrutinio`, { confirmar: true })).status, 200);
     const rCalc = await post(`/api/escribano/ediciones/${edicion}/resultados/calcular`, {
       confirmar: true,
-      escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
     });
     assert.equal(rCalc.status, 201);
     const calculo = await rCalc.json();

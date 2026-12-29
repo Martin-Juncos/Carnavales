@@ -534,13 +534,17 @@ test("P4-23: excluye jornada suspendida para todas las comparsas sin promover ot
     assert.equal(cierre.estado, "cerrada");
     await abrirEscrutinio(pool, { edicionId: fx.edicionId, actorId: escribano });
 
-    // Sin divisorNochesSuspendidasC3 -> bloquea con regla_pendiente_c3
+    const fixture = {
+      edicionId: fx.edicionId, versionId: fx.versionId, motor: "GOYA_2027_V2_3",
+      revision: "ensayo-P4", escenarioC1: ESCENARIO_A,
+    };
+    // El divisor enviado por el cliente no resuelve C3.
     await assert.rejects(
       () => calcularResultadosEdicion(pool, {
         edicionId: fx.edicionId,
         actorId: escribano,
-        datos: { escenarioC1: ESCENARIO_A },
-      }),
+        datos: { escenarioC1: ESCENARIO_A, divisorNochesSuspendidasC3: "NOCHES_VALIDAS" },
+      }, [fixture]),
       (err) => err.codigo === "regla_pendiente_c3",
     );
 
@@ -548,8 +552,7 @@ test("P4-23: excluye jornada suspendida para todas las comparsas sin promover ot
     const snap = await calcularResultadosEdicion(pool, {
       edicionId: fx.edicionId,
       actorId: escribano,
-      datos: { escenarioC1: ESCENARIO_A, divisorNochesSuspendidasC3: "NOCHES_VALIDAS" },
-    });
+    }, [{ ...fixture, divisorNochesSuspendidasC3: "NOCHES_VALIDAS" }]);
     // Noche 1: A=5, B=4, Grupo=5. Noche 3: A=3, B=5, Grupo=3. (Noche 2 = 1 excluida)
     // A: reina avg(5,3)=4 + grupo avg(5,3)=4 => 8
     // B: reina avg(4,5)=4.5 => 4.5

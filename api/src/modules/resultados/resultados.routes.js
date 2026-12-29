@@ -6,7 +6,7 @@ import { requerirAlgunRol } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { obtenerPuntajesDetalladosEdicion, obtenerResultadosEdicion } from "./resultados.js";
 
-export function crearRutasResultados({ pool, obtenerSesion, autenticar = true }) {
+export function crearRutasResultados({ pool, obtenerSesion, autenticar = true, reglasOficiales }) {
   const router = express.Router();
   if (autenticar) {
     router.use(requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }));
@@ -20,7 +20,7 @@ export function crearRutasResultados({ pool, obtenerSesion, autenticar = true })
       const datos = await obtenerResultadosEdicion(pool, {
         edicionId: request.params.edicionId,
         calculoId,
-      });
+      }, reglasOficiales);
       response.json(datos);
     } catch (error) {
       next(error);

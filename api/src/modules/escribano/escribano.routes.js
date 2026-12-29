@@ -33,7 +33,7 @@ import {
   verificarActaJornada,
 } from "../actas/actas-jornada.js";
 
-export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = false }) {
+export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = false, reglasOficiales }) {
   const router = express.Router();
   router.use(requerirEscribano({ pool, obtenerSesion }));
   validarIdentificadores(router, codigosDeIdentificador);
@@ -237,7 +237,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           edicionId: request.params.edicionId,
           actorId: request.usuario.id,
           datos: request.body,
-        });
+        }, reglasOficiales);
         response.status(201).json(snapshot);
       } catch (error) {
         next(error);
@@ -281,7 +281,7 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
           edicionId: request.params.edicionId,
           calculoId: request.params.calculoId,
           actorId: request.usuario.id,
-        });
+        }, reglasOficiales);
         response.status(200).json(snapshot);
       } catch (error) {
         next(error);

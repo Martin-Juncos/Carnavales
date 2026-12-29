@@ -211,6 +211,34 @@ test("after recalculating, choosing an older snapshot reloads it", async () => {
   expect(api.obtenerResultadosEdicion).toHaveBeenLastCalledWith("e1", "calc1");
 });
 
+test("el Escribano ve los motivos de bloqueo antes de confirmar el cálculo", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const impedimentosCalculo = ["C1: falta ratificar la selección.", "C3: falta ratificar el divisor."];
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [], activo: null, impedimentosCalculo },
+    }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  expect(await screen.findByRole("button", { name: "Calcular resultados" })).toBeDisabled();
+  for (const motivo of impedimentosCalculo) expect(screen.getByText(motivo)).toBeVisible();
+});
+
+test("el Escribano no puede publicar un snapshot previo si existen impedimentos de reglas oficiales", async () => {
+  const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
+  const snapshot = { id: "c1", numero: 1, estado: "CALCULADO", comparsas: [], rubros: [], empates: [] };
+  const impedimentosCalculo = ["C1: falta ratificar la selección."];
+  const api = {
+    obtenerResultadosEdicion: vi.fn().mockResolvedValue({
+      ok: true, cuerpo: { edicion, snapshots: [snapshot], activo: snapshot, impedimentosCalculo },
+    }),
+  };
+  render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
+  expect(await screen.findByRole("button", { name: "Publicar resultados oficiales" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Recalcular nuevo snapshot" })).toBeDisabled();
+  expect(screen.getByText(impedimentosCalculo[0])).toBeVisible();
+});
+
 test("el Escribano confirma la apertura antes de poder calcular", async () => {
   const edicion = { id: "e1", nombre: "Carnaval", anio: 2027, estado: "CLOSED" };
   const api = {
