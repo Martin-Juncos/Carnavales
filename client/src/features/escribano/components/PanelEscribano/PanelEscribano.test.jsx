@@ -510,6 +510,6 @@ test("P14: muestra impedimentos de cierre por jornada, detalle de planillas pend
   expect(await screen.findByText("Jornada suspendida (no computable). No admite cierre.")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: /Noche 3/ }));
-  expect(await screen.findByText("La noche no está abierta.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Cerrar noche" })).toBeDisabled();
+  expect(await screen.findByText(/La jornada aún no admite votos/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Abrir jornada" })).toBeDisabled();
 });
