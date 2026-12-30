@@ -111,6 +111,8 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion, autenticar = true
       ...parametros(request),
       comparsaId: request.params.comparsaId,
       items: request.body?.items,
+      pasadas: request.body?.pasadas,
+      bloques: request.body?.bloques,
     }));
   }));
 

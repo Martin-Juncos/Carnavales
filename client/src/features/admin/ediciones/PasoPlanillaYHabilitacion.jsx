@@ -26,6 +26,7 @@ export function PasoPlanillaYHabilitacion({
 }) {
   const idTitulo = useId();
   const [checklist, setChecklist] = useState(null);
+  const [diagnostico, setDiagnostico] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState(null);
   const [sincronizando, setSincronizando] = useState(false);
   const [confirmarSincronizacion, setConfirmarSincronizacion] = useState(false);
@@ -53,13 +54,17 @@ export function PasoPlanillaYHabilitacion({
       typeof api.obtenerVistaPreviaVersion === "function"
         ? api.obtenerVistaPreviaVersion(edicion.id, versionId, controlador.signal)
         : Promise.resolve({ ok: true, cuerpo: null }),
-    ]).then(([resCheck, resPrev]) => {
+      typeof api.obtenerDiagnosticoReglamentario === "function"
+        ? api.obtenerDiagnosticoReglamentario(edicion.id, controlador.signal)
+        : Promise.resolve({ ok: false, cuerpo: null }),
+    ]).then(([resCheck, resPrev, resDiag]) => {
       if (controlador.signal.aborted) return;
       if (resCheck.ok && resPrev.ok) setError("");
       else if (!resCheck.ok) setError(resCheck.cuerpo?.mensaje ?? "No se pudo consultar el estado de la planilla.");
       else setError(resPrev.cuerpo?.mensaje ?? "No se pudo cargar la vista previa de planillas.");
       if (resCheck.ok) setChecklist(resCheck.cuerpo);
       if (resPrev.ok) setVistaPrevia(resPrev.cuerpo);
+      if (resDiag?.ok) setDiagnostico(resDiag.cuerpo);
     }).catch(() => {
       if (!controlador.signal.aborted) setError("No se pudo cargar la revisión. Revisá la conexión.");
     });
@@ -193,6 +198,47 @@ export function PasoPlanillaYHabilitacion({
             {mostrarExcepciones ? "Ocultar excepciones por noche" : "Ajustar excepciones por noche"}
           </button>
         </div>
+      )}
+
+      {diagnostico && !diagnostico.esHistorica && (
+        <article className={styles.itemCard} aria-label="Diagnóstico reglamentario" style={{ marginBottom: "1rem" }}>
+          <h4 className={styles.itemTitle}>Diagnóstico reglamentario (Goya 2027 V2.3)</h4>
+          <p className={styles.itemMeta}>
+            Cálculo oficial:{" "}
+            <strong>{diagnostico.calculoOficialHabilitado ? "Habilitado" : "Bloqueado hasta ratificación"}</strong>
+          </p>
+          {diagnostico.reglasVigentes?.length > 0 && (
+            <>
+              <strong>Reglas vigentes</strong>
+              <ul>{diagnostico.reglasVigentes.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </>
+          )}
+          {diagnostico.acuerdosOperativos?.length > 0 && (
+            <>
+              <strong>Acuerdos operativos</strong>
+              <ul>{diagnostico.acuerdosOperativos.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </>
+          )}
+          {diagnostico.escenariosProvisionales?.length > 0 && (
+            <>
+              <strong>Escenarios provisionales</strong>
+              <ul>{diagnostico.escenariosProvisionales.map((r, i) => <li key={i}>{r}</li>)}</ul>
+            </>
+          )}
+          {diagnostico.decisionesPendientes?.length > 0 && (
+            <>
+              <strong>Decisiones C1–C6</strong>
+              <ul>
+                {diagnostico.decisionesPendientes.map((d) => (
+                  <li key={d.id}>
+                    <strong>{d.id} ({d.estado === "RATIFICADA" ? "Ratificada" : "Pendiente"}):</strong>{" "}
+                    {d.titulo}. <em>{d.consecuencia}</em>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </article>
       )}
 
       {checklist && (bloqueantes.length > 0 || advertencias.length > 0) && (

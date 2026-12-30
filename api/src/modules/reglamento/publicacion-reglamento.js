@@ -4,6 +4,7 @@
 
 import { ErrorConfiguracion } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { coberturaGrupos } from "./cobertura-grupos.js";
 import { reglasDeVersion, VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import {
   CATEGORIA_REVISION,
@@ -162,10 +163,13 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
   }
 
   // No se publica un nominativo con combinaciones activas que todavía no tengan fila.
+  const cobertura = await coberturaGrupos(pool, edicionId, versionId);
+  bloqueantes.push(...cobertura.bloqueantes);
   const { rows: filasFaltantes } = await pool.query(
     `SELECT rv.id AS rubro_id, rv.nombre AS rubro_nombre, s.id AS sujeto_id,
             s.nombre AS sujeto_nombre, c.nombre AS comparsa_nombre, re.especialidad_id,
-            ($3 AND rv.codigo = 'coreografia_comision_de_frente') AS comision_unica
+            ($3 AND rv.codigo = 'coreografia_comision_de_frente') AS comision_unica,
+            ($3 AND rv.codigo = 'evolucion_de_grupos') AS grupo_unico
        FROM rubro_version rv
        JOIN rubro_especialidad re ON re.rubro_version_id = rv.id
        JOIN sujeto_evaluable s
@@ -177,17 +181,23 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
-        AND CASE WHEN $3 AND rv.codigo = 'coreografia_comision_de_frente' THEN
-          (o.id IS NOT NULL AND NOT o.excluida) OR NOT EXISTS (
-            SELECT 1 FROM rubro_version premio
-            JOIN fila_planilla f ON f.rubro_version_id = premio.id AND NOT f.excluida
-            JOIN sujeto_evaluable grupo ON grupo.id = f.sujeto_id AND grupo.activo
-            WHERE premio.version_id = rv.version_id AND premio.codigo = 'comision_de_frente'
-              AND grupo.comparsa_id = c.id AND f.especialidad_id = re.especialidad_id
-          )
-        ELSE o.id IS NULL END
+        AND CASE
+          WHEN $3 AND rv.codigo = 'coreografia_comision_de_frente' THEN
+            (o.id IS NOT NULL AND NOT o.excluida) OR NOT EXISTS (
+              SELECT 1 FROM rubro_version premio
+              JOIN fila_planilla f ON f.rubro_version_id = premio.id AND NOT f.excluida
+              JOIN sujeto_evaluable grupo ON grupo.id = f.sujeto_id AND grupo.activo
+              WHERE premio.version_id = rv.version_id AND premio.codigo = 'comision_de_frente'
+                AND grupo.comparsa_id = c.id AND f.especialidad_id = re.especialidad_id
+            )
+          WHEN $3 AND rv.codigo = 'evolucion_de_grupos' THEN
+            CASE WHEN c.id = ANY($4::uuid[])
+            THEN (o.id IS NOT NULL AND NOT o.excluida)
+            ELSE o.id IS NULL END
+          ELSE o.id IS NULL
+        END
       ORDER BY rv.orden, c.nombre, s.nombre`,
-    [versionId, edicionId, version.versionMotor === VERSION_MOTOR_2027_V2_3],
+    [versionId, edicionId, version.versionMotor === VERSION_MOTOR_2027_V2_3, cobertura.completas],
   );
   for (const fila of filasFaltantes) {
     bloqueantes.push({
@@ -195,7 +205,9 @@ export async function obtenerChecklistPublicacion(pool, { edicionId, versionId }
       elementoId: fila.rubro_id,
       mensaje: fila.comision_unica
         ? `Revisa Comisión de Frente de ${fila.comparsa_nombre}: debe evaluarse mediante la candidatura del grupo, sin fila adicional de comparsa.`
-        : `Falta generar «${fila.rubro_nombre}» para ${fila.sujeto_nombre ?? "sujeto"} de ${fila.comparsa_nombre}.`,
+        : fila.grupo_unico
+          ? `Revisa Grupos de ${fila.comparsa_nombre}: si ya existen candidaturas en Mejor Grupo de Pasistas, no dupliques la fila de Evolución; si no existen, generá la fila correspondiente.`
+          : `Falta generar «${fila.rubro_nombre}» para ${fila.sujeto_nombre ?? "sujeto"} de ${fila.comparsa_nombre}.`,
       enlace: `/ediciones/${edicionId}/versiones/${versionId}/planilla`,
     });
   }
@@ -382,8 +394,24 @@ export async function obtenerVistaPrevia(pool, { edicionId, versionId }) {
         AND odc.comparsa_id = c.id
         AND odc.sujeto_id = o.sujeto_id
         AND odc.rubro_version_id = o.rubro_version_id
+       LEFT JOIN LATERAL (
+         SELECT EXISTS (
+           SELECT 1 FROM pasada_desfile_comparsa p0
+            WHERE p0.version_id = $1 AND p0.comparsa_id = c.id
+         ) AS usa_pasadas
+       ) cfg ON true
       WHERE rv.version_id = $1 AND o.edicion_id = $2 AND NOT o.excluida
-      ORDER BY e.orden, c.nombre, COALESCE(CASE WHEN s.participante_id IS NOT NULL THEN MIN(odc.orden) OVER (PARTITION BY o.sujeto_id) ELSE odc.orden END, 2147483647), CASE WHEN s.participante_id IS NOT NULL THEN MIN(rv.orden) OVER (PARTITION BY o.sujeto_id) ELSE rv.orden END, CASE WHEN s.participante_id IS NOT NULL THEN MIN(o.orden) OVER (PARTITION BY o.sujeto_id) ELSE o.orden END, o.sujeto_id, COALESCE(odc.orden, 2147483647), rv.orden, o.orden`,
+      ORDER BY e.orden, c.nombre,
+               CASE WHEN cfg.usa_pasadas THEN COALESCE(odc.orden, 2147483647)
+                    ELSE COALESCE(CASE WHEN s.participante_id IS NOT NULL THEN MIN(odc.orden) OVER (PARTITION BY o.sujeto_id) ELSE odc.orden END, 2147483647)
+               END,
+               CASE WHEN cfg.usa_pasadas THEN rv.orden
+                    WHEN s.participante_id IS NOT NULL THEN MIN(rv.orden) OVER (PARTITION BY o.sujeto_id)
+                    ELSE rv.orden END,
+               CASE WHEN cfg.usa_pasadas THEN o.orden
+                    WHEN s.participante_id IS NOT NULL THEN MIN(o.orden) OVER (PARTITION BY o.sujeto_id)
+                    ELSE o.orden END,
+               o.sujeto_id, COALESCE(odc.orden, 2147483647), rv.orden, o.orden`,
     [versionId, edicionId],
   );
 

@@ -537,6 +537,7 @@ test("P4-23: excluye jornada suspendida para todas las comparsas sin promover ot
     const fixture = {
       edicionId: fx.edicionId, versionId: fx.versionId, motor: "GOYA_2027_V2_3",
       revision: "ensayo-P4", escenarioC1: ESCENARIO_A,
+      autoridad: "COC simulada", fechaRatificacion: "2027-01-01", referenciaActa: "Prueba P4",
     };
     // El divisor enviado por el cliente no resuelve C3.
     await assert.rejects(

@@ -139,6 +139,33 @@ export function claveCacheOrdenPasada(juradoId, nocheId) {
   return [juradoId, nocheId, "__cache_orden_pasada__"];
 }
 
+export function clavePosicionPlanilla(juradoId, asignacionId) {
+  return [juradoId, asignacionId, "__posicion_planilla__"];
+}
+
+export async function guardarPosicionPlanilla(cacheOffline, juradoId, asignacionId, posicion) {
+  if (!juradoId || !asignacionId || typeof cacheOffline?.escribir !== "function") return;
+  try {
+    await cacheOffline.escribir(clavePosicionPlanilla(juradoId, asignacionId), {
+      comparsaActiva: posicion?.comparsaActiva ?? null,
+      pasadaActivaId: posicion?.pasadaActivaId ?? null,
+      vistaModo: posicion?.vistaModo ?? null,
+    });
+  } catch {
+    // No bloquear la interacción ante errores de almacenamiento opcional.
+  }
+}
+
+export async function leerPosicionPlanilla(cacheOffline, juradoId, asignacionId) {
+  if (!juradoId || !asignacionId || typeof cacheOffline?.leer !== "function") return null;
+  try {
+    const dato = await cacheOffline.leer(clavePosicionPlanilla(juradoId, asignacionId));
+    return dato && typeof dato === "object" ? dato : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function solicitarPersistenciaAlmacenamiento() {
   try {
     if (typeof navigator === "undefined" || typeof navigator.storage?.persist !== "function") {

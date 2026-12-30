@@ -13,9 +13,10 @@ import {
   listarNoches,
 } from "./configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { diagnosticarPreparacionReglamentaria } from "../resultados/reglas-oficiales.js";
 
 // Rutas de administración de ediciones. Todas exigen un administrador en cada petición.
-export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = true }) {
+export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = true, reglasOficiales }) {
   const router = express.Router();
   // Antes de cada ruta: verifica sesión y rol ADMINISTRADOR.
   if (autenticar) {
@@ -89,6 +90,39 @@ export function crearRutasAdminEdiciones({ pool, obtenerSesion, autenticar = tru
     try {
       await eliminarEdicion(pool, { edicionId: request.params.edicionId, actorId: request.usuario.id });
       response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // GET /:edicionId/diagnostico-reglamentario — estado de reglas vigentes, acuerdos y bloqueos C1–C6.
+  router.get("/:edicionId/diagnostico-reglamentario", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const { edicionId } = request.params;
+      const { rows: [edicion] } = await pool.query(
+        "SELECT id, nombre, anio, estado, version_motor, version_plantilla FROM edicion WHERE id = $1 AND retirada_en IS NULL",
+        [edicionId],
+      );
+      if (!edicion) {
+        response.status(404).json({ error: "edicion_inexistente", mensaje: "La edición no existe." });
+        return;
+      }
+      const { rows: [version] } = await pool.query(
+        `SELECT id, numero, estado, fuente FROM version_reglamento
+          WHERE edicion_id = $1 ORDER BY (estado = 'CONGELADA') DESC, (estado = 'PUBLICADA') DESC, numero DESC LIMIT 1`,
+        [edicionId],
+      );
+      const { rows: noches } = await pool.query(
+        "SELECT id, nombre, orden, tipo, estado FROM noche WHERE edicion_id = $1 ORDER BY orden, id",
+        [edicionId],
+      );
+      response.json(diagnosticarPreparacionReglamentaria({
+        edicion,
+        version: version ?? null,
+        noches,
+        catalogo: reglasOficiales,
+      }));
     } catch (error) {
       next(error);
     }

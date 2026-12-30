@@ -658,7 +658,8 @@ test("P3-19 BD: GOYA_2027_V2_3 bloquea sin escenarioC1, persiste snapshot reprod
     );
 
     // Con escenarioC1 -> calcula snapshot GOYA_2027_V2_3 con empate persistente en 1er puesto
-    const reglas = [{ edicionId, versionId, motor: "GOYA_2027_V2_3", revision: "ensayo-P3", escenarioC1: ESCENARIO_A }];
+    const reglas = [{ edicionId, versionId, motor: "GOYA_2027_V2_3", revision: "ensayo-P3", escenarioC1: ESCENARIO_A,
+      autoridad: "COC simulada", fechaRatificacion: "2027-01-01", referenciaActa: "Prueba P3" }];
     const snap = await calcularResultadosEdicion(pool, {
       edicionId,
       actorId: escribano,
