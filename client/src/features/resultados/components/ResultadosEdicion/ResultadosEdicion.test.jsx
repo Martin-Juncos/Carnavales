@@ -229,7 +229,8 @@ test("el Escribano ve los motivos de bloqueo antes de confirmar el cálculo", as
   };
   render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
   expect(await screen.findByRole("button", { name: "Calcular resultados" })).toBeDisabled();
-  for (const motivo of impedimentosCalculo) expect(screen.getByText(motivo)).toBeVisible();
+  expect(screen.getByText(/La organización debe aprobar cómo se elige al nominado/)).toBeVisible();
+  expect(screen.getByText(impedimentosCalculo[1])).toBeVisible();
 });
 
 test("el Escribano no puede publicar un snapshot previo si existen impedimentos de reglas oficiales", async () => {
@@ -244,7 +245,7 @@ test("el Escribano no puede publicar un snapshot previo si existen impedimentos 
   render(<VistaResultadosEdicion api={api} edicion={edicion} puedeOperar />);
   expect(await screen.findByRole("button", { name: "Publicar resultados oficiales" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Recalcular nuevo snapshot" })).toBeDisabled();
-  expect(screen.getByText(impedimentosCalculo[0])).toBeVisible();
+  expect(screen.getByText(/La organización debe aprobar cómo se elige al nominado/)).toBeVisible();
 });
 
 test("P14: empate pendiente en rubro exige motivo y referencia al acta y bloquea publicación hasta resolverlo", async () => {
@@ -589,7 +590,9 @@ test("se descargan las representaciones y se muestra la verificación de integri
   />);
 
   const seccion = await screen.findByRole("region", { name: "Actas oficiales" });
-  expect(await within(seccion).findByText(`SHA-256: ${"a".repeat(64)}`)).toBeVisible();
+  expect(await within(seccion).findByText(`SHA-256: ${"a".repeat(64)}`)).not.toBeVisible();
+  within(seccion).getAllByText("Detalles de verificación").forEach((summary) => fireEvent.click(summary));
+  expect(within(seccion).getByText(`SHA-256: ${"a".repeat(64)}`)).toBeVisible();
   expect(within(seccion).getByText(`SHA-256: ${"b".repeat(64)}`)).toBeVisible();
 
   fireEvent.click(within(seccion).getByRole("button", { name: "Descargar PDF" }));

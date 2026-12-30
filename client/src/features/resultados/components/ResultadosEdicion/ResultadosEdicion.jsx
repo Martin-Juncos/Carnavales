@@ -97,7 +97,7 @@ export function SeccionResultadosEscribano({ api, edicion, onEscrutinioAbierto }
         <div>
           <h2 id="titulo-resultados-escribano" className={panelStyles.stageTitle}>Resultados y publicación</h2>
           <p className={panelStyles.stageDesc}>
-            Escrutinio versionado, resolución manual de empates y publicación oficial de la edición cerrada.
+            Revisá las notas, resolvé los empates y publicá los resultados cuando estén aprobados.
           </p>
         </div>
       </div>
@@ -896,7 +896,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
         <div>
           <h4 className={styles.bloqueTitulo}>Actas oficiales</h4>
           <p className={styles.bloqueSubtitulo}>
-            Versiones inmutables del acta de resultados, con representaciones PDF/CSV y verificación SHA-256.
+            Descargá las actas emitidas. Cada versión se conserva para su consulta y comprobación.
           </p>
         </div>
         {puedeEmitir && calculoId && (
@@ -938,7 +938,7 @@ function ActasOficiales({ api, edicion, calculoId, puedeEmitir }) {
                       <div>
                         <strong>{ETIQUETAS_FORMATOS_ACTA[representacion.formato] ?? representacion.formato}</strong>
                         <span className={styles.representacionContentType}>{representacion.contentType}</span>
-                        <code className={styles.hash}>SHA-256: {representacion.sha256}</code>
+                        <details><summary>Detalles de verificación</summary><code className={styles.hash}>SHA-256: {representacion.sha256}</code></details>
                         <span className={styles.bloqueSubtitulo}>{representacion.tamanioBytes} bytes</span>
                       </div>
                       <button
@@ -1275,7 +1275,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
           {puedeOperar && activo?.estado !== "PUBLICADO" && datos.impedimentosCalculo?.length > 0 && (
             <div role="status">
               <strong>No se pueden calcular resultados</strong>
-              <ul>{datos.impedimentosCalculo.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
+              <ul>{datos.impedimentosCalculo.map((motivo) => <li key={motivo}>{motivo.startsWith("C1:") ? "La organización debe aprobar cómo se elige al nominado y cómo se combinan sus notas de las distintas noches." : motivo}</li>)}</ul>
             </div>
           )}
           <div className={styles.acciones}>

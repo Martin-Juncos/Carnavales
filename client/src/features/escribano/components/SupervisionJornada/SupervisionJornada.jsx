@@ -45,12 +45,6 @@ function formatearNumeroActa(numero) {
   return String(numero).padStart(4, "0");
 }
 
-function nombreEvento(evento) {
-  if (!evento?.nombre) return "";
-  if (!evento.anio || evento.nombre.includes(String(evento.anio))) return evento.nombre;
-  return `${evento.nombre} ${evento.anio}`;
-}
-
 function IconoResumen() {
   return (
     <svg className={styles.icon} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -283,7 +277,7 @@ export function SupervisionJornada({
         [planillaId]: {
           cargando: false,
           resultado: null,
-          error: "No se pudo verificar la integridad SHA-256 en este momento. Volvé a intentarlo.",
+          error: "No se pudo comprobar la planilla. Volvé a intentarlo.",
         },
       }));
     }
@@ -536,7 +530,7 @@ export function SupervisionJornada({
         <div>
           <h2 id="titulo-supervision" className={styles.stageTitle}>Supervisión de la jornada</h2>
           <p className={styles.stageDesc}>
-            Monitoreo en tiempo real del progreso de votación por jornada, sin exponer puntajes.
+            Revisá qué jurados entregaron sus planillas y prepará los documentos de cada noche.
           </p>
         </div>
         <div className={styles.headerControls}>
@@ -564,7 +558,7 @@ export function SupervisionJornada({
 
       <div className={styles.contextCard}>
         <div className={styles.contextInfo}>
-          <p className={styles.contextEdition}>{nombreEvento(evento)}</p>
+
           <div className={styles.contextNightRow}>
             {noches.length > 1 ? (
               <label className={styles.nightSelector}>
@@ -861,7 +855,7 @@ export function SupervisionJornada({
                                 </td>
                                 <td>
                                   <span className={`${styles.badge} ${enCustodia ? styles.badgeOpen : styles.badgeNeutral}`}>
-                                    {enCustodia ? "En custodia" : "Pendiente"}
+                                    {enCustodia ? "Recibida" : "Pendiente"}
                                   </span>
                                 </td>
                                 <td>
@@ -891,10 +885,10 @@ export function SupervisionJornada({
                 <div role="tabpanel" id="panel-supervision-custodia" aria-labelledby="tab-supervision-custodia">
                   <div className={styles.custodiaTopBar}>
                     <div>
-                      <h3 className={styles.sectionTitle}>Custodia oficial de planillas</h3>
+                      <h3 className={styles.sectionTitle}>Documentos para el sobre</h3>
                       <p className={styles.sectionLead}>
                         {pdfHabilitado
-                          ? "Cada descarga queda registrada. Retirá las copias de inmediato, recabá firma y aclaración y lacrá el sobre con los representantes."
+                          ? "Imprimí las planillas y el resumen de esta noche. Reuní las firmas antes de cerrar el sobre."
                           : "Los PDF se habilitan al cerrar la jornada. Podés verificar la integridad de las planillas sin consultar las notas."}
                       </p>
                     </div>
@@ -909,16 +903,16 @@ export function SupervisionJornada({
                         }}
                       >
                         <IconoImpresora />
-                        Imprimir lote de actas (PDF)
+                        Imprimir todas las planillas
                       </button>
                     )}
                   </div>
                   {pdfHabilitado && typeof api.descargarResumenNocturno === "function" && (
-                    <button type="button" className={styles.btnPrimary} disabled={descargandoResumen} onClick={() => void descargarResumen()}>
-                      <IconoImpresora /> {descargandoResumen ? "Generando resumen…" : "Imprimir resumen nocturno (PDF)"}
+                    <button type="button" className={styles.btnSecondary} disabled={descargandoResumen} onClick={() => void descargarResumen()}>
+                      <IconoImpresora /> {descargandoResumen ? "Generando resumen…" : "Imprimir resumen de la noche"}
                     </button>
                   )}
-                  {pdfHabilitado && <p className={styles.sectionLead}>Firmá el resumen nocturno y guardalo con las planillas firmadas en el mismo sobre. Dejá constancia de la entrega física a la custodia policial.</p>}
+                  {pdfHabilitado && <p className={styles.sectionLead}>1. Imprimí ambos documentos. 2. Hacé firmar cada planilla por su jurado y firmá el resumen. 3. Guardalos en el mismo sobre, lacralo con los representantes y dejá constancia de la entrega a la Policía.</p>}
                   {avisoLote && (
                     <p role="status" className={`${styles.statusBanner} ${styles.statusOk}`}>
                       {avisoLote}
@@ -974,12 +968,12 @@ export function SupervisionJornada({
                                     disabled={Boolean(estadoVerif?.cargando)}
                                     onClick={() => void verificarCustodia(planillaId)}
                                   >
-                                    {estadoVerif?.cargando ? "Verificando…" : "Verificar SHA-256"}
+                                    {estadoVerif?.cargando ? "Verificando…" : "Comprobar planilla"}
                                   </button>
                                   {pdfHabilitado && typeof api.emitirActaPlanillaJornada === "function" && (
                                     <button
                                       type="button"
-                                      className={styles.btnPrimary}
+                                      className={styles.btnSecondary}
                                       onClick={() => abrirModalEmision(item)}
                                     >
                                       <IconoActa />
@@ -1000,11 +994,11 @@ export function SupervisionJornada({
                               <>
                                 <div className={styles.custodiaMeta}>
                                   <span>Recibida: {formatearHora(item.custodia.recibidaEn)}</span>
-                                  <span>Operación: {item.custodia.operationId}</span>
+
                                 </div>
                                 <div>
-                                  <span className={styles.cellSecondary}>Huella SHA-256 almacenada:</span>
-                                  <code className={styles.hashCode}>{item.custodia.hashSha256}</code>
+                                  <details className={styles.technicalDetails}><summary>Detalles de verificación</summary><p>Identificador de recepción: {item.custodia.operationId}</p><span className={styles.cellSecondary}>Huella digital (SHA-256):</span>
+                                  <code className={styles.hashCode}>{item.custodia.hashSha256}</code></details>
                                 </div>
                                 {estadoVerif?.error && (
                                   <p role="alert" className={`${styles.verifyResult} ${styles.statusDanger}`}>
@@ -1020,18 +1014,18 @@ export function SupervisionJornada({
                                   >
                                     {estadoVerif.resultado.coincide ? (
                                       <span>
-                                        Integridad SHA-256 verificada ({formatearHora(estadoVerif.resultado.verificadaEn)}).
+                                        La planilla coincide con la recibida ({formatearHora(estadoVerif.resultado.verificadaEn)}).
                                       </span>
                                     ) : (
                                       <span>
-                                        Discrepancia detectada en la huella SHA-256. Almacenada: {estadoVerif.resultado.hashAlmacenado} · Recalculada: {estadoVerif.resultado.hashRecalculado}
+                                        La comprobación detectó una diferencia. No uses esta copia; solicitá una revisión técnica.
                                       </span>
                                     )}
                                   </div>
                                 )}
                                 {actasDePlanilla.length > 0 && (
                                   <div className={styles.actasSection}>
-                                    <p className={styles.actasSectionTitle}>Actas emitidas para firma manuscrita</p>
+                                    <p className={styles.actasSectionTitle}>Copias para firmar</p>
                                     <ul className={styles.actasSubList}>
                                       {actasDePlanilla.map((acta) => {
                                         const st = estadosActa[acta.id] ?? {};
