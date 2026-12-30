@@ -4,6 +4,7 @@ import { useActualizacionEnVivo } from "../../../../shared/hooks/use-actualizaci
 import { esReglamentoModerno } from "../../../../shared/version-reglas.js";
 import panelStyles from "../../../../shared/styles/PanelEscenario.module.css";
 import styles from "./ResultadosEdicion.module.css";
+import { SimulacionResultados } from "./SimulacionResultados.jsx";
 
 function fmt(valor) {
   return Number(valor).toFixed(2).replace(".", ",");
@@ -1172,6 +1173,9 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
             )}
           </div>
 
+          {datos.simulacionDisponible && typeof api.simularResultados === "function" && (
+            <SimulacionResultados key={`simulacion-${edicion.id}`} api={api} edicionId={edicion.id} />
+          )}
           <BloqueEmpates activo={activo} puedeOperar={puedeOperar} onResolver={abrirEmpate} />
 
           {activo && (

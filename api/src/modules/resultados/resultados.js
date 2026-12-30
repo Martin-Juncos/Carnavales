@@ -300,7 +300,7 @@ export async function hidratarSnapshot(client, calculoId) {
   };
 }
 
-async function prepararCalculo(client, edicion, catalogo) {
+export async function prepararCalculo(client, edicion, catalogo) {
   const versiones = await consultarNochesPuntuablesCerradas(client, edicion.id);
   const versionId = versiones[0]?.version_id;
   if (!versionId || versiones.some((v) => v.version_id !== versionId || v.version_estado !== "CONGELADA")) {
@@ -328,6 +328,112 @@ function exigirReglas({ impedimentos }) {
   }
 }
 
+export async function cargarEntradasCalculo(client, edicionNorm, contexto, parametros) {
+  const { versionId, noches, esV23, nochesSuspendidas } = contexto;
+  const es2027 = contexto.es2027 ?? true;
+  const { rows: comparsas } = await client.query(
+    "SELECT id, nombre, categoria FROM comparsa WHERE edicion_id = $1 AND activa ORDER BY id",
+    [edicionNorm],
+  );
+  const { rows: sujetos } = await client.query(
+    `SELECT s.id, s.comparsa_id AS "comparsaId", s.tipo_sujeto AS "tipoSujeto",
+            COALESCE(s.nombre, p.nombre_completo) AS nombre
+       FROM sujeto_evaluable s
+       LEFT JOIN participante p ON p.id = s.participante_id
+      WHERE s.edicion_id = $1 AND s.activo
+      ORDER BY s.id`,
+    [edicionNorm],
+  );
+  const { rows: rubros } = await client.query(
+    `SELECT rv.id, rv.codigo, rv.nombre, rv.tipo_sujeto AS "tipoSujeto", rv.tipo_rubro AS "tipoRubro",
+            rv.suma_a_comparsa AS "sumaAComparsa", rv.padre_id AS "padreId", rv.evaluable, rv.orden,
+            rv.puestos_premiados AS "puestosPremiados", rv.modalidad_calculo AS "modalidadCalculo",
+            rv.reina_infantil AS "reinaInfantil",
+            COALESCE(c.es_infantil, false) AS "categoriaEsInfantil"
+       FROM rubro_version rv
+       LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
+      WHERE rv.edicion_id = $1 AND rv.version_id = $2
+      ORDER BY rv.orden, rv.id`,
+    [edicionNorm, versionId],
+  );
+
+  // Solo puntajes de planillas oficiales recibidas que satisfacen la instantánea de noches puntuables cerradas.
+  const { rows: puntajes } = await client.query(
+    `SELECT ${es2027 ? 'n.id AS "nocheId", d.id AS "obligacionId",' : ""}
+            ${esV23 ? 'f.especialidad_id AS "especialidadId",' : ""}
+            pr.id AS "planillaId", pr.hash_contenido AS "hashPlanilla",
+            pu.fila_id AS "filaId", f.rubro_version_id AS "rubroVersionId",
+            f.sujeto_id AS "sujetoId", s.comparsa_id AS "comparsaId",
+            pu.valor, pu.no_presentado AS "noPresentado"
+       FROM noche n
+       JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
+       JOIN instantanea_planilla_esperada_detalle d ON d.instantanea_id = i.id
+       LEFT JOIN suplentes_asignacion_jurado sup ON sup.detalle_esperado_id = d.id
+       JOIN planilla_recibida pr
+         ON pr.asignacion_id = COALESCE(sup.asignacion_activa_id, d.asignacion_id)
+        AND pr.version_id = i.version_id
+       JOIN puntaje_recibido pu ON pu.planilla_id = pr.id
+       JOIN fila_planilla f ON f.id = pu.fila_id
+       JOIN sujeto_evaluable s ON s.id = f.sujeto_id
+      WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
+      ORDER BY pr.id, pu.fila_id`,
+    [edicionNorm, noches],
+  );
+
+  const { rows: penalizaciones } = await client.query(
+    `SELECT p.id, p.comparsa_id AS "comparsaId", p.rubro_version_id AS "rubroVersionId",
+            p.tipo, p.puntos_descuento AS "puntosDescuento",
+            p.impide_premios_comparsa AS "impidePremiosComparsa"
+       FROM penalizacion p
+       JOIN noche n ON n.id = p.noche_id
+      WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
+        AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
+      ORDER BY p.id`,
+    [edicionNorm, noches],
+  );
+
+  if (es2027) {
+    // La obligación de la instantánea sigue siendo la misma aunque haya relevo.
+    const { rows: esperadas } = await client.query(
+      `SELECT d.id, f.fila_id
+         FROM instantanea_planilla_esperada_detalle d
+         JOIN asignacion_jurado a ON a.id = d.asignacion_id
+         CROSS JOIN LATERAL filas_recepcion_planilla(d.noche_id, $2, a.especialidad_id) f
+        WHERE d.noche_id = ANY($1::uuid[]) AND f.evaluable`,
+      [noches, versionId],
+    );
+    const recibidas = new Set(puntajes.map((p) => `${p.obligacionId}:${p.filaId}`));
+    if (recibidas.size !== puntajes.length || recibidas.size !== esperadas.length
+        || esperadas.some((f) => !recibidas.has(`${f.id}:${f.fila_id}`))) {
+      throw new ErrorResultado("filas_incompletas", "Las filas recibidas no coinciden con las esperadas.", 409);
+    }
+  }
+  let sustituciones = [];
+  if (esV23) {
+    const { rows: subs } = await client.query(
+      `SELECT noche_id AS "nocheId", rubro_version_id AS "rubroVersionId", titular_sujeto_id AS "titularSujetoId"
+         FROM sustitucion_participante
+        WHERE edicion_id = $1 AND noche_id = ANY($2::uuid[])
+        ORDER BY noche_id, rubro_version_id, titular_sujeto_id`,
+      [edicionNorm, noches],
+    );
+    sustituciones = subs;
+  }
+  const entradas = esV23
+    ? {
+        comparsas,
+        sujetos,
+        rubros,
+        noches,
+        puntajes,
+        penalizaciones,
+        sustituciones,
+        parametros: { ...parametros, nochesSuspendidas },
+      }
+    : { comparsas, sujetos, rubros, noches, puntajes, penalizaciones, parametros };
+  return entradas;
+}
+
 export async function calcularResultadosEdicion(pool, { edicionId, actorId, datos }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
   const client = await pool.connect();
@@ -346,112 +452,14 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
 
     const contexto = await prepararCalculo(client, edicion, reglasOficiales);
     exigirReglas(contexto);
-    const { versionId, noches, esV23, nochesSuspendidas } = contexto;
+    const { versionId, esV23 } = contexto;
     const parametros = contexto.oficiales ?? normalizarParametros(datos);
     const algoritmo = edicion.version_motor;
     const es2027 = algoritmo !== VERSION_MOTOR_2026;
     if (es2027) parametros.maxCarrosComparsa = 1;
 
-    const { rows: comparsas } = await client.query(
-      "SELECT id, nombre, categoria FROM comparsa WHERE edicion_id = $1 AND activa ORDER BY id",
-      [edicionNorm],
-    );
-    const { rows: sujetos } = await client.query(
-      `SELECT s.id, s.comparsa_id AS "comparsaId", s.tipo_sujeto AS "tipoSujeto",
-              COALESCE(s.nombre, p.nombre_completo) AS nombre
-         FROM sujeto_evaluable s
-         LEFT JOIN participante p ON p.id = s.participante_id
-        WHERE s.edicion_id = $1 AND s.activo
-        ORDER BY s.id`,
-      [edicionNorm],
-    );
-    const { rows: rubros } = await client.query(
-      `SELECT rv.id, rv.codigo, rv.nombre, rv.tipo_sujeto AS "tipoSujeto", rv.tipo_rubro AS "tipoRubro",
-              rv.suma_a_comparsa AS "sumaAComparsa", rv.padre_id AS "padreId", rv.evaluable, rv.orden,
-              rv.puestos_premiados AS "puestosPremiados", rv.modalidad_calculo AS "modalidadCalculo",
-              rv.reina_infantil AS "reinaInfantil",
-              COALESCE(c.es_infantil, false) AS "categoriaEsInfantil"
-         FROM rubro_version rv
-         LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
-        WHERE rv.edicion_id = $1 AND rv.version_id = $2
-        ORDER BY rv.orden, rv.id`,
-      [edicionNorm, versionId],
-    );
-
-    // Solo puntajes de planillas oficiales recibidas que satisfacen la instantánea de noches puntuables cerradas.
-    const { rows: puntajes } = await client.query(
-      `SELECT ${es2027 ? 'n.id AS "nocheId", d.id AS "obligacionId",' : ""}
-              ${esV23 ? 'f.especialidad_id AS "especialidadId",' : ""}
-              pr.id AS "planillaId", pr.hash_contenido AS "hashPlanilla",
-              pu.fila_id AS "filaId", f.rubro_version_id AS "rubroVersionId",
-              f.sujeto_id AS "sujetoId", s.comparsa_id AS "comparsaId",
-              pu.valor, pu.no_presentado AS "noPresentado"
-         FROM noche n
-         JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
-         JOIN instantanea_planilla_esperada_detalle d ON d.instantanea_id = i.id
-         LEFT JOIN suplentes_asignacion_jurado sup ON sup.detalle_esperado_id = d.id
-         JOIN planilla_recibida pr
-           ON pr.asignacion_id = COALESCE(sup.asignacion_activa_id, d.asignacion_id)
-          AND pr.version_id = i.version_id
-         JOIN puntaje_recibido pu ON pu.planilla_id = pr.id
-         JOIN fila_planilla f ON f.id = pu.fila_id
-         JOIN sujeto_evaluable s ON s.id = f.sujeto_id
-        WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
-        ORDER BY pr.id, pu.fila_id`,
-      [edicionNorm, noches],
-    );
-
-    const { rows: penalizaciones } = await client.query(
-      `SELECT p.id, p.comparsa_id AS "comparsaId", p.rubro_version_id AS "rubroVersionId",
-              p.tipo, p.puntos_descuento AS "puntosDescuento",
-              p.impide_premios_comparsa AS "impidePremiosComparsa"
-         FROM penalizacion p
-         JOIN noche n ON n.id = p.noche_id
-        WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
-          AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
-        ORDER BY p.id`,
-      [edicionNorm, noches],
-    );
-
-    if (es2027) {
-      // La obligación de la instantánea sigue siendo la misma aunque haya relevo.
-      const { rows: esperadas } = await client.query(
-        `SELECT d.id, f.fila_id
-           FROM instantanea_planilla_esperada_detalle d
-           JOIN asignacion_jurado a ON a.id = d.asignacion_id
-           CROSS JOIN LATERAL filas_recepcion_planilla(d.noche_id, $2, a.especialidad_id) f
-          WHERE d.noche_id = ANY($1::uuid[]) AND f.evaluable`,
-        [noches, versionId],
-      );
-      const recibidas = new Set(puntajes.map((p) => `${p.obligacionId}:${p.filaId}`));
-      if (recibidas.size !== puntajes.length || recibidas.size !== esperadas.length
-          || esperadas.some((f) => !recibidas.has(`${f.id}:${f.fila_id}`))) {
-        throw new ErrorResultado("filas_incompletas", "Las filas recibidas no coinciden con las esperadas.", 409);
-      }
-    }
-    let sustituciones = [];
-    if (esV23) {
-      const { rows: subs } = await client.query(
-        `SELECT noche_id AS "nocheId", rubro_version_id AS "rubroVersionId", titular_sujeto_id AS "titularSujetoId"
-           FROM sustitucion_participante
-          WHERE edicion_id = $1 AND noche_id = ANY($2::uuid[])
-          ORDER BY noche_id, rubro_version_id, titular_sujeto_id`,
-        [edicionNorm, noches],
-      );
-      sustituciones = subs;
-    }
-    const entradas = esV23
-      ? {
-          comparsas,
-          sujetos,
-          rubros,
-          noches,
-          puntajes,
-          penalizaciones,
-          sustituciones,
-          parametros: { ...parametros, nochesSuspendidas },
-        }
-      : { comparsas, sujetos, rubros, noches, puntajes, penalizaciones, parametros };
+    const entradas = await cargarEntradasCalculo(client, edicionNorm, { ...contexto, es2027 }, parametros);
+    const { puntajes, penalizaciones } = entradas;
     const huella = es2027
       ? { algoritmo, versionId, ...entradas }
       : { versionId, parametros, puntajes, penalizaciones };

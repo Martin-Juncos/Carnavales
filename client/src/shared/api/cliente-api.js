@@ -483,6 +483,8 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       const qs = calculoId ? `?calculoId=${encodeURIComponent(calculoId)}` : "";
       return llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}${qs}`, { metodo: "GET", cache: "no-store" });
     },
+    simularResultados: (edicionId) =>
+      llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/simulaciones`, { cache: "no-store", cuerpo: {} }),
     obtenerPuntajesDetallados: (edicionId) =>
       llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/puntajes`, { metodo: "GET", cache: "no-store" }),
     obtenerPremiacionEdicion: (edicionId, calculoId) => {
