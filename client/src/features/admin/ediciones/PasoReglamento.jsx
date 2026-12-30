@@ -157,6 +157,9 @@ function ModalidadCalculo({ datos, actualizar, guardando, esInfantil = false }) 
 
 function describirParticipacion(rubro) {
   if (rubro.tipoRubro === "ALEATORIO") {
+    if (rubro.cupoColectivoPorComparsa) {
+      return `Solo nominados colectivos (hasta ${rubro.cupoColectivoPorComparsa} por comparsa)`;
+    }
     if (rubro.nominadosMaximosPorComparsa) {
       return `Solo nominados (hasta ${rubro.nominadosMaximosPorComparsa} por comparsa)`;
     }
@@ -442,6 +445,7 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
     if (guardando || typeof api.crearRubro !== "function") return false;
     const orden = (rubros ?? []).reduce((max, r) => Math.max(max, r.orden ?? 0), 0) + 1;
     const categoriaId = grupo === SIN_CATEGORIA ? null : grupo;
+    const cupo = campoCupo(datos);
     const esInfantil = esRubroOPadreInfantil(
       { categoriaId, padreId: datos.padreId },
       categorias ?? [],
@@ -462,8 +466,8 @@ export function PasoReglamento({ edicion, versionActiva, especialidades, api, so
       ...(!datos.padreId && datos.puestosPremiados
         ? { puestosPremiados: Number(datos.puestosPremiados) }
         : {}),
-      ...(datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa
-        ? { nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa }
+      ...(datos.tipoRubro === "ALEATORIO"
+        ? { [cupo]: Number(datos[cupo]) }
         : {}),
     };
 
@@ -1167,6 +1171,7 @@ function EditarRubroModal({
     sumaAComparsa: rubro.sumaAComparsa !== false,
     reinaInfantil: rubro.reinaInfantil,
     nominadosMaximosPorComparsa: rubro.nominadosMaximosPorComparsa ?? "",
+    cupoColectivoPorComparsa: rubro.cupoColectivoPorComparsa ?? "",
     categoriaId: rubro.categoriaId ?? "",
     padreId: rubro.padreId ?? "",
     puestosPremiados: String(rubro.puestosPremiados ?? 1),
@@ -1204,7 +1209,13 @@ function EditarRubroModal({
       tipoRubro: datos.tipoRubro || null,
       nominadosMaximos: datos.tipoRubro === "ALEATORIO" ? rubro.nominadosMaximos ?? null : null,
       nominadosMaximosPorComparsa: datos.tipoRubro === "ALEATORIO"
-        ? Number(datos.nominadosMaximosPorComparsa)
+        && datos.tipoSujeto !== "PAREJA" && datos.tipoSujeto !== "GRUPO"
+        ? (datos.nominadosMaximosPorComparsa ? Number(datos.nominadosMaximosPorComparsa) : null)
+        : (datos.tipoRubro === "ALEATORIO" && datos.nominadosMaximosPorComparsa ? Number(datos.nominadosMaximosPorComparsa) : null),
+      cupoColectivoPorComparsa: datos.tipoRubro === "ALEATORIO"
+        && (datos.tipoSujeto === "PAREJA" || datos.tipoSujeto === "GRUPO")
+        && datos.cupoColectivoPorComparsa !== ""
+        ? Number(datos.cupoColectivoPorComparsa)
         : null,
       permiteNoPresentado: rubro.permiteNoPresentado !== false,
       orden: rubro.orden,
@@ -1379,22 +1390,7 @@ function EditarRubroModal({
             esInfantil={esInfantil}
           />
         )}
-        {datos.tipoRubro === "ALEATORIO" && (
-          <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
-            Máximo de nominados por comparsa
-            <input
-              type="number"
-              name="nominadosMaximosPorComparsaEdicion"
-              min="1"
-              step="1"
-              inputMode="numeric"
-              required
-              value={datos.nominadosMaximosPorComparsa}
-              disabled={guardando}
-              onChange={(evento) => actualizar("nominadosMaximosPorComparsa", evento.target.value)}
-            />
-          </label>
-        )}
+        <CupoPorComparsa datos={datos} actualizar={actualizar} guardando={guardando} edicion />
 
         {!datos.padreId && (
           <label className={`${styles.edicionCampo} ${styles.edicionCampoCorto}`}>
@@ -1453,6 +1449,35 @@ function EditarRubroModal({
   );
 }
 
+function campoCupo(datos) {
+  return datos.tipoSujeto === "PAREJA" || datos.tipoSujeto === "GRUPO"
+    ? "cupoColectivoPorComparsa"
+    : "nominadosMaximosPorComparsa";
+}
+
+function CupoPorComparsa({ datos, actualizar, guardando, edicion = false }) {
+  if (datos.tipoRubro !== "ALEATORIO") return null;
+  const campo = campoCupo(datos);
+  const colectivo = campo === "cupoColectivoPorComparsa";
+  return (
+    <label className={edicion ? `${styles.edicionCampo} ${styles.edicionCampoCorto}` : styles.campoCorto}>
+      {colectivo ? "Cupo colectivo por comparsa" : "Máximo de nominados por comparsa"}
+      <input
+        name={edicion ? `${campo}Edicion` : campo}
+        type="number"
+        min="1"
+        max={colectivo ? 200 : undefined}
+        step="1"
+        inputMode="numeric"
+        required
+        value={datos[campo]}
+        disabled={guardando}
+        onChange={(e) => actualizar(campo, e.target.value)}
+      />
+    </label>
+  );
+}
+
 const FORMULARIO_INICIAL = {
   modalidadFija: "",
   sumaAComparsa: true,
@@ -1462,6 +1487,7 @@ const FORMULARIO_INICIAL = {
   padreId: "",
   puestosPremiados: "1",
   nominadosMaximosPorComparsa: "",
+  cupoColectivoPorComparsa: "",
   especialidadIds: [],
 };
 
@@ -1512,7 +1538,6 @@ function FormularioRubro({
     const creado = await alEnviar({
       ...datos,
       nombre,
-      nominadosMaximosPorComparsa: datos.nominadosMaximosPorComparsa ? Number(datos.nominadosMaximosPorComparsa) : null,
     });
     // El formulario queda abierto para cargar el siguiente rubro de la misma categoría.
     if (creado) {
@@ -1647,22 +1672,7 @@ function FormularioRubro({
           Los rubros infantiles no suman al puntaje general de la comparsa.
         </p>
       ) : null}
-      {datos.tipoRubro === "ALEATORIO" && (
-        <label className={styles.campoCorto}>
-          Máximo de nominados por comparsa
-          <input
-            name="nominadosMaximosPorComparsa"
-            type="number"
-            min="1"
-            step="1"
-            inputMode="numeric"
-            required
-            value={datos.nominadosMaximosPorComparsa}
-            disabled={guardando}
-            onChange={(e) => actualizar("nominadosMaximosPorComparsa", e.target.value)}
-          />
-        </label>
-      )}
+      <CupoPorComparsa datos={datos} actualizar={actualizar} guardando={guardando} />
 
       {!datos.padreId && (
         <label className={styles.campoCorto}>

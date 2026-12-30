@@ -599,3 +599,9 @@ entidad afectada. No se guardan secretos, tokens ni datos sensibles.
 - Servicio de dominio: `api/src/modules/ediciones/configuracion-edicion.js`.
 - Rutas: `api/src/modules/ediciones/admin-ediciones.routes.js`.
 - Pruebas: `api/test/modules/ediciones/noches.test.js` y `api/test/modules/ediciones/especialidades.test.js`.
+
+## Extensiones Fase 12 (P18–P22, P27)
+
+- `PUT /api/admin/ediciones/:edicionId/versiones/:versionId/comparsas/:comparsaId/orden-desfile` admite `{ bloques, pasadas }` (migración `0069`) además del formato legado `{ items }`. Cuando una comparsa tiene pasadas explícitas, las consultas y la propagación ordenan por `(pasada.orden, criterio.orden)` sin reagrupar por `sujeto_id`.
+- Los rubros `ALEATORIO` exponen `cupoColectivoPorComparsa` (migración `0070`) separado de `nominadosMaximosPorComparsa` para `PAREJA` y `GRUPO`.
+- `GET /api/admin/ediciones/:edicionId/diagnostico-reglamentario` informa reglas vigentes, acuerdos operativos, escenarios provisionales y estado de decisiones C1–C6 antes de tener noches cerradas.

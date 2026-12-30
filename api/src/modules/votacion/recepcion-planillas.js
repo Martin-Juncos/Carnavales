@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ErrorAsignacion, uuidRequerido } from "./asignaciones.js";
 import { huellaRecepcion } from "./huella-planilla.js";
+import { detectarYRegistrarIncidenciasAsistencia } from "./incidencias-asistencia.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
 
 function validarEnvio(cuerpo) {
@@ -155,6 +156,12 @@ async function recibir(client, juradoId, datos) {
       `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
        VALUES ($1, $2, $3, $4, $5) RETURNING *`, [id, operationId, asignacionId, versionId, hash],
     );
+    await detectarYRegistrarIncidenciasAsistencia(client, {
+      edicionId: noche.edicion_id,
+      nocheId: noche.id,
+      versionId,
+      actorId: juradoId,
+    });
     await auditar("planilla_recibida", id);
     return { repetida: false, acuse: acuse(fila) };
   } catch (error) {

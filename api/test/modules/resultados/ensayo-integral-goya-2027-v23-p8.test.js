@@ -545,6 +545,7 @@ test("P8-37/38/39: ensayo integral GOYA_2027_V2_3 con verificación independient
       const consultar = async () => (await api(`/api/resultados/ediciones/${edicion}`)).json();
       const fixture = {
         edicionId: edicion, versionId: version, motor: "GOYA_2027_V2_3", revision: "ensayo-P8",
+        autoridad: "COC simulada", fechaRatificacion: "2027-01-01", referenciaActa: "Prueba P8",
         escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
       };
       reglas.push({ ...fixture, edicionId: randomUUID() }, { ...fixture, versionId: randomUUID() });

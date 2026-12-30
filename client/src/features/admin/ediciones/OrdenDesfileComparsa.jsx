@@ -4,6 +4,12 @@ import { Button } from "../../../components/Button/Button.jsx";
 import { moverElemento } from "../../../shared/utils/reordenar-lista.js";
 import styles from "./OrdenDesfileComparsa.module.css";
 import { diagnosticoOrdenComparsa, sincronizarPlanillaEdicion } from "./sincronizar-planilla.js";
+import {
+  construirSecuenciaDesdeDatos,
+  EditorPasadasBloques,
+  serializarSecuencia,
+  validarSecuenciaPasadas,
+} from "./EditorPasadasBloques.jsx";
 
 function firmaOrden(items) {
   return (items ?? []).map((item) => `${item.sujetoId}:${item.rubroId}`).join(",");
@@ -73,6 +79,8 @@ export function OrdenDesfileComparsa({
   const versionId = versionActiva?.id ?? null;
   const [datos, setDatos] = useState(null);
   const [items, setItems] = useState([]);
+  const [modoPasadas, setModoPasadas] = useState(false);
+  const [secuencia, setSecuencia] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -115,13 +123,16 @@ export function OrdenDesfileComparsa({
         const revisar = editableProp && res.cuerpo.editable !== false && versionActiva?.estado === "BORRADOR"
           && api.generarPlanillaVersion && api.listarRubros && api.listarSujetosComparsa && api.listarPlanillaVersion;
         const diagnostico = revisar
-          ? await diagnosticoOrdenComparsa(api, edicion.id, versionId, comparsa.id)
+          ? await diagnosticoOrdenComparsa(api, edicion.id, versionId, comparsa.id, { versionMotor: edicion?.versionMotor })
           : { pendientes: [], sinRegistrar: [] };
         if (controlador.signal.aborted) return;
         setPendientes(diagnostico.pendientes);
         setSinRegistrar(diagnostico.sinRegistrar);
         setDatos(res.cuerpo);
         setItems(aplanarBloques(agruparEnBloques(res.cuerpo?.items ?? [])));
+        const usaPasadas = Boolean(res.cuerpo?.usaPasadas || (res.cuerpo?.bloques?.length > 0));
+        setModoPasadas(usaPasadas);
+        setSecuencia(construirSecuenciaDesdeDatos(res.cuerpo));
       })
       .catch(() => {
         if (!controlador.signal.aborted) {
@@ -134,7 +145,7 @@ export function OrdenDesfileComparsa({
         if (!controlador.signal.aborted) setCargando(false);
       });
     return () => controlador.abort();
-  }, [api, edicion.id, versionId, versionActiva?.estado, editableProp, comparsa.id, recarga]);
+  }, [api, edicion.id, edicion?.versionMotor, versionId, versionActiva?.estado, editableProp, comparsa.id, recarga]);
 
   const editable = Boolean(editableProp) && (datos?.editable ?? true);
   const huboCambios = Boolean(datos) && firmaOrden(items) !== firmaOrden(aplanarBloques(agruparEnBloques(datos.items)));
@@ -242,7 +253,9 @@ export function OrdenDesfileComparsa({
     setError("");
     setAviso("");
     try {
-      const payload = items.map(({ sujetoId, rubroId }) => ({ sujetoId, rubroId }));
+      const payload = modoPasadas
+        ? serializarSecuencia(secuencia)
+        : items.map(({ sujetoId, rubroId }) => ({ sujetoId, rubroId }));
       const res = await api.guardarOrdenDesfileComparsa(edicion.id, versionId, comparsa.id, payload);
       if (!res.ok) {
         setError(res.cuerpo?.mensaje ?? "No se pudo guardar el orden de desfile.");
@@ -250,6 +263,9 @@ export function OrdenDesfileComparsa({
       }
       setDatos(res.cuerpo);
       setItems(aplanarBloques(agruparEnBloques(res.cuerpo?.items ?? [])));
+      if (modoPasadas) {
+        setSecuencia(construirSecuenciaDesdeDatos(res.cuerpo));
+      }
       const nochesAct = res.cuerpo?.nochesActualizadas ?? 0;
       setAviso(
         nochesAct > 0
@@ -335,6 +351,20 @@ export function OrdenDesfileComparsa({
                     {generando ? "Generando…" : "Generar filas automáticas"}
                   </Button>
                 )}
+                {items.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    disabled={generando || guardando}
+                    onClick={() => {
+                      if (!modoPasadas) {
+                        setSecuencia(construirSecuenciaDesdeDatos({ ...datos, items }));
+                      }
+                      setModoPasadas((prev) => !prev);
+                    }}
+                  >
+                    {modoPasadas ? "Volver a vista simple" : "Modo pasadas y bloques"}
+                  </Button>
+                )}
               </div>
 
               {pendientes.length > 0 && (
@@ -352,7 +382,13 @@ export function OrdenDesfileComparsa({
                   Vista previa filtrada por especialidad. Volvé a «Todas» para reordenar el desfile.
                 </p>
               )}
-              {puedeArrastrar && bloques.length > 1 && (
+              {modoPasadas && editable && (
+                <p className={styles.ayuda}>
+                  Elegí la misma posición para agrupar criterios del mismo sujeto o «Nueva pasada» para separarlos.
+                  Si la última obligación cambia de posición y la representación o el bloque son distintos, la aparición original queda como informativa.
+                </p>
+              )}
+              {!modoPasadas && puedeArrastrar && bloques.length > 1 && (
                 <p id={ayudaOrdenId} className={styles.ayuda}>
                   Arrastrá las filas, usá las teclas ↑/↓/Inicio/Fin con el teclado o los botones Subir y Bajar para ordenar el desfile. Los rubros de una misma persona se mueven juntos en un solo bloque. El mismo orden se proyectará a todas las especialidades y jornadas en borrador.
                 </p>
@@ -360,7 +396,17 @@ export function OrdenDesfileComparsa({
 
               <p className={styles.srOnly} aria-live="polite">{anuncioOrden}</p>
 
-              {bloquesVisibles.length === 0 ? (
+              {modoPasadas ? (
+                <EditorPasadasBloques
+                  secuencia={secuencia}
+                  itemsBase={items}
+                  opcionesEspecialidades={opcionesEspecialidades}
+                  especialidadFiltro={especialidadFiltro}
+                  editable={editable}
+                  guardando={guardando}
+                  onChangeSecuencia={setSecuencia}
+                />
+              ) : bloquesVisibles.length === 0 ? (
                 <p className={styles.ayuda}>
                   {items.length === 0
                     ? "Esta comparsa todavía no tiene filas activas en la planilla base. Cargá participantes o generá filas automáticas para ordenar su desfile."
@@ -523,7 +569,13 @@ export function OrdenDesfileComparsa({
                 {editable && (
                   <Button
                     variant="primary"
-                    disabled={guardando || generando || pendientes.length > 0 || items.length === 0}
+                    disabled={
+                      guardando
+                      || generando
+                      || pendientes.length > 0
+                      || items.length === 0
+                      || (modoPasadas && validarSecuenciaPasadas(secuencia, items).length > 0)
+                    }
                     onClick={() => setConfirmar(true)}
                   >
                     Guardar orden de desfile

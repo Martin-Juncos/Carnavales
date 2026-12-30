@@ -239,6 +239,7 @@ async function conEdicionCerrada(run) {
     const app = express();
     const reglasOficiales = [{
       edicionId: edicion, versionId: version, motor: "GOYA_2027_V2_3", revision: "ensayo-P7",
+      autoridad: "COC simulada", fechaRatificacion: "2027-01-01", referenciaActa: "Prueba P7",
       escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
     }];
     app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, reglasOficiales }));

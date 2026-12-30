@@ -194,6 +194,187 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
     const escala = escalaRows[0]
       ? { minimo: escalaRows[0].minimo, maximo: escalaRows[0].maximo }
       : null;
+
+    // Recorrido común autorizado: separa bloques y criterios grises (filaId: null) de las filas propias.
+    const recorrido = [];
+    if (versionId) {
+      const filaPropiaPorClave = new Map(
+        filas.rows.map((f) => [`${f.sujeto_id}:${f.rubro_id}`, f]),
+      );
+      const heredadasSet = new Set(heredadas.map(({ fila_id }) => fila_id));
+      const { rows: ordenComparsas } = await client.query(
+        `SELECT c.id, c.nombre, c.logo_data_url, c.color_primario,
+                ROW_NUMBER() OVER (
+                  ORDER BY COALESCE(op.orden_presentacion, 2147483647), c.creada_en, c.nombre, c.id
+                )::int AS orden_presentacion
+           FROM comparsa c
+           LEFT JOIN orden_presentacion op
+             ON op.edicion_id = c.edicion_id AND op.noche_id = $2
+            AND op.comparsa_id = c.id AND op.estado = 'SCHEDULED'
+          WHERE c.edicion_id = $1 AND c.activa
+            AND (
+              EXISTS (SELECT 1 FROM pasada_desfile_comparsa_noche pdp
+                       WHERE pdp.noche_id = $2 AND pdp.version_id = $3 AND pdp.comparsa_id = c.id)
+              OR c.id = ANY($4::uuid[])
+            )
+          ORDER BY orden_presentacion`,
+        [asignacion.edicion_id, asignacion.noche_id, versionId, comparsaIds],
+      );
+
+      for (const compRow of ordenComparsas) {
+        const contexto = [asignacion.edicion_id, versionId, compRow.id, asignacion.noche_id];
+        const { rows: bloquesRows } = await client.query(
+          `SELECT id, titulo, descripcion, tipo, posicion_desfile
+             FROM bloque_desfile_comparsa_noche
+            WHERE edicion_id = $1 AND version_id = $2 AND comparsa_id = $3 AND noche_id = $4
+            ORDER BY posicion_desfile, id`,
+          contexto,
+        );
+        const { rows: pasadasRows } = await client.query(
+          `SELECT p.id, p.orden, p.posicion_desfile, p.sujeto_id, p.bloque_id,
+                  p.representacion, p.es_informativa,
+                  b.titulo AS bloque_titulo,
+                  COALESCE(pa.nombre_completo, s.nombre) AS sujeto_nombre,
+                  s.tipo_sujeto, s.representacion AS sujeto_representacion
+             FROM pasada_desfile_comparsa_noche p
+             JOIN sujeto_evaluable s ON s.id = p.sujeto_id
+             LEFT JOIN participante pa ON pa.id = s.participante_id
+             LEFT JOIN bloque_desfile_comparsa_noche b ON b.id = p.bloque_id AND b.noche_id = p.noche_id
+            WHERE p.edicion_id = $1 AND p.version_id = $2 AND p.comparsa_id = $3 AND p.noche_id = $4
+            ORDER BY p.orden, p.id`,
+          contexto,
+        );
+
+        let elementos = [];
+        if (pasadasRows.length > 0 || bloquesRows.length > 0) {
+          const { rows: critRows } = await client.query(
+            `SELECT c.pasada_id, c.sujeto_id, c.rubro_version_id, c.es_obligacion, c.orden,
+                    r.codigo AS rubro_codigo, r.nombre AS rubro_nombre, r.tipo_rubro,
+                    r.padre_id, r.evaluable, r.permite_no_presentado,
+                    rp.codigo AS rubro_padre_codigo, rp.nombre AS rubro_padre_nombre
+               FROM pasada_desfile_criterio_noche c
+               JOIN rubro_version r ON r.id = c.rubro_version_id
+               LEFT JOIN rubro_version rp ON rp.id = r.padre_id
+              WHERE c.edicion_id = $1 AND c.version_id = $2 AND c.comparsa_id = $3 AND c.noche_id = $4
+              ORDER BY c.pasada_id, c.orden, c.id`,
+            contexto,
+          );
+          const critPorPasada = new Map();
+          for (const c of critRows) {
+            if (!critPorPasada.has(c.pasada_id)) critPorPasada.set(c.pasada_id, []);
+            const propia = c.es_obligacion ? filaPropiaPorClave.get(`${c.sujeto_id}:${c.rubro_version_id}`) : null;
+            critPorPasada.get(c.pasada_id).push({
+              corresponde: Boolean(propia),
+              esInformativo: !c.es_obligacion,
+              filaId: propia ? propia.id : null,
+              evaluable: propia ? Boolean(propia.evaluable) : false,
+              heredada: propia ? heredadasSet.has(propia.id) : false,
+              rubro: {
+                id: c.rubro_version_id,
+                codigo: c.rubro_codigo,
+                nombre: c.rubro_nombre,
+                tipo: c.tipo_rubro,
+                padreId: c.padre_id,
+                padreCodigo: c.rubro_padre_codigo ?? null,
+                padreNombre: c.rubro_padre_nombre ?? null,
+                permiteNoPresentado: c.permite_no_presentado,
+              },
+            });
+          }
+          elementos = [
+            ...bloquesRows.map((b) => ({
+              tipo: "BLOQUE",
+              id: b.id,
+              posicionDesfile: b.posicion_desfile,
+              titulo: b.titulo,
+              descripcion: b.descripcion ?? null,
+              tipoBloque: b.tipo,
+            })),
+            ...pasadasRows.map((p) => ({
+              tipo: "PASADA",
+              id: p.id,
+              orden: p.orden,
+              posicionDesfile: p.posicion_desfile,
+              bloqueId: p.bloque_id ?? null,
+              bloqueTitulo: p.bloque_titulo ?? null,
+              esInformativa: Boolean(p.es_informativa),
+              sujeto: {
+                id: p.sujeto_id,
+                tipo: p.tipo_sujeto,
+                nombre: p.sujeto_nombre,
+                representacion: p.representacion ?? p.sujeto_representacion ?? null,
+                comparsa: {
+                  id: compRow.id,
+                  nombre: compRow.nombre,
+                  ...(compRow.color_primario ? { colorPrimario: compRow.color_primario } : {}),
+                },
+              },
+              criterios: critPorPasada.get(p.id) ?? [],
+            })),
+          ].sort((a, b) => a.posicionDesfile - b.posicionDesfile || (a.tipo === "BLOQUE" ? -1 : 1));
+        } else {
+          // Síntesis determinística sin pasadas explícitas: agrupa filas de la comparsa por sujeto.
+          const filasComp = filas.rows.filter((f) => f.comparsa_id === compRow.id);
+          const porSujeto = new Map();
+          for (const f of filasComp) {
+            if (!porSujeto.has(f.sujeto_id)) porSujeto.set(f.sujeto_id, []);
+            porSujeto.get(f.sujeto_id).push(f);
+          }
+          let ordPas = 0;
+          for (const [sujId, lista] of porSujeto.entries()) {
+            ordPas += 1;
+            const primera = lista[0];
+            elementos.push({
+              tipo: "PASADA",
+              id: `sint-${compRow.id}-${sujId}`,
+              orden: ordPas,
+              posicionDesfile: ordPas,
+              bloqueId: null,
+              bloqueTitulo: null,
+              esInformativa: false,
+              sujeto: {
+                id: sujId,
+                tipo: primera.tipo_sujeto,
+                nombre: primera.sujeto_nombre ?? primera.participante_nombre,
+                representacion: detallePorSujeto.get(sujId)?.representacion ?? null,
+                comparsa: {
+                  id: compRow.id,
+                  nombre: compRow.nombre,
+                  ...(compRow.color_primario ? { colorPrimario: compRow.color_primario } : {}),
+                },
+              },
+              criterios: lista.map((f) => ({
+                corresponde: true,
+                esInformativo: false,
+                filaId: f.id,
+                evaluable: Boolean(f.evaluable),
+                heredada: heredadasSet.has(f.id),
+                rubro: {
+                  id: f.rubro_id,
+                  codigo: f.rubro_codigo,
+                  nombre: f.rubro_nombre,
+                  tipo: f.tipo_rubro,
+                  padreId: f.padre_id,
+                  padreCodigo: f.rubro_padre_codigo ?? null,
+                  padreNombre: f.rubro_padre_nombre ?? null,
+                  permiteNoPresentado: f.permite_no_presentado,
+                },
+              })),
+            });
+          }
+        }
+
+        recorrido.push({
+          comparsa: {
+            id: compRow.id,
+            nombre: compRow.nombre,
+            ...(compRow.logo_data_url ? { logoDataUrl: compRow.logo_data_url } : {}),
+            ...(compRow.color_primario ? { colorPrimario: compRow.color_primario } : {}),
+          },
+          elementos,
+        });
+      }
+    }
     await client.query("COMMIT");
 
     return {
@@ -201,6 +382,7 @@ export async function obtenerPlanillaJurado(pool, { asignacionId, juradoId, disp
       acuse: recibida ? acuse(recibida) : null,
       versionId: versionId ?? null,
       escala,
+      recorrido,
       recepcionHabilitada: receptiva && (!suplencia || Boolean(dispositivoId)),
       ...(suplencia && { requiereDispositivo: true }),
       ...(heredadas.length && { filasHeredadas: heredadas.map(({ fila_id }) => fila_id) }),

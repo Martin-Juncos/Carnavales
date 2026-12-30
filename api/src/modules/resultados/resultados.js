@@ -10,7 +10,7 @@ import {
   VERSION_MOTOR_2026,
   reglasDeVersion,
 } from "../../shared/version-reglas.js";
-import { resolverReglasOficiales } from "./reglas-oficiales.js";
+import { escenarioC1Valido, resolverReglasOficiales } from "./reglas-oficiales.js";
 // Motores versionados, snapshots inmutables,
 // resolución manual de empates y publicación oficial (P6C).
 // Invariante D15: ningún puntaje ni resultado es calculable o consultable antes
@@ -45,8 +45,7 @@ function normalizarParametros(datos) {
   if (datos?.escenarioC1 !== undefined && datos.escenarioC1 !== null) {
     const sel = datos.escenarioC1.seleccionNominado;
     const acu = datos.escenarioC1.acumulacionIndividuales;
-    if (!["MEJOR_POR_NOCHE", "MEJOR_PROMEDIO_FINAL"].includes(sel)
-        || !["PROMEDIO_NOCHES", "SUMA_NOCHES"].includes(acu)) {
+    if (!escenarioC1Valido(datos.escenarioC1)) {
       throw new ErrorResultado("campos_invalidos", "escenarioC1 inválido.", 400);
     }
     resultado.escenarioC1 = { seleccionNominado: sel, acumulacionIndividuales: acu };
@@ -642,6 +641,25 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
       const guardados = { ...normalizarParametros(calc.parametros), revisionReglas: calc.parametros.revisionReglas };
       if (calc.version_reglamento_id !== contexto.versionId || JSON.stringify(guardados) !== JSON.stringify(contexto.oficiales)) {
         throw new ErrorResultado("calculo_desactualizado", "Se debe recalcular con las reglas ratificadas antes de publicar.", 409);
+      }
+      const { regla } = resolverReglasOficiales(
+        edicion,
+        contexto.versionId,
+        contexto.nochesSuspendidas > 0 || contexto.noches.length < 3,
+        reglasOficiales,
+      );
+      if (regla?.bloquearPublicacionPorIncidenciasAsistencia === true) {
+        const { rowCount: incPendientes } = await client.query(
+          "SELECT 1 FROM incidencia_asistencia WHERE edicion_id = $1 AND estado = 'PENDIENTE' LIMIT 1",
+          [edicionNorm],
+        );
+        if (incPendientes > 0) {
+          throw new ErrorResultado(
+            "incidencias_asistencia_pendientes",
+            "Hay incidencias de asistencia contradictoria pendientes de resolución de la COC antes de publicar.",
+            409,
+          );
+        }
       }
     }
     const { rowCount: otroPublicado } = await client.query(

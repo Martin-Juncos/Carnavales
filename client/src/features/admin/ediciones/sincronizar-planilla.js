@@ -9,7 +9,32 @@ function hojasAutomaticas(rubros) {
   return rubros.filter(r => r.evaluable !== false && !hijosPorPadre.has(r.id) && !aceptaNominacion(r));
 }
 
-export async function diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId) {
+function gruposCubiertosPorMejorGrupo(itemsRubros, itemsSujetos, itemsFilas, comparsaId, rubroEvolucion) {
+  const especialidades = rubroEvolucion.especialidadIds ?? [];
+  if (especialidades.length !== 2) return false;
+  const mejorGrupo = itemsRubros.find((r) => r.codigo === "mejor_grupo");
+  const otrosCodigos = new Set(
+    itemsRubros.filter((r) => r.codigo === "grupo_infantil" || r.codigo === "comision_de_frente").map((r) => r.id),
+  );
+  if (!mejorGrupo) return false;
+  const sujetosIds = new Set(itemsSujetos.map((s) => s.id));
+  const filasComparsa = itemsFilas.filter((f) => (f.comparsaId ? f.comparsaId === comparsaId : sujetosIds.has(f.sujetoId)));
+  const gruposActivos = itemsSujetos.filter((s) => s.tipoSujeto === "GRUPO" && s.activo !== false);
+  const relevantes = gruposActivos.filter((g) => {
+    const filasGrupo = filasComparsa.filter((f) => f.sujetoId === g.id);
+    const nominado = filasGrupo.some((f) => f.rubroId === mejorGrupo.id);
+    const otro = filasGrupo.some((f) => otrosCodigos.has(f.rubroId));
+    return nominado || !otro;
+  });
+  if (relevantes.length === 0) return false;
+  return relevantes.every((g) =>
+    especialidades.every((espId) =>
+      filasComparsa.some((f) => f.sujetoId === g.id && f.rubroId === mejorGrupo.id && f.especialidadId === espId && !f.excluida),
+    ),
+  );
+}
+
+export async function diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId, { versionMotor } = {}) {
   const [rubros, sujetos, filas] = await Promise.all([
     api.listarRubros(edicionId, versionId),
     api.listarSujetosComparsa(edicionId, comparsaId),
@@ -20,6 +45,7 @@ export async function diagnosticoOrdenComparsa(api, edicionId, versionId, compar
   const itemsSujetos = sujetos.cuerpo.items ?? [];
   const itemsFilas = filas.cuerpo.items ?? [];
   const { hijosPorPadre } = jerarquiaRubros(itemsRubros);
+  const esV23 = versionMotor === "GOYA_2027_V2_3";
 
   // Incluir las excluidas: el generador respeta la exclusión y no debe volver a pedirlas.
   const existentes = new Set(itemsFilas.map(f => `${f.sujetoId}:${f.rubroId}:${f.especialidadId}`));
@@ -34,6 +60,11 @@ export async function diagnosticoOrdenComparsa(api, edicionId, versionId, compar
   const sinRegistrar = [];
   for (const rubro of itemsRubros) {
     if (rubro.evaluable === false || hijosPorPadre.has(rubro.id)) continue;
+    if (esV23 && rubro.codigo === "coreografia_comision_de_frente") continue;
+    if (esV23 && rubro.codigo === "evolucion_de_grupos"
+      && gruposCubiertosPorMejorGrupo(itemsRubros, itemsSujetos, itemsFilas, comparsaId, rubro)) {
+      continue;
+    }
     const manual = TIPOS_OBJETO_MANUAL.has(rubro.tipoSujeto);
     const nominativo = aceptaNominacion(rubro);
     const delTipo = sujetosDelTipo(itemsSujetos, rubro.tipoSujeto);
@@ -56,8 +87,8 @@ export async function diagnosticoOrdenComparsa(api, edicionId, versionId, compar
   };
 }
 
-export async function pendientesDeOrden(api, edicionId, versionId, comparsaId) {
-  const { pendientes } = await diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId);
+export async function pendientesDeOrden(api, edicionId, versionId, comparsaId, opciones) {
+  const { pendientes } = await diagnosticoOrdenComparsa(api, edicionId, versionId, comparsaId, opciones);
   return pendientes;
 }
 
