@@ -258,7 +258,7 @@ test("the Escribano chooses the event once and every stage follows it", async ()
   fireEvent.change(selector, { target: { value: "e26" } });
   expect(within(screen.getByRole("list", { name: "Noches del evento" })).getAllByRole("button").map((b) => b.textContent))
     .toEqual(["Primera nocheCerrada"]);
-  expect(screen.getByText("Ninguna noche está en votación. Elegí una noche para ver su estado.")).toBeVisible();
+  expect(screen.getByText("Elegí una noche para consultar su cierre y sus planillas.")).toBeVisible();
   expect(screen.getByText("Votación cerrada")).toBeVisible();
 
   await abrirMenu();

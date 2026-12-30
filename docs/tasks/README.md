@@ -70,3 +70,5 @@ aquella etapa. Para retomar trabajo, contrastarlos con el contrato vigente.
 - [Actualización y sincronización de diciembre de 2026](actualizacion-2026-12/spec.md): evidencia de pruebas y límites de la actualización, sin intervención en bases existentes.
 
 Para registrar trabajo nuevo, seguir las [convenciones del tracker](../agents/issue-tracker.md).
+
+- [Experiencia del Escribano](escribano-experiencia/spec.md): jerarquía visual, textos cotidianos y detalles técnicos opcionales; revisión visual pendiente.

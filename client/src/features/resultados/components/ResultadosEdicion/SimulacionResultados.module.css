@@ -10,3 +10,10 @@
 .detalle summary { cursor: pointer; overflow-wrap: anywhere; }
 .totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
 .totales dd { margin: .3rem 0 0; font-weight: 600; }
+
+.panel { border-color: var(--color-admin-border); padding: clamp(1rem, 3vw, 1.5rem); margin-block: 1.5rem; line-height: 1.6; }
+.panel h4 { margin: 0 0 .75rem; font-size: 1.05rem; }
+.aviso { display: inline-block; margin: 0 0 .5rem; padding: .35rem .7rem; font-size: .85rem; }
+.detalle summary { padding-block: .35rem; min-height: 32px; }
+.tabla td { font-variant-numeric: tabular-nums; }
+.panel summary:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
