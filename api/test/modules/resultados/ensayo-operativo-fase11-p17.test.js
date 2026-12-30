@@ -332,6 +332,9 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
         categoriaEsInfantil: Boolean(r.categoriaId && categoriasInfantiles.has(r.categoriaId)),
       }));
       const rubroPorCodigo = new Map(rubros.map((r) => [r.codigo, r]));
+      const grupo = rubroPorCodigo.get("mejor_grupo");
+      await json("PATCH", `/api/admin/ediciones/${edId}/versiones/${versionId}/rubros/${grupo.id}`,
+        { cupoColectivoPorComparsa: 12 }, 200);
 
       // Crear las 6 comparsas de referencia para el ensayo de Goya 2027.
       const comparsas = [];
@@ -406,9 +409,9 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
             201,
           );
         }
-        // GRUPO: mínimo 5 integrantes (dos grupos en mejor_grupo para probar selección por media)
+        // Doce grupos por comparsa como escenario de carga, no como cupo oficial.
         for (const r of rubrosGrupo) {
-          const cantidad = r.codigo === "mejor_grupo" ? 2 : 1;
+          const cantidad = r.codigo === "mejor_grupo" ? 12 : 1;
           for (let g = 1; g <= cantidad; g += 1) {
             await json(
               "POST",
@@ -489,15 +492,35 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
           undefined,
           200,
         );
-        const itemsOrden = (ordenDesfile.items ?? []).map(({ sujetoId, rubroId }) => ({ sujetoId, rubroId }));
-        if (itemsOrden.length > 0) {
-          await json(
-            "PUT",
-            `/api/admin/ediciones/${edId}/versiones/${versionId}/comparsas/${comp.id}/orden-desfile`,
-            { items: itemsOrden },
-            200,
-          );
+        const reina = ordenDesfile.items.find((i) => i.rubroCodigo === "reina_de_comparsa");
+        const porSujeto = new Map();
+        for (const { sujetoId, rubroId } of ordenDesfile.items) {
+          if (!porSujeto.has(sujetoId)) porSujeto.set(sujetoId, []);
+          porSujeto.get(sujetoId).push({ rubroId });
         }
+        const infantil = ([, criterios]) => criterios.some((c) => rubros.some(
+          (r) => r.id === c.rubroId && r.categoriaEsInfantil,
+        ));
+        const resto = [...porSujeto].filter(([id]) => id !== reina.sujetoId);
+        const menores = resto.filter(infantil);
+        assert.ok(menores.length);
+        const bloques = [
+          { id: "inicio", titulo: "Bloque infantil", tipo: "INICIO_BLOQUE", posicionDesfile: 2 },
+          { id: "fin", titulo: "Fin del bloque infantil", tipo: "FIN_BLOQUE", posicionDesfile: menores.length + 3 },
+        ];
+        const pasadas = [
+          { sujetoId: reina.sujetoId, criterios: porSujeto.get(reina.sujetoId), representacion: "Primer traje" },
+          ...menores.map(([sujetoId, criterios]) => ({ sujetoId, criterios, bloqueId: "inicio" })),
+          ...resto.filter((item) => !infantil(item)).map(([sujetoId, criterios]) => ({ sujetoId, criterios })),
+          { sujetoId: reina.sujetoId, esInformativa: true, representacion: "Segundo traje",
+            criterios: [{ rubroId: reina.rubroId, esObligacion: false }] },
+        ].map((p, i) => ({ ...p, orden: i + 1, posicionDesfile: i === 0 ? 1 : i <= menores.length ? i + 2 : i + 3 }));
+        await json(
+          "PUT",
+          `/api/admin/ediciones/${edId}/versiones/${versionId}/comparsas/${comp.id}/orden-desfile`,
+          { bloques, pasadas },
+          200,
+        );
       }
 
       // Sustitución justificada en Noche 1 (DRAFT) sobre Reina del Carnaval de Aramí
@@ -589,6 +612,21 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
           const asig = asigsPorNoche[nIdx][j];
           const { data: planilla } = await json("GET", `/api/jurado/planillas/${asig.id}`, undefined, 200);
           const evaluables = planilla.filas.filter((f) => f.evaluable);
+          assert.equal(planilla.recorrido.length, 6);
+          const obligaciones = [];
+          for (const { elementos } of planilla.recorrido) {
+            assert.ok(elementos.some((e) => e.tipo === "BLOQUE" && e.titulo === "Bloque infantil"));
+            const pasadas = elementos.filter((e) => e.tipo === "PASADA");
+            assert.ok(pasadas.some((p) => p.esInformativa));
+            assert.ok(pasadas.some((p) => p.criterios.length > 1));
+            const criterios = pasadas.flatMap((p) => p.criterios);
+            assert.equal(criterios.filter((c) => c.rubro.codigo === "mejor_grupo").length, 12);
+            for (const c of criterios) {
+              if (c.corresponde && !c.esInformativo) obligaciones.push(c.filaId);
+              else assert.equal(c.filaId, null);
+            }
+          }
+          assert.deepEqual(obligaciones.sort(), evaluables.map((f) => f.id).sort());
 
           const puntajes = evaluables.map((f) => {
             const compId = f.sujeto.comparsa.id;
@@ -603,7 +641,7 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
               const solGana = nIdx !== 1;
               valor = f.sujeto.nombre === "Carro Sol" ? (solGana ? 5 : 2) : (solGana ? 2 : 5);
             }
-            // Dos grupos en mejor_grupo: grupo #1 siempre mejor (5) que #2 (3)
+            // El primero supera a los otros once.
             if (f.rubro.codigo === "mejor_grupo") {
               valor = f.sujeto.nombre.endsWith("#1") ? 5 : 3;
             }
@@ -744,6 +782,7 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
         versionId,
         motor: "GOYA_2027_V2_3",
         revision: "ensayo-P17",
+        autoridad: "COC simulada", fechaRatificacion: "2027-01-01", referenciaActa: "Prueba P17",
         escenarioC1: { seleccionNominado: "MEJOR_POR_NOCHE", acumulacionIndividuales: "PROMEDIO_NOCHES" },
       });
 
@@ -769,14 +808,28 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
         calc.empates.some((e) => e.estado === "PENDIENTE"),
         "Debe existir al menos un empate pendiente para validar su resolución",
       );
+      const resolverPorNombre = (empate) => {
+        // Selección explícita e independiente del orden de candidatos (nunca candidatos[0]).
+        const ordenados = [...empate.candidatos].sort((a, b) =>
+          String(a.nombre ?? a.id).localeCompare(String(b.nombre ?? b.id), "es"),
+        );
+        return ordenados[ordenados.length - 1].id;
+      };
       for (const empate of calc.empates.filter((e) => e.estado === "PENDIENTE")) {
+        const ganadorExplicito = resolverPorNombre(empate);
+        const invertidos = [...empate.candidatos].reverse();
+        assert.equal(
+          resolverPorNombre({ ...empate, candidatos: invertidos }),
+          ganadorExplicito,
+          "La resolución explícita debe ser invariante a la permutación de candidatos",
+        );
         await json(
           "POST",
           `/api/escribano/ediciones/${edId}/resultados/${calc.id}/empates/${empate.id}/resolver`,
           {
             confirmar: true,
-            ganadorId: empate.candidatos[0].id,
-            motivoResolucion: "Resolución COC de ensayo",
+            ganadorId: ganadorExplicito,
+            motivoResolucion: "Resolución COC de ensayo por criterio explícito",
             referenciaActa: "Acta COC P17-02",
           },
           200,

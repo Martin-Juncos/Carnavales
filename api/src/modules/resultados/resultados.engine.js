@@ -822,13 +822,14 @@ export function calcularResultados2027V23({
     }
 
     // La sanción se informa completa, pero su excedente no afecta a otros rubros.
-    const generalesNeto = ratAdd(puntajeFijos, puntajeCarros);
+    const generalesNetoRubros = ratAdd(puntajeFijos, puntajeCarros);
     const totalBruto = ratAdd(generalesBruto, individualesBruto);
     const descuentoGeneral = descuentoGeneralPorComparsa.get(comparsa.id) ?? ratZero;
-    const totalNetoExacto = ratMaxZero(ratSub(ratAdd(generalesNeto, individualesBruto), descuentoGeneral));
+    const generalesDesempateNeto = ratMaxZero(ratSub(generalesNetoRubros, descuentoGeneral));
+    const totalNetoExacto = ratMaxZero(ratSub(ratAdd(generalesNetoRubros, individualesBruto), descuentoGeneral));
 
     const totalTrunc = truncarRacional2(totalNetoExacto);
-    const genDesempateRat = criterioDesempateGenerales === "BRUTO" ? generalesBruto : generalesNeto;
+    const genDesempateRat = criterioDesempateGenerales === "BRUTO" ? generalesBruto : generalesDesempateNeto;
     const genDesempateTrunc = truncarRacional2(genDesempateRat);
 
     return {
@@ -846,7 +847,9 @@ export function calcularResultados2027V23({
       claveOrden: comparsa.id,
       detalle: {
         generalesBruto: truncarRacional2(generalesBruto).numero,
-        generalesNeto: truncarRacional2(generalesNeto).numero,
+        generalesNetoRubros: truncarRacional2(generalesNetoRubros).numero,
+        generalesNeto: truncarRacional2(generalesNetoRubros).numero,
+        generalesDesempateNeto: truncarRacional2(generalesDesempateNeto).numero,
         individualesBruto: truncarRacional2(individualesBruto).numero,
         totalBruto: truncarRacional2(totalBruto).numero,
         descuentoRubros: truncarRacional2(descuentoRubros).numero,

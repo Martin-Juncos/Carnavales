@@ -15,6 +15,10 @@ import {
 } from "./penalizaciones.js";
 import { listarResolucionesCoc, registrarResolucionCoc } from "./resoluciones-coc.js";
 import {
+  listarIncidenciasAsistencia,
+  resolverIncidenciaAsistencia,
+} from "../votacion/incidencias-asistencia.js";
+import {
   abrirEscrutinio,
   calcularResultadosEdicion,
   publicarResultadoEdicion,
@@ -557,6 +561,40 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
         if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
           return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
         }
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/incidencias-asistencia", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await listarIncidenciasAsistencia(pool, { edicionId: request.params.edicionId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/incidencias-asistencia/:incidenciaId/resolver",
+    express.json({ limit: "4kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La resolución requiere confirmación explícita.",
+        });
+      }
+      try {
+        const resuelta = await resolverIncidenciaAsistencia(pool, {
+          edicionId: request.params.edicionId,
+          incidenciaId: request.params.incidenciaId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response.status(200).json(resuelta);
+      } catch (error) {
         next(error);
       }
     },

@@ -9,6 +9,7 @@ import {
   normalizarNombre,
 } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { coberturaGrupos } from "./cobertura-grupos.js";
 import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
 import { normalizarCantidadIntegrantes, rechazarDatosPersonalesNoPermitidos } from "../padron/padron-evento.js";
 
@@ -84,7 +85,7 @@ async function exigirVersion(client, edicionId, versionId) {
 // Las filas GENERADA solo cambian con la versión en borrador; una versión publicada no se edita.
 async function exigirVersionBorrador(client, edicionId, versionId) {
   const { rows } = await client.query(
-    "SELECT estado FROM version_reglamento WHERE id = $1 AND edicion_id = $2",
+    "SELECT estado FROM version_reglamento WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
     [versionId, edicionId],
   );
   if (rows.length === 0) {
@@ -170,10 +171,21 @@ export async function listarVersiones(pool, { edicionId }) {
 }
 
 // Crea las filas GENERADA de los rubros nominativos: rubro × sujeto activo del tipo × especialidad.
-// Lo que ya existe (generado, manual, excluido o gris) no se toca.
+// Solo se retiran duplicados automáticos de Evolución en el borrador.
 export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
   return transaccion(pool, async (client) => {
     await exigirVersionBorrador(client, edicionId, versionId);
+    const { completas } = await coberturaGrupos(client, edicionId, versionId);
+    if (completas.length) {
+      await client.query(
+        `DELETE FROM fila_planilla f USING rubro_version r, sujeto_evaluable s
+          WHERE f.rubro_version_id = r.id AND f.sujeto_id = s.id
+            AND f.edicion_id = $1 AND r.version_id = $2 AND r.codigo = 'evolucion_de_grupos'
+            AND s.comparsa_id = ANY($3::uuid[]) AND f.origen = 'GENERADA' AND NOT f.excluida
+            AND NOT EXISTS (SELECT 1 FROM configuracion_planilla_noche_fila n WHERE n.fila_id = f.id)`,
+        [edicionId, versionId, completas],
+      );
+    }
     const resultado = await client.query(
       `INSERT INTO fila_planilla (edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
        SELECT rv.edicion_id, rv.id, s.id, re.especialidad_id, 'GENERADA',
@@ -187,6 +199,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
          JOIN edicion ed ON ed.id = rv.edicion_id
         WHERE rv.version_id = $1 AND rv.edicion_id = $2 AND (rv.tipo_rubro = 'NOMINATIVO' OR rv.tipo_rubro IS NULL)
           AND (ed.version_motor IS DISTINCT FROM $3 OR rv.codigo IS DISTINCT FROM 'coreografia_comision_de_frente')
+          AND (rv.codigo IS DISTINCT FROM 'evolucion_de_grupos' OR c.id <> ALL($4::uuid[]))
            AND rv.tipo_sujeto NOT IN ('PERSONA', 'PAREJA', 'GRUPO', 'TRAJE')
           AND NOT EXISTS (SELECT 1 FROM rubro_version hijo WHERE hijo.padre_id = rv.id)
           AND NOT EXISTS (
@@ -194,7 +207,7 @@ export async function generarPlanilla(pool, { edicionId, versionId, actorId }) {
              WHERE o.rubro_version_id = rv.id AND o.sujeto_id = s.id AND o.especialidad_id = re.especialidad_id
           )
        ON CONFLICT (rubro_version_id, sujeto_id, especialidad_id) DO NOTHING`,
-      [versionId, edicionId, VERSION_MOTOR_2027_V2_3],
+      [versionId, edicionId, VERSION_MOTOR_2027_V2_3, completas],
     );
     await registrarAuditoria(client, {
       actorId,

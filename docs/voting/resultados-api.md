@@ -164,3 +164,8 @@ Cuerpo JSON: `{ ganadorId, motivoResolucion, referenciaActa, confirmar: true }`.
 - Mismo RBAC (`ESCRIBANO` o `ADMINISTRADOR`) y barrera `CLOSED`.
 - Devuelve el detalle completo de notas recibidas por noche, especialidad,
   jurado, comparsa, rubro y sujeto para verificación del escrutinio.
+
+## Extensiones Fase 12 (P25–P27)
+
+- `GET /api/escribano/ediciones/:edicionId/incidencias-asistencia` y `POST /api/escribano/ediciones/:edicionId/incidencias-asistencia/:incidenciaId/resolver` (migración `0070`) solo están disponibles tras el cierre total (`CLOSED`) y apertura expresa (`escrutinio_abierto`) en V2.3. Las incidencias solo registran banderas `noPresentado` por especialidad (nunca notas 1–5) y su resolución no altera `puntaje_recibido`.
+- En `calcularResultados2027V23`, bajo criterio `NETO`, `generalesNeto` descuenta tanto los descuentos de rubros generales (con piso cero por rubro sin trasladar excedentes) como `descuentoGeneral` (ingreso/salida), sin duplicar `descuentoGeneral` en `totalNetoExacto`.

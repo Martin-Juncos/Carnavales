@@ -413,6 +413,7 @@ function filasDeRubros(categorias, versionPlantilla = FUENTE_GOYA) {
       sumaAComparsa: rubro.sumaAComparsa ?? opciones.sumaAComparsa ?? true,
       nominadosMaximos: opciones.nominadosMaximos ?? null,
       nominadosMaximosPorComparsa: opciones.nominadosMaximosPorComparsa ?? null,
+      cupoColectivoPorComparsa: opciones.cupoColectivoPorComparsa ?? null,
       puestosPremiados: opciones.puestosPremiados ?? 1,
       especialidades: rubro.subrubros?.length
         ? []
@@ -438,11 +439,13 @@ function filasDeRubros(categorias, versionPlantilla = FUENTE_GOYA) {
     });
   }
   for (const premio of catalogo.aleatorios) {
+    const esColectivoV23 = esV23 && (premio.tipoSujeto === "PAREJA" || premio.tipoSujeto === "GRUPO");
     agregar(premio, CATEGORIA_ALEATORIOS, null, {
       modalidadCalculo: "ALEATORIO",
       tipoRubro: "ALEATORIO",
       sumaAComparsa: false,
-      nominadosMaximosPorComparsa: cupoAleatorio,
+      nominadosMaximosPorComparsa: esColectivoV23 ? null : cupoAleatorio,
+      cupoColectivoPorComparsa: esColectivoV23 ? cupoAleatorio : null,
       puestosPremiados: premio.puestosPremiados ?? 1,
     });
   }
@@ -467,14 +470,14 @@ async function insertarRubros(client, edicionId, versionId, categorias, versionP
     const { rows: [insertado] } = await client.query(
       `INSERT INTO rubro_version (
          edicion_id, version_id, codigo, nombre, tipo_sujeto, evaluable, suma_a_comparsa,
-         tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa, permite_no_presentado,
-         orden, categoria_id, padre_id, puestos_premiados, modalidad_calculo
-       ) VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8, $9, true, $10, $11, $12, $13, $14)
+         tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa, cupo_colectivo_por_comparsa,
+         permite_no_presentado, orden, categoria_id, padre_id, puestos_premiados, modalidad_calculo
+       ) VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8, $9, $10, true, $11, $12, $13, $14, $15)
        RETURNING id`,
       [
         edicionId, versionId, fila.codigo, fila.nombre, fila.tipoSujeto, fila.sumaAComparsa,
-        fila.tipoRubro, fila.nominadosMaximos, fila.nominadosMaximosPorComparsa, indice + 1,
-        fila.categoriaId, padreId, fila.puestosPremiados, fila.modalidadCalculo,
+        fila.tipoRubro, fila.nominadosMaximos, fila.nominadosMaximosPorComparsa, fila.cupoColectivoPorComparsa,
+        indice + 1, fila.categoriaId, padreId, fila.puestosPremiados, fila.modalidadCalculo,
       ],
     );
     idsPorCodigo.set(fila.codigo, insertado.id);

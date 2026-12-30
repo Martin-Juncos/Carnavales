@@ -35,6 +35,7 @@ export function createApp({
   clienteDir,
   trustProxy = false,
   limitarPeticiones = process.env.NODE_ENV === "production",
+  reglasOficiales,
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -194,12 +195,12 @@ export function createApp({
       }),
     );
 
-    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones }));
+    app.use("/api/escribano", crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones, reglasOficiales }));
     app.use("/api/comisario", crearRutasComisario({ pool, obtenerSesion, limitarPeticiones }));
     app.use(
       "/api/resultados",
       requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }),
-      crearRutasResultados({ pool, autenticar: false }),
+      crearRutasResultados({ pool, autenticar: false, reglasOficiales }),
       crearRutasConsultaActas({ pool, autenticar: false, limitarPeticiones }),
     );
 
@@ -216,7 +217,7 @@ export function createApp({
     app.use(
       "/api/admin/ediciones",
       requerirAdministrador({ pool, obtenerSesion }),
-      crearRutasAdminEdiciones({ pool, autenticar: false }),
+      crearRutasAdminEdiciones({ pool, autenticar: false, reglasOficiales }),
       crearRutasAdminComisarios({ pool, autenticar: false }),
       crearRutasAdminPadron({ pool, autenticar: false }),
       crearRutasAdminReglamento({ pool, autenticar: false }),

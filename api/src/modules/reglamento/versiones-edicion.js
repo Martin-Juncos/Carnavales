@@ -85,7 +85,7 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
 
     const { rows: rubros } = await client.query(
       `SELECT id, codigo, nombre, tipo_sujeto, suma_a_comparsa, tipo_rubro, nominados_maximos,
-              nominados_maximos_por_comparsa, permite_no_presentado, orden, categoria_id,
+              nominados_maximos_por_comparsa, cupo_colectivo_por_comparsa, permite_no_presentado, orden, categoria_id,
               padre_id, evaluable, puestos_premiados, modalidad_calculo, reina_infantil
          FROM rubro_version WHERE version_id = $1 ORDER BY orden`,
       [fuente.id],
@@ -96,13 +96,14 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
       await client.query(
         `INSERT INTO rubro_version
            (id, version_id, edicion_id, codigo, nombre, tipo_sujeto, suma_a_comparsa,
-            tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa,
+            tipo_rubro, nominados_maximos, nominados_maximos_por_comparsa, cupo_colectivo_por_comparsa,
             permite_no_presentado, orden, categoria_id, evaluable, puestos_premiados, modalidad_calculo, reina_infantil)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [
           id, nueva.id, edicionId, rubro.codigo, rubro.nombre, rubro.tipo_sujeto,
           rubro.suma_a_comparsa, rubro.tipo_rubro, rubro.nominados_maximos,
-          rubro.nominados_maximos_por_comparsa, rubro.permite_no_presentado,
+          rubro.nominados_maximos_por_comparsa, rubro.cupo_colectivo_por_comparsa ?? null,
+          rubro.permite_no_presentado,
           rubro.orden, rubro.categoria_id ? (categoriaIds.get(rubro.categoria_id) ?? null) : null,
           rubro.evaluable, rubro.puestos_premiados ?? 1, rubro.modalidad_calculo, rubro.reina_infantil,
         ],
@@ -184,6 +185,67 @@ export async function crearVersionDesde(pool, { edicionId, fuenteVersionId, acto
            (edicion_id, version_id, comparsa_id, sujeto_id, rubro_version_id, orden)
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [edicionId, nueva.id, item.comparsa_id, item.sujeto_id, rubroDestino, item.orden],
+      );
+    }
+
+    const { rows: bloquesDesfile } = await client.query(
+      `SELECT id, comparsa_id, titulo, descripcion, tipo, posicion_desfile
+         FROM bloque_desfile_comparsa
+        WHERE edicion_id = $1 AND version_id = $2
+        ORDER BY comparsa_id, posicion_desfile, id`,
+      [edicionId, fuente.id],
+    );
+    const bloqueIds = new Map();
+    for (const bloque of bloquesDesfile) {
+      const nuevoId = randomUUID();
+      await client.query(
+        `INSERT INTO bloque_desfile_comparsa
+           (id, edicion_id, version_id, comparsa_id, titulo, descripcion, tipo, posicion_desfile)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [nuevoId, edicionId, nueva.id, bloque.comparsa_id, bloque.titulo, bloque.descripcion, bloque.tipo, bloque.posicion_desfile],
+      );
+      bloqueIds.set(bloque.id, nuevoId);
+    }
+
+    const { rows: pasadasDesfile } = await client.query(
+      `SELECT id, comparsa_id, sujeto_id, bloque_id, orden, posicion_desfile, representacion, es_informativa
+         FROM pasada_desfile_comparsa
+        WHERE edicion_id = $1 AND version_id = $2
+        ORDER BY comparsa_id, orden, id`,
+      [edicionId, fuente.id],
+    );
+    const pasadaIds = new Map();
+    for (const pasada of pasadasDesfile) {
+      const nuevoId = randomUUID();
+      await client.query(
+        `INSERT INTO pasada_desfile_comparsa
+           (id, edicion_id, version_id, comparsa_id, sujeto_id, bloque_id, orden, posicion_desfile, representacion, es_informativa)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          nuevoId, edicionId, nueva.id, pasada.comparsa_id, pasada.sujeto_id,
+          pasada.bloque_id ? (bloqueIds.get(pasada.bloque_id) ?? null) : null,
+          pasada.orden, pasada.posicion_desfile, pasada.representacion, pasada.es_informativa,
+        ],
+      );
+      pasadaIds.set(pasada.id, nuevoId);
+    }
+
+    const { rows: criteriosPasada } = await client.query(
+      `SELECT comparsa_id, pasada_id, sujeto_id, rubro_version_id, es_obligacion, orden
+         FROM pasada_desfile_criterio
+        WHERE edicion_id = $1 AND version_id = $2
+        ORDER BY pasada_id, orden, id`,
+      [edicionId, fuente.id],
+    );
+    for (const criterio of criteriosPasada) {
+      const pasadaDestino = pasadaIds.get(criterio.pasada_id);
+      const rubroDestino = rubroIds.get(criterio.rubro_version_id);
+      if (!pasadaDestino || !rubroDestino) continue;
+      await client.query(
+        `INSERT INTO pasada_desfile_criterio
+           (edicion_id, version_id, comparsa_id, pasada_id, sujeto_id, rubro_version_id, es_obligacion, orden)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [edicionId, nueva.id, criterio.comparsa_id, pasadaDestino, criterio.sujeto_id, rubroDestino, criterio.es_obligacion, criterio.orden],
       );
     }
 

@@ -102,6 +102,7 @@ async function leerFilasMatriz(pool, versionId) {
             r.modalidad_calculo AS "modalidadCalculo", r.suma_a_comparsa AS "sumaAComparsa",
             r.puestos_premiados AS "puestosPremiados",
             r.nominados_maximos_por_comparsa AS "nominadosMaximosPorComparsa",
+            r.cupo_colectivo_por_comparsa AS "cupoColectivoPorComparsa",
             p.codigo AS "padreCodigo",
             c.nombre AS "categoriaNombre",
             COALESCE(c.es_infantil, false) AS "categoriaEsInfantil",
@@ -195,7 +196,15 @@ test("P1-05/06/07: plantilla GOYA_2027_V2_3 aplica matriz exacta 60/60/60, Coreo
       // Aleatorios: 11 rubros (incluye elegancia, simpatia, mejor_grupo), cupo 4, trajes PERSONA, Reina 3 puestos.
       const aleatorios = filas.filter((f) => f.categoriaNombre === "Rubros aleatorios");
       assert.equal(aleatorios.length, 11);
-      for (const a of aleatorios) assert.equal(a.nominadosMaximosPorComparsa, 4);
+      for (const a of aleatorios) {
+        if (a.tipoSujeto === "PAREJA" || a.tipoSujeto === "GRUPO") {
+          assert.equal(a.nominadosMaximosPorComparsa, null);
+          assert.equal(a.cupoColectivoPorComparsa, 4);
+        } else {
+          assert.equal(a.nominadosMaximosPorComparsa, 4);
+          assert.equal(a.cupoColectivoPorComparsa, null);
+        }
+      }
       assert.equal(porCodigo.get("reina_del_carnaval").puestosPremiados, 3);
       assert.equal(porCodigo.get("mejor_traje_femenino").tipoSujeto, "PERSONA");
       assert.equal(porCodigo.get("mejor_traje_masculino").tipoSujeto, "PERSONA");
