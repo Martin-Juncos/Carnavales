@@ -5,9 +5,12 @@ import { useTema } from "../../../../shared/theme/ThemeProvider.jsx";
 import { variablesEstiloComparsa } from "../../../../shared/theme/paleta-comparsa.js";
 import {
   bloquearBorradorParaTraspaso, borradorVacio, cacheOfflinePorDefecto, claveCachePlanilla, confirmar, esTraspaso, guardarAcuseTraspaso,
+  guardarPosicionPlanilla, leerPosicionPlanilla,
   notas, olvidarAccesoJurado, permiteNoPresentadoEnFila, planillaCompleta, puntuar, sePuedeVincularBorrador, vincularBorrador,
 } from "../../utils/planilla-local.js";
 import { RecepcionPlanilla } from "../RecepcionPlanilla/RecepcionPlanilla.jsx";
+import { VistaPlanillaPasadas } from "./VistaPlanillaPasadas.jsx";
+import { construirRecorridoLocal, tieneRecorridoEstructurado } from "./recorrido-jurado.js";
 import styles from "../PanelJurado/PanelJurado.module.css";
 
 import { textoParticipante, textoRepresentacion } from "../../utils/formateadores.js";
@@ -79,12 +82,14 @@ export function Planilla({
   }, [modoOffline, onCambioModoOffline]);
   const [escriturasActivas, setEscriturasActivas] = useState(0);
   const [revisar, setRevisar] = useState(false);
-  const [verResumen, setVerResumen] = useState(false);
   const [prepararTraspaso, setPrepararTraspaso] = useState(false);
   const [votoPendiente, setVotoPendiente] = useState(null);
   const [ultimoVoto, setUltimoVoto] = useState(null);
   const [comparsaActiva, setComparsaActiva] = useState(null);
   const [filaActivaId, setFilaActivaId] = useState(null);
+  const [modoVistaPasadas, setModoVistaPasadas] = useState(null);
+  const [pasadaActivaId, setPasadaActivaId] = useState(null);
+  const posicionRestauradaRef = useRef(false);
   const canal = useRef(null);
   const ultimoAvanceEnviadoRef = useRef("");
   const avancePendienteRef = useRef(null);
@@ -324,6 +329,29 @@ export function Planilla({
     void refrescarPlanilla();
     return () => { vigente = false; };
   }, [api, asignacionId, cacheOffline, carga, cicloConexion, contexto.acuse, estadoSesion, guardar, juradoId, modoOffline, onSesionInvalida]);
+
+  useEffect(() => {
+    if (!carga?.planilla || posicionRestauradaRef.current) return;
+    posicionRestauradaRef.current = true;
+    let vigente = true;
+    leerPosicionPlanilla(cacheOffline, juradoId, asignacionId).then((pos) => {
+      if (!vigente || !pos) return;
+      if (pos.comparsaActiva) setComparsaActiva(pos.comparsaActiva);
+      if (pos.pasadaActivaId) setPasadaActivaId(pos.pasadaActivaId);
+      if (pos.vistaModo) setModoVistaPasadas(pos.vistaModo);
+    });
+    return () => { vigente = false; };
+  }, [asignacionId, cacheOffline, carga?.planilla, juradoId]);
+
+  useEffect(() => {
+    if (!carga?.planilla || !posicionRestauradaRef.current) return;
+    if (!comparsaActiva && !pasadaActivaId && !modoVistaPasadas) return;
+    void guardarPosicionPlanilla(cacheOffline, juradoId, asignacionId, {
+      comparsaActiva,
+      pasadaActivaId,
+      vistaModo: modoVistaPasadas,
+    });
+  }, [asignacionId, cacheOffline, carga?.planilla, comparsaActiva, juradoId, modoVistaPasadas, pasadaActivaId]);
 
   const acuse = carga?.planilla.acuse;
   const recibida = carga?.local.estado === "recibida" || (acuse && carga.local.estado === "borrador");
@@ -776,6 +804,8 @@ export function Planilla({
     .filter((g) => g.completadas < g.requeridas)
     .map((g) => g.nombre);
 
+  const recorridoLocal = construirRecorridoLocal(planilla);
+
   const primeraPendiente = planilla.filas.find(({ id }) => {
     if (!requeridas.has(id)) return false;
     const v = local.puntajes[id];
@@ -783,7 +813,6 @@ export function Planilla({
   });
 
   function seleccionarComparsa(nombreComparsa) {
-    setVerResumen(false);
     setUltimoVoto(null);
     setComparsaActiva(nombreComparsa);
     const grupo = comparsasOrdenadas.find((g) => g.nombre === nombreComparsa);
@@ -797,10 +826,17 @@ export function Planilla({
   }
 
   function irAFila(id, comparsaNombre) {
-    setVerResumen(false);
     setUltimoVoto(null);
     if (comparsaNombre) setComparsaActiva(comparsaNombre);
     setFilaActivaId(id);
+    const modoActual = modoVistaPasadas ?? (tieneRecorridoEstructurado(planilla) ? "tarjetas" : "item");
+    if (modoActual !== "item") {
+      const pasadaDestino = recorridoLocal
+        .flatMap((g) => g.elementos ?? [])
+        .find((el) => el.tipo === "PASADA" && (el.criterios ?? []).some((c) => c.filaId === id));
+      if (pasadaDestino) setPasadaActivaId(pasadaDestino.id);
+      if (modoActual === "planilla") setModoVistaPasadas("tarjetas");
+    }
   }
 
   function irAlAnterior() {
@@ -852,12 +888,10 @@ export function Planilla({
             ← Volver a las asignaciones
           </button>
           <h2 id="titulo-planilla" className={styles.pageTitle}>
-            {verResumen ? "Revisá tu planilla" : "Evaluación"}
+            Evaluación
           </h2>
           <p className={styles.pageSubtitle}>
-            {verResumen
-              ? "El cierre incluye todas las comparsas de esta planilla. No se cierra una sola comparsa."
-              : "Podés puntuar y confirmar esta planilla sin conexión; las puntuaciones se guardan en este dispositivo y se envían al recuperar conexión."}
+            Podés puntuar y confirmar esta planilla sin conexión; las puntuaciones se guardan en este dispositivo y se envían al recuperar conexión.
           </p>
           <p className={styles.pageSubtitle}>
             Escala {planilla.escala?.minimo ?? 1} a {planilla.escala?.maximo ?? 5} · 0 = No se presentó
@@ -872,9 +906,14 @@ export function Planilla({
             <button
               type="button"
               className={styles.btnSecondary}
-              onClick={() => setVerResumen((anterior) => !anterior)}
+              onClick={() => {
+                const activo = modoVistaPasadas ?? (tieneRecorridoEstructurado(planilla) ? "tarjetas" : "item");
+                setModoVistaPasadas(activo === "item" ? "tarjetas" : "item");
+              }}
             >
-              {verResumen ? "Volver a puntuar" : "Revisar planilla"}
+              {(modoVistaPasadas ?? (tieneRecorridoEstructurado(planilla) ? "tarjetas" : "item")) === "item"
+                ? "Vista por pasadas"
+                : "Vista ítem por ítem"}
             </button>
           ) : null}
           {dispositivoId && !anteriorSinVersion && !revisar ? (
@@ -921,76 +960,21 @@ export function Planilla({
         </p>
       ) : null}
 
-      {verResumen ? (
-        <div className={styles.reviewTableCard}>
-          {comparsasOrdenadas.map((grupo) => {
-            const grupoCompleto = grupo.completadas === grupo.requeridas;
-            const estiloGrupo = variablesEstiloComparsa(grupo.colorPrimario, { oscuro: esOscuro });
-            const tieneColorGrupo = Boolean(estiloGrupo["--comparsa-accent"]);
-            return (
-              <div key={grupo.nombre}>
-                <div
-                  className={`${styles.reviewGroupHeader} ${tieneColorGrupo ? styles.reviewGroupHeaderThemed : ""}`}
-                  style={estiloGrupo}
-                >
-                  <span className={styles.comparsaInline}>
-                    <LogoComparsa src={grupo.logoDataUrl} size="sm" ringColor={grupo.colorPrimario} />
-                    {!grupo.logoDataUrl && grupo.colorPrimario ? (
-                      <span
-                        className={styles.comparsaColorDot}
-                        style={{ backgroundColor: grupo.colorPrimario }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <span>{grupo.nombre}</span>
-                  </span>
-                  <span className={`${styles.badge} ${grupoCompleto ? styles.badgeSuccess : styles.badgeNeutral}`}>
-                    {grupoCompleto ? <IconoCheck size={14} /> : null}
-                    {grupoCompleto ? "Completa" : `${grupo.completadas}/${grupo.requeridas}`}
-                  </span>
-                </div>
-                {grupo.filas.map((f) => {
-                  const valor = local.puntajes[f.id];
-                  const esHeredada = heredadas.has(f.id);
-                  const esReq = requeridas.has(f.id);
-                  const nombreRubro = etiquetaRubro(f.rubro);
-                  const participante = etiquetaSujetoEnGrupo(f, grupo.conteoPorRubro);
-                  const representacion = textoRepresentacion(f.sujeto.representacion);
-                  return (
-                    <div key={f.id} className={styles.reviewRow}>
-                      <div>
-                        <button type="button" className={styles.reviewRowTitle}
-                          onClick={() => irAFila(f.id, f.sujeto.comparsa.nombre)}>
-                          {nombreRubro}
-                          {participante ? ` (${participante})` : ""}
-                        </button>
-                        {representacion ? (
-                          <div className={styles.reviewRowParticipant}>{representacion}</div>
-                        ) : null}
-                        {f.sujeto.integrantes?.length ? (
-                          <div className={styles.reviewRowParticipant}>
-                            Integrantes: {f.sujeto.integrantes.join(", ")}
-                          </div>
-                        ) : null}
-                      </div>
-                      {esHeredada ? (
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Puntaje heredado</span>
-                      ) : !esReq ? (
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Informativa</span>
-                      ) : valor === 0 ? (
-                        <span className={`${styles.badge} ${styles.badgeWarning}`}>No se presentó (0)</span>
-                      ) : notas.includes(valor) ? (
-                        <span className={styles.reviewScore}>{valor}</span>
-                      ) : (
-                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>Sin puntuar</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+      {(modoVistaPasadas ?? (tieneRecorridoEstructurado(planilla) ? "tarjetas" : "item")) !== "item" ? (
+        <VistaPlanillaPasadas
+          recorrido={recorridoLocal}
+          filasPorId={new Map(planilla.filas.map((f) => [f.id, f]))}
+          comparsasCatalogo={comparsaCatalogo}
+          esOscuro={esOscuro}
+          requeridas={requeridas}
+          puntajes={local.puntajes}
+          camposDeshabilitados={camposDeshabilitados}
+          modoVista={(modoVistaPasadas ?? (tieneRecorridoEstructurado(planilla) ? "tarjetas" : "item")) === "planilla" ? "planilla" : "tarjetas"}
+          onCambioModoVista={(nuevo) => setModoVistaPasadas(nuevo)}
+          pasadaActivaId={pasadaActivaId}
+          onCambioPasadaActiva={(id) => setPasadaActivaId(id)}
+          onSolicitarVoto={(voto) => setVotoPendiente(voto)}
+        />
       ) : (
         <div className={styles.workspace} style={estiloComparsaActiva}>
           {/* Barra lateral de comparsas y resumen */}
@@ -1194,22 +1178,15 @@ export function Planilla({
                     {cabeceraComparsa}
                     <div className={styles.scoreCardBody}>
                       {evaluada ? (
-                          <>
-                            <div className={`${styles.decisionBox} ${ausente ? styles.decisionBoxWarning : ""}`}>
-                              <span className={styles.decisionIcon}>
-                                <IconoCheck size={24} />
-                              </span>
-                              <div className={styles.decisionTextGroup}>
-                                <strong className={styles.decisionHeadline}>
-                                  {ausente ? "No se presentó" : `${valor} ${valor === 1 ? "punto" : "puntos"}`}
-                                </strong>
-                                <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
-                              </div>
-                            </div>
-                            <span className={`${styles.badge} ${ausente ? styles.badgeWarning : styles.badgeSuccess}`}>
-                              {ausente ? "Votado · No se presentó" : `Votado · ${valor} pts`}
+                          <div className={styles.decisionBox}>
+                            <span className={styles.decisionIcon}>
+                              <IconoCheck size={24} />
                             </span>
-                          </>
+                            <div className={styles.decisionTextGroup}>
+                              <strong className={styles.decisionHeadline}>Votado</strong>
+                              <span className={styles.decisionSub}>Decisión registrada · No modificable</span>
+                            </div>
+                          </div>
                         ) : (
                           <>
                             <p className={styles.scalePrompt}>Seleccioná una puntuación del 1 al 5</p>

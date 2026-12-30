@@ -108,16 +108,12 @@ test("el resumen distingue sujetos con el mismo rubro y navega a la fila concret
   fireEvent.click(botonCarro1);
 
   await puntuarEnGrupo(await buscarGrupo(/Realización/), 4);
-  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
-  const resumen = screen.getByRole("button", { name: /^Realización \(Carro 1: Templo del Sol\)$/ });
-  expect(resumen).toBeVisible();
-  expect(screen.getByText("Representa: Carro propio")).toBeVisible();
-  expect(screen.getByText("Integrantes: Ana, Beto")).toBeVisible();
-  expect(screen.getByRole("button", { name: /^Realización \(Carro 2: Barcaza Dorada\)$/ })).toBeVisible();
-  expect(screen.getAllByText("Sin puntuar")).toHaveLength(2);
-  fireEvent.click(resumen);
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeNull();
+  const grupoEvaluado = await buscarGrupo(/Realización/);
+  expect(within(grupoEvaluado).getByText("Votado")).toBeVisible();
+  expect(within(grupoEvaluado).getByText("Decisión registrada · No modificable")).toBeVisible();
+  expect(within(grupoEvaluado).queryByText(/4 puntos|Votado · 4/)).toBeNull();
   expect(screen.getByText("Evaluación")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeVisible();
 });
 
 test("una nota confirmada no se puede volver a puntuar", async () => {
@@ -128,11 +124,11 @@ test("una nota confirmada no se puede volver a puntuar", async () => {
   await puntuarEnGrupo(grupo, 5);
   fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
   await puntuarEnGrupo(await buscarGrupo(/Tocado/), 3);
-  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
-  expect(screen.getByRole("button", { name: /^Traje \(Persona\)$/ })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /^Traje \(Persona\)$/ }));
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /← Anterior/ }));
   expect(within(await buscarGrupo(/Traje/)).queryByRole("button", { name: /^3$/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
+  expect(within(await buscarGrupo(/Traje/)).getByText("Votado")).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).queryByText(/5 puntos|Votado · 5/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
   const modal = await screen.findByRole("dialog");
   expect(within(modal).getByRole("button", { name: "Seguir revisando" })).toBeVisible();
@@ -185,7 +181,7 @@ test("a stale freeze review reports rejection without sending or changing the ne
   await abrir();
   const traje = await buscarGrupo(/Traje/);
   await puntuarEnGrupo(traje, 1);
-  await vi.waitFor(() => expect(within(traje).getByText(/Votado · 1 pts/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(traje).getByText("Votado")).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "Preparar traspaso" }));
 
   const key = JSON.stringify(["jurado-1", "asignacion-1"]);
@@ -194,7 +190,8 @@ test("a stale freeze review reports rejection without sending or changing the ne
   fireEvent.click(screen.getByRole("button", { name: "Bloquear y guardar borrador" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/revisá los puntajes/i);
-  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText(/Votado · 4 pts/)).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText("Votado")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).queryByText(/4 puntos|Votado · 4/)).toBeNull();
   expect(prueba.registros.get(key)).toEqual(newer);
   expect(congelar).not.toHaveBeenCalled();
 });
@@ -221,7 +218,8 @@ test("freeze locks the local draft before sending and retries the same snapshot 
   await abrir();
   const traje = await buscarGrupo(/Traje/);
   await puntuarEnGrupo(traje, 5);
-  await vi.waitFor(() => expect(within(traje).getByText(/Votado · 5 pts/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(traje).getByText("Votado")).toBeInTheDocument());
+  expect(within(traje).queryByText(/5 puntos|Votado · 5/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Preparar traspaso" }));
   expect(congelar).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Bloquear y guardar borrador" }));
@@ -283,7 +281,8 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
   entornoP3.conectar(false);
   const peticionesAntes = entornoP3.peticiones.length;
   await puntuarEnGrupo(traje, 5);
-  await vi.waitFor(() => expect(within(traje).getByText(/Votado · 5 pts/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(traje).getByText("Votado")).toBeInTheDocument());
+  expect(within(traje).queryByText(/5 puntos|Votado · 5/)).toBeNull();
   const resumenLateral = screen.getByRole("complementary", { name: "Navegación de comparsas" });
   expect(within(resumenLateral).getByText("Votado")).toBeInTheDocument();
   expect(within(resumenLateral).queryByText("5")).not.toBeInTheDocument();
@@ -291,7 +290,8 @@ test("el jurado completa y confirma sin red; la confirmación persiste y no mues
   fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
   const tocado = screen.getByRole("group", { name: /Tocado/ });
   await puntuarEnGrupo(tocado, 0);
-  await vi.waitFor(() => expect(within(tocado).getByText(/Votado · No se presentó/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(tocado).getByText("Votado")).toBeInTheDocument());
+  expect(within(tocado).queryByText(/No se presentó|Votado ·/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Confirmar planilla" }));
   fireEvent.click(screen.getByRole("button", { name: "Guardar y bloquear" }));
   expect(await screen.findByText("Pendiente de recepción")).toBeInTheDocument();
@@ -347,7 +347,8 @@ test("si otra pestaña cambió un puntaje, el jurado debe revisarlo antes de blo
   registros.set(clave, { estado: "borrador", versionId: "version-1", puntajes: { 1: 4, 2: 0 } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar y bloquear" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/otra pestaña/i);
-  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText(/Votado · 4 pts/)).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText("Votado")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).queryByText(/4 puntos|Votado · 4/)).toBeNull();
   expect(registros.get(clave).estado).toBe("borrador");
 });
 
@@ -741,7 +742,8 @@ test("un borrador anterior solo se vincula al reglamento después de que el jura
   montar();
   await abrir();
   const traje = await buscarGrupo(/Traje/);
-  expect(within(traje).getByText(/Votado · 5 pts/)).toBeInTheDocument();
+  expect(within(traje).getByText("Votado")).toBeInTheDocument();
+  expect(within(traje).queryByText(/5 puntos|Votado · 5/)).toBeNull();
   expect(registros.get(claveLocal)).toEqual(borrador);
   fireEvent.click(screen.getByRole("button", { name: "Vincular borrador revisado" }));
   await vi.waitFor(() => expect(registros.get(claveLocal)).toEqual({ ...borrador, versionId: planilla.versionId }));
@@ -837,8 +839,9 @@ test("confirma cada voto en modal irreversible, muestra decisión registrada y p
   fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar voto" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: /Confirmar votación/i })).not.toBeInTheDocument());
 
-  expect(within(traje).getByText(/Votado · 5 pts/i)).toBeInTheDocument();
+  expect(within(traje).getByText("Votado")).toBeInTheDocument();
   expect(within(traje).getByText(/Decisión registrada · No modificable/i)).toBeInTheDocument();
+  expect(within(traje).queryByText(/5 puntos|Votado · 5/i)).toBeNull();
   expect(within(traje).queryByRole("button", { name: /^5$/ })).not.toBeInTheDocument();
 
   // Al pulsar Siguiente pasa a Tocado
@@ -1001,7 +1004,9 @@ test("lee logo normalizado desde planilla.comparsas y muestra el número de punt
   const traje = await buscarGrupo(/Aramí · Traje/);
   expect(traje.querySelector("img")).toHaveAttribute("src", logo);
   await puntuarEnGrupo(traje, 4);
-  expect(await within(traje).findByText("4 puntos")).toBeVisible();
+  expect(await within(traje).findByText("Votado")).toBeVisible();
+  expect(within(traje).getByText("Decisión registrada · No modificable")).toBeVisible();
+  expect(within(traje).queryByText("4 puntos")).toBeNull();
 });
 
 test("RecepcionPlanilla funciona sin AbortSignal.any y reintenta al recuperar conexión", async () => {
@@ -1290,7 +1295,8 @@ test("si otra pestaña ya votó el ítem con otra nota, no confirma ¡Voto regis
   fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar voto" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/otra pestaña/i);
   expect(screen.queryByRole("dialog", { name: /¡Voto registrado!/i })).not.toBeInTheDocument();
-  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText(/Votado · 2 pts/)).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).getByText("Votado")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: /Traje/ })).queryByText(/2 puntos|Votado · 2/)).toBeNull();
 });
 
 test("sin red carga contextos y planilla desde copia local, pero 409 dispositivo_no_autorizado no usa caché", async () => {
@@ -1623,10 +1629,10 @@ test("normaliza prefijos redundantes de representación y muestra siempre Repres
 
   expect(await screen.findByText("Representa: La reina del Nilo.")).toBeVisible();
   expect(screen.queryByText(/Anunciadora de Comparsa - Representa/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
-  expect(screen.getByText("Representa: La reina del Nilo.")).toBeVisible();
-  expect(screen.getByText((_, node) => node?.tagName === "DIV" && node.textContent === "Representa: Los gladiadores\nen el Imperio Romano.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+  expect(screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "Representa: Los gladiadores\nen el Imperio Romano.")).toBeVisible();
 });
 
 test("con ordenDesfilePersonalizado agrupa rubros de la misma PERSONA y respeta el orden separado de otros sujetos", async () => {
@@ -1750,13 +1756,7 @@ test("ensayo resumen del jurado: Reina primero con Puesta en escena, Animación,
     botonesLateral.findIndex((b) => b.textContent.includes(nombre)));
   expect(etiquetasLateral.every((i) => i >= 0)).toBe(true);
   expect(etiquetasLateral).toEqual([...etiquetasLateral].sort((a, b) => a - b));
-
-  fireEvent.click(screen.getByRole("button", { name: "Revisar planilla" }));
-  const botonesRevision = screen.getAllByRole("button");
-  const posicionesRevision = ordenEsperado.map((nombre) =>
-    botonesRevision.findIndex((b) => b.textContent.includes(nombre)));
-  expect(posicionesRevision.every((i) => i >= 0)).toBe(true);
-  expect(posicionesRevision).toEqual([...posicionesRevision].sort((a, b) => a - b));
+  expect(screen.queryByRole("button", { name: "Revisar planilla" })).toBeNull();
 });
 
 test("oculta «No se presentó» cuando permiteNoPresentado es false y lo permite cuando es true", async () => {
@@ -1779,13 +1779,15 @@ test("oculta «No se presentó» cuando permiteNoPresentado es false y lo permit
   const primera = await buscarGrupo(/Puesta en escena/);
   expect(within(primera).queryByRole("button", { name: /No se presentó/ })).not.toBeInTheDocument();
   await puntuarEnGrupo(primera, 4);
-  await vi.waitFor(() => expect(within(primera).getByText(/Votado · 4 pts/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(primera).getByText("Votado")).toBeInTheDocument());
+  expect(within(primera).queryByText(/4 puntos|Votado · 4/)).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
   const segunda = await buscarGrupo(/Reina 1er Traje/);
   expect(within(segunda).getByRole("button", { name: /No se presentó/ })).toBeVisible();
   await puntuarEnGrupo(segunda, 0);
-  await vi.waitFor(() => expect(within(segunda).getByText(/Votado · No se presentó/)).toBeInTheDocument());
+  await vi.waitFor(() => expect(within(segunda).getByText("Votado")).toBeInTheDocument());
+  expect(within(segunda).queryByText(/No se presentó|Votado ·/)).toBeNull();
 });
 
 test("usa singular «Falta 1 puntuación» cuando resta un solo ítem y plural con dos o más", async () => {
@@ -2261,7 +2263,8 @@ test("A04: planilla abierta desde caché sale de modoOffline al reconectar conse
   await abrir();
   expect(await screen.findByText(/Sin conexión: trabajando con la copia guardada/)).toBeVisible();
   expect(screen.getByText("Sin conexión")).toBeVisible();
-  expect(within(await buscarGrupo(/Traje/)).getByText(/Votado · 4 pts/)).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).getByText("Votado")).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).queryByText(/4 puntos|Votado · 4/)).toBeNull();
 
   offline = false;
   await act(async () => { window.dispatchEvent(new Event("offline")); });
@@ -2271,6 +2274,6 @@ test("A04: planilla abierta desde caché sale de modoOffline al reconectar conse
     expect(screen.queryByText(/Sin conexión: trabajando con la copia guardada/)).not.toBeInTheDocument();
   });
   expect(screen.getByText("Con conexión")).toBeVisible();
-  expect(within(await buscarGrupo(/Traje/)).getByText(/Votado · 4 pts/)).toBeVisible();
+  expect(within(await buscarGrupo(/Traje/)).getByText("Votado")).toBeVisible();
   expect(registros.get(claveLocal)).toEqual(borrador);
 });
