@@ -147,3 +147,44 @@ test("la ruta valida la paginación y exige administrador", { skip }, async () =
     }
   });
 });
+
+test("las rutas de roles y baja de usuario registran auditoría con actor", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await agregarUsuario(pool, { id: "u-temp", nombre: "Temporal", correo: "temp@example.test" });
+    const app = express();
+    app.use(
+      "/api/admin/usuarios",
+      crearRutasAdminUsuarios({
+        pool,
+        obtenerSesion: async (request) =>
+          request.headers["x-usuario-prueba"] === admin ? { user: { id: admin } } : null,
+      }),
+    );
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const url = `http://127.0.0.1:${server.address().port}/api/admin/usuarios`;
+    try {
+      assert.equal((await fetch(`${url}/u-temp/roles/JURADO`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": admin },
+      })).status, 201);
+      assert.equal((await fetch(`${url}/u-temp/roles/JURADO`, {
+        method: "DELETE",
+        headers: { "x-usuario-prueba": admin },
+      })).status, 200);
+      assert.equal((await fetch(`${url}/u-temp`, {
+        method: "DELETE",
+        headers: { "x-usuario-prueba": admin },
+      })).status, 200);
+
+      const { rows } = await pool.query(
+        "SELECT actor_id, operacion, entidad_tipo, entidad_id FROM auditoria ORDER BY ocurrida_en, id",
+      );
+      assert.deepEqual(rows.map((r) => r.operacion), ["rol_asignado", "rol_retirado", "usuario_eliminado"]);
+      assert.ok(rows.every((r) => r.actor_id === admin));
+    } finally {
+      await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+    }
+  });
+});

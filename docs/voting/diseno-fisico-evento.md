@@ -501,13 +501,14 @@ El detalle fino queda para el diseño de auditoría común (fuera de alcance).
 
 **Decisión:** el reglamento y el padrón se congelan al abrir la **primera noche**. Así lo dice el texto de `AGENTS.md` («al abrir la jornada»). Abrir la edición no congela nada.
 
-- Mientras la edición está `OPEN` y ninguna noche se abrió, el padrón (comparsas, participantes, sujetos, orden de presentación y filas de planilla) puede ajustarse.
+- Mientras la edición está `OPEN` y ninguna noche se abrió, el padrón (comparsas, participantes, sujetos y filas de planilla) puede ajustarse.
 - Al abrir la primera noche, quedan congelados el reglamento vigente y el padrón. Esto resuelve H1.
-- Las noches siguientes se abren sin cambiar lo congelado.
+- El orden de presentación (`orden_presentacion`) y las `pasada`s se congelan **por noche**, al salir esa noche de `DRAFT`: las noches futuras en `DRAFT` pueden definir o modificar su orden de pasada después de abrir la primera noche (migración `0038`).
 
 | Acción | Efecto |
 |---|---|
-| Editar padrón (comparsas, participantes, sujetos, orden de presentación) | Permitido hasta abrir la primera noche |
+| Editar padrón (comparsas, participantes, sujetos) | Permitido hasta abrir la primera noche |
+| Editar orden de presentación y pasadas de una noche | Permitido mientras esa noche esté en `DRAFT` |
 | Editar reglamento (rubros, escalas, reglas, premios, filas de planilla) | Solo versión en `BORRADOR` |
 | Publicar versión | Antes de abrir la primera noche |
 | Abrir edición | No congela nada |
@@ -568,7 +569,7 @@ Se escriben antes que la migración, con base PostgreSQL descartable (`TEST_DATA
 
 ## 10. Decisiones que bloquean `0006`
 
-1. **Feature diferido (R1 a R11):** las reglas de nominativos y aleatorios quedan en `feat-reglamento-2027-pendiente.md` hasta tener el reglamento 2027 actualizado. Bloquea solo `regla_calculo_version`. El catálogo de `tipo_rubro` está confirmado (H9).
+1. **Feature diferido (R1 a R11):** las reglas de nominativos y aleatorios quedan en [la spec del reglamento 2027](../tasks/reglamento-2027/spec.md) hasta tener el reglamento 2027 actualizado. Bloquea solo `regla_calculo_version`. El catálogo de `tipo_rubro` está confirmado (H9).
 2. ~~Elegir la opción de congelación~~ **Resuelto: opción B** (§6).
 3. Ya están confirmados todos los supuestos: A1 a A14 (A14 resuelto: la edad la verifica la comparsa).
 4. Resolver H4 (algoritmos de cálculo) y D24. R4b resuelto: `puede_puntuar` es sí/no por requisito, configurado por el administrador.

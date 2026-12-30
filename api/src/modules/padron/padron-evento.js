@@ -3,8 +3,10 @@
 // La congelación y las reglas de integridad viven en la migración 0008; este
 // módulo traduce sus violaciones a códigos de dominio y registra auditoría.
 
-import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../ediciones/configuracion-edicion.js";
+import { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden } from "../../shared/configuracion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { VERSION_MOTOR_2027_V2_3 } from "../../shared/version-reglas.js";
+import { listarOrdenPasadaEfectivo } from "./orden-pasada.js";
 
 const categoriasDeComparsa = new Set(["PRIMERA", "AGRUPACION"]);
 export const tiposDeSujeto = new Set([
@@ -20,13 +22,73 @@ export const tiposDeSujeto = new Set([
   "COMPARSA",
 ]);
 
-const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url";
+const columnasComparsa = "id, edicion_id, nombre, categoria, activa, logo_data_url, color_primario";
 const columnasParticipante = "id, edicion_id, nombre_completo, es_menor, activo";
-const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion";
+const columnasSujeto = "id, edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, activo, representacion, cantidad_integrantes";
 const largoMaximoRepresentacion = 1000;
+const CAMPOS_PERSONALES_NO_PERMITIDOS = ["dni", "documento", "fechaNacimiento", "fecha_nacimiento"];
+
+export function rechazarDatosPersonalesNoPermitidos(datos) {
+  if (!datos || typeof datos !== "object") return;
+  for (const campo of CAMPOS_PERSONALES_NO_PERMITIDOS) {
+    if (Object.hasOwn(datos, campo) && datos[campo] !== undefined) {
+      throw new ErrorConfiguracion(
+        "datos_personales_no_permitidos",
+        "El padrón solo registra participantes evaluados, sin DNI ni fecha de nacimiento.",
+      );
+    }
+  }
+}
+
+export function normalizarCantidadIntegrantes(tipoSujeto, valor, { obligatorio = false } = {}) {
+  if (tipoSujeto !== "PAREJA" && tipoSujeto !== "GRUPO") {
+    if (valor !== undefined && valor !== null) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Solo una pareja o un grupo registra cantidad de integrantes.",
+      );
+    }
+    return null;
+  }
+  if (tipoSujeto === "PAREJA") {
+    if (valor === undefined || valor === null) return obligatorio ? 2 : null;
+    if (!Number.isInteger(valor) || valor !== 2) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Una pareja debe registrar exactamente 2 integrantes.",
+      );
+    }
+    return 2;
+  }
+  if (valor === undefined || valor === null) {
+    if (obligatorio) {
+      throw new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "Indicá la cantidad de integrantes del grupo (entre 2 y 500).",
+      );
+    }
+    return null;
+  }
+  if (!Number.isInteger(valor) || valor < 2 || valor > 500) {
+    throw new ErrorConfiguracion(
+      "cantidad_integrantes_invalida",
+      "La cantidad de integrantes del grupo debe ser un entero entre 2 y 500.",
+    );
+  }
+  return valor;
+}
 
 const PATRON_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO_DATA_URL = 400000;
+const PATRON_COLOR_PRIMARIO = /^#[0-9a-fA-F]{6}$/;
+const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uuidEnCuerpo(valor, codigo, mensaje) {
+  if (typeof valor !== "string" || !PATRON_UUID.test(valor.trim())) {
+    throw new ErrorConfiguracion(codigo, mensaje);
+  }
+  return valor.trim().toLowerCase();
+}
 
 function normalizarLogoDataUrl(valor) {
   if (valor === undefined || valor === null || valor === "") return null;
@@ -34,6 +96,19 @@ function normalizarLogoDataUrl(valor) {
     throw new ErrorConfiguracion("logo_invalido", "El logo debe ser una imagen PNG, JPG o WebP de hasta 300 KB.");
   }
   return valor;
+}
+
+function normalizarColorPrimario(valor) {
+  if (valor === undefined || valor === null || valor === "") return null;
+  if (typeof valor !== "string") {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  const limpio = valor.trim();
+  if (limpio === "") return null;
+  if (!PATRON_COLOR_PRIMARIO.test(limpio)) {
+    throw new ErrorConfiguracion("color_invalido", "El color debe ser un valor hexadecimal #RRGGBB.");
+  }
+  return limpio.toLowerCase();
 }
 
 function filaAComparsa(fila) {
@@ -44,6 +119,7 @@ function filaAComparsa(fila) {
     categoria: fila.categoria,
     activa: fila.activa,
     logoDataUrl: fila.logo_data_url ?? null,
+    colorPrimario: fila.color_primario ?? null,
   };
 }
 
@@ -64,14 +140,16 @@ function filaASujeto(fila) {
     comparsaId: fila.comparsa_id,
     tipoSujeto: fila.tipo_sujeto,
     participanteId: fila.participante_id,
+    participanteNombre: fila.participante_nombre ?? null,
     nombre: fila.nombre,
     activo: fila.activo,
     representacion: fila.representacion ?? null,
+    cantidadIntegrantes: fila.cantidad_integrantes ?? null,
   };
 }
 
 // Traduce las violaciones de la base a errores de dominio; las demás se relanzan.
-function traducirErrorPadron(error) {
+function traducirErrorPadron(error, { esBorrado = false } = {}) {
   const mensaje = error.message ?? "";
   if (error.code === "23514") {
     if (mensaje.includes("PADRON_CONGELADO")) {
@@ -89,6 +167,13 @@ function traducirErrorPadron(error) {
     if (mensaje.includes("SUJETO_NO_GRUPO")) {
       return new ErrorConfiguracion("sujeto_no_grupo", "Solo un grupo tiene integrantes.");
     }
+    if (mensaje.includes("CANTIDAD_INTEGRANTES_INVALIDA")
+      || error.constraint === "sujeto_evaluable_cantidad_integrantes_chk") {
+      return new ErrorConfiguracion(
+        "cantidad_integrantes_invalida",
+        "La cantidad de integrantes no es válida para el tipo de sujeto.",
+      );
+    }
     if (error.constraint?.startsWith("sujeto_evaluable_check")) {
       return new ErrorConfiguracion("sujeto_datos_invalidos", "Los datos del sujeto no son coherentes con su tipo.");
     }
@@ -104,17 +189,18 @@ function traducirErrorPadron(error) {
       return new ErrorConfiguracion("orden_existente", "Dos comparsas no pueden ocupar el mismo lugar de la noche.");
     }
   }
+  // En ON DELETE RESTRICT, PostgreSQL 18+ devuelve 23001 y PostgreSQL <= 17 devuelve 23503.
+  if (error.code === "23001" || (esBorrado && error.code === "23503")) {
+    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
+  }
   if (error.code === "23503") {
     return new ErrorConfiguracion("referencia_inexistente", "Alguna referencia no existe en la edición.");
-  }
-  if (error.code === "23001") {
-    return new ErrorConfiguracion("con_dependencias", "El registro tiene historial asociado y no puede borrarse.");
   }
   return error;
 }
 
 // Ejecuta la operación en una transacción con auditoría y traduce errores de la base.
-async function transaccion(pool, operacion) {
+async function transaccion(pool, operacion, { esBorrado = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -123,7 +209,7 @@ async function transaccion(pool, operacion) {
     return resultado;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    throw traducirErrorPadron(error);
+    throw traducirErrorPadron(error, { esBorrado });
   } finally {
     client.release();
   }
@@ -184,17 +270,19 @@ export async function crearComparsa(pool, { edicionId, actorId, datos }) {
   const activa =
     datos?.activa === undefined ? true : normalizarBooleano(datos.activa, "activa_invalida");
   const logoDataUrl = normalizarLogoDataUrl(datos?.logoDataUrl);
+  const colorPrimario = normalizarColorPrimario(datos?.colorPrimario);
 
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [fila] } = await client.query(
-      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO comparsa (edicion_id, nombre, categoria, activa, logo_data_url, color_primario)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${columnasComparsa}`,
-      [edicionId, nombre, categoria, activa, logoDataUrl],
+      [edicionId, nombre, categoria, activa, logoDataUrl, colorPrimario],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "comparsa_creada",
       entidadTipo: "comparsa",
       entidadId: fila.id,
@@ -213,6 +301,9 @@ export async function actualizarComparsa(pool, { edicionId, comparsaId, actorId,
   if (camposPresentes(datos, ["logoDataUrl"]).length) {
     cambios.logo_data_url = normalizarLogoDataUrl(datos.logoDataUrl);
   }
+  if (camposPresentes(datos, ["colorPrimario"]).length) {
+    cambios.color_primario = normalizarColorPrimario(datos.colorPrimario);
+  }
 
   return transaccion(pool, async (client) => {
     const fila = await actualizarFila(client, {
@@ -227,6 +318,7 @@ export async function actualizarComparsa(pool, { edicionId, comparsaId, actorId,
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "comparsa_actualizada",
       entidadTipo: "comparsa",
       entidadId: comparsaId,
@@ -251,15 +343,52 @@ export async function eliminarComparsa(pool, { edicionId, comparsaId, actorId })
       entidadTipo: "comparsa",
       entidadId: comparsaId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------
 // Participantes
 // ---------------------------------------------------------------------------
 
-export async function listarParticipantes(pool, edicionId) {
+export async function listarParticipantes(pool, edicionId, { comparsaId } = {}) {
   await exigirEdicion(pool, edicionId);
+  if (comparsaId !== undefined) {
+    const comparsaNorm = uuidEnCuerpo(
+      comparsaId,
+      "comparsa_invalida",
+      "La comparsa debe ser un identificador válido.",
+    );
+    const { rows } = await pool.query(
+      `SELECT ${columnasParticipante.split(", ").map((c) => `p.${c}`).join(", ")}
+         FROM participante p
+        WHERE p.edicion_id = $1
+          AND (
+            EXISTS (
+              SELECT 1 FROM sujeto_evaluable s
+               WHERE s.edicion_id = p.edicion_id AND s.comparsa_id = $2 AND s.participante_id = p.id
+            )
+            OR EXISTS (
+              SELECT 1
+                FROM integrante_grupo ig
+                JOIN sujeto_evaluable sg ON sg.id = ig.sujeto_id AND sg.edicion_id = ig.edicion_id
+               WHERE ig.edicion_id = p.edicion_id AND sg.comparsa_id = $2 AND ig.participante_id = p.id
+            )
+            OR (
+              NOT EXISTS (
+                SELECT 1 FROM sujeto_evaluable s
+                 WHERE s.edicion_id = p.edicion_id AND s.participante_id = p.id
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM integrante_grupo ig
+                 WHERE ig.edicion_id = p.edicion_id AND ig.participante_id = p.id
+              )
+            )
+          )
+        ORDER BY p.nombre_completo`,
+      [edicionId, comparsaNorm],
+    );
+    return { items: rows.map(filaAParticipante) };
+  }
   const { rows } = await pool.query(
     `SELECT ${columnasParticipante} FROM participante WHERE edicion_id = $1 ORDER BY nombre_completo`,
     [edicionId],
@@ -268,6 +397,7 @@ export async function listarParticipantes(pool, edicionId) {
 }
 
 export async function crearParticipante(pool, { edicionId, actorId, datos }) {
+  rechazarDatosPersonalesNoPermitidos(datos);
   const nombreCompleto = normalizarNombre(datos?.nombreCompleto);
   const esMenor =
     datos?.esMenor === undefined ? false : normalizarBooleano(datos.esMenor, "es_menor_invalido");
@@ -283,6 +413,7 @@ export async function crearParticipante(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "participante_creado",
       entidadTipo: "participante",
       entidadId: fila.id,
@@ -292,6 +423,7 @@ export async function crearParticipante(pool, { edicionId, actorId, datos }) {
 }
 
 export async function actualizarParticipante(pool, { edicionId, participanteId, actorId, datos }) {
+  rechazarDatosPersonalesNoPermitidos(datos);
   const cambios = {};
   if (camposPresentes(datos, ["nombreCompleto"]).length) {
     cambios.nombre_completo = normalizarNombre(datos.nombreCompleto);
@@ -316,6 +448,7 @@ export async function actualizarParticipante(pool, { edicionId, participanteId, 
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "participante_actualizado",
       entidadTipo: "participante",
       entidadId: participanteId,
@@ -338,9 +471,12 @@ export async function listarSujetos(pool, { edicionId, comparsaId }) {
     throw new ErrorConfiguracion("comparsa_inexistente", "La comparsa no existe en la edición.");
   }
   const { rows } = await pool.query(
-    `SELECT ${columnasSujeto} FROM sujeto_evaluable
-      WHERE edicion_id = $1 AND comparsa_id = $2
-      ORDER BY tipo_sujeto, nombre`,
+    `SELECT s.${columnasSujeto.split(", ").join(", s.")},
+            p.nombre_completo AS participante_nombre
+       FROM sujeto_evaluable s
+       LEFT JOIN participante p ON p.id = s.participante_id AND p.edicion_id = s.edicion_id
+       WHERE s.edicion_id = $1 AND s.comparsa_id = $2
+       ORDER BY s.tipo_sujeto, COALESCE(p.nombre_completo, s.nombre)`,
     [edicionId, comparsaId],
   );
   return { items: rows.map(filaASujeto) };
@@ -350,10 +486,15 @@ export async function listarSujetos(pool, { edicionId, comparsaId }) {
 function normalizarSujeto(datos) {
   const tipoSujeto = normalizarTipoSujeto(datos?.tipoSujeto);
   if (tipoSujeto === "PERSONA") {
-    if (typeof datos?.participanteId !== "string" || datos.participanteId.trim() === "") {
-      throw new ErrorConfiguracion("sujeto_datos_invalidos", "Una persona requiere un participante.");
-    }
-    return { tipoSujeto, participanteId: datos.participanteId.trim(), nombre: null };
+    return {
+      tipoSujeto,
+      participanteId: uuidEnCuerpo(
+        datos?.participanteId,
+        "sujeto_datos_invalidos",
+        "Una persona requiere un participante válido.",
+      ),
+      nombre: null,
+    };
   }
   if (datos?.participanteId !== undefined && datos.participanteId !== null) {
     throw new ErrorConfiguracion("sujeto_datos_invalidos", "Solo una persona referencia a un participante.");
@@ -375,18 +516,29 @@ function rechazarActivo(datos) {
 export async function crearSujeto(pool, { edicionId, comparsaId, actorId, datos }) {
   rechazarActivo(datos);
   const sujeto = normalizarSujeto(datos);
+  const representacion = normalizarRepresentacion(datos?.representacion);
 
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
+    const { rows: [edicion] } = await client.query(
+      "SELECT version_motor FROM edicion WHERE id = $1",
+      [edicionId],
+    );
+    const cantidadIntegrantes = normalizarCantidadIntegrantes(
+      sujeto.tipoSujeto,
+      datos?.cantidadIntegrantes,
+      { obligatorio: edicion?.version_motor === VERSION_MOTOR_2027_V2_3 && sujeto.tipoSujeto === "PAREJA" },
+    );
     const { rows: [fila] } = await client.query(
-      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, representacion)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO sujeto_evaluable (edicion_id, comparsa_id, tipo_sujeto, participante_id, nombre, representacion, cantidad_integrantes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${columnasSujeto}`,
       [edicionId, comparsaId, sujeto.tipoSujeto, sujeto.participanteId, sujeto.nombre,
-        normalizarRepresentacion(datos?.representacion)],
+        representacion, cantidadIntegrantes],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "sujeto_creado",
       entidadTipo: "sujeto_evaluable",
       entidadId: fila.id,
@@ -440,34 +592,40 @@ export async function listarIntegrantesGrupo(pool, { edicionId, sujetoId }) {
 }
 
 export async function agregarIntegranteGrupo(pool, { edicionId, sujetoId, participanteId, actorId }) {
+  const participanteIdNorm = uuidEnCuerpo(
+    participanteId,
+    "campos_invalidos",
+    "El participante debe ser un identificador válido.",
+  );
   return transaccion(pool, async (client) => {
     await exigirEdicion(client, edicionId, { proteger: true });
     await exigirSujetoGrupo(client, edicionId, sujetoId);
     const { rows: [participante] } = await client.query(
       "SELECT id FROM participante WHERE id = $1 AND edicion_id = $2",
-      [participanteId, edicionId],
+      [participanteIdNorm, edicionId],
     );
     if (!participante) {
       throw new ErrorConfiguracion("participante_inexistente", "El participante no existe en la edición.");
     }
     const { rowCount } = await client.query(
       "SELECT 1 FROM integrante_grupo WHERE sujeto_id = $1 AND participante_id = $2",
-      [sujetoId, participanteId],
+      [sujetoId, participanteIdNorm],
     );
     if (rowCount > 0) {
       throw new ErrorConfiguracion("integrante_ya_en_grupo", "La persona ya es integrante de este grupo.");
     }
     await client.query(
       "INSERT INTO integrante_grupo (edicion_id, sujeto_id, participante_id) VALUES ($1, $2, $3)",
-      [edicionId, sujetoId, participanteId],
+      [edicionId, sujetoId, participanteIdNorm],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "integrante_grupo_agregado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
     });
-    return { participanteId, sujetoId };
+    return { participanteId: participanteIdNorm, sujetoId };
   });
 }
 
@@ -484,6 +642,7 @@ export async function quitarIntegranteGrupo(pool, { edicionId, sujetoId, partici
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "integrante_grupo_quitado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
@@ -491,7 +650,7 @@ export async function quitarIntegranteGrupo(pool, { edicionId, sujetoId, partici
   });
 }
 
-// Solo se cambian el nombre y la representación. Tipo, participante y estado se fijan al crear.
+// Solo se cambian el nombre, la representación y la cantidad de integrantes. Tipo, participante y estado se fijan al crear.
 export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, datos }) {
   rechazarActivo(datos);
   const cambios = {};
@@ -499,6 +658,7 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
   if (camposPresentes(datos, ["representacion"]).length) {
     cambios.representacion = normalizarRepresentacion(datos.representacion);
   }
+  const actualizaCantidad = camposPresentes(datos, ["cantidadIntegrantes"]).length > 0;
 
   return transaccion(pool, async (client) => {
     const { rows: [actual] } = await client.query(
@@ -511,6 +671,9 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
     if (actual.tipo_sujeto === "PERSONA" && cambios.nombre !== undefined) {
       throw new ErrorConfiguracion("sujeto_datos_invalidos", "El nombre de una persona sale de su participante.");
     }
+    if (actualizaCantidad) {
+      cambios.cantidad_integrantes = normalizarCantidadIntegrantes(actual.tipo_sujeto, datos.cantidadIntegrantes);
+    }
     const fila = await actualizarFila(client, {
       tabla: "sujeto_evaluable",
       columnas: columnasSujeto,
@@ -520,6 +683,7 @@ export async function actualizarSujeto(pool, { edicionId, sujetoId, actorId, dat
     });
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "sujeto_actualizado",
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
@@ -544,7 +708,7 @@ export async function eliminarSujeto(pool, { edicionId, sujetoId, actorId }) {
       entidadTipo: "sujeto_evaluable",
       entidadId: sujetoId,
     });
-  });
+  }, { esBorrado: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -560,18 +724,12 @@ export async function listarOrdenPresentacion(pool, { edicionId, nocheId }) {
   if (noches.length === 0) {
     throw new ErrorConfiguracion("noche_inexistente", "La noche no existe en la edición.");
   }
-  const { rows } = await pool.query(
-    `SELECT comparsa_id, orden_presentacion, estado
-       FROM orden_presentacion
-      WHERE noche_id = $1 AND edicion_id = $2
-      ORDER BY orden_presentacion`,
-    [nocheId, edicionId],
-  );
+  const efectivo = await listarOrdenPasadaEfectivo(pool, { edicionId, nocheId });
   return {
-    items: rows.map((fila) => ({
-      comparsaId: fila.comparsa_id,
-      orden: fila.orden_presentacion,
-      estado: fila.estado,
+    items: efectivo.map((item) => ({
+      comparsaId: item.comparsaId,
+      orden: item.orden,
+      estado: "SCHEDULED",
     })),
   };
 }
@@ -584,12 +742,9 @@ export async function guardarOrdenPresentacion(pool, { edicionId, nocheId, actor
     throw new ErrorConfiguracion("orden_invalido", "El orden debe enviarse como lista de comparsas.");
   }
   const normalizados = items.map((item) => ({
-    comparsaId: typeof item?.comparsaId === "string" ? item.comparsaId.trim() : "",
+    comparsaId: uuidEnCuerpo(item?.comparsaId, "orden_invalido", "Cada posición necesita una comparsa válida."),
     orden: normalizarOrden(item?.orden),
   }));
-  if (normalizados.some((item) => item.comparsaId === "")) {
-    throw new ErrorConfiguracion("orden_invalido", "Cada posición necesita una comparsa.");
-  }
   if (new Set(normalizados.map((item) => item.comparsaId)).size !== normalizados.length) {
     throw new ErrorConfiguracion("orden_existente", "Una comparsa aparece más de una vez en el orden.");
   }
@@ -626,6 +781,7 @@ export async function guardarOrdenPresentacion(pool, { edicionId, nocheId, actor
     }
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "orden_presentacion_guardado",
       entidadTipo: "noche",
       entidadId: nocheId,

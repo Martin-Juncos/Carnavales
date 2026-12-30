@@ -23,7 +23,7 @@ const candidatas = [
   { id: "f2", rubroNombre: "Traje", comparsaNombre: "Beta" },
 ];
 
-function crearApi({ noche = "DRAFT", versionesRespuesta } = {}) {
+function crearApi({ noche = "DRAFT" } = {}) {
   return {
     listarNochesEdicion: vi.fn(async () => noches(noche)),
     listarEspecialidadesEdicion: vi.fn(async () => especialidades),
@@ -40,6 +40,12 @@ function crearPlanillas({ seleccion = { configurada: false, filaIds: ["f1", "f2"
 }
 
 describe("PlanillasNoche", () => {
+  it("previsualiza solo las filas elegidas y conserva el orden histórico al abrir", async () => {
+    const planillas = crearPlanillas({ seleccion: { configurada: true, filaIds: ["f2", "f1"] } });
+    render(<PlanillasNoche edicion={edicion} api={crearApi({ noche: "OPEN" })} planillas={planillas} />);
+    const lista = await screen.findByRole("list", { name: "Orden del jurado" });
+    expect(within(lista).getAllByRole("listitem").map(li => li.textContent)).toEqual(["Traje · Beta", "Traje · Alfa"]);
+  });
   it("muestra la propuesta del desfile cuando no hay selección guardada", async () => {
     render(<PlanillasNoche edicion={edicion} api={crearApi()} planillas={crearPlanillas()} />);
 
@@ -55,6 +61,10 @@ describe("PlanillasNoche", () => {
     render(<PlanillasNoche edicion={edicion} api={crearApi()} planillas={planillas} />);
 
     await user.click(await screen.findByRole("checkbox", { name: "Traje · Beta" }));
+    await user.click(screen.getByText(/Vista previa del jurado/));
+    const lista = screen.getByRole("list", { name: "Orden del jurado" });
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(1);
+    expect(lista).toHaveTextContent("Traje · Alfa");
     await user.click(screen.getByRole("button", { name: "Guardar selección" }));
 
     const dialogo = await screen.findByRole("dialog", { name: "Guardar planilla" });
@@ -123,5 +133,19 @@ describe("PlanillasNoche", () => {
 
     expect(await screen.findByText(/Todavía no hay reglamento/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar selección" })).not.toBeInTheDocument();
+  });
+
+  it("desmarcar y volver a marcar una fila conserva el orden canónico de desfile", async () => {
+    const user = userEvent.setup();
+    const planillas = crearPlanillas();
+    render(<PlanillasNoche edicion={edicion} api={crearApi()} planillas={planillas} />);
+
+    const alfa = await screen.findByRole("checkbox", { name: "Traje · Alfa" });
+    await user.click(alfa);
+    await user.click(alfa);
+    await user.click(screen.getByRole("button", { name: "Guardar selección" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirmar guardado" }));
+
+    expect(planillas.guardarSeleccion).toHaveBeenCalledWith("ed1", "v2", "n1", "e1", ["f1", "f2"]);
   });
 });

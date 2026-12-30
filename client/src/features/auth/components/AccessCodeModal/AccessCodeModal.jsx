@@ -203,6 +203,8 @@ export function AccessCodeModal({
             {digits.map((digit, index) => (
               <input
                 key={index}
+                id={`${fieldId}-digito-${index + 1}`}
+                name={`codigoDigito${index + 1}`}
                 ref={setCellRef(index)}
                 className={`${styles.cell} ${digit ? styles.cellFilled : ''} ${error ? styles.cellError : ''}`}
                 type="text"

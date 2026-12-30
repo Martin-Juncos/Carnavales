@@ -18,4 +18,23 @@ describe('Modal', () => {
     expect(within(dialog).getByRole('button', { name: 'Aceptar' })).toBeInTheDocument();
     expect(within(dialog).getByText('Cuerpo')).toBeInTheDocument();
   });
+
+  it('marca el fondo como inert mientras está abierto y lo restaura al cerrarse', () => {
+    const fondo = document.createElement('div');
+    fondo.textContent = 'Contenido de fondo';
+    document.body.appendChild(fondo);
+
+    const { unmount } = render(
+      <Modal title="Diálogo" onClose={() => {}}>
+        <p>Contenido modal</p>
+      </Modal>,
+    );
+
+    expect(fondo.hasAttribute('inert')).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Diálogo' }).parentElement.hasAttribute('inert')).toBe(false);
+
+    unmount();
+    expect(fondo.hasAttribute('inert')).toBe(false);
+    fondo.remove();
+  });
 });

@@ -18,11 +18,12 @@ export async function tokenDeRecuperacionVigente(pool, { token, ahora = new Date
 // Ruta pública de verificación previa al formulario de nueva contraseña.
 export function crearRutasRecuperacion({ pool }) {
   const router = express.Router();
+  router.use(express.json({ limit: "16kb" }));
 
-  // GET /validar?token=... — responde 200 si el enlace puede usarse una vez.
-  router.get("/validar", async (request, response, next) => {
+  // POST /validar — recibe el token en JSON para evitar exponerlo en URLs o logs.
+  router.post("/validar", async (request, response, next) => {
     try {
-      const token = typeof request.query.token === "string" ? request.query.token : "";
+      const token = typeof request.body?.token === "string" ? request.body.token : "";
       const vigente = await tokenDeRecuperacionVigente(pool, { token, ahora: new Date() });
       if (!vigente) {
         response.status(400).json({ error: "token_invalido", mensaje: mensajeTokenInvalido });

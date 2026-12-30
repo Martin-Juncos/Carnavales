@@ -1,8 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { Button } from "../../../components/Button/Button.jsx";
 import { useActualizacionEnVivo } from "../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { SujetosSinPersona } from "./SujetosSinPersona.jsx";
+import { PasoParticipacion } from "./PasoParticipacion.jsx";
+import { OrdenDesfileComparsa } from "./OrdenDesfileComparsa.jsx";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
+import { IdentidadPareja } from "./IdentidadPareja.jsx";
+import { SelectorColorComparsa } from "./SelectorColorComparsa.jsx";
+import { extraerColoresDeLogoDataUrl } from "../../../shared/theme/extraer-color-logo.js";
+import { esLogoDataUrlSeguro } from "../../../shared/utils/logo-comparsa.js";
 import styles from "./PasoPadron.module.css";
 import controles from "./ControlesEdicion.module.css";
 
@@ -20,63 +27,93 @@ function leerLogoComoDataUrl(archivo) {
   });
 }
 
-function normalizarNombre(nombre) {
-  return nombre.trim().toLocaleLowerCase("es");
-}
-
 function filaDeComparsa(fila, comparsa) {
   return fila.comparsaId ? fila.comparsaId === comparsa.id : fila.comparsaNombre === comparsa.nombre;
 }
 
-// Cupo de un rubro por comparsa: solo los rubros de nominados tienen un máximo.
 function cupoDeRubro(rubro) {
+  if (rubro.trajeReina) return 1;
   return rubro.tipoRubro === "ALEATORIO" && rubro.nominadosMaximosPorComparsa ? rubro.nominadosMaximosPorComparsa : null;
 }
 
-// Comparsas y, dentro de cada una, sus integrantes nominados en los rubros que evalúan a una persona
-// (Reina, Bastonera…), además de los sujetos con nombre propio (carros, batería, banda, tema).
-export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
-  const idComparsas = useId();
+// Personas y parejas comparten la asignación explícita de rubros.
+export function PasoPadron({ edicion, versionActiva, api, soloLectura, especialidades = [], puedeEditarOrdenDesfile }) {
+  const [menu, setMenu] = useState(null);
 
   const [comparsas, setComparsas] = useState(null);
   const [todosLosRubros, setTodosLosRubros] = useState([]);
   const [filasPlanilla, setFilasPlanilla] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [comparsaActivaId, setComparsaActivaId] = useState(null);
+  const [comparsaOrdenDesfileId, setComparsaOrdenDesfileId] = useState(null);
   const [formularioComparsa, setFormularioComparsa] = useState(false);
+  const [comparsaAEditar, setComparsaAEditar] = useState(null);
   const [comparsaAEliminar, setComparsaAEliminar] = useState(null);
   const [asignacionAQuitar, setAsignacionAQuitar] = useState(null);
+  const [asignacionAAgregar, setAsignacionAAgregar] = useState(null);
+  const [participanteAEditar, setParticipanteAEditar] = useState(null);
   const [representaciones, setRepresentaciones] = useState({});
+  const [sujetosPorComparsa, setSujetosPorComparsa] = useState({});
   const [guardando, setGuardando] = useState(false);
+  const [erroresCarga, setErroresCarga] = useState({ rubrosPlanilla: "", categorias: "", sujetos: "" });
+  const comparsaActivaIdRef = useRef(comparsaActivaId);
+  comparsaActivaIdRef.current = comparsaActivaId;
   // Cada aviso se muestra junto a lo que lo produjo: la lista de comparsas o la comparsa abierta.
   const [mensaje, setMensaje] = useState(null);
   const [recargaPlanilla, setRecargaPlanilla] = useState(0);
 
   const versionId = versionActiva?.id ?? null;
   const editableBorrador = !soloLectura && versionActiva?.estado === "BORRADOR";
+  const ordenDesfileEditable = puedeEditarOrdenDesfile ?? !soloLectura;
   // Comparsas, integrantes y sujetos se vuelven a pedir solos (cambios de otro administrador);
   // en pausa mientras se guarda o se confirma algo, para no pisar la operación en curso.
   const { pulso } = useActualizacionEnVivo({
-    pausado: guardando || comparsaAEliminar !== null || asignacionAQuitar !== null,
+    pausado:
+      guardando
+      || comparsaOrdenDesfileId !== null
+      || comparsaAEditar !== null
+      || comparsaAEliminar !== null
+      || asignacionAQuitar !== null
+      || asignacionAAgregar !== null
+      || participanteAEditar !== null,
   });
   const comparsaActiva = (comparsas ?? []).find((c) => c.id === comparsaActivaId) ?? null;
-  const rubrosPersona = todosLosRubros
-    .filter((r) => r.tipoSujeto === "PERSONA")
+  const comparsaOrdenDesfile = (comparsas ?? []).find((c) => c.id === comparsaOrdenDesfileId && c.activa !== false) ?? null;
+  const padres = new Set(todosLosRubros.map((r) => r.padreId).filter(Boolean));
+  const rubrosPorId = new Map(todosLosRubros.map((r) => [r.id, r]));
+  const reina = todosLosRubros.find((r) => r.reinaInfantil);
+  const rubrosFiguras = todosLosRubros
+    .filter((r) => !padres.has(r.id) && !r.reinaInfantil && ["PERSONA", "PAREJA"].includes(r.tipoSujeto))
+    .map((r) => reina && r.padreId === reina.id ? { ...r, trajeReina: true, nombre: `${reina.nombre} · ${r.nombre}` } : r)
     .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
-  const rubrosPersonaIds = new Set(rubrosPersona.map((r) => r.id));
+  const rubrosNominables = todosLosRubros
+    .filter((r) => !padres.has(r.id) && !r.reinaInfantil && ["PERSONA", "PAREJA", "GRUPO", "TRAJE"].includes(r.tipoSujeto))
+    .map((r) => reina && r.padreId === reina.id ? { ...r, trajeReina: true, nombre: `${reina.nombre} · ${r.nombre}` } : r)
+    .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+  const rubrosGrupo = todosLosRubros
+    .filter((r) => !padres.has(r.id) && r.tipoSujeto === "GRUPO")
+    .map((r) => {
+      const padre = r.padreId ? rubrosPorId.get(r.padreId) : null;
+      return padre ? { ...r, nombre: `${padre.nombre} › ${r.nombre}` } : r;
+    })
+    .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+  const trajes = rubrosFiguras.filter((r) => r.trajeReina);
+  const rubrosFigurasIds = new Set(rubrosFiguras.map((r) => r.id));
+  const rubrosNominablesIds = new Set(rubrosNominables.map((r) => r.id));
+  const rubrosGrupoIds = new Set(rubrosGrupo.map((r) => r.id));
 
-  // Rubros de persona agrupados por categoría del reglamento; los que no tienen categoría, al final.
+  // Rubros de persona o pareja agrupados por categoría; sin categoría, al final.
   const idsCategorias = new Set(categorias.map((c) => c.id));
   const gruposRubros = [
     ...categorias.map((categoria) => ({
       clave: categoria.id,
       nombre: categoria.nombre,
-      rubros: rubrosPersona.filter((r) => r.categoriaId === categoria.id),
+      rubros: rubrosFiguras.filter((r) => r.categoriaId === categoria.id),
     })),
     {
       clave: SIN_CATEGORIA,
       nombre: categorias.length > 0 ? "Sin categoría" : "Rubros",
-      rubros: rubrosPersona.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
+      rubros: rubrosFiguras.filter((r) => !r.categoriaId || !idsCategorias.has(r.categoriaId)),
     },
   ].filter((grupo) => grupo.rubros.length > 0);
 
@@ -105,7 +142,27 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
       if (controlador.signal.aborted) return;
       if (resRubros.ok) setTodosLosRubros(resRubros.cuerpo.items ?? []);
       if (resPlanilla.ok) setFilasPlanilla(resPlanilla.cuerpo.items ?? []);
-    }).catch(() => {});
+      if (resRubros.ok && resPlanilla.ok) {
+        setErroresCarga((prev) => ({ ...prev, rubrosPlanilla: "" }));
+      } else if (!resRubros.ok) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: resRubros.cuerpo?.mensaje ?? "No se pudieron cargar los rubros.",
+        }));
+      } else {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: resPlanilla.cuerpo?.mensaje ?? "No se pudo cargar la planilla de la versión.",
+        }));
+      }
+    }).catch(() => {
+      if (!controlador.signal.aborted) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          rubrosPlanilla: "No se pudieron cargar los rubros o la planilla. Revisá la conexión.",
+        }));
+      }
+    });
     return () => controlador.abort();
   }, [api, edicion.id, versionId, recargaPlanilla, pulso]);
 
@@ -113,35 +170,127 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     if (!versionId || typeof api.listarCategoriasRubro !== "function") return;
     const controlador = new AbortController();
     api.listarCategoriasRubro(edicion.id, versionId, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok) setCategorias(res.cuerpo.items ?? []);
-    }).catch(() => {});
+      if (controlador.signal.aborted) return;
+      if (res.ok) {
+        setCategorias(res.cuerpo.items ?? []);
+        setErroresCarga((prev) => ({ ...prev, categorias: "" }));
+      } else {
+        setErroresCarga((prev) => ({
+          ...prev,
+          categorias: res.cuerpo?.mensaje ?? "No se pudieron cargar las categorías de rubros.",
+        }));
+      }
+    }).catch(() => {
+      if (!controlador.signal.aborted) {
+        setErroresCarga((prev) => ({
+          ...prev,
+          categorias: "No se pudieron cargar las categorías de rubros. Revisá la conexión.",
+        }));
+      }
+    });
     return () => controlador.abort();
   }, [api, edicion.id, versionId, pulso]);
 
-  // Representación («Representa: …») de cada sujeto de la comparsa abierta. Se relee al cambiar la planilla.
+  const idsComparsasActivas = (comparsas ?? []).filter((c) => c.activa !== false).map((c) => c.id).join(",");
+
+  // Sujetos de todas las comparsas activas para reflejar participaciones reales en las tarjetas
+  // (incluyendo grupos, trajes y elementos compuestos que no aparecen como filas de persona/pareja).
   useEffect(() => {
-    if (!comparsaActivaId || typeof api.listarSujetosComparsa !== "function") return undefined;
+    if (!idsComparsasActivas || typeof api.listarSujetosComparsa !== "function") return undefined;
+    const idsActivas = idsComparsasActivas.split(",");
     const controlador = new AbortController();
-    api.listarSujetosComparsa(edicion.id, comparsaActivaId, controlador.signal).then((res) => {
-      if (!controlador.signal.aborted && res.ok) {
-        setRepresentaciones(Object.fromEntries(res.cuerpo.items.map((s) => [s.id, s.representacion ?? null])));
+    let huboError = false;
+    Promise.all(
+      idsActivas.map(async (comparsaId) => {
+        try {
+          const res = await api.listarSujetosComparsa(edicion.id, comparsaId, controlador.signal);
+          if (res?.ok) return [comparsaId, res.cuerpo.items ?? []];
+          huboError = true;
+          if (!controlador.signal.aborted) {
+            const activa = comparsaActivaIdRef.current;
+            if (comparsaId === activa) {
+              avisar(activa, "No se pudieron cargar los participantes. Volvé a abrir la comparsa para reintentar.", "error");
+            } else {
+              setErroresCarga((prev) => ({
+                ...prev,
+                sujetos: res?.cuerpo?.mensaje ?? "No se pudieron cargar los participantes de una comparsa.",
+              }));
+            }
+          }
+          return null;
+        } catch {
+          huboError = true;
+          if (!controlador.signal.aborted) {
+            const activa = comparsaActivaIdRef.current;
+            if (comparsaId === activa) {
+              avisar(activa, "No se pudieron cargar los participantes. Revisá la conexión.", "error");
+            } else {
+              setErroresCarga((prev) => ({
+                ...prev,
+                sujetos: "No se pudieron cargar los participantes de una comparsa. Revisá la conexión.",
+              }));
+            }
+          }
+          return null;
+        }
+      }),
+    ).then((pares) => {
+      if (controlador.signal.aborted) return;
+      if (!huboError) {
+        setErroresCarga((prev) => ({ ...prev, sujetos: "" }));
+      }
+      const actualizados = {};
+      for (const par of pares) {
+        if (par) actualizados[par[0]] = par[1];
+      }
+      if (Object.keys(actualizados).length > 0) {
+        setSujetosPorComparsa((previos) => ({ ...previos, ...actualizados }));
       }
     }).catch(() => {});
     return () => controlador.abort();
-  }, [api, edicion.id, comparsaActivaId, recargaPlanilla, pulso]);
+  }, [api, edicion.id, idsComparsasActivas, recargaPlanilla, pulso]);
+
+  // Sincroniza representaciones («Representa: …») de la comparsa abierta desde el caché ya cargado.
+  useEffect(() => {
+    if (!comparsaActivaId) return;
+    const lista = sujetosPorComparsa[comparsaActivaId];
+    if (!lista) return;
+    setRepresentaciones(Object.fromEntries(lista.map((s) => [s.id, s.representacion ?? null])));
+  }, [comparsaActivaId, sujetosPorComparsa]);
 
   function avisar(ambito, texto, tipo = "ok") {
     setMensaje({ ambito, texto, tipo });
   }
 
-  // Integrantes de una comparsa: cada persona con las filas de planilla que tiene en cada rubro.
+  // Participaciones individuales o en pareja, con sus filas por rubro.
   function integrantesDe(comparsa) {
     const porSujeto = new Map();
+    // También se muestran las parejas anteriores sin rubro y las altas parcialmente nominadas.
+    for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
+      if (sujeto.tipoSujeto === "PAREJA") {
+        porSujeto.set(sujeto.id, {
+          sujetoId: sujeto.id,
+          nombre: sujeto.nombre,
+          tipoSujeto: "PAREJA",
+          cantidadIntegrantes: sujeto.cantidadIntegrantes ?? null,
+          rubros: new Map(),
+        });
+      } else if (sujeto.tipoSujeto === "PERSONA") {
+        porSujeto.set(sujeto.id, {
+          sujetoId: sujeto.id,
+          participanteId: sujeto.participanteId,
+          nombre: sujeto.participanteNombre ?? sujeto.nombre,
+          tipoSujeto: "PERSONA",
+          rubros: new Map(),
+        });
+      }
+    }
     for (const fila of filasPlanilla) {
-      if (fila.excluida || !rubrosPersonaIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
+      if (fila.excluida || !rubrosFigurasIds.has(fila.rubroId) || !filaDeComparsa(fila, comparsa)) continue;
       const actual = porSujeto.get(fila.sujetoId) ?? {
         sujetoId: fila.sujetoId,
         nombre: fila.sujetoNombre ?? fila.sujetoId,
+        tipoSujeto: rubrosFiguras.find((r) => r.id === fila.rubroId)?.tipoSujeto,
         rubros: new Map(),
       };
       const filasRubro = actual.rubros.get(fila.rubroId) ?? [];
@@ -156,6 +305,45 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     return integrantes.filter((persona) => (persona.rubros.get(rubroId) ?? []).length > 0).length;
   }
 
+  function contarParticipaciones(comparsa) {
+    const sujetos = new Set();
+    for (const sujeto of sujetosPorComparsa[comparsa.id] ?? []) {
+      if (sujeto.activo !== false && sujeto.tipoSujeto !== "COMPARSA") {
+        sujetos.add(sujeto.id);
+      }
+    }
+    for (const fila of filasPlanilla) {
+      if (fila.excluida || !filaDeComparsa(fila, comparsa) || !rubrosNominablesIds.has(fila.rubroId)) continue;
+      sujetos.add(fila.sujetoId);
+    }
+    return sujetos.size;
+  }
+
+  function contarRubrosSinCubrir(comparsa) {
+    const cubiertos = new Set();
+    for (const fila of filasPlanilla) {
+      if (fila.excluida || !filaDeComparsa(fila, comparsa) || !rubrosNominablesIds.has(fila.rubroId)) continue;
+      cubiertos.add(fila.rubroId);
+    }
+    const faltaReina = trajes.length > 0 && trajes.every((r) => !cubiertos.has(r.id));
+    return rubrosNominables.filter((r) => !r.trajeReina && !cubiertos.has(r.id)).length + Number(faltaReina);
+  }
+
+  function filasGrupoDe(comparsa) {
+    return filasPlanilla.filter((f) => !f.excluida && rubrosGrupoIds.has(f.rubroId) && filaDeComparsa(f, comparsa));
+  }
+
+  function validarTrajes(comparsa, sujetoId, elegidos) {
+    if (!elegidos.some((r) => r.trajeReina)) return true;
+    const otraCandidata = integrantesDe(comparsa).some((p) =>
+      p.sujetoId !== sujetoId && trajes.some((t) => p.rubros.has(t.id)));
+    if (otraCandidata) {
+      avisar(comparsa.id, "Los dos trajes deben pertenecer a la misma candidata de Reina Infantil.", "error");
+      return false;
+    }
+    return true;
+  }
+
   async function agregarComparsa(datos) {
     if (guardando || typeof api.crearComparsa !== "function") return false;
     setGuardando(true);
@@ -166,16 +354,39 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         categoria: datos.categoria,
         activa: true,
         ...(datos.logoDataUrl ? { logoDataUrl: datos.logoDataUrl } : {}),
+        ...(datos.colorPrimario ? { colorPrimario: datos.colorPrimario } : {}),
       });
       if (res.ok) {
         setComparsas((prev) => [...(prev ?? []), res.cuerpo]);
-        avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» agregada. Abrila para cargar sus integrantes.`);
+        avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» agregada. Cargá sus participantes y competencias en esta etapa.`);
         return true;
       }
       avisar("comparsas", res.cuerpo?.mensaje ?? "No se pudo crear la comparsa.", "error");
       return false;
     } catch {
       avisar("comparsas", "No se pudo crear la comparsa. Revisá la conexión.", "error");
+      return false;
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function guardarEdicionComparsa(comparsa, cambios) {
+    if (guardando || typeof api.actualizarComparsa !== "function") return false;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const res = await api.actualizarComparsa(edicion.id, comparsa.id, cambios);
+      if (!res.ok) {
+        avisar("comparsas", res.cuerpo?.mensaje ?? "No se pudo actualizar la comparsa.", "error");
+        return false;
+      }
+      setComparsas((prev) => prev.map((actual) => (actual.id === comparsa.id ? res.cuerpo : actual)));
+      avisar("comparsas", `Comparsa «${res.cuerpo.nombre}» actualizada.`);
+      setComparsaAEditar(null);
+      return true;
+    } catch {
+      avisar("comparsas", "No se pudo actualizar la comparsa. Revisá la conexión.", "error");
       return false;
     } finally {
       setGuardando(false);
@@ -218,7 +429,12 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         };
       }
       for (const especialidadId of especialidadIds) {
-        const resNom = await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
+        const anterior = filasPlanilla.find((fila) => fila.sujetoId === sujetoId
+          && fila.rubroId === rubro.id && fila.especialidadId === especialidadId);
+        if (anterior && !anterior.excluida) continue;
+        const resNom = anterior
+          ? await api.actualizarFilaPlanilla(edicion.id, versionId, anterior.id, { excluida: false })
+          : await api.nominarEnRubro(edicion.id, versionId, rubro.id, { sujetoId, especialidadId });
         if (!resNom.ok) {
           return { ok: false, filas: nuevasFilas, mensaje: resNom.cuerpo?.mensaje ?? `No se pudo asignar a «${rubro.nombre}».` };
         }
@@ -238,8 +454,9 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
   function aplicarNominacion(comparsa, resultado, exito) {
     if (resultado.filas.length > 0) {
       setFilasPlanilla((prev) => {
-        const conocidas = new Set(prev.map((f) => f.id));
-        return [...prev, ...resultado.filas.filter((f) => !conocidas.has(f.id))];
+        const actualizadas = new Map(prev.map((f) => [f.id, f]));
+        for (const fila of resultado.filas) actualizadas.set(fila.id, fila);
+        return [...actualizadas.values()];
       });
     }
     if (resultado.ok) avisar(comparsa.id, exito);
@@ -247,100 +464,63 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     setRecargaPlanilla((n) => n + 1);
   }
 
-  // Marca un rubro a una persona ya cargada en la comparsa.
-  async function nominarRubroAPersona(comparsa, persona, rubro) {
+  // Marca un rubro a una persona o grupo ya cargado en la comparsa.
+  async function nominarRubroAPersona(comparsa, persona, rubro, esGrupo = false) {
     if (!versionId || guardando || typeof api.nominarEnRubro !== "function") return;
     setGuardando(true);
     setMensaje(null);
     try {
       const resultado = await nominarEnRubros(comparsa, { sujetoId: persona.sujetoId, nombre: persona.nombre, rubros: [rubro] });
-      aplicarNominacion(comparsa, resultado, `«${persona.nombre}» ahora compite en ${rubro.nombre}.`);
+      const exito = esGrupo
+        ? `El grupo «${persona.nombre}» ahora compite en ${rubro.nombre}.`
+        : `«${persona.nombre}» ahora compite en ${rubro.nombre}.`;
+      aplicarNominacion(comparsa, resultado, exito);
     } catch {
-      avisar(comparsa.id, "No se pudo asignar el participante. Revisá la conexión.", "error");
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  // Alta de integrante: un nombre y los rubros en los que compite. Si ya hay un integrante con ese
-  // nombre en la comparsa, se reutiliza su sujeto y solo se agregan los rubros nuevos.
-  async function agregarIntegrante(comparsa, { nombreCompleto, esMenor, rubroIds }) {
-    if (!versionId || guardando) return false;
-    const elegidos = rubrosPersona.filter((rubro) => rubroIds.includes(rubro.id));
-    if (elegidos.length === 0) {
-      avisar(comparsa.id, "Elegí al menos un rubro para el integrante.", "error");
-      return false;
-    }
-    if (typeof api.crearParticipante !== "function" || typeof api.crearSujetoComparsa !== "function") return false;
-
-    setGuardando(true);
-    setMensaje(null);
-    try {
-      const existente = integrantesDe(comparsa).find((p) => normalizarNombre(p.nombre) === normalizarNombre(nombreCompleto));
-      let sujetoId = existente?.sujetoId;
-      let nombre = existente?.nombre ?? nombreCompleto;
-      const rubrosANominar = existente
-        ? elegidos.filter((rubro) => !(existente.rubros.get(rubro.id)?.length))
-        : elegidos;
-
-      if (existente) {
-        if (rubrosANominar.length === 0) {
-          avisar(comparsa.id, `«${nombre}» ya compite en esos rubros.`, "error");
-          return false;
-        }
-      } else {
-        const resPart = await api.crearParticipante(edicion.id, { nombreCompleto, esMenor, activo: true });
-        if (!resPart.ok) {
-          avisar(comparsa.id, resPart.cuerpo?.mensaje ?? "No se pudo registrar el participante.", "error");
-          return false;
-        }
-        const resSujeto = await api.crearSujetoComparsa(edicion.id, comparsa.id, {
-          tipoSujeto: "PERSONA",
-          participanteId: resPart.cuerpo.id,
-        });
-        if (!resSujeto.ok) {
-          avisar(comparsa.id, resSujeto.cuerpo?.mensaje ?? "No se pudo vincular el participante a la comparsa.", "error");
-          return false;
-        }
-        sujetoId = resSujeto.cuerpo.id;
-        nombre = resPart.cuerpo.nombreCompleto ?? nombreCompleto;
-      }
-
-      const resultado = await nominarEnRubros(comparsa, { sujetoId, nombre, rubros: rubrosANominar });
-      aplicarNominacion(
-        comparsa,
-        resultado,
-        `«${nombre}» ${existente ? "suma" : "agregado a"} ${rubrosANominar.map((r) => r.nombre).join(", ")}.`,
+      avisar(
+        comparsa.id,
+        esGrupo ? "No se pudo asociar el grupo al rubro. Revisá la conexión." : "No se pudo asignar el participante. Revisá la conexión.",
+        "error",
       );
-      return resultado.ok;
-    } catch {
-      avisar(comparsa.id, "No se pudo asignar el participante. Revisá la conexión.", "error");
-      return false;
     } finally {
       setGuardando(false);
     }
   }
 
   async function confirmarQuitarAsignacion() {
-    if (!asignacionAQuitar || !versionId || guardando || typeof api.eliminarFilaPlanilla !== "function") return;
-    const { comparsaId, filaIds, nombre, rubroNombre } = asignacionAQuitar;
+    if (!asignacionAQuitar || !versionId || guardando) return;
+    const { comparsaId, filaIds, nombre, rubroNombre, esGrupo } = asignacionAQuitar;
     setGuardando(true);
     setMensaje(null);
     try {
       for (const filaId of filaIds) {
-        const res = await api.eliminarFilaPlanilla(edicion.id, versionId, filaId);
+        const fila = filasPlanilla.find((f) => f.id === filaId);
+        const res = fila?.origen === "GENERADA"
+          ? (typeof api.actualizarFilaPlanilla === "function"
+              ? await api.actualizarFilaPlanilla(edicion.id, versionId, filaId, { excluida: true })
+              : null)
+          : (typeof api.eliminarFilaPlanilla === "function"
+              ? await api.eliminarFilaPlanilla(edicion.id, versionId, filaId)
+              : null);
+        if (!res) {
+          avisar(comparsaId, "No se puede quitar la asignación desde esta pantalla.", "error");
+          return;
+        }
         if (!res.ok) {
           avisar(comparsaId, res.cuerpo?.mensaje ?? "No se pudo quitar la asignación.", "error");
           return;
         }
       }
       const quitadas = new Set(filaIds);
-      setFilasPlanilla((prev) => prev.filter((f) => !quitadas.has(f.id)));
-      avisar(comparsaId, `Se quitó a «${nombre}» de ${rubroNombre}.`);
+      setFilasPlanilla((prev) => prev.flatMap((f) => {
+        if (!quitadas.has(f.id)) return [f];
+        return f.origen === "GENERADA" ? [{ ...f, excluida: true }] : [];
+      }));
+      avisar(comparsaId, esGrupo ? `Se quitó al grupo «${nombre}» de ${rubroNombre}.` : `Se quitó a «${nombre}» de ${rubroNombre}.`);
     } catch {
       avisar(comparsaId, "No se pudo quitar la asignación. Revisá la conexión.", "error");
     } finally {
       setAsignacionAQuitar(null);
+      setRecargaPlanilla((n) => n + 1);
       setGuardando(false);
     }
   }
@@ -349,24 +529,93 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
     const filaIds = persona.rubros.get(rubro.id) ?? [];
     if (filaIds.length > 0) {
       setAsignacionAQuitar({ comparsaId: comparsa.id, nombre: persona.nombre, rubroNombre: rubro.nombre, filaIds });
-    } else {
-      nominarRubroAPersona(comparsa, persona, rubro);
+    } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
+      if (validarTrajes(comparsa, persona.sujetoId, [rubro])) setAsignacionAAgregar({ comparsa, persona, rubro });
     }
   }
 
+  function alternarRubroGrupo(comparsa, sujeto, rubro) {
+    const filasActivas = filasPlanilla.filter(
+      (f) => !f.excluida && f.sujetoId === sujeto.id && f.rubroId === rubro.id && filaDeComparsa(f, comparsa),
+    );
+    if (filasActivas.length > 0) {
+      if (!editableBorrador && filasActivas.some((f) => f.origen === "GENERADA")) return;
+      setAsignacionAQuitar({
+        comparsaId: comparsa.id,
+        nombre: sujeto.nombre,
+        rubroNombre: rubro.nombre,
+        filaIds: filasActivas.map((f) => f.id),
+        esGrupo: true,
+      });
+    } else if (versionId && !guardando && typeof api.nominarEnRubro === "function") {
+      setAsignacionAAgregar({
+        comparsa,
+        persona: { sujetoId: sujeto.id, nombre: sujeto.nombre },
+        rubro,
+        esGrupo: true,
+      });
+    }
+  }
+
+  async function confirmarAgregarAsignacion() {
+    if (!asignacionAAgregar || guardando) return;
+    const { comparsa, persona, rubro, esGrupo } = asignacionAAgregar;
+    await nominarRubroAPersona(comparsa, persona, rubro, Boolean(esGrupo));
+    setAsignacionAAgregar(null);
+  }
+
+  async function guardarEdicionParticipante(participante, nombreCompleto, rubroIds) {
+    if (guardando || !versionId) return;
+    if (!participante?.participanteId) {
+      avisar(comparsaActivaId, "No se puede editar este participante porque no tiene un identificador válido.", "error");
+      return;
+    }
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const rubros = rubrosFiguras.filter((rubro) => rubroIds.includes(rubro.id)
+        && rubro.tipoSujeto === "PERSONA"
+        && !(participante.rubros.get(rubro.id) ?? []).length);
+      if (!validarTrajes(comparsaActiva, participante.sujetoId, rubros)) return;
+      if (nombreCompleto.trim() !== participante.nombre) {
+        if (typeof api.actualizarParticipante !== "function") {
+          avisar(comparsaActivaId, "No se puede editar el nombre del participante desde esta pantalla.", "error");
+          return;
+        }
+        const res = await api.actualizarParticipante(edicion.id, participante.participanteId, {
+          nombreCompleto: nombreCompleto.trim(),
+        });
+        if (!res.ok) {
+          avisar(comparsaActivaId, res.cuerpo?.mensaje ?? "No se pudo actualizar el nombre.", "error");
+          return;
+        }
+      }
+      const resultado = await nominarEnRubros(comparsaActiva, {
+        sujetoId: participante.sujetoId,
+        nombre: nombreCompleto.trim(),
+        rubros,
+      });
+      aplicarNominacion(
+        comparsaActiva,
+        resultado,
+        `«${nombreCompleto.trim()}» actualizado${rubros.length ? ` y agregado a ${rubros.map((r) => r.nombre).join(", ")}` : ""}.`,
+      );
+      if (resultado.ok) setParticipanteAEditar(null);
+    } catch {
+      avisar(comparsaActivaId, "No se pudo actualizar el participante. Revisá la conexión.", "error");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const errorCarga = Object.values(erroresCarga).filter(Boolean).join(" ");
   const puedeCrearComparsa = !soloLectura && typeof api.crearComparsa === "function";
 
   return (
     <>
-      <section aria-labelledby={idComparsas} className={styles.paso}>
-        <div className={styles.encabezado}>
-          <h3 id={idComparsas} className={styles.titulo}>Comparsas</h3>
-          <p className={styles.ayuda}>
-            Abrí una comparsa para cargar sus integrantes: cada persona se escribe una vez y se marcan los
-            rubros en los que compite (Reina, Bastonera…). Debajo se cargan sus carros, batería, banda y tema.
-          </p>
-        </div>
+      <section aria-label="Comparsas" className={styles.paso}>
 
+        {errorCarga && <p role="alert" className={styles.mensajeError}>{errorCarga}</p>}
         {mensaje?.ambito === "comparsas" && <Mensaje mensaje={mensaje} />}
 
         {comparsas === null ? (
@@ -376,29 +625,40 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         ) : (
           <ul className={styles.comparsas}>
             {comparsas.map((comparsa) => {
-              const abierta = comparsa.id === comparsaActivaId;
+              const abierta = comparsa.activa !== false && comparsa.id === comparsaActivaId;
               const integrantes = integrantesDe(comparsa);
-              const faltantes = rubrosPersona.filter((r) => nominadosEnRubro(integrantes, r.id) === 0).length;
+              const totalParticipaciones = contarParticipaciones(comparsa);
+              const faltantes = contarRubrosSinCubrir(comparsa);
               return (
-                <li key={comparsa.id} className={abierta ? styles.comparsaAbierta : styles.comparsa}>
+                <li key={comparsa.id} className={styles.comparsa} style={{ "--comparsa": comparsa.colorPrimario || "var(--color-admin-accent)" }}>
                   <div className={styles.comparsaFila}>
                     <div className={styles.comparsaIdentidad}>
-                      {comparsa.logoDataUrl?.startsWith("data:image/") ? (
+                      {esLogoDataUrlSeguro(comparsa.logoDataUrl) ? (
                         <img src={comparsa.logoDataUrl} alt={`Logo de ${comparsa.nombre}`} className={styles.logo} />
                       ) : (
-                        <span className={styles.logoVacio} aria-hidden="true">{comparsa.nombre.charAt(0)}</span>
+                        <span className={styles.logoVacio} aria-hidden="true">{iniciales(comparsa.nombre)}</span>
                       )}
                       <div className={styles.comparsaTexto}>
-                        <p className={styles.comparsaNombre}>{comparsa.nombre}</p>
+                        <p className={styles.comparsaNombre}>
+                          {comparsa.colorPrimario && (
+                            <span
+                              className={styles.comparsaColorMuestra}
+                              style={{ backgroundColor: comparsa.colorPrimario }}
+                              aria-hidden="true"
+                              title={`Color ${comparsa.colorPrimario}`}
+                            />
+                          )}
+                          <span>{comparsa.nombre}</span>
+                        </p>
                         <p className={styles.comparsaMeta}>
                           {CATEGORIAS_COMPARSA[comparsa.categoria] ?? comparsa.categoria}
                           {!comparsa.activa && " · Inactiva"}
-                          {rubrosPersona.length > 0 && (
+                          {rubrosNominables.length > 0 && (
                             <>
-                              {" · "}{integrantes.length} {integrantes.length === 1 ? "integrante" : "integrantes"}
+                              {" · "}{totalParticipaciones} {totalParticipaciones === 1 ? "participación" : "participaciones"}
                               {faltantes > 0 && (
                                 <span className={styles.metaAlerta}>
-                                  {" · "}{faltantes} {faltantes === 1 ? "rubro sin nadie" : "rubros sin nadie"}
+                                  {" · "}{faltantes} {faltantes === 1 ? "rubro sin cubrir" : "rubros sin cubrir"}
                                 </span>
                               )}
                             </>
@@ -407,6 +667,39 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       </div>
                     </div>
                     <div className={styles.comparsaAcciones}>
+                      {comparsa.activa !== false && <button type="button" className={styles.botonAbrir}
+                        aria-label={`Participantes de ${comparsa.nombre}`} aria-haspopup="dialog"
+                        onClick={() => { setMensaje(null); setComparsaActivaId(comparsa.id); }}>
+                        Participantes <span aria-hidden="true">→</span>
+                      </button>}
+                      {comparsa.activa !== false && versionId && typeof api.obtenerOrdenDesfileComparsa === "function" && (
+                        <button
+                          type="button"
+                          className={styles.botonSecundario}
+                          aria-label={`Orden de desfile de ${comparsa.nombre}`}
+                          aria-haspopup="dialog"
+                          onClick={() => { setMensaje(null); setComparsaOrdenDesfileId(comparsa.id); }}
+                        >
+                          Orden de desfile
+                        </button>
+                      )}
+                      {!soloLectura && (api.actualizarComparsa || api.eliminarComparsa) && (
+                      <div className={styles.opciones}
+                        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
+                        onKeyDown={e => { if (e.key === "Escape") { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}>
+                        <button type="button" aria-label={`Opciones de ${comparsa.nombre}`} aria-expanded={menu === comparsa.id}
+                          onClick={() => setMenu(menu === comparsa.id ? null : comparsa.id)}>⋮</button>
+                        {menu === comparsa.id && <div className={styles.menu} onClick={() => setMenu(null)}>
+                      {!soloLectura && typeof api.actualizarComparsa === "function" && (
+                        <button
+                          type="button"
+                          disabled={guardando}
+                          aria-label={`Editar comparsa ${comparsa.nombre}`}
+                          onClick={() => { setMensaje(null); setComparsaAEditar(comparsa); }}
+                        >
+                          Editar
+                        </button>
+                      )}
                       {!soloLectura && typeof api.eliminarComparsa === "function" && (
                         <button
                           type="button"
@@ -418,23 +711,21 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                           Eliminar
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className={abierta ? styles.botonAbierto : styles.botonAbrir}
-                        aria-label={`Participantes de ${comparsa.nombre}`}
-                        aria-expanded={abierta}
-                        onClick={() => { setMensaje(null); setComparsaActivaId(abierta ? null : comparsa.id); }}
-                      >
-                        {abierta ? "Cerrar" : "Participantes"}
-                        <svg className={styles.chevron} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
+                        </div>}
+                      </div>)}
                     </div>
                   </div>
 
                   {abierta && (
+                    <PasoParticipacion edicion={edicion} comparsa={comparsa} api={api}
+                      categorias={categorias} guardando={guardando} alCerrar={() => setComparsaActivaId(null)}
+                      revision={recargaPlanilla}
+                      versionActiva={versionActiva} especialidades={especialidades} soloLectura={soloLectura}
+                      alActualizar={() => setRecargaPlanilla(n => n + 1)}>
+                    <details>
+                    <summary>Corregir nombres, representaciones e integrantes</summary>
                     <PanelComparsa
+                      key={recargaPlanilla}
                       edicion={edicion}
                       comparsa={comparsa}
                       api={api}
@@ -443,15 +734,33 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
                       guardando={guardando}
                       integrantes={integrantes}
                       gruposRubros={gruposRubros}
-                      hayRubrosPersona={rubrosPersona.length > 0}
+                      hayRubrosPersona={rubrosFiguras.length > 0}
                       representaciones={representaciones}
                       mensaje={mensaje?.ambito === comparsa.id ? mensaje : null}
                       nominadosEnRubro={(rubroId) => nominadosEnRubro(integrantes, rubroId)}
-                      alAgregarIntegrante={(datos) => agregarIntegrante(comparsa, datos)}
+                      alEditarParticipante={(persona) => {
+                        if (persona?.participanteId) setParticipanteAEditar(persona);
+                      }}
+                      rubrosGrupo={rubrosGrupo}
+                      filasGrupo={filasGrupoDe(comparsa)}
+                      puedeAsociarGrupo={!soloLectura && Boolean(versionId) && typeof api.nominarEnRubro === "function"}
+                      alAlternarRubroGrupo={(sujeto, rubro) => alternarRubroGrupo(comparsa, sujeto, rubro)}
                       alAlternarRubro={(persona, rubro) => alternarRubro(comparsa, persona, rubro)}
-                      alGuardarRepresentacion={(sujetoId, texto) => setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }))}
+                      alGuardarRepresentacion={(sujetoId, texto) => {
+                        setRepresentaciones((previas) => ({ ...previas, [sujetoId]: texto }));
+                        setRecargaPlanilla(n => n + 1);
+                      }}
+                      alCambiarPareja={(sujetoId, nombre) => {
+                        setSujetosPorComparsa((previos) => ({
+                          ...previos,
+                          [comparsa.id]: (previos[comparsa.id] ?? []).flatMap((s) => s.id !== sujetoId ? [s] : nombre === null ? [] : [{ ...s, nombre }]),
+                        }));
+                        if (nombre !== null) setFilasPlanilla((previas) => previas.map((f) => f.sujetoId === sujetoId ? { ...f, sujetoNombre: nombre } : f));
+                        setRecargaPlanilla((n) => n + 1);
+                      }}
                     />
-                  )}
+                    </details>
+                    </PasoParticipacion>)}
                 </li>
               );
             })}
@@ -480,28 +789,115 @@ export function PasoPadron({ edicion, versionActiva, api, soloLectura }) {
         )}
       </section>
 
+      {comparsaOrdenDesfile && (
+        <OrdenDesfileComparsa
+          edicion={edicion}
+          versionActiva={versionActiva}
+          comparsa={comparsaOrdenDesfile}
+          especialidades={especialidades}
+          api={api}
+          editable={ordenDesfileEditable}
+          alCerrar={() => setComparsaOrdenDesfileId(null)}
+          alGuardar={() => setRecargaPlanilla((n) => n + 1)}
+        />
+      )}
+
+      {comparsaAEditar && (
+        <EditarComparsaModal
+          comparsa={comparsaAEditar}
+          guardando={guardando}
+          alGuardar={(cambios) => guardarEdicionComparsa(comparsaAEditar, cambios)}
+          alCerrar={() => { if (!guardando) setComparsaAEditar(null); }}
+        />
+      )}
+
       {comparsaAEliminar && (
-        <Modal title="Eliminar comparsa" onClose={() => setComparsaAEliminar(null)}>
+        <Modal
+          title="Eliminar comparsa"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setComparsaAEliminar(null); }}
+        >
           <p>
             ¿Confirmás eliminar la comparsa <strong>{comparsaAEliminar.nombre}</strong>? Si ya tiene integrantes
             o historial, el sistema no la eliminará.
           </p>
-          <button type="button" onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setComparsaAEliminar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarBorradoComparsa}>Confirmar eliminación</button>
         </Modal>
       )}
 
       {asignacionAQuitar && (
-        <Modal title="Quitar participante del rubro" onClose={() => setAsignacionAQuitar(null)}>
+        <Modal
+          title={asignacionAQuitar.esGrupo ? "Quitar grupo del rubro" : "Quitar participante del rubro"}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAQuitar(null); }}
+        >
           <p>
-            ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro <strong>{asignacionAQuitar.rubroNombre}</strong>?
+            {asignacionAQuitar.esGrupo ? (
+              <>
+                ¿Confirmás quitar al grupo <strong>{asignacionAQuitar.nombre}</strong> del rubro{" "}
+                <strong>{asignacionAQuitar.rubroNombre}</strong>?
+              </>
+            ) : (
+              <>
+                ¿Confirmás quitar a <strong>{asignacionAQuitar.nombre}</strong> del rubro{" "}
+                <strong>{asignacionAQuitar.rubroNombre}</strong>?
+              </>
+            )}
           </p>
-          <button type="button" onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAQuitar(null)}>Cancelar</button>{" "}
           <button type="button" disabled={guardando} onClick={confirmarQuitarAsignacion}>Confirmar</button>
         </Modal>
       )}
+
+      {asignacionAAgregar && (
+        <Modal
+          title={asignacionAAgregar.esGrupo ? "Asociar grupo al rubro" : "Asignar rubro al participante"}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAsignacionAAgregar(null); }}
+        >
+          {asignacionAAgregar.esGrupo ? (
+            <>
+              <p>
+                ¿Confirmás asociar al grupo <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+                <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+              </p>
+              <p>
+                Se creará una fila manual por especialidad del rubro. No se modificarán otras filas ni planillas ya congeladas.
+              </p>
+            </>
+          ) : (
+            <p>
+              ¿Confirmás nominar a <strong>{asignacionAAgregar.persona.nombre}</strong> en el rubro{" "}
+              <strong>{asignacionAAgregar.rubro.nombre}</strong> para <strong>{asignacionAAgregar.comparsa.nombre}</strong>?
+            </p>
+          )}
+          <button type="button" disabled={guardando} onClick={() => setAsignacionAAgregar(null)}>Cancelar</button>{" "}
+          <button type="button" disabled={guardando} onClick={confirmarAgregarAsignacion}>
+            {guardando
+              ? (asignacionAAgregar.esGrupo ? "Asociando…" : "Asignando…")
+              : (asignacionAAgregar.esGrupo ? "Confirmar asociación" : "Confirmar asignación")}
+          </button>
+        </Modal>
+      )}
+
+      {participanteAEditar && (
+        <EditarParticipanteModal
+          participante={participanteAEditar}
+          gruposRubros={gruposRubros}
+          integrantes={comparsaActiva ? integrantesDe(comparsaActiva) : []}
+          guardando={guardando}
+          alGuardar={(nombre, rubros) => guardarEdicionParticipante(participanteAEditar, nombre, rubros)}
+          alCerrar={() => { if (!guardando) setParticipanteAEditar(null); }}
+        />
+      )}
     </>
   );
+}
+
+function iniciales(nombre) {
+  const palabras = nombre.trim().split(/\s+/);
+  return (palabras.length > 1 ? palabras[0][0] + palabras[1][0] : nombre.slice(0, 2)).toUpperCase();
 }
 
 function IconoMas() {
@@ -523,14 +919,101 @@ function Mensaje({ mensaje }) {
   );
 }
 
+function EditarParticipanteModal({ participante, gruposRubros, integrantes, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
+  const [nombre, setNombre] = useState(participante.nombre);
+  const [rubrosIds, setRubrosIds] = useState([]);
+  const nombreRef = useRef(null);
+
+  useEffect(() => { nombreRef.current?.focus(); }, []);
+
+  function alternar(rubroId) {
+    setRubrosIds((previos) => previos.includes(rubroId)
+      ? previos.filter((id) => id !== rubroId)
+      : [...previos, rubroId]);
+  }
+
+  return (
+    <Modal
+      title="Editar participante"
+      icon="edit"
+      showCloseButton
+      closeDisabled={guardando}
+      initialFocusRef={nombreRef}
+      onClose={() => { if (!guardando) alCerrar(); }}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>Cancelar</Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando || !nombre.trim()}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
+      )}
+    >
+      <form
+        id={formId}
+        className={styles.formularioEdicionComparsa}
+        aria-label={`Editar participante ${participante.nombre}`}
+        aria-busy={guardando}
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          if (nombre.trim()) alGuardar(nombre, rubrosIds);
+        }}
+      >
+        <label className={styles.edicionCampo}>
+          Nombre del participante
+          <input
+            ref={nombreRef}
+            name="nombreParticipante"
+            required
+            autoComplete="off"
+            value={nombre}
+            disabled={guardando}
+            onChange={(evento) => setNombre(evento.target.value)}
+          />
+        </label>
+        <fieldset className={styles.rubrosFieldset} disabled={guardando}>
+          <legend>Agregar rubros que faltaron</legend>
+          {gruposRubros.filter((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PERSONA")).map((grupo) => (
+            <div key={grupo.clave} className={styles.edicionGrupoRubros}>
+              <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
+              <div className={controles.chips}>
+                {grupo.rubros.filter((rubro) => rubro.tipoSujeto === "PERSONA").map((rubro) => {
+                  const yaAsignado = (participante.rubros.get(rubro.id) ?? []).length > 0;
+                  const cupo = cupoDeRubro(rubro);
+                  const cantidad = integrantes.filter((integrante) => (integrante.rubros.get(rubro.id) ?? []).length > 0).length;
+                  const completo = !yaAsignado && cupo !== null && cantidad >= cupo;
+                  return (
+                    <label key={rubro.id} className={controles.chip}>
+                      <input
+                        type="checkbox"
+                        name={`agregarRubro_${rubro.id}`}
+                        checked={yaAsignado || rubrosIds.includes(rubro.id)}
+                        disabled={yaAsignado || completo}
+                        onChange={() => alternar(rubro.id)}
+                      />
+                      <span>{rubro.nombre}{completo ? " (cupo completo)" : ""}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </fieldset>
+      </form>
+    </Modal>
+  );
+}
+
 function PanelComparsa({
   edicion, comparsa, api, soloLectura, editableBorrador, guardando, integrantes, gruposRubros, hayRubrosPersona,
-  representaciones, mensaje, nominadosEnRubro, alAgregarIntegrante, alAlternarRubro, alGuardarRepresentacion,
+  representaciones, mensaje, nominadosEnRubro, alAlternarRubro, alGuardarRepresentacion, alCambiarPareja,
+  alEditarParticipante, rubrosGrupo, filasGrupo, puedeAsociarGrupo, alAlternarRubroGrupo,
 }) {
   const idTitulo = useId();
   const idIntegrantes = useId();
-  const [formularioAbierto, setFormularioAbierto] = useState(false);
-  const puedeAgregar = !soloLectura && typeof api.crearParticipante === "function" && typeof api.nominarEnRubro === "function";
+  const hayParejas = gruposRubros.some((grupo) => grupo.rubros.some((r) => r.tipoSujeto === "PAREJA"))
+    || integrantes.some((p) => p.tipoSujeto === "PAREJA");
 
   return (
     <section aria-labelledby={idTitulo} className={styles.panel}>
@@ -540,51 +1023,52 @@ function PanelComparsa({
 
       <section aria-labelledby={idIntegrantes} className={styles.bloque}>
         <div className={styles.bloqueCabecera}>
-          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>Integrantes por rubro</h5>
-          {hayRubrosPersona && puedeAgregar && !formularioAbierto && (
-            <button
-              type="button"
-              className={styles.botonAgregar}
-              disabled={guardando}
-              aria-label={`Agregar integrante a ${comparsa.nombre}`}
-              onClick={() => setFormularioAbierto(true)}
-            >
-              <IconoMas />
-              Agregar integrante
-            </button>
-          )}
+          <h5 id={idIntegrantes} className={styles.bloqueTitulo}>{hayParejas ? "Participantes por rubro" : "Integrantes por rubro"}</h5>
         </div>
 
-        {!hayRubrosPersona ? (
+        {!hayRubrosPersona && integrantes.length === 0 ? (
           <p className={styles.ayudaBloque}>
-            Ningún rubro evalúa a una persona todavía. En el paso 2, elegí «Persona (figura nominada)» en
-            «Evalúa» para rubros como Reina o Bastonera.
+            Primero configurá un rubro de tipo Persona o Pareja en «Categorías y rubros».
           </p>
         ) : (
           <>
             <Cobertura gruposRubros={gruposRubros} nominadosEnRubro={nominadosEnRubro} />
-
-            {formularioAbierto && (
-              <FormularioIntegrante
-                comparsa={comparsa}
-                integrantes={integrantes}
-                gruposRubros={gruposRubros}
-                nominadosEnRubro={nominadosEnRubro}
-                guardando={guardando}
-                alEnviar={alAgregarIntegrante}
-                alCerrar={() => setFormularioAbierto(false)}
-              />
-            )}
+            {hayParejas && <p className={styles.ayudaBloque}>Elegí el rubro y cargá una persona o los dos integrantes de una pareja. Cada pareja recibe una nota conjunta por especialidad.</p>}
 
             {integrantes.length === 0 ? (
-              !formularioAbierto && <p className={styles.ayudaBloque}>Todavía no hay integrantes en esta comparsa.</p>
+              <p className={styles.ayudaBloque}>Todavía no hay integrantes en esta comparsa.</p>
             ) : (
               <ul className={styles.integrantes}>
                 {integrantes.map((persona) => (
                   <li key={persona.sujetoId} className={styles.integrante}>
-                    <p className={styles.integranteNombre}>{persona.nombre}</p>
+                    {persona.tipoSujeto === "PAREJA" ? (
+                      <IdentidadPareja
+                        pareja={persona}
+                        edicionId={edicion.id}
+                        api={api}
+                        soloLectura={soloLectura}
+                        alCambiar={alCambiarPareja}
+                      />
+                    ) : <p className={styles.integranteNombre}>{persona.nombre}</p>}
+                    {persona.tipoSujeto === "PERSONA" && !soloLectura && Boolean(persona.participanteId) && (
+                      <button
+                        type="button"
+                        className={styles.botonEditarParticipante}
+                        disabled={guardando}
+                        onClick={() => alEditarParticipante(persona)}
+                      >
+                        Editar participante
+                      </button>
+                    )}
+                    {persona.tipoSujeto === "PAREJA" && (
+                      <p className={styles.ayudaBloque}>
+                        Pareja{persona.cantidadIntegrantes ? ` · ${persona.cantidadIntegrantes} integrantes` : ""} · Puntuación conjunta{persona.rubros.size === 0 ? " · Sin rubro asignado" : ""}
+                      </p>
+                    )}
                     <div className={styles.integranteRubros} role="group" aria-label={`Rubros de ${persona.nombre}`}>
-                      {gruposRubros.map((grupo) => (
+                      {gruposRubros.map((grupo) => ({
+                        ...grupo, rubros: grupo.rubros.filter((r) => r.tipoSujeto === persona.tipoSujeto),
+                      })).filter((grupo) => grupo.rubros.length > 0).map((grupo) => (
                         <div key={grupo.clave} className={styles.grupoChips}>
                           <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
                           <div className={controles.chips}>
@@ -592,6 +1076,7 @@ function PanelComparsa({
                               <label key={rubro.id} className={controles.chip}>
                                 <input
                                   type="checkbox"
+                                  name={`asignacion_${persona.sujetoId}_${rubro.id}`}
                                   checked={(persona.rubros.get(rubro.id) ?? []).length > 0}
                                   disabled={soloLectura || guardando}
                                   onChange={() => alAlternarRubro(persona, rubro)}
@@ -624,10 +1109,17 @@ function PanelComparsa({
 
       <div className={styles.bloque}>
         <SujetosSinPersona
+          permitirAlta={false}
           edicion={edicion}
           comparsa={comparsa}
           api={api}
           soloLectura={soloLectura || !editableBorrador}
+          rubrosGrupo={rubrosGrupo}
+          filasGrupo={filasGrupo}
+          puedeAsociarGrupo={puedeAsociarGrupo}
+          editableBorrador={editableBorrador}
+          guardandoAsociacion={guardando}
+          alAlternarRubroGrupo={alAlternarRubroGrupo}
         />
       </div>
     </section>
@@ -636,15 +1128,18 @@ function PanelComparsa({
 
 // Resumen de cobertura: cuántos integrantes tiene la comparsa en cada rubro de persona.
 function Cobertura({ gruposRubros, nominadosEnRubro }) {
+  const rubros = gruposRubros.flatMap((grupo) => grupo.rubros);
+  const hayReina = rubros.some((r) => r.trajeReina && nominadosEnRubro(r.id) > 0);
   return (
     <ul className={styles.cobertura} aria-label="Integrantes por rubro">
-      {gruposRubros.flatMap((grupo) => grupo.rubros).map((rubro) => {
+      {rubros.map((rubro) => {
         const cantidad = nominadosEnRubro(rubro.id);
         const cupo = cupoDeRubro(rubro);
+        const opcional = rubro.trajeReina && hayReina && cantidad === 0;
         return (
-          <li key={rubro.id} className={cantidad > 0 ? styles.coberturaOk : styles.coberturaFalta}>
+          <li key={rubro.id} className={cantidad > 0 || opcional ? styles.coberturaOk : styles.coberturaFalta}>
             <span>{rubro.nombre}</span>
-            <strong>{cantidad === 0 ? "Sin nadie" : cupo ? `${cantidad} de ${cupo}` : cantidad}</strong>
+            <strong>{opcional ? "Opcional" : cantidad === 0 ? "Sin nadie" : cupo ? `${cantidad} de ${cupo}` : cantidad}</strong>
           </li>
         );
       })}
@@ -652,120 +1147,190 @@ function Cobertura({ gruposRubros, nominadosEnRubro }) {
   );
 }
 
-const INTEGRANTE_INICIAL = { nombreCompleto: "", esMenor: false, rubroIds: [] };
-
-function FormularioIntegrante({ comparsa, integrantes, gruposRubros, nominadosEnRubro, guardando, alEnviar, alCerrar }) {
-  const idTitulo = useId();
+function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
+  const formId = useId();
+  const idAyudaLogo = useId();
   const nombreRef = useRef(null);
-  const [datos, setDatos] = useState(INTEGRANTE_INICIAL);
+  const archivoRef = useRef(null);
+  const [nombre, setNombre] = useState(comparsa.nombre);
+  const [categoria, setCategoria] = useState(comparsa.categoria);
+  const [activa, setActiva] = useState(comparsa.activa !== false);
+  const [logo, setLogo] = useState(comparsa.logoDataUrl ?? "");
+  const [color, setColor] = useState(comparsa.colorPrimario ?? "");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(Boolean(comparsa.colorPrimario));
+  const [error, setError] = useState("");
 
-  useEffect(() => { nombreRef.current?.focus(); }, []);
+  useEffect(() => {
+    if (!logo) {
+      setColoresLogo([]);
+      return;
+    }
+    let vigente = true;
+    extraerColoresDeLogoDataUrl(logo).then((sugeridos) => {
+      if (vigente) setColoresLogo(sugeridos);
+    });
+    return () => { vigente = false; };
+  }, [logo]);
 
-  const existente = datos.nombreCompleto.trim()
-    ? integrantes.find((p) => normalizarNombre(p.nombre) === normalizarNombre(datos.nombreCompleto))
-    : null;
-
-  function alternar(rubroId) {
-    setDatos((previo) => ({
-      ...previo,
-      rubroIds: previo.rubroIds.includes(rubroId)
-        ? previo.rubroIds.filter((id) => id !== rubroId)
-        : [...previo.rubroIds, rubroId],
-    }));
+  async function seleccionarLogo(evento) {
+    const archivo = evento.target.files?.[0];
+    if (!archivo) return;
+    if (!TIPOS_LOGO.has(archivo.type)) {
+      setError("El logo debe ser una imagen PNG, JPG o WebP.");
+      evento.target.value = "";
+      return;
+    }
+    if (archivo.size > MAX_LOGO_BYTES) {
+      setError("El logo no puede superar los 300 KB.");
+      evento.target.value = "";
+      return;
+    }
+    try {
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
+      setError("");
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && !color && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
+    } catch {
+      setError("No se pudo leer la imagen seleccionada.");
+      evento.target.value = "";
+    }
   }
 
   async function enviar(evento) {
     evento.preventDefault();
-    const nombreCompleto = datos.nombreCompleto.trim();
-    if (!nombreCompleto) return;
-    const guardado = await alEnviar({ ...datos, nombreCompleto });
-    // Queda abierto para cargar al siguiente integrante de la misma comparsa.
-    if (guardado) {
-      setDatos(INTEGRANTE_INICIAL);
-      nombreRef.current?.focus();
-    }
+    const limpio = nombre.trim();
+    if (!limpio) return;
+    await alGuardar({
+      nombre: limpio,
+      categoria,
+      activa,
+      logoDataUrl: logo || null,
+      colorPrimario: color || null,
+    });
   }
 
+  const inicial = (nombre.trim() || comparsa.nombre || "?").charAt(0).toUpperCase();
+
   return (
-    <form
-      className={styles.formulario}
-      onSubmit={enviar}
-      aria-busy={guardando}
-      aria-labelledby={idTitulo}
-      onKeyDown={(e) => { if (e.key === "Escape") alCerrar(); }}
-    >
-      <p id={idTitulo} className={styles.formularioTitulo}>Nuevo integrante en {comparsa.nombre}</p>
-
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
-          Nombre del integrante
-          <input
-            ref={nombreRef}
-            name="nombreCompleto"
-            required
-            autoComplete="off"
-            value={datos.nombreCompleto}
-            disabled={guardando}
-            onChange={(e) => setDatos((previo) => ({ ...previo, nombreCompleto: e.target.value }))}
-          />
-        </label>
-        <label className={styles.casilla}>
-          <input
-            name="esMenor"
-            type="checkbox"
-            checked={datos.esMenor}
-            disabled={guardando || Boolean(existente)}
-            onChange={(e) => setDatos((previo) => ({ ...previo, esMenor: e.target.checked }))}
-          />
-          Es menor de edad
-        </label>
-      </div>
-
-      {existente && (
-        <p className={styles.aviso} role="status">
-          «{existente.nombre}» ya es integrante de {comparsa.nombre}: se le suman los rubros que marques.
-        </p>
+    <Modal
+      size="wide"
+      title="Editar comparsa"
+      icon="edit"
+      showCloseButton
+      closeDisabled={guardando}
+      initialFocusRef={nombreRef}
+      onClose={alCerrar}
+      footer={(
+        <>
+          <Button variant="secondary" disabled={guardando} onClick={alCerrar}>
+            Cancelar
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={guardando}>
+            {guardando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </>
       )}
+    >
+      <form id={formId} className={styles.formularioEdicionComparsa} onSubmit={enviar} aria-busy={guardando}>
+        {error && <p className={styles.edicionError} role="alert">{error}</p>}
 
-      <fieldset className={styles.rubrosFieldset} disabled={guardando}>
-        <legend>Rubros en los que está nominado</legend>
-        {gruposRubros.map((grupo) => (
-          <div key={grupo.clave} className={styles.grupoChips}>
-            <span className={styles.grupoEtiqueta}>{grupo.nombre}</span>
-            <div className={controles.chips}>
-              {grupo.rubros.map((rubro) => {
-                const yaAsignado = Boolean(existente?.rubros.get(rubro.id)?.length);
-                const cupo = cupoDeRubro(rubro);
-                const completo = !yaAsignado && cupo !== null && nominadosEnRubro(rubro.id) >= cupo;
-                return (
-                  <label key={rubro.id} className={controles.chip}>
-                    <input
-                      type="checkbox"
-                      checked={yaAsignado || datos.rubroIds.includes(rubro.id)}
-                      disabled={yaAsignado || completo}
-                      onChange={() => alternar(rubro.id)}
-                    />
-                    <span>
-                      {rubro.nombre}
-                      {completo && " (cupo completo)"}
-                    </span>
-                  </label>
-                );
-              })}
+        <div className={styles.edicionGridComparsa}>
+          <label className={styles.edicionCampo}>
+            Nombre de la comparsa
+            <input
+              ref={nombreRef}
+              name="nombreComparsa"
+              value={nombre}
+              required
+              autoComplete="off"
+              disabled={guardando}
+              onChange={(evento) => setNombre(evento.target.value)}
+            />
+          </label>
+          <label className={styles.edicionCampo}>
+            Categoría de la comparsa
+            <select name="categoriaComparsa" value={categoria} disabled={guardando} onChange={(evento) => setCategoria(evento.target.value)}>
+              <option value="PRIMERA">Primera</option>
+              <option value="AGRUPACION">Agrupación</option>
+            </select>
+          </label>
+        </div>
+
+        <label className={styles.edicionEstado}>
+          <input
+            type="checkbox"
+            name="comparsaActiva"
+            checked={activa}
+            disabled={guardando}
+            onChange={(evento) => setActiva(evento.target.checked)}
+          />
+          <span className={styles.edicionEstadoTexto}>
+            <strong>Activa</strong>
+            <span className={styles.campoAyuda}>
+              Las comparsas inactivas no aparecen en el orden de salida ni en las planillas.
+            </span>
+          </span>
+        </label>
+
+        <div className={styles.edicionLogoBloque}>
+          <div className={styles.edicionLogoCaja}>
+            {logo ? (
+              <img src={logo} alt={`Logo de ${nombre || comparsa.nombre}`} className={styles.edicionLogoImg} />
+            ) : (
+              <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+            )}
+          </div>
+          <div className={styles.edicionLogoControles}>
+            <label className={styles.edicionCampo}>
+              Logo de la comparsa
+              <input
+                ref={archivoRef}
+                type="file"
+                name="logoComparsa"
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby={idAyudaLogo}
+                disabled={guardando}
+                onChange={seleccionarLogo}
+              />
+            </label>
+            <div className={styles.edicionLogoPie}>
+              <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+              {logo && (
+                <button
+                  type="button"
+                  className={styles.edicionQuitarLogo}
+                  disabled={guardando}
+                  onClick={() => {
+                    setLogo("");
+                    setColoresLogo([]);
+                    if (archivoRef.current) archivoRef.current.value = "";
+                  }}
+                >
+                  Quitar logo
+                </button>
+              )}
             </div>
           </div>
-        ))}
-      </fieldset>
+        </div>
 
-      <div className={styles.formularioAcciones}>
-        <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
-          Cerrar
-        </button>
-        <button type="submit" disabled={guardando}>
-          {guardando ? "Guardando…" : existente ? "Sumar rubros" : "Guardar integrante"}
-        </button>
-      </div>
-    </form>
+        <SelectorColorComparsa
+          nombreComparsa={nombre}
+          logoDataUrl={logo}
+          color={color}
+          coloresSugeridos={coloresLogo}
+          disabled={guardando}
+          onChange={(nuevoColor) => {
+            setColorManual(true);
+            setColor(nuevoColor);
+          }}
+        />
+      </form>
+    </Modal>
   );
 }
 
@@ -777,18 +1342,23 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
   const [nombre, setNombre] = useState("");
   const [categoria, setCategoria] = useState("PRIMERA");
   const [logo, setLogo] = useState("");
+  const [color, setColor] = useState("");
+  const [coloresLogo, setColoresLogo] = useState([]);
+  const [colorManual, setColorManual] = useState(false);
 
   useEffect(() => { nombreRef.current?.focus(); }, []);
 
   function limpiarLogo() {
     setLogo("");
+    setColoresLogo([]);
+    if (!colorManual) setColor("");
     if (archivoRef.current) archivoRef.current.value = "";
   }
 
   async function seleccionarLogo(evento) {
     const archivo = evento.target.files?.[0];
     if (!archivo) {
-      setLogo("");
+      limpiarLogo();
       return;
     }
     if (!TIPOS_LOGO.has(archivo.type)) {
@@ -802,7 +1372,13 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
       return;
     }
     try {
-      setLogo(await leerLogoComoDataUrl(archivo));
+      const dataUrl = await leerLogoComoDataUrl(archivo);
+      setLogo(dataUrl);
+      const sugeridos = await extraerColoresDeLogoDataUrl(dataUrl);
+      setColoresLogo(sugeridos);
+      if (!colorManual && sugeridos.length > 0) {
+        setColor(sugeridos[0]);
+      }
     } catch {
       alError("No se pudo leer la imagen seleccionada.");
       limpiarLogo();
@@ -813,25 +1389,46 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
     evento.preventDefault();
     const limpio = nombre.trim();
     if (!limpio) return;
-    const creada = await alEnviar({ nombre: limpio, categoria, logoDataUrl: logo });
+    const creada = await alEnviar({
+      nombre: limpio,
+      categoria,
+      logoDataUrl: logo,
+      colorPrimario: color || null,
+    });
     if (creada) {
       setNombre("");
       setCategoria("PRIMERA");
+      setColor("");
+      setColoresLogo([]);
+      setColorManual(false);
       limpiarLogo();
       nombreRef.current?.focus();
     }
   }
 
+  const inicial = (nombre.trim() || "C").charAt(0).toUpperCase();
+
   return (
     <form className={styles.formularioComparsa} onSubmit={enviar} aria-busy={guardando} aria-labelledby={idTitulo}>
-      <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
-      <div className={styles.filaCampos}>
-        <label className={styles.campoNombre}>
+      <div className={styles.altaCabecera}>
+        <p id={idTitulo} className={styles.formularioTitulo}>Nueva comparsa</p>
+      </div>
+
+      <div className={styles.edicionGridComparsa}>
+        <label className={styles.edicionCampo}>
           Nombre de la comparsa
-          <input ref={nombreRef} name="nombre" required autoComplete="off" value={nombre} disabled={guardando}
-            onChange={(e) => setNombre(e.target.value)} />
+          <input
+            ref={nombreRef}
+            name="nombre"
+            placeholder="Ej.: Aramí"
+            required
+            autoComplete="off"
+            value={nombre}
+            disabled={guardando}
+            onChange={(e) => setNombre(e.target.value)}
+          />
         </label>
-        <label className={styles.campoCorto}>
+        <label className={styles.edicionCampo}>
           Categoría de la comparsa
           <select name="categoria" value={categoria} disabled={guardando} onChange={(e) => setCategoria(e.target.value)}>
             <option value="PRIMERA">Primera</option>
@@ -839,25 +1436,52 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
           </select>
         </label>
       </div>
-      <div className={styles.filaLogo}>
-        <div className={styles.campoArchivo}>
-          <label>
-            Logo de la comparsa (opcional)
-            <input ref={archivoRef} type="file" name="logo" accept="image/png,image/jpeg,image/webp"
-              aria-describedby={idAyudaLogo} disabled={guardando} onChange={seleccionarLogo} />
-          </label>
-          <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+
+      <div className={styles.edicionLogoBloque}>
+        <div className={styles.edicionLogoCaja}>
+          {logo ? (
+            <img src={logo} alt="Vista previa del logo" className={styles.edicionLogoImg} />
+          ) : (
+            <span className={styles.edicionLogoMonograma} aria-hidden="true">{inicial}</span>
+          )}
         </div>
-        {logo && (
-          <div className={styles.logoPrevia}>
-            <img src={logo} alt="Vista previa del logo" className={styles.logo} />
-            <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={limpiarLogo}>
-              Quitar imagen
-            </button>
+        <div className={styles.edicionLogoControles}>
+          <label className={styles.edicionCampo}>
+            Logo de la comparsa (opcional)
+            <input
+              ref={archivoRef}
+              type="file"
+              name="logo"
+              accept="image/png,image/jpeg,image/webp"
+              aria-describedby={idAyudaLogo}
+              disabled={guardando}
+              onChange={seleccionarLogo}
+            />
+          </label>
+          <div className={styles.edicionLogoPie}>
+            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+            {logo && (
+              <button type="button" className={styles.edicionQuitarLogo} disabled={guardando} onClick={limpiarLogo}>
+                Quitar imagen
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
-      <div className={styles.formularioAcciones}>
+
+      <SelectorColorComparsa
+        nombreComparsa={nombre}
+        logoDataUrl={logo}
+        color={color}
+        coloresSugeridos={coloresLogo}
+        disabled={guardando}
+        onChange={(nuevoColor) => {
+          setColorManual(true);
+          setColor(nuevoColor);
+        }}
+      />
+
+      <div className={styles.altaAcciones}>
         <button type="button" className={styles.botonSecundario} disabled={guardando} onClick={alCerrar}>
           Cerrar
         </button>

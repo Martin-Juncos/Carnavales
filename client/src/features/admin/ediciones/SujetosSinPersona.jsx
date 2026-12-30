@@ -1,18 +1,19 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "../../../components/Button/Button.jsx";
 import { Modal } from "../../../components/Modal/Modal.jsx";
+import { esGoyaV23 } from "../../../shared/version-reglas.js";
 import styles from "./ConfiguracionEdicion.module.css";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 
-// Sujetos con nombre propio que no son personas: carros, batería, banda, tema inédito, carroza y pareja.
+// Sujetos con nombre propio que no son personas: carros, batería, banda, tema inédito, carroza, grupo y traje.
 export const TIPOS_SIN_PERSONA = [
   { codigo: "CARRO", etiqueta: "Carro" },
   { codigo: "CARROZA_REINA", etiqueta: "Carroza de reina" },
   { codigo: "BATERIA", etiqueta: "Batería" },
   { codigo: "BANDA_MUSICAL", etiqueta: "Banda musical" },
   { codigo: "TEMA_INEDITO", etiqueta: "Tema inédito" },
-  { codigo: "PAREJA", etiqueta: "Pareja de baile" },
   { codigo: "GRUPO", etiqueta: "Grupo" },
+  { codigo: "TRAJE", etiqueta: "Traje" },
 ];
 
 const etiquetaTipo = Object.fromEntries(TIPOS_SIN_PERSONA.map((t) => [t.codigo, t.etiqueta]));
@@ -29,6 +30,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
   const [elegida, setElegida] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  const [confirmarAgregar, setConfirmarAgregar] = useState(null);
   const [aQuitar, setAQuitar] = useState(null);
 
   useEffect(() => {
@@ -37,7 +39,10 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
     Promise.all([
       api.listarIntegrantesGrupo(edicion.id, sujeto.id, controlador.signal),
       typeof api.listarParticipantes === "function"
-        ? api.listarParticipantes(edicion.id, controlador.signal)
+        ? api.listarParticipantes(
+          edicion.id,
+          sujeto.comparsaId ? { comparsaId: sujeto.comparsaId, signal: controlador.signal } : controlador.signal,
+        )
         : Promise.resolve({ ok: true, cuerpo: { items: [] } }),
     ]).then(([resIntegrantes, resPersonas]) => {
       if (controlador.signal.aborted) return;
@@ -48,22 +53,28 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
       if (!controlador.signal.aborted) setError("No se pudieron cargar los integrantes. Revisá la conexión.");
     });
     return () => controlador.abort();
-  }, [api, edicion.id, sujeto.id]);
+  }, [api, edicion.id, sujeto.id, sujeto.comparsaId]);
 
   if (typeof api.listarIntegrantesGrupo !== "function") return null;
 
   const disponibles = personas.filter((p) => !(integrantes ?? []).some((i) => i.participanteId === p.id));
 
-  async function agregar(evento) {
+  function agregar(evento) {
     evento.preventDefault();
     if (!elegida || guardando) return;
+    const persona = personas.find((p) => p.id === elegida);
+    setConfirmarAgregar({ participanteId: elegida, nombreCompleto: persona?.nombreCompleto ?? "" });
+  }
+
+  async function confirmarAgregarIntegrante() {
+    if (!confirmarAgregar || guardando) return;
+    const { participanteId, nombreCompleto } = confirmarAgregar;
     setGuardando(true);
     setError("");
     try {
-      const res = await api.agregarIntegranteGrupo(edicion.id, sujeto.id, elegida);
+      const res = await api.agregarIntegranteGrupo(edicion.id, sujeto.id, participanteId);
       if (res.ok) {
-        const persona = personas.find((p) => p.id === elegida);
-        setIntegrantes((previos) => [...(previos ?? []), { participanteId: elegida, nombreCompleto: persona?.nombreCompleto ?? "" }]);
+        setIntegrantes((previos) => [...(previos ?? []), { participanteId, nombreCompleto }]);
         setElegida("");
       } else {
         setError(mensajeDeError(res, "No se pudo agregar el integrante."));
@@ -71,6 +82,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
     } catch {
       setError("No se pudo agregar el integrante. Revisá la conexión.");
     } finally {
+      setConfirmarAgregar(null);
       setGuardando(false);
     }
   }
@@ -127,7 +139,7 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
         <form onSubmit={agregar} aria-busy={guardando} className={styles.inlineActions}>
           <label>
             Persona
-            <select value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
+            <select name="participanteGrupoId" value={elegida} onChange={(e) => setElegida(e.target.value)} disabled={guardando}>
               <option value="">Elegí una persona</option>
               {disponibles.map((p) => (
                 <option key={p.id} value={p.id}>{p.nombreCompleto}</option>
@@ -138,15 +150,34 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
         </form>
       )}
 
+      {confirmarAgregar && (
+        <Modal
+          title="Agregar integrante"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setConfirmarAgregar(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardando} onClick={() => setConfirmarAgregar(null)}>Cancelar</Button>
+              <Button variant="primary" disabled={guardando} onClick={confirmarAgregarIntegrante}>Confirmar</Button>
+            </>
+          )}
+        >
+          <p>
+            ¿Confirmás agregar a <strong>{confirmarAgregar.nombreCompleto}</strong> al grupo {sujeto.nombre}?
+          </p>
+        </Modal>
+      )}
+
       {aQuitar && (
         <Modal
           title="Quitar integrante"
           tone="warning"
           icon="alert"
-          onClose={() => setAQuitar(null)}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAQuitar(null); }}
           footer={(
             <>
-              <Button variant="secondary" onClick={() => setAQuitar(null)}>Cancelar</Button>
+              <Button variant="secondary" disabled={guardando} onClick={() => setAQuitar(null)}>Cancelar</Button>
               <Button variant="primary" disabled={guardando} onClick={confirmarQuitar}>Confirmar</Button>
             </>
           )}
@@ -158,10 +189,67 @@ function IntegrantesGrupo({ edicion, sujeto, api, soloLectura }) {
   );
 }
 
+// Rubros de tipo GRUPO en los que compite el grupo (nominación explícita sin cruces).
+function RubrosDeGrupo({
+  sujeto,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
+  if (!rubrosGrupo.length) return null;
+  const filasDelGrupo = filasGrupo.filter((f) => f.sujetoId === sujeto.id);
+  return (
+    <section aria-label={`Rubros de ${sujeto.nombre}`} className={styles.subseccion}>
+      <p className={styles.itemMeta}>
+        {filasDelGrupo.length === 0
+          ? "Sin rubro asociado. Elegí en qué rubros compite este grupo para incluirlo en la planilla."
+          : "Rubros en los que compite este grupo:"}
+      </p>
+      <div className={styles.chipGroup} role="group" aria-label={`Rubros de ${sujeto.nombre}`}>
+        {rubrosGrupo.map((rubro) => {
+          const filasRubro = filasDelGrupo.filter((f) => f.rubroId === rubro.id);
+          const asociado = filasRubro.length > 0;
+          const bloqueadoGenerada = asociado && !editableBorrador && filasRubro.some((f) => f.origen === "GENERADA");
+          return (
+            <label key={rubro.id} className={styles.chipLabel}>
+              <input
+                type="checkbox"
+                name={`grupoRubro_${sujeto.id}_${rubro.id}`}
+                checked={asociado}
+                disabled={!puedeAsociarGrupo || guardandoAsociacion || !alAlternarRubroGrupo || bloqueadoGenerada}
+                onChange={() => alAlternarRubroGrupo(sujeto, rubro)}
+              />
+              <span>{rubro.nombre}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // Alta, renombrado y baja de los sujetos con nombre de una comparsa. Las personas se cargan
 // en la lista de integrantes; aquí solo aparecen los sujetos que no son personas.
-export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false }) {
+export function SujetosSinPersona({
+  permitirAlta = true,
+  edicion,
+  comparsa,
+  api,
+  soloLectura = false,
+  rubrosGrupo = [],
+  filasGrupo = [],
+  puedeAsociarGrupo = false,
+  editableBorrador = false,
+  guardandoAsociacion = false,
+  alAlternarRubroGrupo,
+}) {
   const idSeccion = useId();
+  const tiposAlta = esGoyaV23(edicion)
+    ? TIPOS_SIN_PERSONA.filter((t) => t.codigo !== "TRAJE")
+    : TIPOS_SIN_PERSONA;
   const [sujetos, setSujetos] = useState(null);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -169,6 +257,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
   const [nombre, setNombre] = useState("");
   const [editandoId, setEditandoId] = useState(null);
   const [nuevoNombre, setNuevoNombre] = useState("");
+  const [cambioNombre, setCambioNombre] = useState(null);
   const [aQuitar, setAQuitar] = useState(null);
 
   useEffect(() => {
@@ -207,9 +296,15 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
     }
   }
 
-  async function guardarNombre(sujeto) {
+  function guardarNombre(sujeto) {
     const limpio = nuevoNombre.trim();
     if (guardando || limpio === "") return;
+    setCambioNombre({ sujeto, nombre: limpio });
+  }
+
+  async function confirmarGuardarNombre() {
+    if (!cambioNombre || guardando) return;
+    const { sujeto, nombre: limpio } = cambioNombre;
     setGuardando(true);
     setError("");
     try {
@@ -224,6 +319,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
     } catch {
       setError("No se pudo cambiar el nombre. Revisá la conexión.");
     } finally {
+      setCambioNombre(null);
       setGuardando(false);
     }
   }
@@ -273,7 +369,7 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 >
                   <label>
                     Nuevo nombre
-                    <input value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
+                    <input name="nuevoNombreSujeto" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} required disabled={guardando} />
                   </label>
                   <Button type="submit" variant="primary" disabled={guardando}>Guardar nombre</Button>
                   <Button variant="secondary" disabled={guardando} onClick={() => setEditandoId(null)}>Cancelar</Button>
@@ -282,7 +378,10 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 <div className={styles.itemCardHeader}>
                   <div>
                     <h5 className={styles.itemTitle}>{sujeto.nombre}</h5>
-                    <p className={styles.itemMeta}>{etiquetaTipo[sujeto.tipoSujeto]}</p>
+                    <p className={styles.itemMeta}>
+                      {etiquetaTipo[sujeto.tipoSujeto]}
+                      {sujeto.cantidadIntegrantes ? ` · ${sujeto.cantidadIntegrantes} integrantes` : ""}
+                    </p>
                   </div>
                   {!soloLectura && (
                     <div className={styles.inlineActions}>
@@ -323,29 +422,58 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
                 />
               )}
               {sujeto.tipoSujeto === "GRUPO" && editandoId !== sujeto.id && (
-                <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                <>
+                  <IntegrantesGrupo edicion={edicion} sujeto={sujeto} api={api} soloLectura={soloLectura} />
+                  <RubrosDeGrupo
+                    sujeto={sujeto}
+                    rubrosGrupo={rubrosGrupo}
+                    filasGrupo={filasGrupo}
+                    puedeAsociarGrupo={puedeAsociarGrupo}
+                    editableBorrador={editableBorrador}
+                    guardandoAsociacion={guardandoAsociacion}
+                    alAlternarRubroGrupo={alAlternarRubroGrupo}
+                  />
+                </>
               )}
             </li>
           ))}
         </ul>
       )}
 
-      {!soloLectura && (
+      {permitirAlta && !soloLectura && (
         <form onSubmit={agregar} aria-busy={guardando} className={styles.formIntegrante}>
           <label>
             Tipo
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
-              {TIPOS_SIN_PERSONA.map((t) => (
+            <select name="tipoSujeto" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={guardando}>
+              {tiposAlta.map((t) => (
                 <option key={t.codigo} value={t.codigo}>{t.etiqueta}</option>
               ))}
             </select>
           </label>
           <label>
             Nombre
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
+            <input name="nombreSujeto" value={nombre} onChange={(e) => setNombre(e.target.value)} required disabled={guardando} />
           </label>
           <Button type="submit" variant="primary" disabled={guardando}>Agregar</Button>
         </form>
+      )}
+
+      {cambioNombre && (
+        <Modal
+          title="Cambiar nombre del sujeto"
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setCambioNombre(null); }}
+          footer={(
+            <>
+              <Button variant="secondary" disabled={guardando} onClick={() => setCambioNombre(null)}>Cancelar</Button>
+              <Button variant="primary" disabled={guardando} onClick={confirmarGuardarNombre}>Confirmar cambio</Button>
+            </>
+          )}
+        >
+          <p>
+            ¿Confirmás renombrar <strong>{cambioNombre.sujeto.nombre}</strong> a <strong>{cambioNombre.nombre}</strong>?
+          </p>
+        </Modal>
       )}
 
       {aQuitar && (
@@ -353,10 +481,11 @@ export function SujetosSinPersona({ edicion, comparsa, api, soloLectura = false 
           title="Quitar sujeto"
           tone="warning"
           icon="alert"
-          onClose={() => setAQuitar(null)}
+          closeDisabled={guardando}
+          onClose={() => { if (!guardando) setAQuitar(null); }}
           footer={(
             <>
-              <Button variant="secondary" onClick={() => setAQuitar(null)}>Cancelar</Button>
+              <Button variant="secondary" disabled={guardando} onClick={() => setAQuitar(null)}>Cancelar</Button>
               <Button variant="primary" disabled={guardando} onClick={confirmarQuitar}>Confirmar</Button>
             </>
           )}

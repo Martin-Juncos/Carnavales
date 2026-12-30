@@ -59,7 +59,7 @@ async function prepararEdicionConNocheCerrada(pool) {
   const operationId = randomUUID();
 
   await pool.query(
-    "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 'CONFIGURING', $2)",
+    "INSERT INTO edicion (id, nombre, anio, noches_puntuables, estado, creada_por) VALUES ($1, 'Carnaval 2027', 2027, 1, 'CONFIGURING', $2)",
     [edicionId, admin],
   );
   await pool.query(
@@ -79,8 +79,8 @@ async function prepararEdicionConNocheCerrada(pool) {
     [sujetoId, edicionId, comparsaId],
   );
   await pool.query(
-    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable)
-     VALUES ($1, $2, $3, 'R1', 'Impacto', 'CARRO', 'NOMINATIVO', 1, true)`,
+    `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, orden, evaluable, modalidad_calculo)
+     VALUES ($1, $2, $3, 'R1', 'Impacto', 'CARRO', 'NOMINATIVO', 1, true, 'FIJO_GENERAL')`,
     [rubroId, edicionId, versionId],
   );
   await pool.query(
@@ -176,6 +176,7 @@ async function prepararEdicionConNocheCerrada(pool) {
 test("0026 enforces total-closure readiness, role, audit, irreversibility, operational freeze and purge compatibility", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     const ctx = await prepararEdicionConNocheCerrada(pool);
+    await pool.query("UPDATE edicion SET noches_puntuables = 1 WHERE id = $1", [ctx.edicionId]);
     const motivo = async (id = ctx.edicionId) => (await pool.query(
       "SELECT motivo_bloqueo_cierre_total($1) AS motivo", [id],
     )).rows[0].motivo;
@@ -203,7 +204,7 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     // OPEN edition without scoring competitive nights reports sin_noches_puntuables
     const edSinNoches = randomUUID();
     await pool.query(
-      "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Sin noches', 2029, 'CONFIGURING', $2)",
+      "INSERT INTO edicion (id, nombre, anio, estado, creada_por) VALUES ($1, 'Sin noches', 2026, 'CONFIGURING', $2)",
       [edSinNoches, admin],
     );
     await pool.query("UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = now() WHERE id = $1", [edSinNoches, admin]);
@@ -221,6 +222,7 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
     );
 
     // Close nocheUno; add a second scoring night in DRAFT -> noches_puntuables_pendientes
+    await pool.query("UPDATE edicion SET noches_puntuables = 2 WHERE id = $1", [ctx.edicionId]);
     await pool.query("UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1", [ctx.nocheUno, escribano]);
     const nocheDos = randomUUID();
     await pool.query(
@@ -228,7 +230,19 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
       [nocheDos, ctx.edicionId],
     );
     assert.equal(await motivo(), "noches_puntuables_pendientes");
+    await pool.query("UPDATE edicion SET noches_puntuables = NULL WHERE id = $1", [ctx.edicionId]);
+    assert.equal(await motivo(), "noches_puntuables_pendientes");
     await pool.query("DELETE FROM noche WHERE id = $1", [nocheDos]);
+    await pool.query("UPDATE edicion SET noches_puntuables = 1 WHERE id = $1", [ctx.edicionId]);
+
+    const nocheNoPuntuable = randomUUID();
+    await pool.query(
+      `INSERT INTO noche (id, edicion_id, orden, nombre, tipo, cuenta_para_puntaje)
+       VALUES ($1, $2, 2, 'Noche posterior', 'COMPETENCIA', true)`,
+      [nocheNoPuntuable, ctx.edicionId],
+    );
+    assert.equal(await motivo(), null, "una noche posterior a N no bloquea por su marca individual");
+    await pool.query("DELETE FROM noche WHERE id = $1", [nocheNoPuntuable]);
 
     // Add PREMIACION (OPEN) while non-scoring COMPETENCIA (ctx.nocheShow) is DRAFT -> allowed
     const premiacion = randomUUID();
@@ -354,6 +368,26 @@ test("0026 enforces total-closure readiness, role, audit, irreversibility, opera
   });
 });
 
+test("el cierre total bloquea una noche dentro del límite puntuable aunque su marca individual sea falsa", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    const ctx = await prepararEdicionConNocheCerrada(pool);
+    await pool.query("UPDATE edicion SET noches_puntuables = 2 WHERE id = $1", [ctx.edicionId]);
+    await pool.query(
+      "UPDATE noche SET estado = 'CLOSED', cerrada_por = $2 WHERE id = $1",
+      [ctx.nocheUno, escribano],
+    );
+    await pool.query(
+      `INSERT INTO noche (edicion_id, orden, nombre, tipo, cuenta_para_puntaje)
+       VALUES ($1, 2, 'Segunda puntuable', 'COMPETENCIA', false)`,
+      [ctx.edicionId],
+    );
+    const { rows: [{ motivo }] } = await pool.query(
+      "SELECT motivo_bloqueo_cierre_total($1) AS motivo", [ctx.edicionId],
+    );
+    assert.equal(motivo, "noches_puntuables_pendientes");
+  });
+});
+
 async function conApp(pool, run) {
   const app = express();
   const obtenerSesion = async (req) => {
@@ -402,7 +436,16 @@ test("Escribano total-closure API enforces RBAC, confirmation, idempotency, priv
       assert.equal(lista.status, 200);
       assert.equal(lista.headers.get("cache-control"), "no-store");
       assert.deepEqual(await lista.json(), {
-        items: [{ id: ctx.edicionId, nombre: "Carnaval 2027", anio: 2027, estado: "OPEN", cerradaEn: null }],
+        items: [{
+          id: ctx.edicionId,
+          nombre: "Carnaval 2027",
+          anio: 2027,
+          versionMotor: "GOYA_2027_V1",
+          versionPlantilla: "GOYA_PROYECTO_2027_V1",
+          estado: "OPEN",
+          cerradaEn: null,
+          escrutinioAbierto: false,
+        }],
       });
 
       // Invalid UUID & unknown edition (validarIdentificadores responds 404 edicion_inexistente)
@@ -482,10 +525,19 @@ test("Escribano total-closure API enforces RBAC, confirmation, idempotency, priv
         edicionId: ctx.edicionId, estado: "CLOSED", puedeCerrar: false, motivo: "edicion_cerrada", cerradaEn: cuerpoCierre.cerradaEn,
       });
 
-      // Admin list reflects CLOSED + cerradaEn
+      // Admin list reflects CLOSED + cerradaEn and escrutinioAbierto transitions from false to true
       const ediciones = await listarEdiciones(pool);
       assert.equal(ediciones[0].estado, "CLOSED");
       assert.equal(ediciones[0].cerradaEn, cuerpoCierre.cerradaEn);
+      assert.equal(ediciones[0].escrutinioAbierto, false);
+
+      const aperturaEscrutinio = await pedir(`/api/escribano/ediciones/${ctx.edicionId}/escrutinio`, {
+        actor: escribano, method: "POST", body: { confirmar: true },
+      });
+      assert.equal(aperturaEscrutinio.status, 200);
+      const listaPostApertura = await pedir(rutaLista, { actor: escribano });
+      assert.equal((await listaPostApertura.json()).items[0].escrutinioAbierto, true);
+      assert.equal((await listarEdiciones(pool))[0].escrutinioAbierto, true);
 
       // Operational routes reject mutations on CLOSED edition with 409 edicion_cerrada
       await assert.rejects(
@@ -562,15 +614,15 @@ test("concurrent total closure vs duplicate closure and night creation never dea
         }).then(() => ({ ok: true })).catch((e) => ({ ok: false, error: e })),
       ]);
 
-      if (resCierre.status === 200) {
-        assert.equal(resNoche.ok, false);
-        assert.equal(resNoche.error.message, "EDICION_CERRADA");
-      } else {
-        assert.equal(resCierre.status, 409);
-        assert.equal((await resCierre.json()).error, "noches_puntuables_pendientes");
-        assert.equal(resNoche.ok, true);
-        // Clean up the newly created night and race two concurrent closures
-        await pool.query("DELETE FROM noche WHERE edicion_id = $1 AND orden = 5", [ctx.edicionId]);
+      assert.equal(resCierre.status, 200);
+      if (!resNoche.ok) assert.equal(resNoche.error.message, "EDICION_CERRADA");
+      if (resNoche.ok) {
+        assert.equal((await pool.query(
+          "SELECT estado FROM edicion WHERE id = $1", [ctx.edicionId],
+        )).rows[0].estado, "CLOSED");
+        assert.equal((await pool.query(
+          "SELECT 1 FROM noche WHERE edicion_id = $1 AND orden = 5", [ctx.edicionId],
+        )).rowCount, 1);
       }
 
       const [a, b] = await Promise.all([cerrar(), cerrar()]);

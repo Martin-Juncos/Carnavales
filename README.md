@@ -1,8 +1,9 @@
 # Carnavales 2027
 
 Sistema web para organizar la competencia y registrar la evaluación de las
-comparsas. Acompaña el trabajo de Administración, Jurado y Escribano: desde la
-configuración de una edición hasta el cierre y la publicación de resultados.
+comparsas. Acompaña el trabajo de Administración, Jurado, Escribano y
+Comisario de Corsos: desde la configuración de una edición hasta el cierre y la
+publicación de resultados.
 
 El proyecto incluye autenticación, administración, planillas con guardado local,
 recepción de votos, suplencias, cierres, penalizaciones y resultados versionados.
@@ -22,8 +23,8 @@ El sistema tiene tres partes con responsabilidades diferentes:
 
 El cliente vive en [client/](client/README.md) y la API en
 [api/](api/README.md). Son proyectos npm separados: cada uno tiene sus dependencias,
-comandos y pruebas. `server-local/` es un simulador de acceso para demostraciones,
-no un reemplazo de la API ni de PostgreSQL. Los contratos y las decisiones del sistema están en
+comandos y pruebas. El desarrollo local usa la API y una base PostgreSQL de
+desarrollo. Los contratos y las decisiones del sistema están en
 [docs/](docs/README.md).
 
 Por ejemplo, cuando un jurado envía una planilla, la pantalla prepara la solicitud;
@@ -37,7 +38,9 @@ ayuda a evitar errores, pero no reemplaza esas comprobaciones del servidor.
 confirmarse localmente sin conexión. En ese caso queda bloqueada y pendiente de
 recepción: recién el acuse de la API confirma que fue recibida oficialmente.
 Hasta entonces, no se deben borrar los datos del navegador que conserva la copia.
-El guardado local no implica que toda la aplicación pueda iniciarse sin conexión.
+La PWA precarga la aplicación mediante Service Worker (`sw.js`), ofrece respaldo
+del shell ante fallos `5xx` y aplica actualizaciones únicamente mediante el botón
+manual **Actualizar**, sin recargas automáticas durante la votación.
 
 **Reintentar no debe duplicar una operación.** Una interrupción puede ocurrir
 después de que el servidor guardó la planilla y antes de que llegue su respuesta.
@@ -51,7 +54,8 @@ y no ofrece una edición ordinaria de votos confirmados.
 ## Preparar el entorno de desarrollo
 
 Necesitás Git, npm, PostgreSQL y una versión de Node.js compatible con el campo
-`engines` de [client/package.json](client/package.json). Usá bases y cuentas de
+`engines` de [api/package.json](api/package.json) y
+[client/package.json](client/package.json). Usá bases y cuentas de
 desarrollo; no copies credenciales de producción.
 
 1. Copiá `api/.env.example` como `api/.env` y completá la configuración siguiendo
@@ -91,9 +95,9 @@ para aquello que realmente usan varias partes del sistema.
 Hacé cambios pequeños y verificá el comportamiento, no solamente que el código
 compile. Las pruebas de la API se ejecutan con `npm test` desde `api/`;
 las del cliente, con el mismo comando desde `client/`. Para las pruebas de
-integración, `TEST_DATABASE_URL` debe estar definida en el entorno de la terminal
-y apuntar a una base descartable. Una suite con pruebas omitidas no equivale a
-una validación completa.
+integración, `TEST_DATABASE_URL` debe estar definida en `api/.env` (que `npm test`
+carga) o en el entorno de la terminal, y apuntar a una base descartable. Una suite
+con pruebas omitidas no equivale a una validación completa.
 
 Para actualizar una instalación existente, primero revisá su historial de
 migraciones y prepará una copia de seguridad. Las pruebas sobre una base
@@ -110,6 +114,7 @@ incluyas archivos `.env`, dependencias instaladas ni artefactos de compilación.
 ## Dónde seguir leyendo
 
 - [Índice de documentación](docs/README.md): recorrido por guías, contratos y antecedentes.
+- [Tareas y especificaciones](docs/tasks/README.md): pendientes, estado por funcionalidad y evidencia histórica.
 - [Guía de uso](docs/user-guide.md): operación del sistema por rol.
 - [API](api/README.md) y [cliente](client/README.md): organización y ejecución de cada proyecto.
 - [Actas oficiales](docs/voting/actas-api.md): emisión versionada, descarga y verificación.

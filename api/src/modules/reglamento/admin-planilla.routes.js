@@ -1,68 +1,45 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { manejarErrores } from "../../http/manejo-errores.js";
 import {
   actualizarFilaPlanilla,
   eliminarNominacion,
   generarPlanilla,
+  guardarParticipacion,
   listarPlanilla,
   listarVersiones,
   nominarSujeto,
+  registrarCandidatura,
 } from "./planilla.js";
 import {
   consultarPlanillaNoche,
   guardarPlanillaNoche,
   listarCandidatasPlanillaNoche,
 } from "./planillas-noche.js";
-
-// Traduce los códigos de la planilla a estados HTTP. Los no listados responden 400.
-const estadosDeError = {
-  rubro_con_subitems: 409,
-  edicion_inexistente: 404,
-  version_inexistente: 404,
-  rubro_inexistente: 404,
-  fila_inexistente: 404,
-  noche_inexistente: 404,
-  especialidad_inexistente: 404,
-  noche_no_editable: 409,
-  filas_fuera_de_contexto: 409,
-  referencia_inexistente: 404,
-  padron_congelado: 409,
-  version_no_borrador: 409,
-  sujeto_no_corresponde: 409,
-  nominados_excedidos: 409,
-  nominados_comparsa_excedidos: 409,
-  fila_existente: 409,
-  rubro_no_aleatorio: 409,
-  solo_manual_se_borra: 409,
-};
-
-function responderError(response, error, next) {
-  if (error instanceof ErrorConfiguracion) {
-    response
-      .status(estadosDeError[error.codigo] ?? 400)
-      .json({ error: error.codigo, mensaje: error.message });
-    return;
-  }
-  next(error);
-}
+import {
+  guardarOrdenDesfileComparsa,
+  listarOrdenDesfileComparsa,
+} from "./orden-desfile.js";
+import { crearVersionDesde } from "./versiones-edicion.js";
 
 function ruta(manejar) {
   return async (request, response, next) => {
     try {
       await manejar(request, response);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   };
 }
 
-export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
+export function crearRutasAdminPlanilla({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json());
+  const json = express.json();
 
   const base = "/:edicionId/versiones/:versionId";
   const parametros = (request) => ({
@@ -80,13 +57,20 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
   router.get("/:edicionId/versiones", ruta(async (request, response) => {
     response.json(await listarVersiones(pool, { edicionId: request.params.edicionId }));
   }));
+  router.post("/:edicionId/versiones", json, ruta(async (request, response) => {
+    response.status(201).json(await crearVersionDesde(pool, {
+      edicionId: request.params.edicionId,
+      fuenteVersionId: request.body?.fuenteVersionId,
+      actorId: request.usuario.id,
+    }));
+  }));
   router.get(planillaNoche, ruta(async (request, response) => {
     response.json(await consultarPlanillaNoche(pool, contextoNoche(request)));
   }));
   router.get(`${planillaNoche}/candidatas`, ruta(async (request, response) => {
     response.json(await listarCandidatasPlanillaNoche(pool, contextoNoche(request)));
   }));
-  router.put(planillaNoche, ruta(async (request, response) => {
+  router.put(planillaNoche, json, ruta(async (request, response) => {
     response.json(await guardarPlanillaNoche(pool, {
       ...contextoNoche(request), filaIds: request.body?.filaIds,
     }));
@@ -98,11 +82,39 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     );
   }));
 
-  router.post(`${base}/planilla/generar`, ruta(async (request, response) => {
+  router.post(`${base}/planilla/generar`, json, ruta(async (request, response) => {
     response.status(200).json(await generarPlanilla(pool, parametros(request)));
   }));
 
-  router.post(`${base}/rubros/:rubroId/nominaciones`, ruta(async (request, response) => {
+  router.put(`${base}/participacion`, json, ruta(async (request, response) => {
+    response.json(await guardarParticipacion(pool, { ...parametros(request), datos: request.body }));
+  }));
+
+  router.post(`${base}/comparsas/:comparsaId/candidaturas`, json, ruta(async (request, response) => {
+    response.status(201).json(await registrarCandidatura(pool, {
+      ...parametros(request),
+      comparsaId: request.params.comparsaId,
+      datos: request.body,
+    }));
+  }));
+
+  router.get(`${base}/comparsas/:comparsaId/orden-desfile`, ruta(async (request, response) => {
+    response.status(200).json(await listarOrdenDesfileComparsa(pool, {
+      edicionId: request.params.edicionId,
+      versionId: request.params.versionId,
+      comparsaId: request.params.comparsaId,
+    }));
+  }));
+
+  router.put(`${base}/comparsas/:comparsaId/orden-desfile`, json, ruta(async (request, response) => {
+    response.status(200).json(await guardarOrdenDesfileComparsa(pool, {
+      ...parametros(request),
+      comparsaId: request.params.comparsaId,
+      items: request.body?.items,
+    }));
+  }));
+
+  router.post(`${base}/rubros/:rubroId/nominaciones`, json, ruta(async (request, response) => {
     response.status(201).json(
       await nominarSujeto(pool, {
         ...parametros(request),
@@ -112,7 +124,7 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     );
   }));
 
-  router.patch(`${base}/planilla/:filaId`, ruta(async (request, response) => {
+  router.patch(`${base}/planilla/:filaId`, json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarFilaPlanilla(pool, {
         ...parametros(request),
@@ -127,5 +139,6 @@ export function crearRutasAdminPlanilla({ pool, obtenerSesion }) {
     response.status(204).end();
   }));
 
+  router.use(manejarErrores);
   return router;
 }

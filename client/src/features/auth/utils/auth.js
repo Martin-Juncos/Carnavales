@@ -9,7 +9,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const LONGITUD_CODIGO = 6;
 
 // Política de contraseñas de Better Auth, compartida por invitación y recuperación.
-export const LONGITUD_MINIMA_CONTRASENA = 8;
+export const LONGITUD_MINIMA_CONTRASENA = 10;
 export const LONGITUD_MAXIMA_CONTRASENA = 128;
 
 // Devuelve el mensaje de error de la contraseña, o cadena vacía si es válida.

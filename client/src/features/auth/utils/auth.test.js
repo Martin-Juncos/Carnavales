@@ -45,9 +45,10 @@ describe('maskEmail', () => {
 });
 
 describe('validarContrasena', () => {
-  it('exige al menos 8 caracteres', () => {
+  it('exige al menos 10 caracteres', () => {
     expect(validarContrasena('')).toBe('Ingresá una contraseña.');
-    expect(validarContrasena('corta')).toBe('La contraseña debe tener al menos 8 caracteres.');
+    expect(validarContrasena('corta')).toBe('La contraseña debe tener al menos 10 caracteres.');
+    expect(validarContrasena('nueve1234')).toBe('La contraseña debe tener al menos 10 caracteres.');
   });
 
   it('acepta contraseñas dentro del límite de Better Auth', () => {

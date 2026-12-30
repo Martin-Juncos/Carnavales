@@ -1,4 +1,5 @@
 import { ErrorDominio } from "../../shared/errores.js";
+import { registrarAuditoria } from "../../shared/auditoria.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createAuth } from "../auth/auth.js";
 import { escaparLike } from "../../shared/texto.js";
@@ -25,7 +26,10 @@ function generarToken() {
 
 // Limpia el correo (sin espacios, en minúsculas) y valida que tenga forma de correo.
 function normalizarCorreo(correo) {
-  const limpio = String(correo ?? "").trim().toLowerCase();
+  if (typeof correo !== "string") {
+    throw new ErrorInvitacion("correo_invalido", "El correo no es válido.");
+  }
+  const limpio = correo.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio)) {
     throw new ErrorInvitacion("correo_invalido", "El correo no es válido.");
   }
@@ -112,12 +116,29 @@ export async function crearInvitacion(pool, { correo, rolCodigo, creadaPor, ahor
       throw new ErrorInvitacion("pendiente_existente", "Ya hay una invitación pendiente para ese correo.");
     }
 
-    return emitir(client, { correo: correoNormalizado, rolId: rol.id, creadaPor, ahora, appUrl });
+    let emitida;
+    try {
+      emitida = await emitir(client, { correo: correoNormalizado, rolId: rol.id, creadaPor, ahora, appUrl });
+    } catch (error) {
+      if (error?.code === "23505" && error?.constraint === "invitacion_pendiente_por_correo_unica") {
+        throw new ErrorInvitacion("pendiente_existente", "Ya hay una invitación pendiente para ese correo.");
+      }
+      throw error;
+    }
+    if (creadaPor) {
+      await registrarAuditoria(client, {
+        actorId: creadaPor,
+        operacion: "invitacion_creada",
+        entidadTipo: "invitacion",
+        entidadId: emitida.id,
+      });
+    }
+    return emitida;
   });
 
   // La entrega se hace fuera de la transacción: el envío no debe revertir la invitación.
   const entrega = await entregar(enviar, correoNormalizado, enlace);
-  return { id, entrega };
+  return { id, entrega, correo: correoNormalizado };
 }
 
 // Reenvía una invitación pendiente o vencida: revoca la anterior (si sigue pendiente) y emite una nueva.
@@ -161,6 +182,14 @@ export async function reenviarInvitacion(pool, { id, creadaPor, ahora, appUrl, e
       ahora,
       appUrl,
     });
+    if (creadaPor) {
+      await registrarAuditoria(client, {
+        actorId: creadaPor,
+        operacion: "invitacion_reenviada",
+        entidadTipo: "invitacion",
+        entidadId: emitida.id,
+      });
+    }
     return { ...emitida, correo: original.correo_invitado };
   });
 
@@ -169,24 +198,34 @@ export async function reenviarInvitacion(pool, { id, creadaPor, ahora, appUrl, e
 }
 
 // Revoca una invitación pendiente. Solo cambia el estado si todavía está pendiente.
-export async function revocarInvitacion(pool, { id, ahora }) {
-  // Intento directo: la actualización solo afecta filas pendientes.
-  const { rows } = await pool.query(
-    `UPDATE invitacion SET estado = 'revocada', revocada_en = $2
-      WHERE id = $1 AND estado = 'pendiente'
-      RETURNING id`,
-    [id, ahora],
-  );
-  if (rows.length === 1) {
-    return { id, estado: "revocada" };
-  }
+export async function revocarInvitacion(pool, { id, ahora, actorId }) {
+  return transaccion(pool, async (client) => {
+    // Intento directo: la actualización solo afecta filas pendientes.
+    const { rows } = await client.query(
+      `UPDATE invitacion SET estado = 'revocada', revocada_en = $2
+        WHERE id = $1 AND estado = 'pendiente'
+        RETURNING id`,
+      [id, ahora],
+    );
+    if (rows.length === 1) {
+      if (actorId) {
+        await registrarAuditoria(client, {
+          actorId,
+          operacion: "invitacion_revocada",
+          entidadTipo: "invitacion",
+          entidadId: id,
+        });
+      }
+      return { id, estado: "revocada" };
+    }
 
-  // No se revocó: se distingue si no existe o si existe pero no está pendiente.
-  const { rows: existentes } = await pool.query("SELECT 1 FROM invitacion WHERE id = $1", [id]);
-  if (existentes.length === 0) {
-    throw new ErrorInvitacion("no_encontrada", "La invitación no existe.");
-  }
-  throw new ErrorInvitacion("no_revocable", "Solo se revocan invitaciones pendientes.");
+    // No se revocó: se distingue si no existe o si existe pero no está pendiente.
+    const { rows: existentes } = await client.query("SELECT 1 FROM invitacion WHERE id = $1", [id]);
+    if (existentes.length === 0) {
+      throw new ErrorInvitacion("no_encontrada", "La invitación no existe.");
+    }
+    throw new ErrorInvitacion("no_revocable", "Solo se revocan invitaciones pendientes.");
+  });
 }
 
 // Estados que acepta el filtro del listado.
@@ -295,12 +334,22 @@ export async function aceptarInvitacion(pool, { token, nombre, contrasena, ahora
       throw new ErrorInvitacion("invitacion_invalida", mensajeInvitacionInvalida);
     }
 
+    // Validar y limpiar el nombre antes de crear la cuenta (se refleja en actas oficiales).
+    if (typeof nombre !== "string") {
+      throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
+    }
+    const nombreLimpio = nombre.trim();
+    // eslint-disable-next-line no-control-regex
+    if (nombreLimpio.length < 1 || nombreLimpio.length > 120 || /[\u0000-\u001f\u007f]/.test(nombreLimpio)) {
+      throw new ErrorInvitacion("datos_invalidos", "El nombre debe tener entre 1 y 120 caracteres válidos.");
+    }
+
     // Alta con el flujo de Better Auth: aplica la política de contraseñas y el hash.
     const auth = createAuth({ pool, secret, baseUrl, allowSignUp: true });
     let usuario;
     try {
       ({ user: usuario } = await auth.api.signUpEmail({
-        body: { name: nombre, email: invitacion.correo_invitado, password: contrasena },
+        body: { name: nombreLimpio, email: invitacion.correo_invitado, password: contrasena },
       }));
     } catch {
       // Contraseña o datos que no cumplen la política: mensaje genérico sin detalles internos.
@@ -313,6 +362,12 @@ export async function aceptarInvitacion(pool, { token, nombre, contrasena, ahora
       "UPDATE usuario SET correo_verificado = true, doble_factor_habilitado = true WHERE id = $1",
       [usuario.id],
     );
+    await client.query(
+      `INSERT INTO doble_factor (id, secreto, codigos_respaldo, usuario_id, verificado, intentos_fallidos, bloqueado_hasta)
+       VALUES ($1, $2, '[]', $3, true, 0, NULL)
+       ON CONFLICT (usuario_id) DO NOTHING`,
+      [`df-${randomUUID()}`, `otp-only:${randomUUID()}`, usuario.id],
+    );
     // Asigna el rol inicial de la invitación, registrando quién la creó.
     await client.query(
       `INSERT INTO usuario_rol (usuario_id, rol_id, asignado_por, es_inicial)
@@ -324,6 +379,12 @@ export async function aceptarInvitacion(pool, { token, nombre, contrasena, ahora
       "UPDATE invitacion SET estado = 'aceptada', aceptada_en = $2 WHERE id = $1",
       [invitacion.id, ahora],
     );
+    await registrarAuditoria(client, {
+      actorId: usuario.id,
+      operacion: "invitacion_aceptada",
+      entidadTipo: "invitacion",
+      entidadId: invitacion.id,
+    });
 
     await client.query("COMMIT");
     return usuario.id;

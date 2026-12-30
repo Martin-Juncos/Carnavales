@@ -3,6 +3,7 @@
 
 import { ErrorConfiguracion } from "./configuracion-edicion.js";
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import { reglasDeVersion } from "../../shared/version-reglas.js";
 
 const patronClaveOperacion = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,7 +29,7 @@ export async function abrirEdicion(pool, { edicionId, claveOperacion, actorId })
   try {
     await client.query("BEGIN");
     const { rows: [edicion] } = await client.query(
-      "SELECT id, estado, abierta_en, retirada_en FROM edicion WHERE id = $1 FOR UPDATE",
+      "SELECT id, estado, abierta_en, retirada_en, version_motor, version_plantilla FROM edicion WHERE id = $1 FOR UPDATE",
       [edicionId],
     );
     if (!edicion) {
@@ -65,6 +66,28 @@ export async function abrirEdicion(pool, { edicionId, claveOperacion, actorId })
       throw new ErrorConfiguracion("edicion_ya_abierta", "La edición ya está abierta.");
     }
 
+    if (reglasDeVersion(edicion.version_motor).requiereTresJornadasCompetitivas) {
+      const { rows: [conteo] } = await client.query(
+        `SELECT count(*) FILTER (WHERE tipo = 'COMPETENCIA')::int AS competencia,
+                count(*) FILTER (WHERE tipo = 'PREMIACION')::int AS premiacion
+           FROM noche
+          WHERE edicion_id = $1`,
+        [edicion.id],
+      );
+      if (conteo.premiacion > 0) {
+        throw new ErrorConfiguracion(
+          "premiacion_no_admitida",
+          "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
+        );
+      }
+      if (conteo.competencia !== 3) {
+        throw new ErrorConfiguracion(
+          "calendario_incompleto_2027",
+          "La edición Goya 2027 V2.3 requiere exactamente 3 jornadas competitivas antes de abrirse.",
+        );
+      }
+    }
+
     const { rows: [abierta] } = await client.query(
       `UPDATE edicion
           SET estado = 'OPEN', abierta_por = $1, abierta_en = CURRENT_TIMESTAMP
@@ -74,6 +97,7 @@ export async function abrirEdicion(pool, { edicionId, claveOperacion, actorId })
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId: edicion.id,
       operacion: "edicion_abierta",
       entidadTipo: "edicion",
       entidadId: edicion.id,

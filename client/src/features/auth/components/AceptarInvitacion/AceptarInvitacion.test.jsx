@@ -60,7 +60,7 @@ describe('AceptarInvitacion', () => {
     await user.type(screen.getByLabelText('Repetir contraseña'), 'otra-clave');
     await user.click(screen.getByRole('button', { name: 'Aceptar' }));
 
-    expect(screen.getByText(/al menos 8 caracteres/)).toBeInTheDocument();
+    expect(screen.getByText(/al menos 10 caracteres/)).toBeInTheDocument();
     expect(await screen.findByText('Las contraseñas no coinciden.')).toBeInTheDocument();
     expect(api.aceptarInvitacion).not.toHaveBeenCalled();
   });

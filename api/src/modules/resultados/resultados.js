@@ -1,7 +1,17 @@
-import { calcularResultadosV1 } from "./resultados.engine.js";
+import {
+  calcularResultadosV1,
+  calcularResultados2027,
+  calcularResultados2027V23,
+  ErrorCalculo,
+} from "./resultados.engine.js";
 export { calcularResultadosV1 } from "./resultados.engine.js";
 import { ErrorDominio } from "../../shared/errores.js";
-// Motor de cálculo de resultados v1 (GOYA_2026_V1), snapshots inmutables,
+import {
+  VERSION_MOTOR_2026,
+  reglasDeVersion,
+} from "../../shared/version-reglas.js";
+import { resolverReglasOficiales } from "./reglas-oficiales.js";
+// Motores versionados, snapshots inmutables,
 // resolución manual de empates y publicación oficial (P6C).
 // Invariante D15: ningún puntaje ni resultado es calculable o consultable antes
 // del cierre total (edicion.estado = 'CLOSED').
@@ -31,7 +41,29 @@ function normalizarParametros(datos) {
     categoriasGenerales = [...new Set(datos.categoriasGenerales)].sort();
   }
 
-  return { maxCarrosComparsa, categoriasGenerales };
+  const resultado = { maxCarrosComparsa, categoriasGenerales };
+  if (datos?.escenarioC1 !== undefined && datos.escenarioC1 !== null) {
+    const sel = datos.escenarioC1.seleccionNominado;
+    const acu = datos.escenarioC1.acumulacionIndividuales;
+    if (!["MEJOR_POR_NOCHE", "MEJOR_PROMEDIO_FINAL"].includes(sel)
+        || !["PROMEDIO_NOCHES", "SUMA_NOCHES"].includes(acu)) {
+      throw new ErrorResultado("campos_invalidos", "escenarioC1 inválido.", 400);
+    }
+    resultado.escenarioC1 = { seleccionNominado: sel, acumulacionIndividuales: acu };
+  }
+  if (datos?.criterioDesempateGenerales !== undefined && datos.criterioDesempateGenerales !== null) {
+    if (!["NETO", "BRUTO"].includes(datos.criterioDesempateGenerales)) {
+      throw new ErrorResultado("campos_invalidos", "criterioDesempateGenerales inválido.", 400);
+    }
+    resultado.criterioDesempateGenerales = datos.criterioDesempateGenerales;
+  }
+  if (datos?.divisorNochesSuspendidasC3 !== undefined && datos.divisorNochesSuspendidasC3 !== null) {
+    if (datos.divisorNochesSuspendidasC3 !== "NOCHES_VALIDAS") {
+      throw new ErrorResultado("campos_invalidos", "divisorNochesSuspendidasC3 inválido.", 400);
+    }
+    resultado.divisorNochesSuspendidasC3 = datos.divisorNochesSuspendidasC3;
+  }
+  return resultado;
 }
 
 function textoRequerido(valor, mensaje) {
@@ -47,9 +79,9 @@ function uuidRequerido(valor, mensaje) {
   return valor.trim().toLowerCase();
 }
 
-export async function exigirEdicionCerrada(client, edicionId, { paraLectura = false } = {}) {
+async function leerEdicionCerrada(client, edicionId, paraLectura = false) {
   const { rows: [edicion] } = await client.query(
-    `SELECT id, nombre, anio, estado, cerrada_en, retirada_en
+    `SELECT id, nombre, anio, version_motor, version_plantilla, estado, cerrada_en, retirada_en
        FROM edicion WHERE id = $1 ${paraLectura ? "" : "FOR SHARE"}`,
     [edicionId],
   );
@@ -67,6 +99,69 @@ export async function exigirEdicionCerrada(client, edicionId, { paraLectura = fa
     );
   }
   return edicion;
+}
+
+export async function exigirEdicionCerrada(client, edicionId, { paraLectura = false } = {}) {
+  const edicion = await leerEdicionCerrada(client, edicionId, paraLectura);
+  if (reglasDeVersion(edicion.version_motor).requiereAperturaEscrutinio) {
+    const { rowCount } = await client.query(
+      "SELECT 1 FROM auditoria WHERE edicion_id = $1 AND operacion = 'escrutinio_abierto'", [edicion.id],
+    );
+    if (!rowCount) {
+      throw new ErrorResultado("escrutinio_no_abierto", "La votación está cerrada. El Escribano debe abrir el escrutinio para habilitar las notas y los resultados.", 409);
+    }
+  }
+  return edicion;
+}
+
+export async function consultarNochesPuntuablesCerradas(client, edicionId) {
+  const { rows } = await client.query(
+    `WITH noches_ordenadas AS (
+       SELECT n.id, n.edicion_id, n.orden, n.estado, n.cuenta_para_puntaje,
+              e.version_motor, e.noches_puntuables,
+              ROW_NUMBER() OVER (PARTITION BY n.edicion_id ORDER BY n.orden, n.id) AS posicion
+         FROM noche n
+         JOIN edicion e ON e.id = n.edicion_id
+        WHERE n.tipo = 'COMPETENCIA'
+     )
+     SELECT n.id, n.orden, n.estado, n.cuenta_para_puntaje, i.version_id, v.estado AS version_estado
+       FROM noches_ordenadas n
+       LEFT JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
+       LEFT JOIN version_reglamento v ON v.id = i.version_id AND v.edicion_id = n.edicion_id
+      WHERE n.edicion_id = $1 AND n.estado = 'CLOSED'
+        AND ((n.version_motor <> 'GOYA_2026_V1' AND (n.noches_puntuables IS NULL OR n.posicion <= n.noches_puntuables))
+          OR (n.version_motor = 'GOYA_2026_V1' AND n.cuenta_para_puntaje))
+      ORDER BY n.orden, n.id`,
+    [edicionId],
+  );
+  return rows;
+}
+
+export async function abrirEscrutinio(pool, { edicionId, actorId }) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const edicion = await leerEdicionCerrada(client, edicionId);
+    if (!reglasDeVersion(edicion.version_motor).requiereAperturaEscrutinio) {
+      throw new ErrorResultado("apertura_no_aplicable", "Esta edición no requiere apertura de escrutinio.", 409);
+    }
+    await client.query(
+      `INSERT INTO auditoria (actor_id, operacion, entidad_tipo, entidad_id, edicion_id)
+       VALUES ($1, 'escrutinio_abierto', 'edicion', $2::uuid::text, $2::uuid)
+       ON CONFLICT (edicion_id) WHERE operacion = 'escrutinio_abierto' DO NOTHING`,
+      [actorId, edicion.id],
+    );
+    const { rows: [acto] } = await client.query(
+      "SELECT ocurrida_en FROM auditoria WHERE edicion_id = $1 AND operacion = 'escrutinio_abierto'", [edicion.id],
+    );
+    await client.query("COMMIT");
+    return { edicionId: edicion.id, abiertoEn: acto.ocurrida_en.toISOString() };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function hidratarSnapshot(client, calculoId) {
@@ -90,10 +185,13 @@ export async function hidratarSnapshot(client, calculoId) {
   const { rows: rubrosFilas } = await client.query(
     `SELECT rrs.*, rv.codigo AS rubro_codigo, rv.nombre AS rubro_nombre,
             rv.tipo_rubro, rv.tipo_sujeto, rv.suma_a_comparsa, rv.padre_id, rv.orden AS rubro_orden,
+            rv.puestos_premiados,
+            COALESCE(cat.es_infantil, false) AS categoria_es_infantil,
             s.nombre AS sujeto_nombre, p.nombre_completo AS participante_nombre,
             c.nombre AS comparsa_nombre
        FROM resultado_rubro_sujeto rrs
        JOIN rubro_version rv ON rv.id = rrs.rubro_version_id
+       LEFT JOIN categoria_rubro cat ON cat.id = rv.categoria_id
        JOIN sujeto_evaluable s ON s.id = rrs.sujeto_id
        LEFT JOIN participante p ON p.id = s.participante_id
        JOIN comparsa c ON c.id = rrs.comparsa_id
@@ -114,6 +212,8 @@ export async function hidratarSnapshot(client, calculoId) {
           tipoSujeto: f.tipo_sujeto,
           sumaAComparsa: f.suma_a_comparsa,
           padreId: f.padre_id,
+          puestosPremiados: f.puestos_premiados ?? 1,
+          categoriaEsInfantil: Boolean(f.categoria_es_infantil),
         },
         resultados: [],
       });
@@ -124,6 +224,7 @@ export async function hidratarSnapshot(client, calculoId) {
       puntajeArtistico: Number(f.puntaje_artistico),
       descuentoRubro: Number(f.descuento_rubro),
       puntajeNeto: Number(f.puntaje_neto),
+      ...(f.detalle ? { detalle: f.detalle } : {}),
       posicion: f.posicion,
       empatado: f.empatado,
     });
@@ -199,14 +300,147 @@ export async function hidratarSnapshot(client, calculoId) {
   };
 }
 
-export async function calcularResultadosEdicion(pool, { edicionId, actorId, datos }) {
+export async function prepararCalculo(client, edicion, catalogo) {
+  const versiones = await consultarNochesPuntuablesCerradas(client, edicion.id);
+  const versionId = versiones[0]?.version_id;
+  if (!versionId || versiones.some((v) => v.version_id !== versionId || v.version_estado !== "CONGELADA")) {
+    throw new ErrorResultado("sin_datos_calculo", "No se encontró una única versión congelada en las noches puntuables cerradas.", 409);
+  }
+  const noches = versiones.map((v) => v.id);
+  const { esV23, jornadasCompetitivasObjetivo } = reglasDeVersion(edicion.version_motor);
+  if (!esV23) return { versionId, noches, esV23 };
+
+  const { rows: [{ total: nochesSuspendidas }] } = await client.query(
+    "SELECT count(*)::int AS total FROM noche WHERE edicion_id = $1 AND tipo = 'COMPETENCIA' AND estado = 'SUSPENDED'",
+    [edicion.id],
+  );
+  const requiereC3 = nochesSuspendidas > 0 || noches.length < jornadasCompetitivasObjetivo;
+  const { regla, impedimentos } = resolverReglasOficiales(edicion, versionId, requiereC3, catalogo);
+  const oficiales = impedimentos.length ? null : {
+    ...normalizarParametros(regla), maxCarrosComparsa: 1, revisionReglas: regla.revision,
+  };
+  return { versionId, noches, esV23, nochesSuspendidas, oficiales, impedimentos };
+}
+
+function exigirReglas({ impedimentos }) {
+  if (impedimentos?.length) {
+    throw new ErrorResultado(impedimentos[0].codigo, impedimentos.map((i) => i.mensaje).join(" "), 409);
+  }
+}
+
+export async function cargarEntradasCalculo(client, edicionNorm, contexto, parametros) {
+  const { versionId, noches, esV23, nochesSuspendidas } = contexto;
+  const es2027 = contexto.es2027 ?? true;
+  const { rows: comparsas } = await client.query(
+    "SELECT id, nombre, categoria FROM comparsa WHERE edicion_id = $1 AND activa ORDER BY id",
+    [edicionNorm],
+  );
+  const { rows: sujetos } = await client.query(
+    `SELECT s.id, s.comparsa_id AS "comparsaId", s.tipo_sujeto AS "tipoSujeto",
+            COALESCE(s.nombre, p.nombre_completo) AS nombre
+       FROM sujeto_evaluable s
+       LEFT JOIN participante p ON p.id = s.participante_id
+      WHERE s.edicion_id = $1 AND s.activo
+      ORDER BY s.id`,
+    [edicionNorm],
+  );
+  const { rows: rubros } = await client.query(
+    `SELECT rv.id, rv.codigo, rv.nombre, rv.tipo_sujeto AS "tipoSujeto", rv.tipo_rubro AS "tipoRubro",
+            rv.suma_a_comparsa AS "sumaAComparsa", rv.padre_id AS "padreId", rv.evaluable, rv.orden,
+            rv.puestos_premiados AS "puestosPremiados", rv.modalidad_calculo AS "modalidadCalculo",
+            rv.reina_infantil AS "reinaInfantil",
+            COALESCE(c.es_infantil, false) AS "categoriaEsInfantil"
+       FROM rubro_version rv
+       LEFT JOIN categoria_rubro c ON c.id = rv.categoria_id
+      WHERE rv.edicion_id = $1 AND rv.version_id = $2
+      ORDER BY rv.orden, rv.id`,
+    [edicionNorm, versionId],
+  );
+
+  // Solo puntajes de planillas oficiales recibidas que satisfacen la instantánea de noches puntuables cerradas.
+  const { rows: puntajes } = await client.query(
+    `SELECT ${es2027 ? 'n.id AS "nocheId", d.id AS "obligacionId",' : ""}
+            ${esV23 ? 'f.especialidad_id AS "especialidadId",' : ""}
+            pr.id AS "planillaId", pr.hash_contenido AS "hashPlanilla",
+            pu.fila_id AS "filaId", f.rubro_version_id AS "rubroVersionId",
+            f.sujeto_id AS "sujetoId", s.comparsa_id AS "comparsaId",
+            pu.valor, pu.no_presentado AS "noPresentado"
+       FROM noche n
+       JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
+       JOIN instantanea_planilla_esperada_detalle d ON d.instantanea_id = i.id
+       LEFT JOIN suplentes_asignacion_jurado sup ON sup.detalle_esperado_id = d.id
+       JOIN planilla_recibida pr
+         ON pr.asignacion_id = COALESCE(sup.asignacion_activa_id, d.asignacion_id)
+        AND pr.version_id = i.version_id
+       JOIN puntaje_recibido pu ON pu.planilla_id = pr.id
+       JOIN fila_planilla f ON f.id = pu.fila_id
+       JOIN sujeto_evaluable s ON s.id = f.sujeto_id
+      WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
+      ORDER BY pr.id, pu.fila_id`,
+    [edicionNorm, noches],
+  );
+
+  const { rows: penalizaciones } = await client.query(
+    `SELECT p.id, p.comparsa_id AS "comparsaId", p.rubro_version_id AS "rubroVersionId",
+            p.tipo, p.puntos_descuento AS "puntosDescuento",
+            p.impide_premios_comparsa AS "impidePremiosComparsa"
+       FROM penalizacion p
+       JOIN noche n ON n.id = p.noche_id
+      WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
+        AND n.id = ANY($2::uuid[]) AND n.estado = 'CLOSED'
+      ORDER BY p.id`,
+    [edicionNorm, noches],
+  );
+
+  if (es2027) {
+    // La obligación de la instantánea sigue siendo la misma aunque haya relevo.
+    const { rows: esperadas } = await client.query(
+      `SELECT d.id, f.fila_id
+         FROM instantanea_planilla_esperada_detalle d
+         JOIN asignacion_jurado a ON a.id = d.asignacion_id
+         CROSS JOIN LATERAL filas_recepcion_planilla(d.noche_id, $2, a.especialidad_id) f
+        WHERE d.noche_id = ANY($1::uuid[]) AND f.evaluable`,
+      [noches, versionId],
+    );
+    const recibidas = new Set(puntajes.map((p) => `${p.obligacionId}:${p.filaId}`));
+    if (recibidas.size !== puntajes.length || recibidas.size !== esperadas.length
+        || esperadas.some((f) => !recibidas.has(`${f.id}:${f.fila_id}`))) {
+      throw new ErrorResultado("filas_incompletas", "Las filas recibidas no coinciden con las esperadas.", 409);
+    }
+  }
+  let sustituciones = [];
+  if (esV23) {
+    const { rows: subs } = await client.query(
+      `SELECT noche_id AS "nocheId", rubro_version_id AS "rubroVersionId", titular_sujeto_id AS "titularSujetoId"
+         FROM sustitucion_participante
+        WHERE edicion_id = $1 AND noche_id = ANY($2::uuid[])
+        ORDER BY noche_id, rubro_version_id, titular_sujeto_id`,
+      [edicionNorm, noches],
+    );
+    sustituciones = subs;
+  }
+  const entradas = esV23
+    ? {
+        comparsas,
+        sujetos,
+        rubros,
+        noches,
+        puntajes,
+        penalizaciones,
+        sustituciones,
+        parametros: { ...parametros, nochesSuspendidas },
+      }
+    : { comparsas, sujetos, rubros, noches, puntajes, penalizaciones, parametros };
+  return entradas;
+}
+
+export async function calcularResultadosEdicion(pool, { edicionId, actorId, datos }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
-  const parametros = normalizarParametros(datos);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('resultados:' || $1::text, 0))", [edicionNorm]);
-    await exigirEdicionCerrada(client, edicionNorm);
+    const edicion = await exigirEdicionCerrada(client, edicionNorm);
 
     const { rowCount: yaPublicado } = await client.query(
       "SELECT 1 FROM calculo_resultado WHERE edicion_id = $1 AND estado = 'PUBLICADO'",
@@ -216,80 +450,25 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       throw new ErrorResultado("resultado_ya_publicado", "La edición ya tiene resultados oficiales publicados.", 409);
     }
 
-    const { rows: versiones } = await client.query(
-      `SELECT DISTINCT i.version_id
-         FROM instantanea_planillas_esperadas i
-         JOIN noche n ON n.id = i.noche_id
-        WHERE i.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'`,
-      [edicionNorm],
-    );
-    if (versiones.length !== 1) {
-      throw new ErrorResultado("sin_datos_calculo", "No se encontró una única versión congelada en las noches puntuables cerradas.", 409);
-    }
-    const versionId = versiones[0].version_id;
+    const contexto = await prepararCalculo(client, edicion, reglasOficiales);
+    exigirReglas(contexto);
+    const { versionId, esV23 } = contexto;
+    const parametros = contexto.oficiales ?? normalizarParametros(datos);
+    const algoritmo = edicion.version_motor;
+    const es2027 = algoritmo !== VERSION_MOTOR_2026;
+    if (es2027) parametros.maxCarrosComparsa = 1;
 
-    const { rows: comparsas } = await client.query(
-      "SELECT id, nombre, categoria FROM comparsa WHERE edicion_id = $1 AND activa ORDER BY id",
-      [edicionNorm],
-    );
-    const { rows: sujetos } = await client.query(
-      `SELECT s.id, s.comparsa_id AS "comparsaId", s.tipo_sujeto AS "tipoSujeto",
-              COALESCE(s.nombre, p.nombre_completo) AS nombre
-         FROM sujeto_evaluable s
-         LEFT JOIN participante p ON p.id = s.participante_id
-        WHERE s.edicion_id = $1 AND s.activo
-        ORDER BY s.id`,
-      [edicionNorm],
-    );
-    const { rows: rubros } = await client.query(
-      `SELECT id, codigo, nombre, tipo_sujeto AS "tipoSujeto", tipo_rubro AS "tipoRubro",
-              suma_a_comparsa AS "sumaAComparsa", padre_id AS "padreId", evaluable, orden
-         FROM rubro_version
-        WHERE edicion_id = $1 AND version_id = $2
-        ORDER BY orden, id`,
-      [edicionNorm, versionId],
-    );
-
-    // Solo puntajes de planillas oficiales recibidas que satisfacen la instantánea de noches puntuables cerradas.
-    const { rows: puntajes } = await client.query(
-      `SELECT pr.id AS "planillaId", pr.hash_contenido AS "hashPlanilla",
-              pu.fila_id AS "filaId", f.rubro_version_id AS "rubroVersionId",
-              f.sujeto_id AS "sujetoId", s.comparsa_id AS "comparsaId",
-              pu.valor, pu.no_presentado AS "noPresentado"
-         FROM noche n
-         JOIN instantanea_planillas_esperadas i ON i.noche_id = n.id
-         JOIN instantanea_planilla_esperada_detalle d ON d.instantanea_id = i.id
-         LEFT JOIN suplentes_asignacion_jurado sup ON sup.detalle_esperado_id = d.id
-         JOIN planilla_recibida pr
-           ON pr.asignacion_id = COALESCE(sup.asignacion_activa_id, d.asignacion_id)
-          AND pr.version_id = i.version_id
-         JOIN puntaje_recibido pu ON pu.planilla_id = pr.id
-         JOIN fila_planilla f ON f.id = pu.fila_id
-         JOIN sujeto_evaluable s ON s.id = f.sujeto_id
-        WHERE n.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
-        ORDER BY pr.id, pu.fila_id`,
-      [edicionNorm],
-    );
-
-    const { rows: penalizaciones } = await client.query(
-      `SELECT p.id, p.comparsa_id AS "comparsaId", p.rubro_version_id AS "rubroVersionId",
-              p.tipo, p.puntos_descuento AS "puntosDescuento",
-              p.impide_premios_comparsa AS "impidePremiosComparsa"
-         FROM penalizacion p
-         JOIN noche n ON n.id = p.noche_id
-        WHERE p.edicion_id = $1 AND p.estado = 'ACTIVA'
-          AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
-        ORDER BY p.id`,
-      [edicionNorm],
-    );
-
-    const hashEntradas = createHash("sha256")
-      .update(JSON.stringify({ versionId, parametros, puntajes, penalizaciones }))
-      .digest("hex");
-
-    const calculado = calcularResultadosV1({
-      comparsas, sujetos, rubros, puntajes, penalizaciones, parametros,
-    });
+    const entradas = await cargarEntradasCalculo(client, edicionNorm, { ...contexto, es2027 }, parametros);
+    const { puntajes, penalizaciones } = entradas;
+    const huella = es2027
+      ? { algoritmo, versionId, ...entradas }
+      : { versionId, parametros, puntajes, penalizaciones };
+    const hashEntradas = createHash("sha256").update(JSON.stringify(huella)).digest("hex");
+    const calculado = esV23
+      ? calcularResultados2027V23(entradas)
+      : es2027
+        ? calcularResultados2027(entradas)
+        : calcularResultadosV1(entradas);
 
     const { rows: [{ siguiente }] } = await client.query(
       "SELECT COALESCE(MAX(numero), 0)::int + 1 AS siguiente FROM calculo_resultado WHERE edicion_id = $1",
@@ -299,9 +478,9 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     const { rows: [cabecera] } = await client.query(
       `INSERT INTO calculo_resultado
          (edicion_id, version_reglamento_id, numero, algoritmo, parametros, hash_entradas, calculado_por)
-       VALUES ($1, $2, $3, 'GOYA_2026_V1', $4::jsonb, $5, $6)
+       VALUES ($1, $2, $3, $7, $4::jsonb, $5, $6)
        RETURNING id`,
-      [edicionNorm, versionId, siguiente, JSON.stringify(parametros), hashEntradas, actorId],
+      [edicionNorm, versionId, siguiente, JSON.stringify(parametros), hashEntradas, actorId, algoritmo],
     );
 
     for (const rc of calculado.resultadosComparsa) {
@@ -323,11 +502,11 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
       await client.query(
         `INSERT INTO resultado_rubro_sujeto
            (calculo_id, edicion_id, rubro_version_id, sujeto_id, comparsa_id,
-            puntaje_artistico, descuento_rubro, puntaje_neto, posicion, empatado)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            puntaje_artistico, descuento_rubro, puntaje_neto, posicion, empatado, detalle)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
         [
           cabecera.id, edicionNorm, rrs.rubroVersionId, rrs.sujetoId, rrs.comparsaId,
-          rrs.puntajeArtistico, rrs.descuentoRubro, rrs.puntajeNeto, rrs.posicion, rrs.empatado,
+          rrs.puntajeArtistico, rrs.descuentoRubro, rrs.puntajeNeto, rrs.posicion, rrs.empatado, rrs.detalle ?? null,
         ],
       );
     }
@@ -346,6 +525,7 @@ export async function calcularResultadosEdicion(pool, { edicionId, actorId, dato
     return snapshot;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error instanceof ErrorCalculo) throw new ErrorResultado(error.codigo, error.message, 409);
     throw error;
   } finally {
     client.release();
@@ -405,6 +585,23 @@ export async function resolverEmpateResultado(pool, { edicionId, calculoId, empa
       [emp.id, ganadorId, motivo, acta, actorId],
     );
 
+    if (emp.ambito === "RUBRO") {
+      const restantes = emp.candidatos_ids.filter((id) => id !== ganadorId);
+      const { rows: [rubro] } = await client.query(
+        "SELECT puestos_premiados FROM rubro_version WHERE id = $1 AND edicion_id = $2 FOR SHARE",
+        [emp.rubro_version_id, edicionNorm],
+      );
+      const puestosPremiados = Number(rubro?.puestos_premiados ?? 1);
+      if (restantes.length >= 2 && emp.posicion_empatada + 1 <= puestosPremiados) {
+        await client.query(
+          `INSERT INTO empate_resultado
+             (calculo_id, edicion_id, ambito, rubro_version_id, posicion_empatada, puntaje_empatado, candidatos_ids, estado)
+           VALUES ($1, $2, 'RUBRO', $3, $4, $5, $6::uuid[], 'PENDIENTE')`,
+          [calculoId, edicionNorm, emp.rubro_version_id, emp.posicion_empatada + 1, emp.puntaje_empatado, restantes],
+        );
+      }
+    }
+
     const snap = await hidratarSnapshot(client, calculoId);
     await client.query("COMMIT");
     return snap.empates.find((x) => x.id === emp.id);
@@ -416,16 +613,16 @@ export async function resolverEmpateResultado(pool, { edicionId, calculoId, empa
   }
 }
 
-export async function publicarResultadoEdicion(pool, { edicionId, calculoId, actorId }) {
+export async function publicarResultadoEdicion(pool, { edicionId, calculoId, actorId }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('resultados:' || $1::text, 0))", [edicionNorm]);
-    await exigirEdicionCerrada(client, edicionNorm);
+    const edicion = await exigirEdicionCerrada(client, edicionNorm);
 
     const { rows: [calc] } = await client.query(
-      "SELECT id, estado FROM calculo_resultado WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
+      "SELECT id, estado, algoritmo, version_reglamento_id, parametros FROM calculo_resultado WHERE id = $1 AND edicion_id = $2 FOR UPDATE",
       [calculoId, edicionNorm],
     );
     if (!calc) throw new ErrorResultado("calculo_inexistente", "El cálculo indicado no existe en esta edición.", 404);
@@ -436,6 +633,17 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
       return snap;
     }
 
+    if (edicion.version_motor !== VERSION_MOTOR_2026 && calc.algoritmo !== edicion.version_motor) {
+      throw new ErrorResultado("calculo_desactualizado", "Volvé a calcular con el motor de la edición antes de publicar.", 409);
+    }
+    if (reglasDeVersion(edicion.version_motor).esV23) {
+      const contexto = await prepararCalculo(client, edicion, reglasOficiales);
+      exigirReglas(contexto);
+      const guardados = { ...normalizarParametros(calc.parametros), revisionReglas: calc.parametros.revisionReglas };
+      if (calc.version_reglamento_id !== contexto.versionId || JSON.stringify(guardados) !== JSON.stringify(contexto.oficiales)) {
+        throw new ErrorResultado("calculo_desactualizado", "Se debe recalcular con las reglas ratificadas antes de publicar.", 409);
+      }
+    }
     const { rowCount: otroPublicado } = await client.query(
       "SELECT 1 FROM calculo_resultado WHERE edicion_id = $1 AND estado = 'PUBLICADO'",
       [edicionNorm],
@@ -467,7 +675,7 @@ export async function publicarResultadoEdicion(pool, { edicionId, calculoId, act
   }
 }
 
-export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
+export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }, reglasOficiales) {
   const edicionNorm = edicionId.toLowerCase();
   const edicion = await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
 
@@ -490,11 +698,28 @@ export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
   }
 
   const activo = elegidoId ? await hidratarSnapshot(pool, elegidoId) : null;
+  let impedimentosCalculo;
+  if (reglasDeVersion(edicion.version_motor).esV23) {
+    if (snapshots.some((s) => s.estado === "PUBLICADO")) {
+      impedimentosCalculo = ["La edición ya tiene resultados oficiales publicados."];
+    } else {
+      try {
+        const contexto = await prepararCalculo(pool, edicion, reglasOficiales);
+        impedimentosCalculo = contexto.impedimentos.map((i) => i.mensaje);
+      } catch (error) {
+        if (!(error instanceof ErrorResultado)) throw error;
+        impedimentosCalculo = [error.message];
+      }
+    }
+  }
   return {
+    ...(impedimentosCalculo && { impedimentosCalculo }),
     edicion: {
       id: edicion.id,
       nombre: edicion.nombre,
       anio: edicion.anio,
+      versionMotor: edicion.version_motor,
+      versionPlantilla: edicion.version_plantilla,
       estado: edicion.estado,
       cerradaEn: edicion.cerrada_en.toISOString(),
     },
@@ -515,6 +740,7 @@ export async function obtenerResultadosEdicion(pool, { edicionId, calculoId }) {
 export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
   const edicionNorm = edicionId.toLowerCase();
   const edicion = await exigirEdicionCerrada(pool, edicionNorm, { paraLectura: true });
+  const noches = await consultarNochesPuntuablesCerradas(pool, edicionNorm);
 
   const { rows } = await pool.query(
     `SELECT n.id AS noche_id, n.orden AS noche_orden, n.nombre AS noche_nombre,
@@ -540,9 +766,9 @@ export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
        JOIN sujeto_evaluable s ON s.id = f.sujeto_id
        LEFT JOIN participante pa ON pa.id = s.participante_id
        JOIN comparsa c ON c.id = s.comparsa_id
-      WHERE n.edicion_id = $1 AND n.tipo = 'COMPETENCIA' AND n.cuenta_para_puntaje = true AND n.estado = 'CLOSED'
+      WHERE n.edicion_id = $1 AND n.id = ANY($2::uuid[])
       ORDER BY n.orden, e.orden, c.nombre, rv.orden, s.id`,
-    [edicionNorm],
+    [edicionNorm, noches.map(({ id }) => id)],
   );
 
   return {
@@ -550,6 +776,8 @@ export async function obtenerPuntajesDetalladosEdicion(pool, { edicionId }) {
       id: edicion.id,
       nombre: edicion.nombre,
       anio: edicion.anio,
+      versionMotor: edicion.version_motor,
+      versionPlantilla: edicion.version_plantilla,
       estado: edicion.estado,
       cerradaEn: edicion.cerrada_en.toISOString(),
     },

@@ -1,0 +1,50 @@
+/*
+ * Estilos compartidos para tarjetas de escenario y banners de estado.
+ * Reutilizado por los paneles de Escribano y Resultados sin acoplar features entre sí.
+ */
+
+.stageCard {
+  padding: clamp(1rem, 2.4vw, 1.5rem);
+  border: 1px solid var(--color-jurado-border);
+  border-radius: 16px;
+  background: var(--color-jurado-surface);
+}
+
+.stageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-jurado-border);
+}
+
+.stageTitle {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.stageDesc {
+  margin: 0.2rem 0 0;
+  color: var(--color-admin-muted);
+  font-size: var(--font-size-xs);
+}
+
+.statusBanner {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 10px;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.statusWarn {
+  background: var(--color-jurado-warning-bg);
+  color: var(--color-jurado-warning);
+  border: 1px solid var(--color-jurado-warning-border);
+}

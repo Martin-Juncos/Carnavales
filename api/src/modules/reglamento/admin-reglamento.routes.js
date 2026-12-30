@@ -1,7 +1,7 @@
 import express from "express";
 import { requerirAdministrador } from "../../http/autorizacion.js";
-import { ErrorConfiguracion } from "../ediciones/configuracion-edicion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
+import { manejarErrores } from "../../http/manejo-errores.js";
 import {
   obtenerChecklistPublicacion,
   obtenerVistaPrevia,
@@ -18,48 +18,20 @@ import {
   listarElementos,
   reordenarRubros,
 } from "./reglamento-borrador.js";
-
-// Traduce los códigos del reglamento a estados HTTP. Los no listados responden 400.
-const estadosDeError = {
-  edicion_inexistente: 404,
-  version_inexistente: 404,
-  rubro_inexistente: 404,
-  requisito_inexistente: 404,
-  premio_inexistente: 404,
-  categoria_inexistente: 404,
-  referencia_inexistente: 404,
-  version_no_borrador: 409,
-  codigo_existente: 409,
-  nombre_existente: 409,
-  orden_existente: 409,
-  publicacion_con_bloqueantes: 409,
-  con_dependencias: 409,
-  categoria_con_rubros: 409,
-  categoria_invalida: 400,
-};
-
-function responderError(response, error, next) {
-  if (error instanceof ErrorConfiguracion) {
-    response
-      .status(estadosDeError[error.codigo] ?? 400)
-      .json({ error: error.codigo, mensaje: error.message });
-    return;
-  }
-  next(error);
-}
+import { aplicarPlantillaGoya } from "./plantilla-goya.js";
 
 function ruta(manejar) {
   return async (request, response, next) => {
     try {
       await manejar(request, response);
     } catch (error) {
-      responderError(response, error, next);
+      next(error);
     }
   };
 }
 
 // Rutas de una colección de la versión: listar, crear, modificar y borrar.
-function rutasDeColeccion(router, { pool, ruta: segmento, entidad }) {
+function rutasDeColeccion(router, { pool, ruta: segmento, entidad, json }) {
   const base = `/:edicionId/versiones/:versionId/${segmento}`;
   const parametros = (request) => ({
     edicionId: request.params.edicionId,
@@ -72,12 +44,12 @@ function rutasDeColeccion(router, { pool, ruta: segmento, entidad }) {
       await listarElementos(pool, { ...parametros(request), entidad }),
     );
   }));
-  router.post(base, ruta(async (request, response) => {
+  router.post(base, json, ruta(async (request, response) => {
     response.status(201).json(
       await crearElemento(pool, { ...parametros(request), entidad, datos: request.body }),
     );
   }));
-  router.patch(`${base}/:elementoId`, ruta(async (request, response) => {
+  router.patch(`${base}/:elementoId`, json, ruta(async (request, response) => {
     response.status(200).json(
       await actualizarElemento(pool, {
         ...parametros(request),
@@ -98,19 +70,21 @@ function rutasDeColeccion(router, { pool, ruta: segmento, entidad }) {
 }
 
 // Contenido del reglamento en borrador. Toda escritura exige la versión en BORRADOR.
-export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
+export function crearRutasAdminReglamento({ pool, obtenerSesion, autenticar = true }) {
   const router = express.Router();
+  if (autenticar) {
+    router.use(requerirAdministrador({ pool, obtenerSesion }));
+  }
   validarIdentificadores(router, codigosDeIdentificador);
-  router.use(requerirAdministrador({ pool, obtenerSesion }));
-  router.use(express.json());
+  const json = express.json();
 
-  rutasDeColeccion(router, { pool, ruta: "rubros", entidad: entidadesDeReglamento.rubro });
-  rutasDeColeccion(router, { pool, ruta: "requisitos", entidad: entidadesDeReglamento.requisito });
-  rutasDeColeccion(router, { pool, ruta: "premios", entidad: entidadesDeReglamento.premio });
-  rutasDeColeccion(router, { pool, ruta: "categorias", entidad: entidadesDeReglamento.categoria });
+  rutasDeColeccion(router, { pool, ruta: "rubros", entidad: entidadesDeReglamento.rubro, json });
+  rutasDeColeccion(router, { pool, ruta: "requisitos", entidad: entidadesDeReglamento.requisito, json });
+  rutasDeColeccion(router, { pool, ruta: "premios", entidad: entidadesDeReglamento.premio, json });
+  rutasDeColeccion(router, { pool, ruta: "categorias", entidad: entidadesDeReglamento.categoria, json });
 
   // Reordenamiento completo de los rubros de la versión.
-  router.put("/:edicionId/versiones/:versionId/rubros/orden", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/rubros/orden", json, ruta(async (request, response) => {
     response.status(200).json(
       await reordenarRubros(pool, {
         edicionId: request.params.edicionId,
@@ -122,7 +96,7 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
   }));
 
   // Especialidades que evalúan un rubro (reemplazo completo).
-  router.put("/:edicionId/versiones/:versionId/rubros/:rubroId/especialidades", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/rubros/:rubroId/especialidades", json, ruta(async (request, response) => {
     response.status(200).json(
       await guardarEspecialidadesDeRubro(pool, {
         edicionId: request.params.edicionId,
@@ -143,13 +117,24 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
       }),
     );
   }));
-  router.put("/:edicionId/versiones/:versionId/escala", ruta(async (request, response) => {
+  router.put("/:edicionId/versiones/:versionId/escala", json, ruta(async (request, response) => {
     response.status(200).json(
       await guardarEscala(pool, {
         edicionId: request.params.edicionId,
         versionId: request.params.versionId,
         actorId: request.usuario.id,
         datos: request.body,
+      }),
+    );
+  }));
+
+  // Plantilla editable Goya: precarga el catálogo en una versión en borrador. Idempotente por fuente.
+  router.post("/:edicionId/versiones/:versionId/plantilla-goya", json, ruta(async (request, response) => {
+    response.status(200).json(
+      await aplicarPlantillaGoya(pool, {
+        edicionId: request.params.edicionId,
+        versionId: request.params.versionId,
+        actorId: request.usuario.id,
       }),
     );
   }));
@@ -175,7 +160,7 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
   }));
 
   // Publica transaccionalmente; la anterior versión activa pasa a SUPERSEDIDA.
-  router.post("/:edicionId/versiones/:versionId/publicar", ruta(async (request, response) => {
+  router.post("/:edicionId/versiones/:versionId/publicar", json, ruta(async (request, response) => {
     response.status(200).json(
       await publicarVersion(pool, {
         edicionId: request.params.edicionId,
@@ -185,5 +170,6 @@ export function crearRutasAdminReglamento({ pool, obtenerSesion }) {
     );
   }));
 
+  router.use(manejarErrores);
   return router;
 }

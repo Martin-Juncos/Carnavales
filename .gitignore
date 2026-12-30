@@ -2,15 +2,18 @@
 node_modules/
 .vite/
 .env
+.env.*
+!.env.example
 cookies.txt
-client/dist/
-client/node_modules/
+dist/
+build/
+coverage/
+*.log
+odd/
 .agents/
 .codex/
 .claude/
 .vscode/
 .opencode/skills/impeccable/
 .opencode/commands/impeccable.md
-
-# API local: no subir a GitHub
-/server-local/
+.impeccable/

@@ -4,9 +4,14 @@ import test from "node:test";
 import express from "express";
 import { createApp } from "../../src/app.js";
 import { crearRutasAdminUsuarios } from "../../src/modules/usuarios/admin-usuarios.routes.js";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ErrorAsignacion } from "../../src/modules/votacion/asignaciones.js";
 import { ErrorInvitacion } from "../../src/modules/usuarios/invitaciones.js";
-import { manejarErrores } from "../../src/http/manejo-errores.js";
+import { ErrorConfiguracion } from "../../src/shared/configuracion.js";
+import { ErrorDominio } from "../../src/shared/errores.js";
+import { estadosDeError, manejarErrores } from "../../src/http/manejo-errores.js";
 
 async function conServidor(app, run) {
   const server = app.listen(0, "127.0.0.1");
@@ -225,4 +230,134 @@ test("createApp usa el middleware global para los errores de sus rutas", async (
     });
     assert.doesNotMatch(lineas.join("\n"), /SELECT|token|secreto/);
   });
+});
+
+test("createApp permite crear una comparsa con un logo base64 de hasta 300 KB en /api/admin/ediciones/:edicionId/comparsas", async () => {
+  const edicionId = "10000000-0000-0000-0000-000000000027";
+  const logoDataUrl = `data:image/png;base64,${"A".repeat(200_000)}`;
+  const client = {
+    query: async (sql, params = []) => {
+      const texto = String(sql);
+      if (texto === "BEGIN" || texto === "COMMIT" || texto === "ROLLBACK") return { rows: [] };
+      if (texto.includes("FROM edicion")) return { rows: [{ id: edicionId, estado: "CONFIGURING" }] };
+      if (texto.includes("INSERT INTO comparsa")) {
+        return {
+          rows: [{
+            id: "30000000-0000-0000-0000-000000000001",
+            edicion_id: params[0],
+            nombre: params[1],
+            categoria: params[2],
+            activa: params[3],
+            logo_data_url: params[4],
+            color_primario: params[5] ?? null,
+          }],
+        };
+      }
+      if (texto.includes("INSERT INTO auditoria")) return { rows: [] };
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+  const pool = {
+    query: async (sql) => {
+      if (String(sql).includes("FROM usuario_rol")) return { rows: [{ existe: 1 }] };
+      return { rows: [] };
+    },
+    connect: async () => client,
+  };
+  const auth = {
+    api: { getSession: async () => ({ user: { id: "u-admin" } }) },
+    handler: async () => {},
+  };
+
+  await conServidor(createApp({ pool, auth }), async (base) => {
+    const respuesta = await fetch(`${base}/api/admin/ediciones/${edicionId}/comparsas`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        nombre: "Comparsa Con Logo Grande",
+        categoria: "PRIMERA",
+        activa: true,
+        logoDataUrl,
+      }),
+    });
+    assert.equal(respuesta.status, 201);
+    const creada = await respuesta.json();
+    assert.equal(creada.nombre, "Comparsa Con Logo Grande");
+    assert.equal(creada.logoDataUrl, logoDataUrl);
+
+    const participanteDemasiadoGrande = await fetch(`${base}/api/admin/ediciones/${edicionId}/participantes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ nombreCompleto: "X".repeat(150_000) }),
+    });
+    assert.equal(participanteDemasiadoGrande.status, 413);
+  });
+});
+
+test("ErrorConfiguracion hereda de ErrorDominio, conserva detalles y traduce todos los códigos consolidados", async () => {
+  const err = new ErrorConfiguracion("apertura_con_bloqueantes", "Pendientes.", { bloqueantes: [{ codigo: "x" }] });
+  assert.ok(err instanceof ErrorDominio);
+  assert.ok(err instanceof ErrorConfiguracion);
+
+  const app = express();
+  app.get("/bloqueantes", () => {
+    throw err;
+  });
+  app.get("/noche-404", () => {
+    throw new ErrorConfiguracion("noche_inexistente", "No existe.");
+  });
+  app.get("/noche-400", () => {
+    throw new ErrorAsignacion("noche_inexistente", "No existe.", 400);
+  });
+  app.get("/desconocido", () => {
+    throw new ErrorConfiguracion("codigo_no_registrado", "Genérico.");
+  });
+  app.use(manejarErrores);
+
+  await conServidor(app, async (base) => {
+    const rBloq = await fetch(`${base}/bloqueantes`);
+    assert.equal(rBloq.status, 409);
+    assert.deepEqual(await rBloq.json(), {
+      error: "apertura_con_bloqueantes",
+      mensaje: "Pendientes.",
+      bloqueantes: [{ codigo: "x" }],
+    });
+
+    assert.equal((await fetch(`${base}/noche-404`)).status, 404);
+    assert.equal((await fetch(`${base}/noche-400`)).status, 400);
+    assert.equal((await fetch(`${base}/desconocido`)).status, 400);
+  });
+
+  // Muestra representativa por estado de la tabla única consolidada.
+  const esperados = {
+    version_inexistente: 404,
+    categoria_inexistente: 404,
+    participante_inexistente: 404,
+    categoria_infantil_con_rubros_incompatibles: 409,
+    orden_desfile_incompleto: 409,
+    padron_congelado: 409,
+    publicacion_con_bloqueantes: 409,
+    clave_operacion_invalida: 400,
+    candidatura_invalida: 400,
+    datos_invalidos: 422,
+    puntajes_invalidos: 422,
+  };
+  for (const [codigo, status] of Object.entries(esperados)) {
+    assert.equal(estadosDeError[codigo], status, `${codigo} debe responder ${status}`);
+  }
+});
+
+test("ningún módulo declara tablas estadosDeError locales duplicadas", () => {
+  const modulosDir = fileURLToPath(new URL("../../src/modules/", import.meta.url));
+  function recorrer(dir) {
+    return readdirSync(dir).flatMap((nombre) => {
+      const ruta = path.join(dir, nombre);
+      if (statSync(ruta).isDirectory()) return recorrer(ruta);
+      return /\.(js|mjs|cjs)$/.test(nombre) ? [ruta] : [];
+    });
+  }
+  const conTablaLocal = recorrer(modulosDir).filter((archivo) =>
+    /const\s+estadosDeError\w*\s*=/.test(readFileSync(archivo, "utf8")));
+  assert.deepEqual(conTablaLocal, []);
 });

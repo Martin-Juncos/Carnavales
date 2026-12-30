@@ -1,5 +1,9 @@
 # API de cierre total de la votación (P6A)
 
+En ediciones `anio >= 2027` (`0059`), `CLOSED` finaliza la votación. El acceso a puntajes y resultados
+requiere la [apertura expresa del escrutinio](resultados-api.md) por el
+Escribano (`0047`), una acción posterior e independiente.
+
 `GET /api/escribano/ediciones` lista las ediciones no retiradas ordenadas por
 año descendente. Devuelve únicamente `id`, `nombre`, `anio`, `estado` y
 `cerradaEn` (`string | null`). El panel **Cierre total de la votación** usa esa
@@ -13,8 +17,14 @@ rol `ESCRIBANO`. Devuelve `401` sin sesión, `403` sin ese rol y `404` si la
 edición no existe, está retirada o `:edicionId` no es un UUID válido. Todas las
 respuestas incluyen `Cache-Control: no-store`.
 
-La respuesta `200` contiene únicamente `edicionId`, `estado`, `puedeCerrar`,
-`motivo` y `cerradaEn`. `motivo` es `null` cuando se cumplen todos los
+La respuesta `200` contiene `edicionId`, `estado`, `puedeCerrar`, `motivo` y
+`cerradaEn`. Si hay avisos conocidos, agrega `avisosInformes` (lista de textos
+por noche): falta informe con designación activa, pendientes o referencias de
+firma faltantes en la última versión, o marcas o controles recibidos después
+de emitirla. La API no conoce las colas locales sin sincronizar. Estos avisos
+se muestran antes de confirmar y no modifican `puedeCerrar` ni `motivo`.
+
+`motivo` es `null` cuando se cumplen todos los
 requisitos; de lo contrario es:
 
 - `edicion_cerrada`
@@ -23,11 +33,19 @@ requisitos; de lo contrario es:
 - `noches_en_votacion`
 - `noches_puntuables_pendientes`
 
-No se devuelven puntajes ni conteos (`D15`).
+No se devuelven puntajes ni conteos de votación (`D15`).
 
-Condiciones verificadas (`D10`): debe existir al menos una noche `COMPETENCIA`
-con `cuenta_para_puntaje = true`, todas esas noches deben estar en `CLOSED` y
-ninguna noche `COMPETENCIA` de la edición puede estar en `OPEN`. Las noches
+Condiciones para 2027+: desde `0062` se seleccionan todas las noches
+`COMPETENCIA` en ediciones nuevas. Solo las ediciones con límite histórico
+seleccionan las primeras N por `(orden, id)`. La marca `cuenta_para_puntaje` no cambia
+esta selección. Debe existir al menos una noche seleccionada en estado `CLOSED`;
+cualquier noche seleccionada que siga en `DRAFT` bloquea con
+`noches_puntuables_pendientes`. Una seleccionada en `SUSPENDED` no bloquea y no
+promueve otra noche posterior; si no queda ninguna seleccionada `CLOSED`, el
+motivo es `sin_noches_puntuables`. Ninguna noche `COMPETENCIA` puede estar en
+`OPEN`, incluso si queda fuera de las primeras N. Las noches posteriores a N no
+bloquean como pendientes de puntuación. Para ediciones anteriores a 2027 se
+mantiene el comportamiento legado basado en `cuenta_para_puntaje`. Las noches
 `PREMIACION` no bloquean el cierre total.
 
 Esta consulta no modifica ni cierra la edición.

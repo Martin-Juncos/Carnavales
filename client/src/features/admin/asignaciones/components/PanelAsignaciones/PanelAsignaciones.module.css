@@ -1,46 +1,254 @@
-/*
- * Estilos de los selectores dentro de los modales de confirmación de asignaciones.
- * Etiqueta visible sobre el campo, control de 48px con radio de 14px y foco azul.
- * Depende de tokens.css.
- */
-.campo {
-  display: grid;
-  gap: 8px;
-  margin-top: 16px;
-  color: var(--color-admin-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
-}
-
-.select {
-  width: 100%;
-  height: 48px;
-  box-sizing: border-box;
-  padding: 0 14px;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--radius-field);
-  background: var(--color-surface);
+.panel, [role="dialog"]:has(.gestion), .campo {
+  --base: var(--color-jurado-canvas);
+  --capa: var(--color-surface);
+  --borde: color-mix(in srgb, var(--color-ink) 16%, var(--capa));
+  --texto: color-mix(in srgb, var(--color-ink) 68%, var(--capa));
+  --rosa: color-mix(in srgb, var(--color-rose) 92%, var(--color-black));
+  --ambar: color-mix(in srgb, var(--color-yellow) 53%, var(--color-black));
   color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-md);
-  font-weight: 500;
+  font-size: .875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.select:focus-visible {
-  outline: none;
-  border-color: var(--color-blue);
-  box-shadow: 0 0 0 3px var(--color-field-focus-ring);
+:global([data-theme="oscuro"]) :is(.panel, [role="dialog"]:has(.gestion), .campo) {
+  --base: color-mix(in srgb, var(--color-slate-dark) 48%, var(--color-black));
+  --capa: color-mix(in srgb, var(--color-slate-dark) 80%, var(--color-black));
+  --borde: color-mix(in srgb, var(--color-white) 9%, var(--capa));
+  --texto: color-mix(in srgb, var(--color-white) 65%, var(--color-blue-muted));
+  --ambar: var(--color-yellow);
 }
 
-.encabezado {
+:global(.admin-area-trabajo):has(> :not([hidden]) > .panel) > header {
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
+  box-shadow: none;
+}
+:global(.admin-paneles):has(> .panel) {
+  position: relative;
+  container-type: inline-size;
+}
+:global(.admin-vistas):has(+ .panel) {
+  gap: .5rem;
+  padding-right: 6.5rem;
+  border-color: color-mix(in srgb, var(--color-ink) 15%, transparent);
+}
+:global(.admin-vistas):has(+ .panel) button {
+  border-radius: 10px;
+  min-height: 2.5rem;
+  font-size: .875rem;
+  border-color: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+:global(.admin-paneles) > section.panel {
+  background: var(--capa);
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  margin-top: 1.75rem;
+}
+
+.encabezado, .linea, .resumen, .resumen span, .filas > div, .persona, .acciones {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1rem;
+  gap: .75rem;
 }
 
-.encabezado h2 {
+.encabezado { position: absolute; top: .3rem; right: 0; }
+.encabezado [role="status"] { font-size: .8rem; }
+.panel .encabezado h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.filtros, .grilla, .roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+}
+.filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel .filtros label, .campo {
+  display: grid;
+  gap: .375rem;
+  min-width: 0;
+  font-size: .8rem;
+  color: var(--texto);
+  font-weight: 500;
+}
+.campo { margin-top: .875rem; }
+.panel .filtros :is(input, select), .campo .select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--base);
+  color: var(--color-ink);
+  font: 400 .875rem/1.4 var(--font-sans);
+  text-overflow: ellipsis;
+}
+.buscar { position: relative; }
+.buscar svg { position: absolute; inset: 50% auto auto .75rem; transform: translateY(-50%); pointer-events: none; }
+.filtros .buscar input[type="search"] { padding-left: 2.2rem; }
+.buscar input::placeholder { color: var(--texto); }
+
+.noche, .alta, .historial {
+  margin-top: 1.4rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--borde);
+}
+.resumen { margin-bottom: 1.35rem; flex-wrap: wrap; }
+.resumen span { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; }
+.resumen progress {
+  appearance: none;
+  border: none;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--borde);
+  width: min(12rem, 56cqw);
+  height: .5rem;
+}
+.resumen progress::-webkit-progress-bar { background: var(--borde); }
+.resumen progress::-webkit-progress-value { background: var(--color-rose); border-radius: 1rem; }
+.resumen progress::-moz-progress-bar { background: var(--color-rose); }
+.panel small, .roles small, .contexto {
+  display: block;
+  margin-top: .2rem;
+  font-size: .775rem;
+  color: var(--texto);
+  font-weight: 400;
+}
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.125rem;
+  background: var(--base);
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  --tono: var(--color-jurado-danger);
+}
+.tarjeta[data-estado="Completo"] { --tono: var(--color-jurado-success); }
+.tarjeta[data-estado="Incompleto"] { --tono: var(--ambar); }
+.tarjeta .linea { align-items: flex-start; flex-wrap: wrap; }
+.tarjeta .linea > div { padding-left: 1.15rem; position: relative; }
+.tarjeta .linea > div::before, .filas b::before {
+  content: "";
+  display: inline-block;
+  width: .55rem;
+  height: .55rem;
+  background: var(--tono);
+  border-radius: 50%;
+}
+.tarjeta .linea > div::before { position: absolute; left: 0; top: .48rem; }
+.panel .tarjeta h3 { font-size: 1.05rem; margin: 0; }
+.estado, .persona b {
+  background: color-mix(in srgb, var(--tono) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tono) 36%, transparent);
+  color: color-mix(in srgb, var(--tono) 75%, var(--color-ink));
+  font-size: .725rem;
+  font-weight: 600;
+  padding: .2rem .65rem;
+  border-radius: 2rem;
+}
+.filas { display: grid; gap: .5rem; }
+.filas > div {
+  background: var(--capa);
+  color: var(--texto);
+  font-size: .8rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+}
+.filas b { color: var(--color-ink); text-align: right; font-weight: 600; --tono: var(--color-rose); }
+.filas b::before { width: .32rem; height: .32rem; margin: 0 .35rem .12rem 0; }
+.filas > div + div b, .persona div > div b { --tono: var(--ambar); }
+.historial summary { cursor: pointer; color: var(--texto); }
+
+.panel .tarjeta button, .gestion .acciones button, .gestion .primario, [role="dialog"]:has(.gestion) footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  min-height: 2.2rem;
+  padding: .45rem .85rem;
+  background: color-mix(in srgb, var(--capa) 95%, var(--color-ink));
+  color: var(--color-ink);
+  font: 600 .8rem/1.4 var(--font-sans);
+  cursor: pointer;
+  box-shadow: none;
+}
+.tarjeta button { align-self: end; margin-top: auto; }
+.panel .tarjeta .primario, .panel .tarjeta .primario:hover, .gestion .primario {
+  color: var(--color-white);
+  border-color: transparent;
+  background: var(--rosa);
+}
+.gestion .primario { margin-top: 1rem; width: 100%; min-height: 2.6rem; }
+.gestion button:disabled, .roles label:has(:disabled) { opacity: .65; cursor: not-allowed; }
+.panel .tarjeta button:hover, .gestion button:enabled:hover { filter: brightness(1.12); border-color: var(--color-rose); }
+:is(.panel, .gestion, .campo) :focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: 3px; }
+
+[role="dialog"]:has(.gestion) {
+  width: min(600px, 100%, 100vw - 40px);
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  background: var(--capa);
+  padding: 0;
+}
+[role="dialog"]:has(.gestion) > button {
+  color: var(--texto);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[role="dialog"]:has(.gestion) > header, [role="dialog"]:has(.gestion) > footer {
   margin: 0;
+  background: color-mix(in srgb, var(--base) 40%, var(--capa));
+  padding: 1rem 1.35rem;
+  border-color: var(--borde);
+}
+[role="dialog"]:has(.gestion) > header { display: block; text-align: left; padding-right: 3.5rem; }
+[role="dialog"]:has(.gestion) > header > span { display: none; }
+[role="dialog"]:has(.gestion) h2 { font-size: 1.1rem; margin: 0; text-align: left; }
+[role="dialog"]:has(.gestion) > div { padding: 1.35rem; margin: 0; text-align: left; }
+.gestion { color: var(--texto); font-size: .825rem; }
+.gestion strong { text-transform: uppercase; letter-spacing: .055em; font-size: .75rem; }
+.vacio, .persona { margin-top: .75rem; border-radius: 12px; background: var(--base); border: 1px solid var(--borde); }
+.vacio { padding: 1.6rem .8rem; text-align: center; border-style: dashed; }
+.persona { padding: .85rem; flex-wrap: wrap; color: var(--color-ink); line-height: 2.2; }
+.persona b { --tono: var(--color-rose); margin-right: .4rem; border-radius: 5px; text-transform: uppercase; font-size: .675rem; }
+.acciones { flex-wrap: wrap; gap: .45rem; }
+.gestion .acciones button { font-size: .8rem; padding: .3rem .6rem; }
+.gestion .acciones button[aria-label^="Revocar"] { color: var(--color-jurado-danger); border-color: currentColor; }
+.roles { padding: 0; margin: 1rem 0 0; border: 0; min-width: 0; }
+.roles legend { padding: 0 0 .5rem; }
+.roles label {
+  --tono: var(--color-rose);
+  display: flex;
+  align-items: start;
+  gap: .65rem;
+  padding: .85rem;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: var(--base);
+  color: var(--color-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.roles label + label { --tono: var(--ambar); }
+.roles label:has(:checked) { background: color-mix(in srgb, var(--tono) 12%, var(--base)); border-color: var(--tono); }
+.roles input { accent-color: var(--tono); margin: .2rem 0 0; }
+@container (max-width: 42rem) {
+  .grilla, .filtros { grid-template-columns: minmax(0, 1fr); }
+  .tarjeta { padding: .85rem; }
+  .panel .tarjeta button { min-height: 2.75rem; }
+}
+@media (max-width: 34rem) {
+  :global(.admin-area-trabajo):has(> :not([hidden]) > .panel) { padding-inline: .75rem; box-sizing: border-box; }
+  :global(.admin-vistas):has(+ .panel) button { padding-inline: .65rem; min-height: 2.75rem; }
+  .roles { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .roles label { padding: .65rem; }
+  [role="dialog"]:has(.gestion) > div { padding: 1rem; }
+  .gestion .acciones button { min-height: 2.75rem; }
 }

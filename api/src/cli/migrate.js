@@ -19,6 +19,11 @@ export async function migrate(pool, directory = migrationsDirectory) {
   let lockAcquired = false;
 
   try {
+    // Serializa también la inicialización del registro: sin la tabla, dos
+    // procesos podrían intentar crear simultáneamente su índice único.
+    await client.query("SELECT pg_advisory_lock($1)", [migrationLock]);
+    lockAcquired = true;
+
     // Crea el registro de migraciones aplicadas si es la primera vez.
     await client.query(`
       CREATE TABLE IF NOT EXISTS migracion (
@@ -26,10 +31,6 @@ export async function migrate(pool, directory = migrationsDirectory) {
         aplicada_en timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `);
-    // Toma el candado: si otro proceso está migrando, este espera aquí.
-    await client.query("SELECT pg_advisory_lock($1)", [migrationLock]);
-    lockAcquired = true;
-
     // Solo archivos con forma NNNN-nombre.sql, ordenados por número.
     const filenames = (await readdir(directory))
       .filter((filename) => /^\d{4}-.+\.sql$/.test(filename))

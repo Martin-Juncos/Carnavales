@@ -3,7 +3,7 @@
  * caracteres, se guarda con la API y en solo lectura solo se muestra. Depende de
  * RepresentacionSujeto, Testing Library y vitest.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { RepresentacionSujeto } from "./RepresentacionSujeto.jsx";
 
@@ -25,6 +25,12 @@ test("editar la representación la guarda y la muestra con el texto nuevo", asyn
   fireEvent.click(screen.getByRole("button", { name: "Editar representación de Carro 1: Templo" }));
   fireEvent.change(screen.getByLabelText("Representa"), { target: { value: "Templo egipcio" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar representación" }));
+  expect(api.actualizarSujeto).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Guardar representación" })).getByRole("button", { name: "Cancelar" }));
+  expect(api.actualizarSujeto).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Guardar representación" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Guardar representación" })).getByRole("button", { name: "Confirmar" }));
 
   await waitFor(() => expect(api.actualizarSujeto).toHaveBeenCalledWith("e1", "s1", { representacion: "Templo egipcio" }));
   expect(alGuardar).toHaveBeenCalledWith("Templo egipcio");

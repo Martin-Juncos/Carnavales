@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { etiquetaDeRol, roles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
 import styles from "../../PersonasYAccesos.module.css";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
+import { Modal } from "../../../../../components/Modal/Modal.jsx";
 
 // Tamaño de página del listado. Debe respetar el máximo de la API (100).
 const limite = 20;
@@ -29,7 +30,7 @@ function mensajeDeError(resultado) {
 
 // Panel administrativo de invitaciones: invitar, filtrar, reenviar y revocar.
 // La API decide quién es administrador: si responde 403, el panel no se muestra.
-export function PanelInvitaciones({ api }) {
+export function PanelInvitaciones({ api, activo = true }) {
   const [pagina, setPagina] = useState(1);
   const [estado, setEstado] = useState("");
   const [correo, setCorreo] = useState("");
@@ -38,23 +39,39 @@ export function PanelInvitaciones({ api }) {
   const [datos, setDatos] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
   const [nuevoCorreo, setNuevoCorreo] = useState("");
   const [nuevoRol, setNuevoRol] = useState(roles[1].codigo);
-  // El listado se vuelve a pedir solo: así se ven las invitaciones aceptadas desde otro dispositivo.
-  const { pulso, enLinea } = useActualizacionEnVivo();
+  const [confirmacion, setConfirmacion] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const cancelarRef = useRef(null);
+  // El listado se vuelve a pedir solo mientras está activo y sin confirmaciones ni envíos en curso.
+  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Cada cambio de página, filtro, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
     let cancelado = false;
-    api.listarInvitaciones({ pagina, limite, estado: consulta.estado, correo: consulta.correo }).then((resultado) => {
-      if (cancelado) return;
-      if (resultado.status === 403) {
-        setSinPermiso(true);
-        return;
-      }
-      if (resultado.ok) setDatos(resultado.cuerpo);
-      else setMensaje(mensajeDeError(resultado));
-    });
+    api.listarInvitaciones({ pagina, limite, estado: consulta.estado, correo: consulta.correo })
+      .then((resultado) => {
+        if (cancelado) return;
+        if (resultado.status === 403) {
+          setSinPermiso(true);
+          return;
+        }
+        if (resultado.ok) {
+          setDatos(resultado.cuerpo);
+          setError("");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setMensaje("");
+          setError("No se pudo cargar el listado de invitaciones. Intentá de nuevo.");
+        }
+      });
     return () => {
       cancelado = true;
     };
@@ -68,33 +85,58 @@ export function PanelInvitaciones({ api }) {
   // Muestra el resultado de una alta o reenvío: si el correo no salió, la invitación queda y se puede reenviar.
   function informarEntrega(resultado) {
     if (resultado.ok && resultado.cuerpo?.entrega === "enviada") {
+      setError("");
       setMensaje("Invitación enviada.");
     } else if (resultado.status === 502) {
-      setMensaje("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
+      setMensaje("");
+      setError("La invitación se creó, pero el correo no se pudo enviar. Podés reenviarla desde la lista.");
     } else {
-      setMensaje(mensajeDeError(resultado));
+      setMensaje("");
+      setError(mensajeDeError(resultado));
     }
   }
 
-  async function invitar(evento) {
+  function invitar(evento) {
     evento.preventDefault();
-    const resultado = await api.crearInvitacion(nuevoCorreo.trim(), nuevoRol);
-    informarEntrega(resultado);
-    if (resultado.ok || resultado.status === 502) {
-      setNuevoCorreo("");
-      setRecargar((n) => n + 1);
+    if (enviando) return;
+    const correoLimpio = nuevoCorreo.trim();
+    if (!correoLimpio) return;
+    setConfirmacion({ tipo: "invitar", correo: correoLimpio, rol: nuevoRol });
+  }
+
+  async function confirmarOperacion() {
+    if (!confirmacion || enviando) return;
+    const { tipo, invitacion } = confirmacion;
+    setEnviando(true);
+    try {
+      if (tipo === "invitar") {
+        const resultado = await api.crearInvitacion(confirmacion.correo, confirmacion.rol);
+        informarEntrega(resultado);
+        if (resultado.ok || resultado.status === 502) {
+          setNuevoCorreo("");
+          setRecargar((n) => n + 1);
+        }
+      } else if (tipo === "reenviar") {
+        informarEntrega(await api.reenviarInvitacion(invitacion.id));
+        setRecargar((n) => n + 1);
+      } else if (tipo === "revocar") {
+        const resultado = await api.revocarInvitacion(invitacion.id);
+        if (resultado.ok) {
+          setError("");
+          setMensaje("Invitación revocada.");
+        } else {
+          setMensaje("");
+          setError(mensajeDeError(resultado));
+        }
+        setRecargar((n) => n + 1);
+      }
+    } catch {
+      setMensaje("");
+      setError("No se pudo completar la operación. Revisá la conexión.");
+    } finally {
+      setEnviando(false);
+      setConfirmacion(null);
     }
-  }
-
-  async function reenviar(id) {
-    informarEntrega(await api.reenviarInvitacion(id));
-    setRecargar((n) => n + 1);
-  }
-
-  async function revocar(id) {
-    const resultado = await api.revocarInvitacion(id);
-    setMensaje(resultado.ok ? "Invitación revocada." : mensajeDeError(resultado));
-    setRecargar((n) => n + 1);
   }
 
   // Aplica los filtros y vuelve a la primera página.
@@ -135,6 +177,7 @@ export function PanelInvitaciones({ api }) {
             Correo
             <input
               type="email"
+              name="nuevoCorreoInvitacion"
               placeholder="nombre@ejemplo.com"
               value={nuevoCorreo}
               onChange={(e) => setNuevoCorreo(e.target.value)}
@@ -143,20 +186,20 @@ export function PanelInvitaciones({ api }) {
           </label>
           <label className={styles.campoFijo}>
             Rol inicial
-            <select value={nuevoRol} onChange={(e) => setNuevoRol(e.target.value)}>
+            <select name="nuevoRolInvitacion" value={nuevoRol} onChange={(e) => setNuevoRol(e.target.value)}>
               {roles.map((rol) => (
                 <option key={rol.codigo} value={rol.codigo}>{rol.etiqueta}</option>
               ))}
             </select>
           </label>
-          <button type="submit">Invitar</button>
+          <button type="submit" disabled={enviando}>Invitar</button>
         </form>
       </div>
 
       <form className={styles.formBarra} onSubmit={filtrar}>
         <label className={styles.campoFijo}>
           Estado
-          <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <select name="filtroEstadoInvitacion" value={estado} onChange={(e) => setEstado(e.target.value)}>
             {estados.map((opcion) => (
               <option key={opcion.valor || "todos"} value={opcion.valor}>{opcion.etiqueta}</option>
             ))}
@@ -165,6 +208,7 @@ export function PanelInvitaciones({ api }) {
         <label className={styles.campoCrece}>
           Correo
           <input
+            name="filtroCorreoInvitacion"
             placeholder="Filtrar por dirección de correo"
             value={correo}
             onChange={(e) => setCorreo(e.target.value)}
@@ -173,6 +217,7 @@ export function PanelInvitaciones({ api }) {
         <button type="submit">Filtrar</button>
       </form>
 
+      {error && <p className={styles.avisoError} role="alert">{error}</p>}
       {mensaje && <p className={styles.avisoExito} role="status">{mensaje}</p>}
 
       {datos && (
@@ -182,11 +227,11 @@ export function PanelInvitaciones({ api }) {
               <table>
                 <thead>
                   <tr>
-                    <th>Correo</th>
-                    <th>Rol</th>
-                    <th>Estado</th>
-                    <th>Vence</th>
-                    <th>Acciones</th>
+                    <th scope="col">Correo</th>
+                    <th scope="col">Rol</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Vence</th>
+                    <th scope="col">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -217,7 +262,9 @@ export function PanelInvitaciones({ api }) {
                               <button
                                 type="button"
                                 className={styles.btnAccion}
-                                onClick={() => reenviar(invitacion.id)}
+                                aria-label={`Reenviar invitación a ${invitacion.correo}`}
+                                disabled={enviando}
+                                onClick={() => setConfirmacion({ tipo: "reenviar", invitacion })}
                               >
                                 Reenviar
                               </button>
@@ -226,7 +273,9 @@ export function PanelInvitaciones({ api }) {
                               <button
                                 type="button"
                                 className={styles.btnPeligroSuave}
-                                onClick={() => revocar(invitacion.id)}
+                                aria-label={`Revocar invitación de ${invitacion.correo}`}
+                                disabled={enviando}
+                                onClick={() => setConfirmacion({ tipo: "revocar", invitacion })}
                               >
                                 Revocar
                               </button>
@@ -253,6 +302,62 @@ export function PanelInvitaciones({ api }) {
             </button>
           </nav>
         </>
+      )}
+      {confirmacion && (
+        <Modal
+          title={
+            confirmacion.tipo === "invitar"
+              ? "Enviar invitación"
+              : confirmacion.tipo === "reenviar"
+                ? "Reenviar invitación"
+                : "Revocar invitación"
+          }
+          tone={confirmacion.tipo === "revocar" ? "danger" : "warning"}
+          closeDisabled={enviando}
+          initialFocusRef={cancelarRef}
+          onClose={() => { if (!enviando) setConfirmacion(null); }}
+          footer={(
+            <>
+              <button
+                ref={cancelarRef}
+                type="button"
+                className={styles.btnAccion}
+                disabled={enviando}
+                onClick={() => setConfirmacion(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={confirmacion.tipo === "revocar" ? styles.btnPeligroFuerte : styles.btnAccion}
+                disabled={enviando}
+                onClick={confirmarOperacion}
+              >
+                {confirmacion.tipo === "invitar"
+                  ? "Confirmar envío"
+                  : confirmacion.tipo === "reenviar"
+                    ? "Confirmar reenvío"
+                    : "Confirmar revocación"}
+              </button>
+            </>
+          )}
+        >
+          {confirmacion.tipo === "invitar" ? (
+            <p>
+              Se enviará una invitación por correo a <strong>{confirmacion.correo}</strong> con el rol inicial{" "}
+              <strong>{roles.find((r) => r.codigo === confirmacion.rol)?.etiqueta ?? confirmacion.rol}</strong>.
+            </p>
+          ) : confirmacion.tipo === "reenviar" ? (
+            <p>
+              Se invalidará el enlace anterior y se enviará uno nuevo por 72 horas a{" "}
+              <strong>{confirmacion.invitacion.correo}</strong>.
+            </p>
+          ) : (
+            <p>
+              El enlace enviado a <strong>{confirmacion.invitacion.correo}</strong> dejará de funcionar de inmediato.
+            </p>
+          )}
+        </Modal>
       )}
     </section>
   );

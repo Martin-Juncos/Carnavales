@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createAuth } from "./auth.js";
 
 // Lock de asesoramiento propio del bootstrap, distinto del de las migraciones.
@@ -41,6 +42,12 @@ export async function bootstrapFirstAdmin({ pool, secret, baseUrl, name, email, 
     await client.query(
       "UPDATE usuario SET correo_verificado = true, doble_factor_habilitado = true WHERE id = $1",
       [userId],
+    );
+    await client.query(
+      `INSERT INTO doble_factor (id, secreto, codigos_respaldo, usuario_id, verificado, intentos_fallidos, bloqueado_hasta)
+       VALUES ($1, $2, '[]', $3, true, 0, NULL)
+       ON CONFLICT (usuario_id) DO NOTHING`,
+      [`df-${randomUUID()}`, `otp-only:${randomUUID()}`, userId],
     );
     // Asigna el rol ADMINISTRADOR como asignación inicial (es_inicial = true, sin asignador).
     const { rows: [rol] } = await client.query(

@@ -105,7 +105,7 @@ test("un administrador crea una noche en DRAFT con sus valores por defecto", { s
       "SELECT id, orden, nombre, fecha::text AS fecha, tipo, cuenta_para_puntaje, estado FROM noche",
     );
     assert.deepEqual(
-      rows.map(({ id, ...resto }) => resto),
+      rows.map(({ id: _id, ...resto }) => resto),
       [
         {
           orden: 1,
@@ -143,6 +143,7 @@ test("los datos inválidos de una noche se rechazan sin crear nada", { skip }, a
         [{ orden: 1, nombre: "Noche", tipo: "COMPETENCIA", fecha: "2027-02-30" }, "fecha_invalida"],
         [{ orden: 1, nombre: "Noche", tipo: "COMPETENCIA", fecha: "06/02/2027" }, "fecha_invalida"],
         [{ orden: 1, nombre: "Noche", tipo: "COMPETENCIA", cuentaParaPuntaje: "sí" }, "cuenta_para_puntaje_invalido"],
+        [{ orden: 1, nombre: "Noche", tipo: "COMPETENCIA", cuentaParaPuntaje: false }, "cuenta_para_puntaje_invalido"],
       ];
 
       for (const [cuerpo, codigo] of casos) {
@@ -217,19 +218,27 @@ test("una noche en DRAFT se modifica y deja auditoría", { skip }, async () => {
     );
 
     await conServidor(appEdiciones(pool), async (base) => {
+      const rechazada = await pedir(base, `/${edicion}/noches/${noche.id}`, {
+        metodo: "PATCH",
+        usuario: admin,
+        cuerpo: { cuentaParaPuntaje: false },
+      });
+      assert.equal(rechazada.status, 400);
+      assert.equal(rechazada.cuerpo.error, "cuenta_para_puntaje_invalido");
+
       const respuesta = await pedir(base, `/${edicion}/noches/${noche.id}`, {
         metodo: "PATCH",
         usuario: admin,
-        cuerpo: { nombre: "Primera noche", orden: 3, cuentaParaPuntaje: false },
+        cuerpo: { nombre: "Primera noche", orden: 3 },
       });
       assert.equal(respuesta.status, 200);
       assert.equal(respuesta.cuerpo.nombre, "Primera noche");
       assert.equal(respuesta.cuerpo.orden, 3);
-      assert.equal(respuesta.cuerpo.cuentaParaPuntaje, false);
+      assert.equal(respuesta.cuerpo.cuentaParaPuntaje, true);
     });
 
     const { rows } = await pool.query("SELECT nombre, orden, cuenta_para_puntaje FROM noche");
-    assert.deepEqual(rows, [{ nombre: "Primera noche", orden: 3, cuenta_para_puntaje: false }]);
+    assert.deepEqual(rows, [{ nombre: "Primera noche", orden: 3, cuenta_para_puntaje: true }]);
 
     const { rows: auditoria } = await pool.query("SELECT operacion FROM auditoria");
     assert.deepEqual(auditoria, [{ operacion: "noche_actualizada" }]);
@@ -310,6 +319,33 @@ test("una noche en DRAFT sin asignaciones se borra, pero con asignaciones no", {
 
     const { rows: restantes } = await pool.query("SELECT nombre FROM noche");
     assert.deepEqual(restantes, [{ nombre: "Con jurado" }]);
+  });
+});
+
+test("una noche en DRAFT con orden_presentacion devuelve 409 noche_con_dependencias (no 500)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { rows: [noche] } = await pool.query(
+      "INSERT INTO noche (edicion_id, orden, nombre, tipo) VALUES ($1, 1, 'Con orden', 'COMPETENCIA') RETURNING id",
+      [edicion],
+    );
+    const { rows: [comparsa] } = await pool.query(
+      "INSERT INTO comparsa (edicion_id, categoria, nombre) VALUES ($1, 'PRIMERA', 'Ita Vera') RETURNING id",
+      [edicion],
+    );
+    await pool.query(
+      "INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion) VALUES ($1, $2, $3, 1)",
+      [edicion, noche.id, comparsa.id],
+    );
+
+    await conServidor(appEdiciones(pool), async (base) => {
+      const bloqueado = await pedir(base, `/${edicion}/noches/${noche.id}`, {
+        metodo: "DELETE",
+        usuario: admin,
+      });
+      assert.equal(bloqueado.status, 409);
+      assert.equal(bloqueado.cuerpo.error, "noche_con_dependencias");
+    });
   });
 });
 

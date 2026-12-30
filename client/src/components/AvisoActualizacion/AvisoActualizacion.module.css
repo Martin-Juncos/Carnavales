@@ -1,0 +1,29 @@
+.aviso {
+  position: fixed;
+  right: var(--page-gutter);
+  bottom: var(--page-gutter);
+  z-index: 900;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(560px, calc(100vw - 2 * var(--page-gutter)));
+  padding: 0.85rem 1rem;
+  border: 2px solid var(--color-warning-border);
+  border-radius: var(--radius-badge);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 8px 24px var(--color-card-shadow);
+  font-size: var(--font-size-sm);
+}
+
+.avisoError {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+}
+
+.texto {
+  margin: 0;
+  flex: 1 1 220px;
+  line-height: 1.4;
+}

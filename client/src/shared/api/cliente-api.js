@@ -1,7 +1,24 @@
 // Cliente HTTP de la API de autenticación. Usa fetch inyectable para poder probarlo sin red.
 // Las cookies de sesión viajan solas porque el cliente y la API comparten origen.
 
-import { crearLlamador, leerJson } from "./http.js";
+import { crearLlamador, crearSenalConTimeout, leerJson } from "./http.js";
+
+function rutaControles(nocheId, pasadaId) {
+  const pasada = pasadaId ? `/pasadas/${encodeURIComponent(pasadaId)}` : "";
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}${pasada}/controles`;
+}
+
+// Planilla por pasada o informe nocturno; sin pasada, la ruta apunta a la jornada completa.
+function rutaDocumentos(nocheId, pasadaId, sufijo = "") {
+  const pasada = pasadaId ? `/pasadas/${encodeURIComponent(pasadaId)}` : "";
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}${pasada}/documentos${sufijo}`;
+}
+
+// Documento ya emitido: detalle, descarga, verificación y firmas.
+function rutaDocumento(nocheId, documentoId, sufijo = "") {
+  return `/api/comisario/noches/${encodeURIComponent(nocheId)}`
+    + `/documentos/${encodeURIComponent(documentoId)}${sufijo}`;
+}
 
 // Extrae el nombre de archivo de Content-Disposition sin interpretar otros encabezados.
 function nombreDeContentDisposition(valor) {
@@ -16,21 +33,40 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
 
   // Descarga binaria con cookies del mismo origen. Devuelve el blob y el nombre de archivo;
   // nunca incluye credenciales, tokens ni secretos en el valor devuelto.
-  const llamarBinario = async (ruta) => {
-    const respuesta = await fetchImpl(ruta, {
-      method: "GET", credentials: "same-origin", cache: "no-store",
-    });
-    if (!respuesta.ok) {
-      return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
-    }
-    return {
-      ok: true,
-      status: respuesta.status,
-      cuerpo: {
-        blob: await respuesta.blob(),
-        nombreArchivo: nombreDeContentDisposition(respuesta.headers.get("content-disposition")),
-      },
+  const llamarBinario = async (ruta, { metodo = "GET", cuerpo, signal, timeoutMs = 45_000 } = {}) => {
+    const opciones = {
+      method: metodo,
+      credentials: "same-origin",
+      cache: "no-store",
     };
+    if (cuerpo !== undefined) {
+      opciones.headers = { "Content-Type": "application/json" };
+      opciones.body = JSON.stringify(cuerpo);
+    }
+    const peticion = Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? crearSenalConTimeout(signal, timeoutMs)
+      : null;
+    if (peticion) {
+      opciones.signal = peticion.signal;
+    } else if (signal) {
+      opciones.signal = signal;
+    }
+    try {
+      const respuesta = await fetchImpl(ruta, opciones);
+      if (!respuesta.ok) {
+        return { ok: false, status: respuesta.status, cuerpo: await leerJson(respuesta) };
+      }
+      return {
+        ok: true,
+        status: respuesta.status,
+        cuerpo: {
+          blob: await respuesta.blob(),
+          nombreArchivo: nombreDeContentDisposition(respuesta.headers.get("content-disposition")),
+        },
+      };
+    } finally {
+      peticion?.limpiar();
+    }
   };
 
   return {
@@ -45,13 +81,29 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Acepta una invitación (ruta pública): crea la cuenta con el token del enlace.
     aceptarInvitacion: (token, nombre, contrasena) =>
       llamar("/api/invitaciones/aceptar", { cuerpo: { token, nombre, contrasena } }),
-    // Consulta los datos públicos de una invitación pendiente (GET, sin consumir el token).
+    // Consulta los datos públicos de una invitación pendiente (POST, sin consumir ni exponer el token en URLs).
     consultarInvitacion: (token) =>
-      llamar(`/api/invitaciones?token=${encodeURIComponent(token)}`, { metodo: "GET", cache: "no-store" }),
+      llamar("/api/invitaciones/consultar", { cuerpo: { token }, cache: "no-store" }),
     // Listado administrativo de ediciones (GET), de la más reciente a la más antigua.
     listarEdiciones: () => llamar("/api/admin/ediciones", { metodo: "GET" }),
-    // Crea una edición vacía con nombre y año. La API responde conflicto si el año ya existe.
-    crearEdicion: (nombre, anio) => llamar("/api/admin/ediciones", { cuerpo: { nombre, anio } }),
+    // Crea una edición vacía con nombre (año u opciones de versión opcionales).
+    crearEdicion: (nombre, anioOOpciones) => {
+      const opciones = anioOOpciones && typeof anioOOpciones === "object"
+        ? anioOOpciones
+        : { anio: anioOOpciones };
+      return llamar("/api/admin/ediciones", {
+        cuerpo: {
+          nombre,
+          ...(opciones.anio !== undefined && opciones.anio !== null && opciones.anio !== "" ? { anio: opciones.anio } : {}),
+          ...(opciones.versionMotor ? { versionMotor: opciones.versionMotor } : {}),
+          ...(opciones.versionPlantilla ? { versionPlantilla: opciones.versionPlantilla } : {}),
+        },
+      });
+    },
+    actualizarEdicion: (id, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}`, {
+        metodo: "PATCH", cuerpo,
+      }),
     retirarEdicion: (id) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/retiro`, {
         cuerpo: { confirmar: true },
@@ -66,6 +118,8 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     listarVersionesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { metodo: "GET", cache: "no-store", signal }),
+    crearVersionDesdePublicada: (id, fuenteVersionId) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/versiones`, { cuerpo: { fuenteVersionId } }),
     listarNochesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches`, { metodo: "GET", cache: "no-store", signal }),
     crearNocheEdicion: (id, cuerpo) =>
@@ -78,9 +132,11 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches/${encodeURIComponent(nocheId)}`, {
         metodo: "DELETE",
       }),
-    abrirNoche: (id, nocheId, claveOperacion) =>
+    abrirNoche: (id, nocheId, claveOperacion, opciones = {}) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/noches/${encodeURIComponent(nocheId)}/apertura`, {
-        cuerpo: { claveOperacion },
+        cuerpo: opciones?.versionId
+          ? { claveOperacion, versionId: opciones.versionId }
+          : { claveOperacion },
       }),
     listarEspecialidadesEdicion: (id, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/especialidades`, { metodo: "GET", cache: "no-store", signal }),
@@ -95,6 +151,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         metodo: "DELETE",
       }),
     // Reglamento en borrador
+    // Aplica la plantilla Goya precargada sobre una versión en borrador. Idempotente: si ya estaba
+    // aplicada, la API responde aplicada: false con razon: "ya_aplicada" y no escribe nada.
+    aplicarPlantillaGoya: (edicionId, versionId) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/plantilla-goya`, {
+        cuerpo: {},
+      }),
     listarCategoriasRubro: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/categorias`, {
         metodo: "GET", cache: "no-store", signal,
@@ -152,10 +214,26 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}`, {
         metodo: "DELETE",
       }),
-    listarParticipantes: (edicionId, signal) =>
-      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { metodo: "GET", cache: "no-store", signal }),
+    listarSustitucionesAdmin: (id, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { metodo: "GET", cache: "no-store", signal }),
+    registrarSustitucion: (id, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(id)}/sustituciones`, { cuerpo }),
+    listarParticipantes: (edicionId, opciones) => {
+      const signal = opciones instanceof AbortSignal ? opciones : opciones?.signal;
+      const comparsaId = !(opciones instanceof AbortSignal) ? opciones?.comparsaId : undefined;
+      const consulta = comparsaId ? `?comparsaId=${encodeURIComponent(comparsaId)}` : "";
+      return llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes${consulta}`, {
+        metodo: "GET",
+        cache: "no-store",
+        signal,
+      });
+    },
     crearParticipante: (edicionId, cuerpo) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes`, { cuerpo }),
+    actualizarParticipante: (edicionId, participanteId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/participantes/${encodeURIComponent(participanteId)}`, {
+        metodo: "PATCH", cuerpo,
+      }),
     listarSujetosComparsa: (edicionId, comparsaId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/comparsas/${encodeURIComponent(comparsaId)}/sujetos`, {
         metodo: "GET", cache: "no-store", signal,
@@ -193,6 +271,22 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         metodo: "PUT", cuerpo: { items },
       }),
     // Planilla base, checklist, vista previa y publicación
+    guardarParticipacion: (edicionId, versionId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/participacion`, {
+        metodo: "PUT", cuerpo,
+      }),
+    registrarCandidatura: (edicionId, versionId, comparsaId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/candidaturas`, {
+        metodo: "POST", cuerpo,
+      }),
+    obtenerOrdenDesfileComparsa: (edicionId, versionId, comparsaId, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
+        metodo: "GET", cache: "no-store", signal,
+      }),
+    guardarOrdenDesfileComparsa: (edicionId, versionId, comparsaId, items) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
+        metodo: "PUT", cuerpo: { items },
+      }),
     listarPlanillaVersion: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/planilla`, {
         metodo: "GET", cache: "no-store", signal,
@@ -256,6 +350,9 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     // Catálogo y cobertura de asignaciones de jurado. Todas exigen ADMINISTRADOR;
     // la identidad del actor se deriva de la sesión, nunca de estos argumentos.
     listarAsignaciones: () => llamar("/api/admin/asignaciones", { metodo: "GET" }),
+    contextoComisarios: () => llamar("/api/admin/ediciones/comisarios/contexto", { metodo: "GET", cache: "no-store" }),
+    designarComisario: (edicionId, nocheId, cuerpo) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/comisario`, { cuerpo }),
     listarJurados: () => llamar("/api/admin/jurados", { metodo: "GET" }),
     listarNoches: () => llamar("/api/admin/noches", { metodo: "GET" }),
     listarEspecialidades: () => llamar("/api/admin/especialidades", { metodo: "GET" }),
@@ -273,14 +370,80 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       }),
     // Roles propios de la persona con sesión (GET). Sirven para el selector de rol.
     obtenerMisRoles: () => llamar("/api/mi-cuenta/roles", { metodo: "GET" }),
+    listarNochesComisario: () => llamar("/api/comisario/noches", { metodo: "GET", cache: "no-store" }),
+    consultarControles: (nocheId, pasadaId) =>
+      llamar(rutaControles(nocheId, pasadaId), { metodo: "GET", cache: "no-store" }),
+    registrarControl: (nocheId, pasadaId, cuerpo) =>
+      llamar(rutaControles(nocheId, pasadaId), { cuerpo, cache: "no-store" }),
+    obtenerNocheComisario: (nocheId) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}`, { metodo: "GET", cache: "no-store" }),
+    consultarMarcas: (nocheId, pasadaId) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}/pasadas/${encodeURIComponent(pasadaId)}/marcas`,
+        { metodo: "GET", cache: "no-store" }),
+    registrarMarca: (nocheId, pasadaId, cuerpo) =>
+      llamar(`/api/comisario/noches/${encodeURIComponent(nocheId)}/pasadas/${encodeURIComponent(pasadaId)}/marcas`,
+        { cuerpo, cache: "no-store" }),
+    listarDocumentosComisario: (nocheId, pasadaId = null, signal) =>
+      llamar(rutaDocumentos(nocheId, pasadaId), { metodo: "GET", cache: "no-store", signal }),
+    emitirDocumentoComisario: (nocheId, pasadaId, cuerpo) =>
+      llamar(rutaDocumentos(nocheId, pasadaId), { cuerpo, cache: "no-store" }),
+    obtenerDocumentoComisario: (nocheId, documentoId) =>
+      llamar(rutaDocumento(nocheId, documentoId), { metodo: "GET", cache: "no-store" }),
+    descargarDocumentoComisario: (nocheId, documentoId) =>
+      llamarBinario(rutaDocumento(nocheId, documentoId, "/descargar")),
+    verificarDocumentoComisario: (nocheId, documentoId) =>
+      llamar(rutaDocumento(nocheId, documentoId, "/verificar"), { metodo: "GET", cache: "no-store" }),
+    registrarFirmaDocumentoComisario: (nocheId, documentoId, cuerpo) =>
+      llamar(rutaDocumento(nocheId, documentoId, "/firmas"), { cuerpo, cache: "no-store" }),
     listarContextosJurado: () => llamar("/api/jurado/contextos", { metodo: "GET", cache: "no-store" }),
+    obtenerOrdenPasadaJurado: (nocheId) =>
+      llamar(`/api/jurado/orden-pasada/${encodeURIComponent(nocheId)}`, { metodo: "GET", cache: "no-store" }),
+    obtenerReglamentoJurado: (edicionId) =>
+      llamar(`/api/jurado/reglamento/${encodeURIComponent(edicionId)}`, { metodo: "GET", cache: "no-store" }),
+    reportarProblemaJurado: (cuerpo) =>
+      llamar("/api/jurado/reportes-problema", { cuerpo, cache: "no-store" }),
     listarNochesEscribano: () => llamar("/api/escribano/noches", { metodo: "GET", cache: "no-store" }),
     consultarCierreNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { metodo: "GET", cache: "no-store" }),
+    consultarSupervisionNoche: (edicionId, nocheId, signal) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/supervision`,
+        { metodo: "GET", cache: "no-store", signal }),
+    verificarCustodiaPlanilla: (edicionId, nocheId, planillaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
+    listarActasJornada: (edicionId, nocheId, signal) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas`,
+        { metodo: "GET", cache: "no-store", signal },
+      ),
+    emitirActaPlanillaJornada: (edicionId, nocheId, planillaId, operationId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/planillas/${encodeURIComponent(planillaId)}/actas`,
+        { cache: "no-store", cuerpo: { operationId, confirmar: true } },
+      ),
+    descargarActaJornada: (edicionId, nocheId, actaId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/descargar`,
+      ),
+    verificarActaJornada: (edicionId, nocheId, actaId) =>
+      llamar(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/${encodeURIComponent(actaId)}/verificar`,
+        { metodo: "GET", cache: "no-store" },
+      ),
+    descargarLoteActasJornada: (edicionId, nocheId) =>
+      llamarBinario(
+        `/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/actas/lote`,
+        { metodo: "POST", cuerpo: { confirmar: true } },
+      ),
     cerrarNoche: (edicionId, nocheId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/cierre`,
         { cache: "no-store", cuerpo: { confirmar: true } }),
+    suspenderNoche: (edicionId, nocheId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/noches/${encodeURIComponent(nocheId)}/suspender`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarEdicionesEscribano: () => llamar("/api/escribano/ediciones", { metodo: "GET", cache: "no-store" }),
     consultarCierreTotal: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/cierre`, { metodo: "GET", cache: "no-store" }),
@@ -290,6 +453,21 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
     obtenerContextoPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones/contexto`,
         { metodo: "GET", cache: "no-store" }),
+    consultarIncidenciasDesfile: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-desfile`,
+        { metodo: "GET", cache: "no-store" }),
+    listarSustitucionesEscribano: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones`,
+        { metodo: "GET", cache: "no-store" }),
+    supervisarSustitucion: (edicionId, sustitucionId, cuerpo = {}) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones/${encodeURIComponent(sustitucionId)}/supervisar`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
+    listarResolucionesCoc: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { metodo: "GET", cache: "no-store" }),
+    registrarResolucionCoc: (edicionId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarPenalizaciones: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/penalizaciones`,
         { metodo: "GET", cache: "no-store" }),
@@ -305,8 +483,19 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       const qs = calculoId ? `?calculoId=${encodeURIComponent(calculoId)}` : "";
       return llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}${qs}`, { metodo: "GET", cache: "no-store" });
     },
+    simularResultados: (edicionId) =>
+      llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/simulaciones`, { cache: "no-store", cuerpo: {} }),
     obtenerPuntajesDetallados: (edicionId) =>
       llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/puntajes`, { metodo: "GET", cache: "no-store" }),
+    obtenerPremiacionEdicion: (edicionId, calculoId) => {
+      const qs = calculoId ? `?calculoId=${encodeURIComponent(calculoId)}` : "";
+      return llamar(`/api/resultados/ediciones/${encodeURIComponent(edicionId)}/premiacion${qs}`, {
+        metodo: "GET", cache: "no-store",
+      });
+    },
+    abrirEscrutinio: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/escrutinio`,
+        { cache: "no-store", cuerpo: { confirmar: true } }),
     calcularResultados: (edicionId, opciones = {}) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resultados/calcular`,
         { cache: "no-store", cuerpo: { ...opciones, confirmar: true } }),
@@ -342,20 +531,24 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/abrir-edicion`, { cuerpo: { dispositivoId }, cache: "no-store" }),
     congelarBorradorTraspaso: (id, cuerpo) =>
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/borrador-traspaso`, {
-        cuerpo, cache: "no-store", signal: AbortSignal.timeout(6000),
+        cuerpo, cache: "no-store", timeoutMs: 6000,
       }),
     confirmarAcuseTraspaso: (id, cuerpo) =>
       llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/confirmar-traspaso`, {
-        cuerpo, cache: "no-store", signal: AbortSignal.timeout(6000),
+        cuerpo, cache: "no-store", timeoutMs: 6000,
       }),
     recibirPlanillaJurado: (cuerpo, signal) =>
       llamar("/api/jurado/planillas", { cuerpo, cache: "no-store", signal }),
+    reportarAvancePlanillaJurado: (id, cuerpo) =>
+      llamar(`/api/jurado/planillas/${encodeURIComponent(id)}/avance`, {
+        metodo: "PUT", cuerpo, cache: "no-store",
+      }),
     // Pide el enlace de recuperación. La respuesta es la misma exista o no el correo.
     pedirRecuperacion: (email, redirectTo) =>
       llamar("/api/auth/request-password-reset", { cuerpo: { email, redirectTo } }),
     // Verifica que el token del enlace siga vigente antes de mostrar el formulario.
     validarRecuperacion: (token) =>
-      llamar(`/api/recuperacion/validar?token=${encodeURIComponent(token)}`, { metodo: "GET", cache: "no-store" }),
+      llamar("/api/recuperacion/validar", { cuerpo: { token }, cache: "no-store" }),
     // Cambia la contraseña con el token del enlace. Cierra las sesiones abiertas.
     restablecerContrasena: (token, newPassword) =>
       llamar("/api/auth/reset-password", { cuerpo: { token, newPassword } }),

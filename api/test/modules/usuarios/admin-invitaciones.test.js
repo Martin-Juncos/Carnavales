@@ -161,6 +161,29 @@ test("reenviar y revocar responden según el estado de la invitación", { skip }
         headers: { "x-usuario-prueba": admin },
       });
       assert.equal(repetida.status, 409);
+
+      const { rows } = await pool.query(
+        "SELECT actor_id, operacion, entidad_tipo FROM auditoria ORDER BY ocurrida_en, id",
+      );
+      assert.deepEqual(rows, [
+        { actor_id: admin, operacion: "invitacion_creada", entidad_tipo: "invitacion" },
+        { actor_id: admin, operacion: "invitacion_reenviada", entidad_tipo: "invitacion" },
+        { actor_id: admin, operacion: "invitacion_revocada", entidad_tipo: "invitacion" },
+      ]);
+    });
+  });
+});
+
+test("POST /api/admin/invitaciones rechaza correo no string (array) con 400 sin enviar correo", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const enviados = [];
+    const app = appDeInvitaciones(pool, { enviar: async (datos) => enviados.push(datos) });
+    await conServidor(app, async (base) => {
+      const res = await crear(base, admin, ["persona@example.test"]);
+      assert.equal(res.status, 400);
+      assert.equal((await res.json()).error, "correo_invalido");
+      assert.equal(enviados.length, 0);
     });
   });
 });

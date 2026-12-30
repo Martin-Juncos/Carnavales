@@ -125,6 +125,11 @@ async function renderApp({ url, user, roles = [], apiExtra = {} }) {
   await act(async () => {
     root.render(createElement(App, { api }));
   });
+  for (let intento = 0; intento < 100 && container.textContent.includes("Cargando panel…"); intento += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
 
   return {
     calls,
@@ -223,7 +228,7 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
       listarUsuarios: async () => ({ ok: true, status: 200, cuerpo: { items: [], total: 0 } }),
       listarInvitaciones: async () => ({ ok: true, status: 200, cuerpo: { items: [], total: 0 } }),
       listarEdiciones: async () => ({ ok: true, status: 200, cuerpo: { items: ediciones.map((e) => ({ ...e })) } }),
-      crearEdicion: async (nombre, anio) => {
+      crearEdicion: async (nombre, anio = 2027) => {
         const edicion = {
           id: `edicion-${ediciones.length + 1}`,
           nombre,
@@ -242,8 +247,11 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
     await clicarBoton(seccion, "Nuevo evento");
     const dialogo = dom.window.document.querySelector('[role="dialog"]');
     assert.ok(dialogo, "falta el diálogo Nuevo evento");
+    assert.equal(
+      [...dialogo.querySelectorAll("label")].some((l) => l.textContent.trim() === "Año"),
+      false,
+    );
     await escribirCampo(dialogo, "Nombre", "Carnaval 2027");
-    await escribirCampo(dialogo, "Año", "2027");
     await enviarFormulario(dialogo.querySelector("form"));
 
     assert.equal(dom.window.document.querySelector('[role="dialog"]'), null);
@@ -253,15 +261,15 @@ test("un administrador crea una edición desde el panel y la ve en el listado co
     assert.match(tarjeta.textContent, /2027/);
     assert.match(tarjeta.textContent, /Carnaval 2027/);
     assert.match(tarjeta.textContent, /En preparación/);
-    assert.ok(tarjeta.querySelector('button[aria-label="Administrar evento Carnaval 2027 2027"]'));
+    assert.ok(tarjeta.querySelector('button[aria-label="Administrar evento Carnaval 2027"]'));
     await clicarBoton(tarjeta, "Más opciones");
-    assert.ok(tarjeta.querySelector('button[aria-label="Eliminar definitivamente Carnaval 2027 2027"]'));
+    assert.ok(tarjeta.querySelector('button[aria-label="Eliminar definitivamente Carnaval 2027"]'));
   } finally {
     await app.unmount();
   }
 });
 
-test("un año repetido muestra el mensaje de conflicto que devuelve la API", async () => {
+test("un error al crear una edición muestra el mensaje que devuelve la API", async () => {
   const app = await renderApp({
     url: "/",
     user: { name: "Ana", email: "ana@example.test" },
@@ -272,8 +280,8 @@ test("un año repetido muestra el mensaje de conflicto que devuelve la API", asy
       listarEdiciones: async () => ({ ok: true, status: 200, cuerpo: { items: [] } }),
       crearEdicion: async () => ({
         ok: false,
-        status: 409,
-        cuerpo: { error: "anio_existente", mensaje: "Ya existe una edición para ese año." },
+        status: 400,
+        cuerpo: { error: "nombre_invalido", mensaje: "El nombre de la edición es obligatorio." },
       }),
     },
   });
@@ -283,11 +291,10 @@ test("un año repetido muestra el mensaje de conflicto que devuelve la API", asy
     await clicarBoton(seccion, "Nuevo evento");
     const dialogo = dom.window.document.querySelector('[role="dialog"]');
     assert.ok(dialogo, "falta el diálogo Nuevo evento");
-    await escribirCampo(dialogo, "Nombre", "Repetida");
-    await escribirCampo(dialogo, "Año", "2027");
+    await escribirCampo(dialogo, "Nombre", "   ");
     await enviarFormulario(dialogo.querySelector("form"));
 
-    assert.match(dialogo.textContent, /Ya existe una edición para ese año\./);
+    assert.match(dialogo.textContent, /El nombre de la edición es obligatorio\./);
     assert.equal(seccion.querySelectorAll("article").length, 0);
     assert.doesNotMatch(dialogo.textContent, /Edición creada\./);
   } finally {
@@ -342,6 +349,20 @@ function catalogoAsignaciones({ asignaciones = [], jurados = [], noches = [], es
 }
 
 const juradoUno = { id: "j1", nombre: "Jurado uno" };
+
+async function abrirAsignaciones(container) {
+  await act(async () => {
+    container.querySelector('[aria-label="Abrir menú de navegación"]').click();
+  });
+  await clicarBoton(container, "Asignaciones");
+  return seccionDe(container, "Asignaciones de jurado");
+}
+
+async function prepararAlta(seccion) {
+  await clicarBoton(seccion, "Asignar jurados");
+  await elegirOpcion(dialogoAbierto(), "Seleccionar jurado disponible", juradoUno.id);
+  await clicarBoton(dialogoAbierto(), "Agregar a esta especialidad");
+}
 const juradoDos = { id: "j2", nombre: "Jurado dos" };
 const nocheUno = { id: "n1", nombre: "Primera noche", orden: 1, estado: "DRAFT", edicion: { id: "ed1", nombre: "Carnaval 2027", anio: 2027 } };
 const especialidadUno = { id: "e1", nombre: "Vestuario", codigo: "J1", activa: true, edicion: nocheUno.edicion };
@@ -376,18 +397,14 @@ test("un administrador da de alta una asignación después de confirmarla", asyn
   });
 
   try {
-    const seccion = seccionDe(app.container, "Asignaciones de jurado");
-    await elegirOpcion(seccion, "Jurado", juradoUno.id);
-    await elegirOpcion(seccion, "Noche", nocheUno.id);
-    await elegirOpcion(seccion, "Especialidad", especialidadUno.id);
-    await clicarBoton(seccion, "Asignar jurado");
+    const seccion = await abrirAsignaciones(app.container);
+    await prepararAlta(seccion);
     assert.match(dialogoAbierto().textContent, /Confirmar alta/);
 
     await clicarBoton(dialogoAbierto(), "Cancelar");
     assert.equal(llamadas.length, 0, "cancelar no llama a la API");
-    assert.equal(dom.window.document.body.querySelector('[role="dialog"]'), null);
-
-    await clicarBoton(seccion, "Asignar jurado");
+    assert.match(dialogoAbierto().textContent, /Gestionar jurados/);
+    await clicarBoton(dialogoAbierto(), "Agregar a esta especialidad");
     await clicarBoton(dialogoAbierto(), "Confirmar alta");
 
     assert.deepEqual(llamadas, [[juradoUno.id, nocheUno.id, especialidadUno.id]]);
@@ -420,12 +437,14 @@ test("cancelar una revocación no llama a la API", async () => {
   });
 
   try {
-    const seccion = seccionDe(app.container, "Asignaciones de jurado");
+    const seccion = await abrirAsignaciones(app.container);
     assert.match(seccion.textContent, /Jurado uno/);
-    await clicarBoton(seccion, "Revocar");
+    await clicarBoton(seccion, "Gestionar");
+    await clicarBoton(dialogoAbierto(), "Revocar");
     assert.match(dialogoAbierto().textContent, /Confirmar revocación/);
     await clicarBoton(dialogoAbierto(), "Cancelar");
     assert.equal(revocada, 0);
+    await clicarBoton(dialogoAbierto(), "Listo / Cerrar");
     assert.equal(dom.window.document.body.querySelector('[role="dialog"]'), null);
   } finally {
     await app.unmount();
@@ -464,16 +483,18 @@ test("confirmar una revocación y un reemplazo usa la API y recarga el listado",
   });
 
   try {
-    const seccion = seccionDe(app.container, "Asignaciones de jurado");
+    const seccion = await abrirAsignaciones(app.container);
     // Primero se reemplaza la asignación activa; después se revoca la nueva.
-    await clicarBoton(seccion, "Reemplazar");
+    await clicarBoton(seccion, "Gestionar");
+    await clicarBoton(dialogoAbierto(), "Reemplazar");
     const dialogo = dialogoAbierto();
     await elegirOpcion(dialogo, "Jurado", juradoDos.id);
     await clicarBoton(dialogo, "Confirmar reemplazo");
     assert.deepEqual(reemplazos, [["a1", juradoDos.id, especialidadUno.id]]);
-    assert.equal([...seccion.querySelectorAll("tbody tr")].length, 2);
+    assert.match(seccion.textContent, /REVOCADA/);
 
-    await clicarBoton(seccion, "Revocar");
+    await clicarBoton(seccion, "Gestionar");
+    await clicarBoton(dialogoAbierto(), "Revocar");
     await clicarBoton(dialogoAbierto(), "Confirmar revocación");
     assert.deepEqual(revocaciones, ["a2"]);
   } finally {
@@ -497,11 +518,8 @@ test("un error de la API se muestra en el panel", async () => {
   });
 
   try {
-    const seccion = seccionDe(app.container, "Asignaciones de jurado");
-    await elegirOpcion(seccion, "Jurado", juradoUno.id);
-    await elegirOpcion(seccion, "Noche", nocheUno.id);
-    await elegirOpcion(seccion, "Especialidad", especialidadUno.id);
-    await clicarBoton(seccion, "Asignar jurado");
+    const seccion = await abrirAsignaciones(app.container);
+    await prepararAlta(seccion);
     await clicarBoton(dialogoAbierto(), "Confirmar alta");
     assert.match(seccion.textContent, /Ya existe una asignación activa\./);
     assert.match(seccion.textContent, /asignacion_duplicada/);
@@ -532,8 +550,9 @@ test("el reemplazo no precarga opciones que ya no están en el catálogo", async
   });
 
   try {
-    const seccion = seccionDe(app.container, "Asignaciones de jurado");
-    await clicarBoton(seccion, "Reemplazar");
+    const seccion = await abrirAsignaciones(app.container);
+    await clicarBoton(seccion, "Gestionar");
+    await clicarBoton(dialogoAbierto(), "Reemplazar");
     const dialogo = dialogoAbierto();
     const etiqueta = [...dialogo.querySelectorAll("label")].find(
       (l) => l.childNodes[0]?.textContent.trim() === "Especialidad",
@@ -568,9 +587,9 @@ test("el selector de noche permite ver la cobertura de todas las noches", async 
 
   try {
     const seccion = seccionDe(app.container, "Asignaciones de jurado");
-    assert.equal([...seccion.querySelectorAll("tbody tr")].length, 1, "por defecto se ve la primera noche");
+    assert.equal(seccion.querySelectorAll("article").length, 1, "por defecto se ve la primera noche");
     await elegirOpcion(seccion, "Noche en vista", "");
-    assert.equal([...seccion.querySelectorAll("tbody tr")].length, 2);
+    assert.equal(seccion.querySelectorAll("article").length, 2);
   } finally {
     await app.unmount();
   }

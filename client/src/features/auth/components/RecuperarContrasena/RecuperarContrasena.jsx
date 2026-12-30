@@ -23,6 +23,10 @@ export function RecuperarContrasena({ api, onVolver }) {
     if (enviando) return;
 
     const correo = email.trim();
+    if (!correo) {
+      setError('El campo de correo está vacío.');
+      return;
+    }
     if (!isValidEmail(correo)) {
       setError('Ingresá un correo electrónico válido.');
       return;
@@ -49,8 +53,8 @@ export function RecuperarContrasena({ api, onVolver }) {
 
   if (enviado) {
     return (
-      <AuthShell title="Recuperar contraseña">
-        <div className={styles.success} role="status">
+      <AuthShell title="Recuperar contraseña" showLogo={false} variant="recovery">
+        <div className={`${styles.success} ${styles.recoveryDark}`} role="status">
           <span className={styles.successIcon} aria-hidden="true">
             ✉
           </span>
@@ -60,12 +64,12 @@ export function RecuperarContrasena({ api, onVolver }) {
             contraseña. El enlace vence en 60 minutos y se puede usar una sola vez.
           </p>
         </div>
-        <div className={styles.actions}>
-          <Button className={styles.submit} onClick={onVolver}>
+        <div className={`${styles.actions} ${styles.recoveryDark}`}>
+          <Button className={`${styles.submit} ${styles.submitCarnaval}`} onClick={onVolver}>
             Volver al inicio de sesión
           </Button>
           <a
-            className={styles.link}
+            className={`${styles.link} ${styles.recoveryLink}`}
             href="/recuperar-contrasena"
             onClick={(evento) => {
               evento.preventDefault();
@@ -83,14 +87,17 @@ export function RecuperarContrasena({ api, onVolver }) {
   return (
     <AuthShell
       title="Recuperar contraseña"
-      description="Ingresá el correo electrónico asociado a tu cuenta para recibir instrucciones para recuperar tu contraseña."
+      description="Ingresá tu correo electrónico y te enviaremos las instrucciones para recuperar tu contraseña."
+      showLogo={false}
+      variant="recovery"
     >
-      <form className={styles.form} onSubmit={pedir} noValidate>
+      <form className={`${styles.form} ${styles.formRecovery}`} onSubmit={pedir} noValidate>
         <AuthField
           id="recuperar-email"
           label="Correo electrónico"
           type="email"
           value={email}
+          valid={isValidEmail(email.trim())}
           onChange={(evento) => {
             setEmail(evento.target.value);
             if (error) setError('');
@@ -105,7 +112,7 @@ export function RecuperarContrasena({ api, onVolver }) {
 
         <Button
           type="submit"
-          className={styles.submit}
+          className={`${styles.submit} ${styles.submitCarnaval}`}
           disabled={enviando}
           aria-busy={enviando}
         >
@@ -113,7 +120,7 @@ export function RecuperarContrasena({ api, onVolver }) {
         </Button>
 
         <a
-          className={styles.link}
+          className={`${styles.link} ${styles.recoveryBackLink}`}
           href="/"
           onClick={(evento) => {
             evento.preventDefault();

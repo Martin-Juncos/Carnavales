@@ -64,15 +64,46 @@ test("Más opciones explica que retirar conserva los datos antes de confirmar", 
   expect(api.retirarEdicion).not.toHaveBeenCalled();
 });
 
-test("el campo Año en Nuevo evento solo acepta dígitos y no usa un input numérico con flechas", async () => {
-  render(<PanelEdiciones api={apiCon({ noches: 0, especialidades: 0, comparsas: 0 })} />);
+test("Nuevo evento solo solicita el nombre", async () => {
+  const crearEdicion = vi.fn(async (nombre) => ({ ok: true, cuerpo: { id: "e2", nombre, anio: 2027, estado: "CONFIGURING" } }));
+  render(<PanelEdiciones api={{ ...apiCon({ noches: 0, especialidades: 0, comparsas: 0 }), crearEdicion }} />);
 
   fireEvent.click(await screen.findByRole("button", { name: "Nuevo evento" }));
-  const campoAnio = within(screen.getByRole("dialog", { name: "Nuevo evento" })).getByLabelText("Año");
+  const dialogo = within(screen.getByRole("dialog", { name: "Nuevo evento" }));
+  expect(dialogo.queryByLabelText("Año")).toBeNull();
+  expect(dialogo.queryByLabelText("Noches puntuables")).toBeNull();
 
-  expect(campoAnio).toHaveAttribute("type", "text");
-  expect(campoAnio).toHaveAttribute("inputmode", "numeric");
+  fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "  Carnaval de prueba  " } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Crear evento" }));
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval de prueba");
+});
 
-  fireEvent.change(campoAnio, { target: { value: "20a27-!" } });
-  expect(campoAnio).toHaveValue("2027");
+test("si falla listarEdiciones muestra alerta con botón Reintentar y bloquea doble envío y Escape en Nuevo evento", async () => {
+  let resolverCrear;
+  const listarEdiciones = vi.fn()
+    .mockRejectedValueOnce(new TypeError("Sin red"))
+    .mockResolvedValue({ ok: true, cuerpo: { items: [edicion] } });
+  const crearEdicion = vi.fn(() => new Promise((resolve) => { resolverCrear = resolve; }));
+
+  render(<PanelEdiciones api={{ ...apiCon({ noches: 0, especialidades: 0, comparsas: 0 }), listarEdiciones, crearEdicion }} />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudieron cargar los eventos/);
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByText(/Carnaval 2027/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Nuevo evento" }));
+  const dialogo = within(screen.getByRole("dialog", { name: "Nuevo evento" }));
+  fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "Carnaval" } });
+  const botonCrear = dialogo.getByRole("button", { name: "Crear evento" });
+  fireEvent.click(botonCrear);
+  fireEvent.click(botonCrear);
+  expect(crearEdicion).toHaveBeenCalledTimes(1);
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval");
+
+  // Con closeDisabled activo, Escape no cierra el modal mientras se crea el evento.
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "Nuevo evento" })).toBeInTheDocument();
+
+  resolverCrear({ ok: true, cuerpo: { id: "e2", nombre: "Carnaval", anio: 2027, estado: "CONFIGURING" } });
+  expect(await screen.findByText("Edición creada.")).toBeVisible();
 });

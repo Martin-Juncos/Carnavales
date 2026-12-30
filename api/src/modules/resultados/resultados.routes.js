@@ -5,11 +5,13 @@ import express from "express";
 import { requerirAlgunRol } from "../../http/autorizacion.js";
 import { codigosDeIdentificador, validarIdentificadores } from "../../http/identificadores.js";
 import { obtenerPuntajesDetalladosEdicion, obtenerResultadosEdicion } from "./resultados.js";
-import { descargarActa, listarActas, normalizarFormato, verificarActa } from "../actas/actas.js";
+import { simularResultados, simulacionHabilitada } from "./simulaciones.js";
 
-export function crearRutasResultados({ pool, obtenerSesion }) {
+export function crearRutasResultados({ pool, obtenerSesion, autenticar = true, reglasOficiales, env = process.env }) {
   const router = express.Router();
-  router.use(requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }));
+  if (autenticar) {
+    router.use(requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }));
+  }
   validarIdentificadores(router, codigosDeIdentificador);
 
   router.get("/ediciones/:edicionId", async (request, response, next) => {
@@ -19,49 +21,8 @@ export function crearRutasResultados({ pool, obtenerSesion }) {
       const datos = await obtenerResultadosEdicion(pool, {
         edicionId: request.params.edicionId,
         calculoId,
-      });
-      response.json(datos);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.get("/ediciones/:edicionId/actas", async (request, response, next) => {
-    response.set("Cache-Control", "no-store");
-    try {
-      response.json(await listarActas(pool, { edicionId: request.params.edicionId }));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.get("/ediciones/:edicionId/actas/:actaId/:formato/descargar", async (request, response, next) => {
-    response.set("Cache-Control", "no-store");
-    try {
-      const archivo = await descargarActa(pool, {
-        edicionId: request.params.edicionId,
-        actaId: request.params.actaId,
-        formato: normalizarFormato(request.params.formato),
-      });
-      response
-        .set("Content-Type", archivo.contentType)
-        .set("Content-Disposition", `attachment; filename="${archivo.filename}"`)
-        .set("X-Acta-SHA256", archivo.sha256)
-        .send(archivo.contenido);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.get("/ediciones/:edicionId/actas/:actaId/:formato/verificar", async (request, response, next) => {
-    response.set("Cache-Control", "no-store");
-    try {
-      const verificacion = await verificarActa(pool, {
-        edicionId: request.params.edicionId,
-        actaId: request.params.actaId,
-        formato: normalizarFormato(request.params.formato),
-      });
-      response.json(verificacion);
+      }, reglasOficiales);
+      response.json({ ...datos, simulacionDisponible: simulacionHabilitada(env) && datos.edicion.versionMotor === "GOYA_2027_V2_3" });
     } catch (error) {
       next(error);
     }
@@ -74,6 +35,20 @@ export function crearRutasResultados({ pool, obtenerSesion }) {
         edicionId: request.params.edicionId,
       });
       response.json(datos);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/ediciones/:edicionId/simulaciones", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      if (Object.keys(request.body ?? {}).length) {
+        return response.status(400).json({ error: "campos_invalidos", mensaje: "Los escenarios de simulación los define el servidor." });
+      }
+      response.json(await simularResultados(pool, {
+        edicionId: request.params.edicionId, actorId: request.usuario.id,
+      }, env));
     } catch (error) {
       next(error);
     }

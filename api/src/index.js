@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { crearEnviadorInvitacion, crearEnviadorOtp, crearEnviadorRecuperacion, crearTransporteGmail, loadEmailConfig } from "./infra/email.js";
-import { loadAuthConfig, loadConfig } from "./infra/config.js";
+import { loadAuthConfig, loadConfig, loadOtpRateLimitConfig } from "./infra/config.js";
 import { createPool } from "./infra/database.js";
 
 // Arranca el servidor: lee la configuración, abre la base, crea la autenticación y empieza a escuchar.
@@ -13,6 +13,7 @@ import { createPool } from "./infra/database.js";
 export async function startServer({ env = process.env, logger = console } = {}) {
   const config = loadConfig(env);
   const authConfig = loadAuthConfig(env, config);
+  const otpLimitConfig = loadOtpRateLimitConfig(env);
   const pool = createPool(config.databaseUrl);
 
   try {
@@ -20,6 +21,10 @@ export async function startServer({ env = process.env, logger = console } = {}) 
     await pool.query("SELECT 1");
     // Proveedor de correo: con Gmail se crea el transporte SMTP; con consola no hace falta.
     const correo = loadEmailConfig(env);
+    const habilitarRateLimit = env.NODE_ENV === "production" || env.DISABLE_RATE_LIMIT !== "true";
+    if (!habilitarRateLimit) {
+      logger.warn?.("Rate limiting deshabilitado por DISABLE_RATE_LIMIT=true.");
+    }
     const transporte = correo.provider === "gmail" ? crearTransporteGmail(correo) : undefined;
     const enviarRecuperacionCorreo = crearEnviadorRecuperacion({ provider: correo.provider, nodeEnv: env.NODE_ENV, logger, transporte, remitente: correo.remitente });
     // Better Auth con el envío de códigos OTP según EMAIL_PROVIDER.
@@ -36,6 +41,9 @@ export async function startServer({ env = process.env, logger = console } = {}) 
           enlace: `${authConfig.appUrl}/restablecer-contrasena?token=${encodeURIComponent(token)}`,
         }),
       sendOTP: crearEnviadorOtp({ provider: correo.provider, nodeEnv: env.NODE_ENV, logger, transporte, remitente: correo.remitente }),
+      maximoOtpPorIp: otpLimitConfig.maximoPorIp,
+      habilitarRateLimit,
+      recuperacionAsincrona: true,
     });
     // Envío de enlaces de invitación según EMAIL_PROVIDER.
     const enviarInvitacion = crearEnviadorInvitacion({
@@ -57,8 +65,13 @@ export async function startServer({ env = process.env, logger = console } = {}) 
         baseUrl: authConfig.baseUrl,
         clienteDir: existsSync(join(clienteCompilado, "index.html")) ? clienteCompilado : undefined,
         trustProxy: config.trustProxy,
+        env,
+        limitarPeticiones: habilitarRateLimit,
       }),
     );
+    server.keepAliveTimeout = 5_000;
+    server.headersTimeout = 15_000;
+    server.requestTimeout = 60_000;
 
     // Espera a que el servidor quede escuchando; si el puerto está ocupado, la promesa falla.
     await new Promise((resolve, reject) => {
@@ -71,9 +84,18 @@ export async function startServer({ env = process.env, logger = console } = {}) 
       pool,
       // Cierra primero el servidor (sin aceptar conexiones nuevas) y luego el pool de la base.
       close: async () => {
-        await new Promise((resolve, reject) => {
-          server.close((error) => (error ? reject(error) : resolve()));
-        });
+        const temporizador = setTimeout(() => {
+          server.closeAllConnections?.();
+        }, 10_000);
+        temporizador.unref?.();
+        try {
+          await new Promise((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+            server.closeIdleConnections?.();
+          });
+        } finally {
+          clearTimeout(temporizador);
+        }
         await pool.end();
       },
     };
@@ -97,7 +119,10 @@ async function main() {
       error.message.startsWith("PORT must") ||
       error.message.startsWith("TRUST_PROXY") ||
       error.message.startsWith("GMAIL_") ||
-      error.message.startsWith("BETTER_AUTH_")
+      error.message.startsWith("BETTER_AUTH_") ||
+      error.message.startsWith("APP_URL must") ||
+      error.message.startsWith("EMAIL_PROVIDER") ||
+      error.message.startsWith("OTP_MAX_PER_IP")
         ? error.message
         : "Unable to start API; verify that PostgreSQL is available.";
     console.error(`API startup failed: ${message}`);

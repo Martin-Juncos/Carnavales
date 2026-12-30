@@ -1,9 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import estilos from "./PlanillasNoche.module.css";
 
-const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada" };
+const estadoNoche = { DRAFT: "Borrador", OPEN: "Abierta", CLOSED: "Cerrada", SUSPENDED: "Suspendida (no computable)" };
 const estadoVersion = { BORRADOR: "Borrador", PUBLICADA: "Publicada", SUPERSEDIDA: "Reemplazada" };
+
+function etiquetaFila(fila) {
+  const rubro = fila.rubroPadreNombre ? `${fila.rubroPadreNombre} › ${fila.rubroNombre}` : fila.rubroNombre;
+  const sujeto = fila.sujetoNombre !== fila.comparsaNombre ? fila.sujetoNombre : null;
+  return [rubro, sujeto, fila.comparsaNombre].filter(Boolean).join(" · ");
+}
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
 function mensajeDeError(resultado) {
@@ -37,8 +43,14 @@ export function PlanillasNoche({ edicion, api, planillas }) {
   const [confirmacion, setConfirmacion] = useState(null);
   const cancelar = useRef(null);
 
-  const competencias = noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [];
-  const activas = especialidades?.filter((especialidad) => especialidad.activa) ?? [];
+  const competencias = useMemo(
+    () => noches?.filter((noche) => noche.tipo === "COMPETENCIA") ?? [],
+    [noches],
+  );
+  const activas = useMemo(
+    () => especialidades?.filter((especialidad) => especialidad.activa) ?? [],
+    [especialidades],
+  );
   const noche = competencias.find((item) => item.id === nocheId);
   const especialidad = activas.find((item) => item.id === especialidadId);
   const editable = edicion.estado !== "CLOSED" && noche?.estado === "DRAFT";
@@ -112,10 +124,15 @@ export function PlanillasNoche({ edicion, api, planillas }) {
     if (!especialidadId && activas.length > 0) setEspecialidadId(activas[0].id);
   }, [activas, especialidadId]);
 
-  // Solo se guardan las filas que siguen siendo candidatas: una fila vieja se descarta en vez de romper el guardado.
-  const idsCandidatas = new Set(candidatas.map(({ id }) => id));
-  const seleccionValida = marcadas.filter((id) => idsCandidatas.has(id));
-  const quitadasPorCambio = marcadas.length - seleccionValida.length;
+  // Solo se guardan las filas que siguen siendo candidatas y en su orden canónico.
+  const porId = new Map(candidatas.map(fila => [fila.id, fila]));
+  const marcadasSet = new Set(marcadas);
+  const seleccionValida = candidatas.filter(({ id }) => marcadasSet.has(id)).map(({ id }) => id);
+  const quitadasPorCambio = marcadas.filter((id) => !porId.has(id)).length;
+  const vistaPrevia = editable ? seleccionValida : marcadas;
+  const sinGuardar = editable && planilla?.configurada && (
+    seleccionValida.length !== planilla.filaIds.length || seleccionValida.some((id, i) => id !== planilla.filaIds[i])
+  );
 
   function alternar(id) {
     setMarcadas((actuales) => (actuales.includes(id) ? actuales.filter((item) => item !== id) : [...actuales, id]));
@@ -178,7 +195,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
         <>
           <div className={estilos.selectores}>
             <label>Versión del reglamento
-              <select value={versionId} onChange={(evento) => setVersionId(evento.target.value)}>
+              <select name="versionReglamentoId" value={versionId} onChange={(evento) => setVersionId(evento.target.value)}>
                 {versiones.map((version) => (
                   <option key={version.id} value={version.id}>
                     Versión {version.numero} · {estadoVersion[version.estado] ?? version.estado}
@@ -192,7 +209,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
             )}
             {competencias.length > 0 && (
               <label>Noche competitiva
-                <select value={nocheId} onChange={(evento) => setNocheId(evento.target.value)}>
+                <select name="nocheCompetitivaId" value={nocheId} onChange={(evento) => setNocheId(evento.target.value)}>
                   {competencias.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.nombre} · {estadoNoche[item.estado] ?? item.estado}
@@ -203,7 +220,7 @@ export function PlanillasNoche({ edicion, api, planillas }) {
             )}
             {activas.length > 0 && (
               <label>Especialidad
-                <select value={especialidadId} onChange={(evento) => setEspecialidadId(evento.target.value)}>
+                <select name="especialidadPlanillaId" value={especialidadId} onChange={(evento) => setEspecialidadId(evento.target.value)}>
                   {activas.map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
                 </select>
               </label>
@@ -228,18 +245,29 @@ export function PlanillasNoche({ edicion, api, planillas }) {
                     : "Sin selección guardada: se muestra la propuesta del desfile."}
                     {!editable && " La noche ya no está en borrador, así que la selección es de solo lectura."}
                   </p>
-                  {quitadasPorCambio > 0 && (
+                  {editable && quitadasPorCambio > 0 && (
                     <p role="status">{quitadasPorCambio} fila(s) guardada(s) ya no son elegibles y se quitarán al guardar.</p>
                   )}
                   <fieldset className={estilos.casillas} disabled={!editable || guardando}>
                     <legend>Filas a evaluar ({seleccionValida.length} de {candidatas.length})</legend>
                     {candidatas.map((fila) => (
                       <label key={fila.id} className="admin-casilla">
-                        <input type="checkbox" checked={marcadas.includes(fila.id)} onChange={() => alternar(fila.id)} />
-                        {fila.rubroNombre} · {fila.comparsaNombre}
+                        <input type="checkbox" name={`filaPlanilla_${fila.id}`} checked={marcadasSet.has(fila.id)} onChange={() => alternar(fila.id)} />
+                        {etiquetaFila(fila)}
                       </label>
                     ))}
                   </fieldset>
+                  {sinGuardar && <p role="status">Guardá la selección para aplicar los cambios de filas u orden.</p>}
+                  {vistaPrevia.length > 0 && (
+                    <details className={estilos.vista} open={!editable}>
+                      <summary>Vista previa del jurado ({vistaPrevia.length})</summary>
+                      <ol aria-label="Orden del jurado">
+                        {vistaPrevia.map(id => (
+                          <li key={id}>{porId.has(id) ? etiquetaFila(porId.get(id)) : "Fila histórica no disponible"}</li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                   {editable && (
                     <button type="button" disabled={guardando} onClick={pedirGuardado}>
                       {guardando ? "Guardando…" : "Guardar selección"}
@@ -257,8 +285,9 @@ export function PlanillasNoche({ edicion, api, planillas }) {
       {confirmacion && (
         <Modal
           title={confirmacion === "vacia" ? "Confirmar lista vacía" : "Guardar planilla"}
+          closeDisabled={guardando}
           initialFocusRef={cancelar}
-          onClose={() => setConfirmacion(null)}
+          onClose={() => { if (!guardando) setConfirmacion(null); }}
         >
           {confirmacion === "vacia" ? (
             <p>No se evaluará ninguna fila de <strong>{especialidad.nombre}</strong> en <strong>{noche.nombre}</strong>. La confirmación queda registrada en la auditoría.</p>

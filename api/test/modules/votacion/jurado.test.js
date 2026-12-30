@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
@@ -9,6 +10,7 @@ import { abrirNoche } from "../../../src/modules/ediciones/apertura-noche.js";
 import { guardarPlanillaNoche } from "../../../src/modules/reglamento/planillas-noche.js";
 import { revocarAsignacion, reemplazarAsignacion } from "../../../src/modules/votacion/asignaciones.js";
 import { withIsolatedSchema } from "../../helpers/isolated-schema.js";
+import { confirmarDesfile } from "../../helpers/confirmar-desfile.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL?.trim();
 const skip = databaseUrl ? false : "TEST_DATABASE_URL no está definido";
@@ -85,6 +87,11 @@ async function preparar(pool) {
       asignacionRevocada, nocheDos, asignacionAjena, juradoDos],
   );
   await pool.query(
+    `INSERT INTO designacion_comisario (edicion_id, noche_id, usuario_id, ayudantes)
+     VALUES ($1, $2, $3, ARRAY['Uno', 'Dos', 'Tres'])`,
+    [edicion, nocheUno, admin],
+  );
+  await pool.query(
     `INSERT INTO comparsa (id, edicion_id, nombre, categoria)
      VALUES ($1, $2, 'Comparsa Uno', 'PRIMERA')`,
     [comparsa, edicion],
@@ -102,8 +109,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R1', 'Rubro uno', 'PERSONA', 'ALEATORIO', 3, true, 1, 'ALEATORIO', false)`,
     [rubro, edicion, version],
   );
   await pool.query(
@@ -114,8 +121,8 @@ async function preparar(pool) {
   await pool.query(
     `INSERT INTO rubro_version
        (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
-        nominados_maximos, evaluable, orden)
-     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2)`,
+        nominados_maximos, evaluable, orden, modalidad_calculo, suma_a_comparsa)
+     VALUES ($1, $2, $3, 'R2', 'Rubro dos', 'PERSONA', 'ALEATORIO', 3, true, 2, 'ALEATORIO', false)`,
     [rubroDos, edicion, version],
   );
   await pool.query(
@@ -345,6 +352,7 @@ async function abrirParaRecepcion(pool, soloInformativa = false) {
     "UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = CURRENT_TIMESTAMP WHERE id = $1",
     [edicion, admin],
   );
+  await confirmarDesfile(pool, edicion, version, admin);
   await abrirNoche(pool, { edicionId: edicion, nocheId: nocheUno, actorId: admin, claveOperacion: operacion });
 }
 
@@ -1190,6 +1198,30 @@ for (const freezeFirst of [true, false]) {
   });
 }
 
+test("handoff rejects a forbidden nonappearance score without storing a frozen draft", { skip }, async () => {
+  await conSuplencia(async ({ pool, post, reclamar }) => {
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+    assert.equal((await reclamar(asignacionActiva, juradoUno)).status, 200);
+
+    const response = await post(`/api/jurado/planillas/${asignacionActiva}/borrador-traspaso`, juradoUno, {
+      operationId: randomUUID(),
+      versionId: version,
+      dispositivoId: dispositivoDePrueba,
+      puntajes: [{ filaId: ultimaFila, valor: 0, noPresentado: true }],
+    });
+    const { error, confirmacionId } = await response.json();
+    const { rows: [state] } = await pool.query(
+      `SELECT EXISTS (SELECT 1 FROM borrador_traspaso_jurado WHERE asignacion_id = $1) AS draft,
+              EXISTS (SELECT 1 FROM auditoria WHERE operacion = 'borrador_traspaso_congelado') AS audit`,
+      [asignacionActiva],
+    );
+    assert.deepEqual({ status: response.status, error, receipt: Boolean(confirmacionId), ...state }, {
+      status: 422, error: "puntajes_invalidos", receipt: false, draft: false, audit: false,
+    });
+  });
+});
+
 test("an officially received ballot cannot be frozen for handoff", { skip }, async () => {
   await conSuplencia(async ({ pool, base, post, reclamar }) => {
     await abrirParaRecepcion(pool);
@@ -1239,6 +1271,87 @@ test("named activation and first device claim have exactly one winner", { skip }
   });
 });
 
+test("la planilla expone representación e integrantes del sujeto sin votos", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const sujetoGrupo = "70000000-0000-4000-8000-000000000099";
+    const rubroGrupo = "90000000-0000-4000-8000-000000000099";
+    const filaGrupo = "a0000000-0000-4000-8000-000000000099";
+    const participanteConComa = "60000000-0000-4000-8000-000000000099";
+    await pool.query(
+      "UPDATE sujeto_evaluable SET representacion = 'Reina del Sol' WHERE id = $1",
+      [sujeto],
+    );
+    await pool.query(
+      "INSERT INTO participante (id, edicion_id, nombre_completo) VALUES ($1, $2, 'Gómez, Ana')",
+      [participanteConComa, edicion],
+    );
+    await pool.query(
+      `INSERT INTO sujeto_evaluable (id, edicion_id, comparsa_id, tipo_sujeto, nombre, representacion)
+       VALUES ($1, $2, $3, 'GRUPO', 'Pasistas del Litoral', 'Alegoría fluvial')`,
+      [sujetoGrupo, edicion, comparsa],
+    );
+    await pool.query(
+      `INSERT INTO integrante_grupo (sujeto_id, participante_id, edicion_id)
+       VALUES ($1, $2, $3), ($1, $4, $3)`,
+      [sujetoGrupo, participanteConComa, edicion, participanteDos],
+    );
+    await pool.query(
+      `INSERT INTO rubro_version
+         (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro,
+          evaluable, orden, modalidad_calculo, suma_a_comparsa)
+       VALUES ($1, $2, $3, 'RG', 'Grupo de Pasistas', 'GRUPO', 'NOMINATIVO', true, 9, 'FIJO_INDIVIDUAL', true)`,
+      [rubroGrupo, edicion, version],
+    );
+    await pool.query(
+      "INSERT INTO rubro_especialidad (rubro_version_id, especialidad_id, edicion_id) VALUES ($1, $2, $3)",
+      [rubroGrupo, especialidadJ1, edicion],
+    );
+    await pool.query(
+      `INSERT INTO fila_planilla (id, edicion_id, rubro_version_id, sujeto_id, especialidad_id, origen, orden)
+       VALUES ($1, $2, $3, $4, $5, 'MANUAL', 9)`,
+      [filaGrupo, edicion, rubroGrupo, sujetoGrupo, especialidadJ1],
+    );
+    await pool.query(
+      `INSERT INTO orden_presentacion (edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, 1), ($1, $4, $3, 1)`,
+      [edicion, nocheUno, comparsa, nocheDos],
+    );
+    await pool.query(
+      "UPDATE version_reglamento SET estado = 'PUBLICADA', publicada_por = $1, publicada_en = $2 WHERE id = $3",
+      [admin, creadaEn, version],
+    );
+    await guardarPlanillaNoche(pool, {
+      edicionId: edicion, versionId: version, nocheId: nocheUno, especialidadId: especialidadJ1,
+      actorId: admin, filaIds: [primeraFila, ultimaFila, filaGrupo],
+    });
+    await guardarPlanillaNoche(pool, {
+      edicionId: edicion, versionId: version, nocheId: nocheUno, especialidadId: especialidadJ3,
+      actorId: admin, filaIds: [],
+    });
+    await pool.query(
+      "UPDATE edicion SET estado = 'OPEN', abierta_por = $2, abierta_en = CURRENT_TIMESTAMP WHERE id = $1",
+      [edicion, admin],
+    );
+    await confirmarDesfile(pool, edicion, version, admin);
+    await abrirNoche(pool, { edicionId: edicion, nocheId: nocheUno, actorId: admin, claveOperacion: operacion });
+    await conServidor(pool, async (base) => {
+      const detalle = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(detalle.status, 200);
+      const filas = (await detalle.json()).filas;
+      const filaPersona = filas.find((f) => f.sujeto.id === sujeto);
+      const filaDeGrupo = filas.find((f) => f.sujeto.id === sujetoGrupo);
+      assert.equal(filaPersona.sujeto.representacion, "Reina del Sol");
+      assert.deepEqual(filaPersona.sujeto.integrantes, []);
+      assert.equal(filaDeGrupo.sujeto.representacion, "Alegoría fluvial");
+      assert.deepEqual(filaDeGrupo.sujeto.integrantes, ["Gómez, Ana", "Persona Dos"]);
+      for (const fila of filas) {
+        assert.equal(Object.hasOwn(fila, "puntaje"), false);
+      }
+    });
+  });
+});
+
 test("recibir y reenviar simultáneamente devuelve el mismo acuse sin puntajes y no duplica el voto", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -1256,6 +1369,15 @@ test("recibir y reenviar simultáneamente devuelve el mismo acuse sin puntajes y
       assert.deepEqual(Object.keys(acuse).sort(), ["asignacionId", "estado", "operationId", "recibidaEn"]);
       assert.equal(acuse.estado, "RECIBIDA");
       assert.equal(acuse.operationId, operacion);
+      const contextos = await pedir(base, "/contextos", juradoUno);
+      const detalle = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      for (const respuesta of [contextos, detalle]) assert.equal(respuesta.status, 200);
+      const item = (await contextos.json()).items.find(c => c.asignacionId === asignacionActiva);
+      const planillaRecibida = await detalle.json();
+      assert.deepEqual(item.acuse, acuse);
+      assert.deepEqual(planillaRecibida.acuse, acuse);
+      assert.equal(planillaRecibida.recepcionHabilitada, false);
+      for (const respuesta of [contextos, detalle]) assert.equal(respuesta.headers.get("cache-control"), "no-store");
       for (const [cuerpo, error] of [
         [{ ...envio, puntajes: [{ ...puntajes[0], valor: 4 }, puntajes[1]] }, "operacion_conflictiva"],
         [{ ...envio, operationId: "b0000000-0000-4000-8000-000000000002" }, "planilla_ya_recibida"],
@@ -1345,7 +1467,8 @@ test("el jurado ve solo sus asignaciones activas", { skip }, async () => {
       const { items } = await respuesta.json();
       assert.deepEqual(items, [{
         asignacionId: asignacionActiva,
-        noche: { id: nocheUno, nombre: "Primera noche", orden: 1, estado: "DRAFT",
+        acuse: null,
+        noche: { id: nocheUno, nombre: "Primera noche", orden: 1, estado: "DRAFT", fecha: null,
           edicion: { id: edicion, nombre: "Carnaval 2027", anio: 2027 } },
         especialidad: { id: especialidadJ1, nombre: "Vestuario", codigo: "J1" },
       }]);
@@ -1384,9 +1507,23 @@ test("la planilla esperada incluye filas grises, excluye las descartadas y no ex
         "evaluable", "id", "orden", "origen", "rubro", "sujeto",
       ]);
       assert.deepEqual(Object.keys(cuerpo.filas[0].rubro).sort(), [
-        "codigo", "id", "nombre", "padreId", "tipo",
+        "codigo", "id", "nombre", "padreCodigo", "padreId", "padreNombre", "permiteNoPresentado", "tipo",
       ]);
+      assert.equal("colorPrimario" in cuerpo.filas[0].sujeto.comparsa, false);
       assert.doesNotMatch(JSON.stringify(cuerpo), /puntaje|nota|valor|calificacion|score/i);
+    });
+  });
+});
+
+test("la planilla incluye comparsa.colorPrimario cuando está configurado", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE comparsa SET color_primario = '#e91e63' WHERE id = $1", [comparsa]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas[0].sujeto.comparsa.colorPrimario, "#e91e63");
     });
   });
 });
@@ -1463,6 +1600,121 @@ test("no se puede consultar una planilla ajena, revocada ni con un id inválido"
         assert.equal(respuesta.status, estado, ruta);
         assert.equal((await respuesta.json()).error, codigo, ruta);
       }
+
+      const abrirInvalido = await fetch(`${base}/planillas/no-es-un-uuid/abrir-edicion`, {
+        method: "POST",
+        headers: { "x-usuario-prueba": juradoUno, "content-type": "application/json" },
+        body: JSON.stringify({ dispositivoId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
+      });
+      assert.equal(abrirInvalido.status, 400);
+      assert.equal((await abrirInvalido.json()).error, "campos_invalidos");
+    });
+  });
+});
+
+test("la planilla entrega logoDataUrl normalizado en comparsas sin duplicarlo en filas", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const logo = `data:image/png;base64,${"A".repeat(32)}`;
+    await pool.query("UPDATE comparsa SET logo_data_url = $2, color_primario = '#e91e63' WHERE id = $1", [comparsa, logo]);
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas.length, 2);
+      assert.deepEqual(cuerpo.comparsas, [
+        { id: comparsa, nombre: "Comparsa Uno", logoDataUrl: logo, colorPrimario: "#e91e63" },
+      ]);
+      for (const f of cuerpo.filas) {
+        assert.equal("logoDataUrl" in f.sujeto.comparsa, false);
+      }
+    });
+  });
+});
+
+test("recepción rechaza No se presentó cuando el rubro tiene permite_no_presentado = false (API y trigger)", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+    await abrirParaRecepcion(pool);
+
+    await conServidor(pool, async (base) => {
+      const rechazo = await enviar(base, juradoUno, {
+        operationId: randomUUID(),
+        asignacionId: asignacionActiva,
+        versionId: version,
+        puntajes: [
+          { filaId: primeraFila, valor: 5, noPresentado: false },
+          { filaId: ultimaFila, valor: 0, noPresentado: true },
+        ],
+      });
+      assert.equal(rechazo.status, 422);
+      assert.equal((await rechazo.json()).error, "puntajes_invalidos");
+    });
+
+    // Verificación directa en PostgreSQL del trigger sellar_planilla_recibida.
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const planillaId = randomUUID();
+      await client.query(
+        `INSERT INTO puntaje_recibido (planilla_id, fila_id, valor, no_presentado, autor_id)
+         VALUES ($1, $2, 5, false, $4), ($1, $3, 0, true, $4)`,
+        [planillaId, primeraFila, ultimaFila, juradoUno],
+      );
+      await assert.rejects(
+        client.query(
+          `INSERT INTO planilla_recibida (id, operation_id, asignacion_id, version_id, hash_contenido)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [planillaId, randomUUID(), asignacionActiva, version, "a".repeat(64)],
+        ),
+        { code: "23514", message: "NO_PRESENTADO_NO_PERMITIDO" },
+      );
+      await client.query("ROLLBACK");
+    } finally {
+      client.release();
+    }
+  });
+});
+
+test("la planilla del jurado expone padreId, padreCodigo y padreNombre para sub-rubros", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const padreId = randomUUID();
+    await pool.query(
+      `INSERT INTO rubro_version (id, edicion_id, version_id, codigo, nombre, tipo_sujeto, tipo_rubro, evaluable, orden)
+       VALUES ($1, $2, $3, 'PAD', 'Comisión y Baile', 'PERSONA', NULL, false, 99)`,
+      [padreId, edicion, version],
+    );
+    await pool.query("UPDATE rubro_version SET padre_id = $1, modalidad_calculo = NULL WHERE id = $2", [padreId, rubro]);
+
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.equal(cuerpo.filas[0].rubro.padreId, padreId);
+      assert.equal(cuerpo.filas[0].rubro.padreCodigo, "PAD");
+      assert.equal(cuerpo.filas[0].rubro.padreNombre, "Comisión y Baile");
+    });
+  });
+});
+
+test("la planilla del jurado expone permiteNoPresentado por rubro", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query("UPDATE rubro_version SET permite_no_presentado = false WHERE id = $1", [rubroDos]);
+
+    await conServidor(pool, async (base) => {
+      const respuesta = await pedir(base, `/planillas/${asignacionActiva}`, juradoUno);
+      assert.equal(respuesta.status, 200);
+      const cuerpo = await respuesta.json();
+      assert.deepEqual(
+        cuerpo.filas.map((f) => ({ id: f.id, permiteNoPresentado: f.rubro.permiteNoPresentado })),
+        [
+          { id: primeraFila, permiteNoPresentado: true },
+          { id: ultimaFila, permiteNoPresentado: false },
+        ],
+      );
     });
   });
 });

@@ -87,6 +87,17 @@ test("aceptar crea la cuenta verificada, con segundo factor y el rol inicial", {
     );
     assert.equal(invitacion.estado, "aceptada");
     assert.ok(invitacion.aceptada_en);
+
+    const { rows: [df] } = await pool.query(
+      "SELECT verificado, intentos_fallidos FROM doble_factor WHERE usuario_id = $1",
+      [usuarioId],
+    );
+    assert.deepEqual(df, { verificado: true, intentos_fallidos: 0 });
+
+    const { rows: [evAceptada] } = await pool.query(
+      "SELECT actor_id, entidad_id FROM auditoria WHERE operacion = 'invitacion_aceptada'",
+    );
+    assert.deepEqual(evAceptada, { actor_id: usuarioId, entidad_id: id });
   });
 });
 
@@ -171,5 +182,20 @@ test("la ruta de aceptación responde el mensaje genérico ante cualquier token 
     } finally {
       await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
     }
+  });
+});
+
+test("aceptarInvitacion rechaza nombre vacío o con caracteres de control", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    const { token } = await invitar(pool);
+    await assert.rejects(
+      aceptar(pool, token, { nombre: "   " }),
+      { codigo: "datos_invalidos" },
+    );
+    await assert.rejects(
+      aceptar(pool, token, { nombre: "Ana\u0007" }),
+      { codigo: "datos_invalidos" },
+    );
   });
 });

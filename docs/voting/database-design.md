@@ -22,7 +22,7 @@
 > ahora según P1, aprobada el 19/11/2026.
 
 **Estado original del borrador:** no define ni aplica migraciones. La Parte I
-desarrolla las etapas 1–6 del [plan por etapas](event-database-plan.md); la
+desarrolla las etapas 1–6 del [plan por etapas](../tasks/configurar-edicion/historial/diseno-base-datos.md); la
 revisión funcional (etapa 7) está pendiente y la etapa 8 —diseño lógico y
 migraciones— no se inicia *en el marco de este documento* (sin perjuicio de las
 migraciones `0006` y `0007`, ya aplicadas en el proyecto).
@@ -57,7 +57,7 @@ aprobación integral de todas sus cláusulas.
 | --- | --- |
 | Reglas | Cada edición tiene reglas versionadas y configurables por el administrador desde la aplicación. La configuración se limita a opciones de cálculo admitidas; una fórmula nueva requiere desarrollo. |
 | Escala 2027 | Puntajes de 1 a 5; `0` significa únicamente `No se presentó`. La escala se adopta del reglamento base aportado. |
-| Noches puntuables 2027 | La participación base comprende cuatro noches; para el cómputo de puntajes se cuentan las tres primeras noches oficiales. |
+| Noches puntuables 2027+ | `edicion.noches_puntuables` es nulo para el cómputo automático y conserva el límite histórico en ediciones existentes. |
 | Publicación | La edición debe tener reglas versionadas. Rubros y escalas quedan congelados al abrir la jornada; no se permiten cambios al reglamento después de esa apertura. |
 | Alcance de evaluación | El modelo admite los 33 rubros de referencia, premios individuales y grupales, y el resultado general por comparsa. El reglamento base define un tratamiento especial para rubros nominativos y carros alegóricos; su adopción exacta para 2027 sigue pendiente (D24). |
 | Unidad de voto | Una planilla completa por jurado, especialidad y noche, de acuerdo con las asignaciones activas. |
@@ -116,7 +116,7 @@ documento.
 | Auditoría append-only de operaciones sensibles | `AGENTS.md`, `authentication/README.md` | Confirmada como pauta; no implementada | Requiere registrar cambios administrativos | Se identifica como brecha a diseñar (I.5) |
 | Nombres en español para tablas y columnas | `authentication/README.md` | Confirmada | Nomenclatura física | Se respeta; los nombres de aquí son conceptuales |
 | Reglamento base «Goya 2026» con archivo que dice 2025 | D1 | Provisional | Define proveniencia de rubros y penalidades | Se cita como referencia provisional, no como aprobación |
-| Tres primeras noches oficiales para el cómputo | D3, D13, `AGENTS.md` | Confirmada para 2027; calendario pendiente | Configuración de noches puntuables | Se modela como dato configurable; no se fija el número 3 |
+| Primeras N noches `COMPETENCIA` por orden | D3, D13, `AGENTS.md` | Confirmada para 2027+; N de 1 a 3, por defecto 3 | Configuración persistida en la edición | Se conserva la selección configurable; una suspendida no promueve otra |
 | Penalidades del reglamento aportado | D14, `AGENTS.md` | Provisional en su flujo digital | Entidad de penalización | Se modela en la Parte II; flujo pendiente |
 | Una planilla por jurado, especialidad y noche | D4 | Respondida; pendiente de armonizar | Define la unidad de planilla esperada | Se modela como derivada de la asignación |
 | Cada pasada se evalúa por separado | D6, `event-and-ballot-creation-design.md` | Parcial | Define vínculos entre pasada y evaluación | Se modela el vínculo explícito; la consolidación queda bloqueada |
@@ -295,9 +295,9 @@ especialidad y la versión; no se mantiene como entidad con claves propias.
 
 ### I.3.3 Decisiones modeladas de forma neutral
 
-- El número de noches no se fija: la participación en el cómputo se guarda en la
-  relación entre noche y versión. La regla de «tres primeras noches» se registra
-  como dato de configuración para 2027, no como constante del modelo.
+- Las ediciones nuevas seleccionan todas las noches `COMPETENCIA`.
+  Solo las que tienen límite histórico seleccionan las primeras N noches
+  `COMPETENCIA` por orden. Una noche suspendida se excluye sin promover otra.
 - La fórmula de resultado general (D24) no se modela: las reglas de cálculo
   admitidas se representan como selección de algoritmo, sin anticipar cuál se
   adopta. Esta selección no puede contradecir la suma obligatoria de subrubros.
@@ -596,7 +596,7 @@ Que un punto esté fuera del alcance inicial no significa que esté resuelto.
 
 - [ ] Las reglas de una edición se versionan y congelan sin alterar votos históricos.
 - [ ] El modelo admite rubros, premios individuales y grupales y resultado general por comparsa.
-- [ ] Las noches puntuables son configurables por edición.
+- [x] Las noches puntuables se determinan automáticamente en ediciones nuevas.
 - [ ] Cada planilla pertenece a una asignación, una noche y una versión de reglas identificables.
 - [ ] El envío final es idempotente y no admite sobrescritura ni reapertura ordinaria.
 - [ ] El cierre bloquea resultados mientras haya planillas esperadas sin sincronizar.

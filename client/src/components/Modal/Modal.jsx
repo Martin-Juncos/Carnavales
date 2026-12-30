@@ -9,7 +9,7 @@ import { Button } from '../Button/Button.jsx';
 import styles from './Modal.module.css';
 
 const FOCUSABLE_SELECTOR = [
-  'a[href]',
+  'a[href]', 'summary',
   'button:not([disabled])',
   'input:not([disabled])',
   'select:not([disabled])',
@@ -19,7 +19,8 @@ const FOCUSABLE_SELECTOR = [
 
 function getFocusable(dialog) {
   if (!dialog) return [];
-  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR));
+  return Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter(element =>
+    !element.closest('[hidden], details:not([open]) > :not(summary)'));
 }
 
 // Trazos de los íconos del encabezado; el color lo define el tono del diálogo.
@@ -31,6 +32,7 @@ const ICONOS = {
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   star: 'M12 3l2.7 5.6 6.1 0.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-0.9z',
   swap: 'M7 7h11l-3-3M17 17H6l3 3',
+  edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
 };
 
 const ICONO_POR_TONO = {
@@ -46,34 +48,53 @@ export function Modal({
   children,
   footer,
   onClose,
+  closeDisabled = false,
   initialFocusRef,
   describedBy,
   showCloseButton = false,
   tone = 'info',
   icon,
+  dialogLabel,
+  size = 'default',
 }) {
   const iconoNombre = icon ?? ICONO_POR_TONO[tone] ?? 'info';
   const titleId = useId();
+  const backdropRef = useRef(null);
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
   onCloseRef.current = onClose;
+  closeDisabledRef.current = closeDisabled;
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
     if (!dialog) return undefined;
 
     const previouslyFocused = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const focusTarget = initialFocusRef?.current ?? getFocusable(dialog)[0] ?? dialog;
+    const hermanasInertes = [];
+    if (backdrop) {
+      for (const hijo of document.body.children) {
+        if (hijo !== backdrop && !hijo.inert && !hijo.hasAttribute('inert')) {
+          hijo.setAttribute('inert', '');
+          try { hijo.inert = true; } catch {}
+          hermanasInertes.push(hijo);
+        }
+      }
+    }
+
+    const focusTarget = initialFocusRef?.current ?? (size === 'drawer' ? dialog : getFocusable(dialog)[0]) ?? dialog;
     focusTarget.focus();
 
     // Escape cierra y Tab/Shift+Tab ciclan dentro del diálogo.
     function handleKeyDown(event) {
+      if (backdrop.hasAttribute('inert')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        onCloseRef.current?.();
+        if (!closeDisabledRef.current) onCloseRef.current?.();
         return;
       }
 
@@ -105,18 +126,23 @@ export function Modal({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      for (const hijo of hermanasInertes) {
+        hijo.removeAttribute('inert');
+        try { hijo.inert = false; } catch {}
+      }
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-  }, [initialFocusRef]);
+  }, [initialFocusRef, size]);
 
   return createPortal(
-    <div className={styles.backdrop}>
+    <div ref={backdropRef} className={`${styles.backdrop} ${size === 'drawer' ? styles.drawer : ''}`}>
       <div
         ref={dialogRef}
-        className={styles.modal}
+        className={`${styles.modal} ${size === 'wide' ? styles.wide : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-label={dialogLabel}
+        aria-labelledby={dialogLabel ? undefined : titleId}
         aria-describedby={describedBy}
         tabIndex={-1}
       >
@@ -125,6 +151,7 @@ export function Modal({
             variant="secondary"
             className={styles.close}
             aria-label="Cerrar"
+            disabled={closeDisabled}
             onClick={onClose}
           >
             <svg

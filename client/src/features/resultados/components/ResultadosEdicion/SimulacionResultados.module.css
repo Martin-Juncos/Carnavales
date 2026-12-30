@@ -1,0 +1,12 @@
+.panel { border: 1px solid var(--color-warning-border); border-radius: 12px; padding: 1rem; margin-block: 1rem; min-width: 0; }
+.aviso { color: var(--color-ink); background: var(--color-warning-soft); padding: .75rem; border-radius: 6px; }
+.tabla { overflow-x: auto; max-width: 100%; margin-block: 1rem; }
+.tabla table { border-collapse: collapse; width: 100%; }
+.tabla th, .tabla td { padding: .65rem; border-bottom: 1px solid var(--color-admin-border); text-align: left; }
+.tabla caption { text-align: left; padding-block: .5rem; font-weight: 600; }
+.selector { display: grid; gap: .5rem; }
+.selector select { max-width: 100%; width: 100%; padding: .6rem; font: inherit; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-admin-border); border-radius: 6px; }
+.detalle { padding-block: .75rem; border-top: 1px solid var(--color-admin-border); }
+.detalle summary { cursor: pointer; overflow-wrap: anywhere; }
+.totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
+.totales dd { margin: .3rem 0 0; font-weight: 600; }

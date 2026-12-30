@@ -1,6 +1,11 @@
 # Flujo de creación de un evento
 
-**Estado:** propuesta para revisión. No autoriza implementación por sí sola. El
+**Estado:** propuesta histórica para revisión. La implementación vigente en
+`client/` agrupa este flujo en un asistente no lineal de 4 etapas
+(**Noches y especialidades**, **Categorías y rubros**, **Comparsas y
+participantes**, **Planilla y apertura**), documentado en
+[`docs/user-guide.md`](../user-guide.md) y
+[`configuracion-api.md`](configuracion-api.md). El
 19/11/2026 se aprobaron las decisiones que la corrigen: jerarquía de ítems con
 suma de subítems (D25), evaluabilidad por rubro (D7), escala `1–5` con `0`
 separado, `fila_planilla` como unidad evaluable, `ESCRIBANO` como único actor de
@@ -41,17 +46,16 @@ Edición CONFIGURING ──(abrir edición)──▶ Edición OPEN ──(abrir 
 | Campo | Regla |
 |---|---|
 | Nombre | Obligatorio |
-| Año | Obligatorio, único (A9) |
-| Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`.scratch/crear-edicion/spec.md`); se trata como propuesta diferida. |
+| Partir de… | Solo `Edición vacía`. La copia de reglamento de otra edición está **fuera de la entrega implementada** (`docs/tasks/crear-edicion/spec.md`); se trata como propuesta diferida. |
 
 - **Propuesta diferida (no implementada):** copiar crearía la **versión 1 en borrador** con especialidades, rubros, escalas, reglas y premios de la edición elegida. No copiaría comparsas ni participantes (A3: son propios de cada edición).
 - Resultado: edición en `CONFIGURING` y versión 1 en `BORRADOR`.
 
 ### Paso 1 — Noches
 
-Lista editable de noches con: orden, nombre, fecha, tipo (`COMPETENCIA` / `PREMIACION`) y «cuenta para el puntaje».
+Lista editable de noches con: orden, nombre, fecha y tipo (`COMPETENCIA` / `PREMIACION`).
 
-- **Ayuda:** al cargar 4 noches de competencia, el sistema sugiere marcar las 3 primeras como puntuables (D13) y lo muestra como advertencia si no coincide.
+- En los eventos nuevos puntúan todas las jornadas de competencia cerradas. Las suspendidas y las de premiación no suman. Los eventos existentes conservan su límite.
 - **Validación:** orden único; al menos una noche de competencia.
 
 ### Paso 2 — Reglamento (versión en borrador)
@@ -65,7 +69,7 @@ Subpantallas en este orden, porque cada una alimenta a la siguiente:
 5. **Premios:** nombre, modalidad (individual o grupal) y orden.
 
 - **Validación:** todo rubro tiene al menos una especialidad; la escala `1–5` se asegura automáticamente; reglas con parámetros válidos.
-- Mientras el reglamento 2027 no esté confirmado, las reglas de cálculo se cargan con los valores provisorios del feature diferido (`feat-reglamento-2027-pendiente.md`).
+- Mientras el reglamento 2027 no esté confirmado, las reglas de cálculo se cargan con los valores provisorios del [feature diferido](../tasks/reglamento-2027/spec.md).
 
 ### Paso 3 — Comparsas y padrón
 
@@ -110,7 +114,7 @@ Si después cambia un rubro o un sujeto, el sistema avisa qué filas quedaron de
 | Tipo | Ejemplos |
 |---|---|
 | Bloqueante | Rubro sin escala; rubro sin especialidad; sujeto `PERSONA` sin participante; aleatorio con más nominados que el máximo; noche sin orden; regla de cálculo con parámetros inválidos |
-| Advertencia | Comparsa sin orden de presentación; especialidad sin rubros; comparsa activa sin noche asignada; noches puntuables distintas de la sugerencia |
+| Advertencia | Comparsa sin orden de presentación; especialidad sin rubros; comparsa activa sin noche asignada |
 
 ### Paso 7 — Publicar la versión
 

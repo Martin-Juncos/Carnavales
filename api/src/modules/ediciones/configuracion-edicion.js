@@ -1,27 +1,19 @@
 import { registrarAuditoria } from "../../shared/auditoria.js";
+import {
+  ErrorConfiguracion,
+  exigirEdicion,
+  normalizarBooleano,
+  normalizarNombre,
+  normalizarOrden,
+} from "../../shared/configuracion.js";
+import { reglasDeVersion } from "../../shared/version-reglas.js";
+
+export { ErrorConfiguracion, exigirEdicion, normalizarBooleano, normalizarNombre, normalizarOrden };
 // Configuración administrativa de una edición: noches y especialidades.
 // La API es la autoridad funcional; la base valida integridad y congelación.
 // Las operaciones sensibles se registran en `auditoria` dentro de la misma transacción.
 
-// Error de dominio con un código que la ruta traduce a un estado HTTP.
-export class ErrorConfiguracion extends Error {
-  constructor(codigo, mensaje = codigo, detalles) {
-    super(mensaje);
-    this.codigo = codigo;
-    this.detalles = detalles;
-  }
-}
-
-const ordenMaximo = 2147483647;
 const tiposDeNoche = new Set(["COMPETENCIA", "PREMIACION"]);
-
-export function normalizarNombre(nombre) {
-  const limpio = typeof nombre === "string" ? nombre.trim() : "";
-  if (limpio === "") {
-    throw new ErrorConfiguracion("nombre_invalido", "El nombre es obligatorio.");
-  }
-  return limpio;
-}
 
 function normalizarCodigo(codigo) {
   const limpio = typeof codigo === "string" ? codigo.trim() : "";
@@ -29,15 +21,6 @@ function normalizarCodigo(codigo) {
     throw new ErrorConfiguracion("codigo_invalido", "El código es obligatorio.");
   }
   return limpio;
-}
-
-export function normalizarOrden(orden) {
-  const texto = typeof orden === "number" ? String(orden) : typeof orden === "string" ? orden.trim() : "";
-  const valor = /^\d+$/.test(texto) ? Number(texto) : NaN;
-  if (!Number.isInteger(valor) || valor < 1 || valor > ordenMaximo) {
-    throw new ErrorConfiguracion("orden_invalido", "El orden debe ser un número entero positivo.");
-  }
-  return valor;
 }
 
 // Fecha de calendario en formato YYYY-MM-DD, o null para dejarla sin definir.
@@ -71,32 +54,24 @@ function normalizarTipo(tipo) {
   return tipo;
 }
 
-export function normalizarBooleano(valor, codigo) {
-  if (typeof valor !== "boolean") {
-    throw new ErrorConfiguracion(codigo, "El valor debe ser booleano.");
+function normalizarCuentaParaPuntaje(valor) {
+  if (valor === undefined) return true;
+  const booleano = normalizarBooleano(valor, "cuenta_para_puntaje_invalido");
+  if (!booleano) {
+    throw new ErrorConfiguracion("cuenta_para_puntaje_invalido", "Todas las noches cuentan para puntaje.");
   }
-  return valor;
+  return true;
 }
 
 // Devuelve true si la edición tiene alguna noche que ya no está en DRAFT.
 // El bloqueo FOR SHARE serializa la comprobación con una apertura concurrente.
 async function padronCongelado(client, edicionId) {
-  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 FOR SHARE", [edicionId]);
+  await client.query("SELECT 1 FROM noche WHERE edicion_id = $1 ORDER BY id FOR SHARE", [edicionId]);
   const { rows } = await client.query(
     "SELECT 1 FROM noche WHERE edicion_id = $1 AND estado <> 'DRAFT' LIMIT 1",
     [edicionId],
   );
   return rows.length > 0;
-}
-
-export async function exigirEdicion(client, edicionId, { proteger = false } = {}) {
-  const { rows } = await client.query(
-    proteger ? "SELECT 1 FROM edicion WHERE id = $1 FOR KEY SHARE" : "SELECT 1 FROM edicion WHERE id = $1",
-    [edicionId],
-  );
-  if (rows.length === 0) {
-    throw new ErrorConfiguracion("edicion_inexistente", "La edición no existe.");
-  }
 }
 
 
@@ -112,6 +87,9 @@ function filaANoche(fila) {
     estado: fila.estado,
     abiertaEn: fila.abierta_en?.toISOString() ?? null,
     cerradaEn: fila.cerrada_en?.toISOString() ?? null,
+    suspendidaEn: fila.suspendida_en?.toISOString() ?? null,
+    motivoSuspension: fila.motivo_suspension ?? null,
+    referenciaActaSuspension: fila.referencia_acta_suspension ?? null,
   };
 }
 
@@ -134,7 +112,8 @@ export async function listarNoches(pool, edicionId) {
   await exigirEdicion(pool, edicionId);
   const { rows } = await pool.query(
     `SELECT id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-            cuenta_para_puntaje, estado, abierta_en, cerrada_en
+            cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+            suspendida_en, motivo_suspension, referencia_acta_suspension
        FROM noche
       WHERE edicion_id = $1
       ORDER BY orden`,
@@ -143,30 +122,66 @@ export async function listarNoches(pool, edicionId) {
   return { items: rows.map(filaANoche) };
 }
 
+async function leerReglasEdicion(client, edicionId) {
+  const { rows: [edicion] } = await client.query(
+    "SELECT estado, version_motor FROM edicion WHERE id = $1 FOR KEY SHARE",
+    [edicionId],
+  );
+  return edicion;
+}
+
+async function validarReglasCalendarioV23(client, { edicionId, tipo, excluirNocheId = null }) {
+  const edicion = await leerReglasEdicion(client, edicionId);
+  if (!edicion || !reglasDeVersion(edicion.version_motor).requiereTresJornadasCompetitivas) {
+    return;
+  }
+  if (tipo === "PREMIACION") {
+    throw new ErrorConfiguracion(
+      "premiacion_no_admitida",
+      "La versión Goya 2027 V2.3 no admite jornadas de premiación.",
+    );
+  }
+  if (tipo === "COMPETENCIA") {
+    const { rows: [{ total }] } = await client.query(
+      `SELECT count(*)::int AS total
+         FROM noche
+        WHERE edicion_id = $1 AND tipo = 'COMPETENCIA'
+          AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+      [edicionId, excluirNocheId],
+    );
+    if (total >= 3) {
+      throw new ErrorConfiguracion(
+        "limite_noches_competitivas",
+        "La versión Goya 2027 V2.3 admite como máximo 3 jornadas competitivas.",
+      );
+    }
+  }
+}
+
 // Crea una noche en DRAFT. Se admite tanto en CONFIGURING como en OPEN.
 export async function crearNoche(pool, { edicionId, actorId, datos }) {
   const nombre = normalizarNombre(datos?.nombre);
   const orden = normalizarOrden(datos?.orden);
   const fecha = normalizarFecha(datos?.fecha);
   const tipo = normalizarTipo(datos?.tipo);
-  const cuentaParaPuntaje =
-    datos?.cuentaParaPuntaje === undefined
-      ? true
-      : normalizarBooleano(datos.cuentaParaPuntaje, "cuenta_para_puntaje_invalido");
+  const cuentaParaPuntaje = normalizarCuentaParaPuntaje(datos?.cuentaParaPuntaje);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await exigirEdicion(client, edicionId, { proteger: true });
+    await validarReglasCalendarioV23(client, { edicionId, tipo });
     const { rows: [noche] } = await client.query(
       `INSERT INTO noche (edicion_id, orden, nombre, fecha, tipo, cuenta_para_puntaje)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-                 cuenta_para_puntaje, estado, abierta_en, cerrada_en`,
+                 cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+                 suspendida_en, motivo_suspension, referencia_acta_suspension`,
       [edicionId, orden, nombre, fecha, tipo, cuentaParaPuntaje],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_creada",
       entidadTipo: "noche",
       entidadId: noche.id,
@@ -191,7 +206,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
   if (Object.hasOwn(datos ?? {}, "fecha")) cambios.fecha = normalizarFecha(datos.fecha);
   if (Object.hasOwn(datos ?? {}, "tipo")) cambios.tipo = normalizarTipo(datos.tipo);
   if (Object.hasOwn(datos ?? {}, "cuentaParaPuntaje")) {
-    cambios.cuenta_para_puntaje = normalizarBooleano(datos.cuentaParaPuntaje, "cuenta_para_puntaje_invalido");
+    cambios.cuenta_para_puntaje = normalizarCuentaParaPuntaje(datos.cuentaParaPuntaje);
   }
   if (Object.keys(cambios).length === 0) {
     throw new ErrorConfiguracion("sin_cambios", "No se recibió ningún campo para actualizar.");
@@ -201,7 +216,7 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      `SELECT id, estado FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
+      `SELECT id, estado, tipo FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
       [nocheId, edicionId],
     );
     if (rows.length === 0) {
@@ -209,6 +224,9 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
     }
     if (rows[0].estado !== "DRAFT") {
       throw new ErrorConfiguracion("noche_no_editable", "Solo se modifica una noche en DRAFT.");
+    }
+    if (cambios.tipo && cambios.tipo !== rows[0].tipo) {
+      await validarReglasCalendarioV23(client, { edicionId, tipo: cambios.tipo, excluirNocheId: nocheId });
     }
 
     const columnas = Object.keys(cambios);
@@ -219,11 +237,13 @@ export async function actualizarNoche(pool, { edicionId, nocheId, actorId, datos
           SET ${asignaciones.join(", ")}
         WHERE id = $${columnas.length + 1} AND edicion_id = $${columnas.length + 2}
         RETURNING id, edicion_id, orden, nombre, fecha::text AS fecha, tipo,
-                  cuenta_para_puntaje, estado, abierta_en, cerrada_en`,
+                  cuenta_para_puntaje, estado, abierta_en, cerrada_en,
+                  suspendida_en, motivo_suspension, referencia_acta_suspension`,
       [...valores, nocheId, edicionId],
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "noche_actualizada",
       entidadTipo: "noche",
       entidadId: nocheId,
@@ -247,7 +267,7 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      `SELECT id, estado FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
+      `SELECT id, estado, tipo FROM noche WHERE id = $1 AND edicion_id = $2 FOR UPDATE`,
       [nocheId, edicionId],
     );
     if (rows.length === 0) {
@@ -256,14 +276,29 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
     if (rows[0].estado !== "DRAFT") {
       throw new ErrorConfiguracion("noche_no_editable", "Solo se borra una noche en DRAFT.");
     }
+    const edicion = await leerReglasEdicion(client, edicionId);
+    if (edicion && reglasDeVersion(edicion.version_motor).requiereTresJornadasCompetitivas
+        && rows[0].tipo === "COMPETENCIA" && edicion.estado === "OPEN") {
+      throw new ErrorConfiguracion(
+        "calendario_incompleto_2027",
+        "La edición Goya 2027 V2.3 abierta requiere conservar sus 3 jornadas competitivas.",
+      );
+    }
     const { rows: dependencias } = await client.query(
-      "SELECT 1 FROM asignacion_jurado WHERE noche_id = $1 LIMIT 1",
+      `SELECT 1 FROM asignacion_jurado WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM designacion_comisario WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM orden_presentacion WHERE noche_id = $1
+       UNION ALL
+       SELECT 1 FROM reporte_problema_jurado WHERE noche_id = $1
+       LIMIT 1`,
       [nocheId],
     );
     if (dependencias.length > 0) {
       throw new ErrorConfiguracion(
         "noche_con_dependencias",
-        "La noche tiene asignaciones de jurado y no puede borrarse.",
+        "La noche tiene asignaciones, designaciones, orden de presentación o reportes asociados y no puede borrarse.",
       );
     }
     await client.query("DELETE FROM configuracion_planilla_noche_fila WHERE noche_id = $1", [nocheId]);
@@ -279,6 +314,12 @@ export async function eliminarNoche(pool, { edicionId, nocheId, actorId }) {
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    if (error.code === "23001" || error.code === "23503") {
+      throw new ErrorConfiguracion(
+        "noche_con_dependencias",
+        "La noche tiene dependencias asociadas y no puede borrarse.",
+      );
+    }
     throw error;
   } finally {
     client.release();
@@ -309,10 +350,12 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await exigirEdicion(client, edicionId, { proteger: true });
+    // Orden canónico de bloqueos: verificar existencia sin lock, luego noche FOR SHARE -> edición FOR KEY SHARE.
+    await exigirEdicion(client, edicionId);
     if (await padronCongelado(client, edicionId)) {
       throw new ErrorConfiguracion("padron_congelado", "El padrón está congelado: hay una noche abierta.");
     }
+    await exigirEdicion(client, edicionId, { proteger: true });
     const { rows: [especialidad] } = await client.query(
       `INSERT INTO especialidad (edicion_id, nombre, codigo, orden)
        VALUES ($1, $2, $3, $4)
@@ -321,6 +364,7 @@ export async function crearEspecialidad(pool, { edicionId, actorId, datos }) {
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_creada",
       entidadTipo: "especialidad",
       entidadId: especialidad.id,
@@ -379,6 +423,7 @@ export async function actualizarEspecialidad(pool, { edicionId, especialidadId, 
     );
     await registrarAuditoria(client, {
       actorId,
+      edicionId,
       operacion: "especialidad_actualizada",
       entidadTipo: "especialidad",
       entidadId: especialidadId,
@@ -440,7 +485,7 @@ export async function eliminarEspecialidad(pool, { edicionId, especialidadId, ac
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
-    if (error.code === "23503") {
+    if (error.code === "23001" || error.code === "23503") {
       throw new ErrorConfiguracion(
         "especialidad_con_dependencias",
         "La especialidad tiene dependencias y no puede borrarse.",

@@ -119,6 +119,37 @@ test("una comparsa se crea, se lista y se modifica con auditoría", { skip }, as
   });
 });
 
+test("una comparsa acepta colorPrimario hexadecimal opcional, lo normaliza y rechaza formatos inválidos", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appPadron(pool), async (base) => {
+      const creada = await crearComparsa(base, "Poramba", { colorPrimario: " #1A73E8 " });
+      assert.equal(creada.colorPrimario, "#1a73e8");
+
+      const invalido = await pedir(base, `/${edicion}/comparsas`, {
+        metodo: "POST",
+        cuerpo: { nombre: "Otra", categoria: "PRIMERA", colorPrimario: "rojo" },
+      });
+      assert.equal(invalido.status, 400);
+      assert.equal(invalido.cuerpo.error, "color_invalido");
+
+      const modificada = await pedir(base, `/${edicion}/comparsas/${creada.id}`, {
+        metodo: "PATCH",
+        cuerpo: { colorPrimario: "#FF5722" },
+      });
+      assert.equal(modificada.status, 200);
+      assert.equal(modificada.cuerpo.colorPrimario, "#ff5722");
+
+      const limpiada = await pedir(base, `/${edicion}/comparsas/${creada.id}`, {
+        metodo: "PATCH",
+        cuerpo: { colorPrimario: null },
+      });
+      assert.equal(limpiada.status, 200);
+      assert.equal(limpiada.cuerpo.colorPrimario, null);
+    });
+  });
+});
+
 test("una persona referencia a un participante y los demás sujetos llevan nombre", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);
@@ -352,6 +383,69 @@ test("sin administrador no se opera el padrón", { skip }, async () => {
         cuerpo: { nombreCompleto: "Ana" },
       });
       assert.equal(comoJurado.status, 403);
+
+      // UUIDs malformados en cuerpo responden 400 controlado (no 500 por error 22P02).
+      const comparsa = await crearComparsa(base, "Test UUID");
+      const sujetoInvalido = await pedir(base, `/${edicion}/comparsas/${comparsa.id}/sujetos`, {
+        metodo: "POST",
+        cuerpo: { tipoSujeto: "PERSONA", participanteId: "no-es-uuid" },
+      });
+      assert.equal(sujetoInvalido.status, 400);
+      assert.equal(sujetoInvalido.cuerpo.error, "sujeto_datos_invalidos");
+
+      const ordenInvalido = await pedir(base, `/${edicion}/noches/${noche}/orden`, {
+        metodo: "PUT",
+        cuerpo: { items: [{ comparsaId: "no-es-uuid", orden: 1 }] },
+      });
+      assert.equal(ordenInvalido.status, 400);
+      assert.equal(ordenInvalido.cuerpo.error, "orden_invalido");
+    });
+  });
+});
+
+test("listarParticipantes con comparsaId filtra personas de otras comparsas e incluye integrantes propios y sueltos", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await conServidor(appPadron(pool), async (base) => {
+      const c1 = await crearComparsa(base, "Ita Vera");
+      const c2 = await crearComparsa(base, "Poramba");
+
+      const p1 = (await pedir(base, `/${edicion}/participantes`, {
+        metodo: "POST",
+        cuerpo: { nombreCompleto: "Persona Ita Vera" },
+      })).cuerpo;
+      const p2 = (await pedir(base, `/${edicion}/participantes`, {
+        metodo: "POST",
+        cuerpo: { nombreCompleto: "Persona Poramba" },
+      })).cuerpo;
+      const pLibre = (await pedir(base, `/${edicion}/participantes`, {
+        metodo: "POST",
+        cuerpo: { nombreCompleto: "Persona Suelta" },
+      })).cuerpo;
+
+      const grupoC1 = (await pedir(base, `/${edicion}/comparsas/${c1.id}/sujetos`, {
+        metodo: "POST",
+        cuerpo: { tipoSujeto: "GRUPO", nombre: "Comisión C1" },
+      })).cuerpo;
+      await pedir(base, `/${edicion}/sujetos/${grupoC1.id}/integrantes`, {
+        metodo: "POST",
+        cuerpo: { participanteId: p1.id },
+      });
+      await pedir(base, `/${edicion}/comparsas/${c2.id}/sujetos`, {
+        metodo: "POST",
+        cuerpo: { tipoSujeto: "PERSONA", participanteId: p2.id },
+      });
+
+      const filtradosC1 = await pedir(base, `/${edicion}/participantes?comparsaId=${c1.id}`);
+      assert.equal(filtradosC1.status, 200);
+      assert.deepEqual(
+        filtradosC1.cuerpo.items.map((p) => p.id).sort(),
+        [p1.id, pLibre.id].sort(),
+      );
+
+      const invalido = await pedir(base, `/${edicion}/participantes?comparsaId=no-uuid`);
+      assert.equal(invalido.status, 400);
+      assert.equal(invalido.cuerpo.error, "comparsa_invalida");
     });
   });
 });

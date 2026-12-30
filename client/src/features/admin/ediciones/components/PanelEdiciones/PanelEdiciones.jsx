@@ -6,6 +6,7 @@ import { VistaResultadosEdicion } from "../../../../resultados/components/Result
 import { cargarResumenEdicion, estadosDePasos, progresoDeEdicion } from "../../resumen-edicion.js";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
+import { esGoyaV23 } from "../../../../../shared/version-reglas.js";
 import styles from "./PanelEdiciones.module.css";
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
@@ -19,13 +20,19 @@ const ETIQUETA_ESTADO = {
   CLOSED: { texto: "Cerrada", clase: styles.pillCerrada },
 };
 
+// Muchos eventos ya llevan el año en el nombre («Carnaval 2027»): no se repite.
+function etiquetaEdicion(edicion) {
+  if (!edicion.anio || edicion.nombre.includes(String(edicion.anio))) return edicion.nombre;
+  return `${edicion.nombre} ${edicion.anio}`;
+}
+
 function TarjetaEdicion({
   edicion, progreso, puedeRetirar, menuAbierto, alAlternarMenu, alConfigurar, alVerResultados,
   alRetirar, alEliminar, puedeVerResultados,
 }) {
   const idMenu = useId();
   const badge = ETIQUETA_ESTADO[edicion.estado] ?? { texto: edicion.estado, clase: styles.pillCerrada };
-  const nombreCompleto = `${edicion.nombre} ${edicion.anio}`;
+  const nombreCompleto = etiquetaEdicion(edicion);
 
   return (
     <article className={styles.card}>
@@ -103,13 +110,14 @@ function TarjetaEdicion({
 
 // Panel "Mis eventos": crear, buscar, filtrar, configurar, retirar y eliminar.
 // La API decide quién es administrador: si responde 403, el panel no se muestra.
-export function PanelEdiciones({ api, alAgregarConfiguracion }) {
+export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
   const [datos, setDatos] = useState(null);
   const [sinPermiso, setSinPermiso] = useState(false);
+  const [errorCarga, setErrorCarga] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [nombre, setNombre] = useState("");
-  const [anio, setAnio] = useState("");
   const [errorCreacion, setErrorCreacion] = useState("");
+  const [creando, setCreando] = useState(false);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("ALL");
@@ -132,8 +140,8 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
   // El listado se relee solo mientras está a la vista y sin modales abiertos, para mostrar
   // eventos y avances cargados por otros administradores.
   const { pulso, enLinea } = useActualizacionEnVivo({
-    intervaloMs: 15_000,
-    pausado: edicionActiva !== null || edicionResultados !== null || nuevoAbierto
+    intervaloMs: 30_000,
+    pausado: !activo || edicionActiva !== null || edicionResultados !== null || nuevoAbierto
       || edicionAEliminar !== null || edicionARetirar !== null,
   });
 
@@ -146,8 +154,14 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
         setSinPermiso(true);
         return;
       }
-      if (resultado.ok) setDatos(resultado.cuerpo);
-      else setMensaje(mensajeDeError(resultado));
+      if (resultado.ok) {
+        setErrorCarga("");
+        setDatos(resultado.cuerpo);
+      } else {
+        setErrorCarga(mensajeDeError(resultado));
+      }
+    }).catch(() => {
+      if (!cancelado) setErrorCarga("No se pudieron cargar los eventos. Revisá la conexión.");
     });
     return () => {
       cancelado = true;
@@ -192,6 +206,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
     if (!resumen) return null;
     const pasos = estadosDePasos({
       estado: edicion.estado,
+      requiereTresJornadas: esGoyaV23(edicion),
       ...resumen,
     });
     return pasos ? progresoDeEdicion(pasos) : null;
@@ -204,16 +219,24 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
 
   async function crear(evento) {
     evento.preventDefault();
-    const resultado = await api.crearEdicion(nombre.trim(), anio.trim());
-    if (resultado.ok) {
-      setNombre("");
-      setAnio("");
-      setErrorCreacion("");
-      setNuevoAbierto(false);
-      setMensaje("Edición creada.");
-      setRecargar((n) => n + 1);
-    } else {
-      setErrorCreacion(mensajeDeError(resultado));
+    if (creando) return;
+    setCreando(true);
+    setErrorCreacion("");
+    try {
+      const resultado = await api.crearEdicion(nombre.trim());
+      if (resultado.ok) {
+        setNombre("");
+        setErrorCreacion("");
+        setNuevoAbierto(false);
+        setMensaje("Edición creada.");
+        setRecargar((n) => n + 1);
+      } else {
+        setErrorCreacion(mensajeDeError(resultado));
+      }
+    } catch {
+      setErrorCreacion("No se pudo crear el evento. Revisá la conexión.");
+    } finally {
+      setCreando(false);
     }
   }
 
@@ -296,8 +319,16 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           </Button>
         </div>
 
+        {errorCarga && (
+          <div className="admin-aviso" role="alert">
+            <p>{errorCarga}</p>
+            <button type="button" onClick={() => { setErrorCarga(""); setRecargar((n) => n + 1); }}>
+              Reintentar
+            </button>
+          </div>
+        )}
         {mensaje && <p role="status">{mensaje}</p>}
-        {!datos && !mensaje && <p role="status">Cargando eventos…</p>}
+        {!datos && !mensaje && !errorCarga && <p role="status">Cargando eventos…</p>}
 
         {datos && (
           <>
@@ -322,7 +353,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
               <section className={styles.siguiente} aria-label="Siguiente paso">
                 <p className={styles.siguienteTexto}>
                   <strong>Siguiente paso</strong>
-                  Falta terminar la configuración de {siguiente.nombre} {siguiente.anio}:
+                  Falta terminar la configuración de {etiquetaEdicion(siguiente)}:
                   {" "}{progresoSiguiente.completos} de {progresoSiguiente.total} pasos completos.
                 </p>
                 <Button variant="secondary" onClick={() => setEdicionActiva(siguiente)}>
@@ -337,9 +368,10 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
                   Buscar evento
                   <input
                     type="search"
+                    name="buscarEvento"
                     className={styles.control}
                     aria-label="Buscar evento"
-                    placeholder="Buscar por nombre o año…"
+                    placeholder="Buscar por nombre…"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
                   />
@@ -347,6 +379,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
                 <label className={styles.filtro}>
                   Estado
                   <select
+                    name="filtroEstadoEdicion"
                     className={styles.control}
                     aria-label="Filtrar por estado"
                     value={filtroEstado}
@@ -404,28 +437,22 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
       </section>
 
       {nuevoAbierto && (
-        <Modal title="Nuevo evento" onClose={() => setNuevoAbierto(false)}>
-          <form onSubmit={crear} className={styles.formulario}>
+        <Modal
+          title="Nuevo evento"
+          closeDisabled={creando}
+          onClose={() => { if (!creando) setNuevoAbierto(false); }}
+        >
+          <form onSubmit={crear} aria-busy={creando} className={styles.formulario}>
             <label className={styles.campo}>
               Nombre
-              <input className={styles.control} value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-            </label>
-            <label className={styles.campo}>
-              Año
-              <input
-                className={styles.control}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={anio}
-                onChange={(e) => setAnio(e.target.value.replace(/\D/g, ""))}
-                required
-              />
+              <input name="nombreEdicion" className={styles.control} value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={creando} required />
             </label>
             {errorCreacion && <p role="alert" className={styles.errorFormulario}>{errorCreacion}</p>}
             <div className={styles.accionesModal}>
-              <Button variant="secondary" onClick={() => setNuevoAbierto(false)}>Cancelar</Button>
-              <Button type="submit" variant="primary">Crear evento</Button>
+              <Button variant="secondary" disabled={creando} onClick={() => setNuevoAbierto(false)}>Cancelar</Button>
+              <Button type="submit" variant="primary" disabled={creando}>
+                {creando ? "Creando…" : "Crear evento"}
+              </Button>
             </div>
           </form>
         </Modal>
@@ -436,6 +463,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           title="Retirar edición"
           tone="warning"
           icon="alert"
+          closeDisabled={retirando}
           initialFocusRef={cancelarRetiro}
           onClose={retirando ? () => {} : () => setEdicionARetirar(null)}
           footer={(
@@ -450,7 +478,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           )}
         >
           <p>
-            Vas a retirar definitivamente <strong>{edicionARetirar.nombre} {edicionARetirar.anio}</strong> del listado operativo.
+            Vas a retirar definitivamente <strong>{etiquetaEdicion(edicionARetirar)}</strong> del listado operativo.
             Sus planillas, votos y cierres se conservan para auditoría y no se puede reactivar.
           </p>
           <p>No se puede retirar mientras una jornada competitiva esté en votación.</p>
@@ -477,7 +505,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           )}
         >
           <p>
-            Vas a eliminar <strong>{edicionAEliminar.nombre} {edicionAEliminar.anio}</strong>, con sus jornadas, planillas, votos confirmados, cierres, auditoría atribuible y configuración.
+            Vas a eliminar <strong>{etiquetaEdicion(edicionAEliminar)}</strong>, con sus jornadas, planillas, votos confirmados, cierres, auditoría atribuible y configuración.
           </p>
           <p>No se puede eliminar mientras una jornada competitiva esté en votación.</p>
         </Modal>
@@ -488,6 +516,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           title="Eliminar definitivamente la edición"
           tone="danger"
           icon="trash"
+          closeDisabled={eliminando}
           initialFocusRef={cancelarEliminacion}
           onClose={eliminando ? () => {} : () => setSegundaConfirmacionEdicion(false)}
           footer={(
@@ -502,7 +531,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion }) {
           )}
         >
           <p>
-            Vas a eliminar definitivamente <strong>{edicionAEliminar.nombre} {edicionAEliminar.anio}</strong>. Esta acción no se puede deshacer.
+            Vas a eliminar definitivamente <strong>{etiquetaEdicion(edicionAEliminar)}</strong>. Esta acción no se puede deshacer.
           </p>
           <p>Las cuentas de usuario no se eliminan.</p>
           {errorEliminacion && <p role="alert">{errorEliminacion}</p>}

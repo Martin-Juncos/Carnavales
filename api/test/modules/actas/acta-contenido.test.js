@@ -3,6 +3,7 @@ import test from "node:test";
 import { PDFDocument } from "pdf-lib";
 import {
   construirContenidoActa,
+  derivarPremiosDeSnapshot,
   generarCsv,
   generarPdf,
   sha256,
@@ -94,6 +95,7 @@ function datos() {
         referenciaActa: "PEN-1",
       },
     ],
+    numero: 7,
     generadaEn: new Date("2027-02-10T05:00:00.000Z"),
     generador: { id: "u-1", nombre: "Escribano Pérez" },
   };
@@ -113,8 +115,9 @@ test("construirContenidoActa expone solo los campos del acta y ninguna nota por 
 
   assert.deepEqual(Object.keys(contenido).sort(), [
     "calculo", "comparsas", "edicion", "empates", "generadaEn", "generador",
-    "penalizaciones", "premios", "rubros",
+    "numero", "penalizaciones", "premios", "rubros",
   ]);
+  assert.equal(contenido.numero, 7);
   assert.deepEqual(contenido.edicion, {
     id: "ed-1",
     nombre: "Carnaval de Goya 2027",
@@ -206,4 +209,90 @@ test("sha256 produce 64 hexadecimales y distingue buffers distintos", () => {
   assert.match(hash, /^[0-9a-f]{64}$/);
   assert.equal(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   assert.notEqual(hash, sha256(Buffer.from("abd")));
+});
+
+test("derivarPremiosDeSnapshot puebla premios multi-puesto (Reina y Princesas) y resuelve empate en puesto 2", () => {
+  const premios = derivarPremiosDeSnapshot({
+    comparsas: [
+      { comparsa: { id: "c1", nombre: "Aymara", categoria: "PRIMERA" }, posicion: 1, descalificadaComparsa: false },
+    ],
+    rubros: [
+      {
+        rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval", tipoSujeto: "PERSONA", puestosPremiados: 3 },
+        resultados: [
+          { sujeto: { id: "s1", nombre: "Ana Gómez" }, comparsa: { id: "c1", nombre: "Aymara" }, posicion: 1, empatado: false },
+          { sujeto: { id: "s2", nombre: "Lucía Pérez" }, comparsa: { id: "c2", nombre: "Ita Vera" }, posicion: 2, empatado: true },
+          { sujeto: { id: "s3", nombre: "Marta Díaz" }, comparsa: { id: "c3", nombre: "Porambá" }, posicion: 2, empatado: true },
+        ],
+      },
+    ],
+    empates: [
+      {
+        ambito: "RUBRO",
+        rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval" },
+        posicionEmpatada: 2,
+        estado: "RESUELTO",
+        candidatos: [
+          { id: "s2", nombre: "Lucía Pérez" },
+          { id: "s3", nombre: "Marta Díaz" },
+        ],
+        resolucion: {
+          ganadorId: "s3",
+          motivo: "Voto de desempate",
+          referenciaActa: "ACT-2",
+        },
+      },
+    ],
+  });
+
+  const premiosReina = premios.filter((p) => p.ambito === "RUBRO");
+  assert.equal(premiosReina.length, 3);
+  assert.equal(premiosReina[0].posicion, 1);
+  assert.equal(premiosReina[0].ganador, "Ana Gómez");
+  assert.equal(premiosReina[1].posicion, 2);
+  assert.equal(premiosReina[1].ganador, "Marta Díaz");
+  assert.match(premiosReina[1].nombre, /Primera Princesa/i);
+  assert.ok(premiosReina[1].resolucion);
+  assert.equal(premiosReina[2].posicion, 3);
+  assert.equal(premiosReina[2].ganador, "Lucía Pérez");
+  assert.match(premiosReina[2].nombre, /Segunda Princesa/i);
+});
+
+test("derivarPremiosDeSnapshot falla cerrado ante un triple empate multi-puesto sin resolver completamente", () => {
+  assert.throws(
+    () => derivarPremiosDeSnapshot({
+      comparsas: [],
+      rubros: [
+        {
+          rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval", tipoSujeto: "PERSONA", puestosPremiados: 3 },
+          resultados: [
+            { sujeto: { id: "s1", nombre: "Ana" }, comparsa: { id: "c1", nombre: "A" }, posicion: 1, empatado: true },
+            { sujeto: { id: "s2", nombre: "Bea" }, comparsa: { id: "c2", nombre: "B" }, posicion: 1, empatado: true },
+            { sujeto: { id: "s3", nombre: "Cla" }, comparsa: { id: "c3", nombre: "C" }, posicion: 1, empatado: true },
+          ],
+        },
+      ],
+      empates: [
+        {
+          ambito: "RUBRO",
+          rubro: { id: "r1", codigo: "REINA", nombre: "Reina del Carnaval" },
+          posicionEmpatada: 1,
+          estado: "RESUELTO",
+          candidatos: [{ id: "s1" }, { id: "s2" }, { id: "s3" }],
+          resolucion: { ganadorId: "s1", motivo: "Desempate", referenciaActa: "ACT-1" },
+        },
+      ],
+    }),
+    /Empate multi-puesto sin resolver/,
+  );
+});
+
+test("generarPdf normaliza comillas tipográficas y espacios duros sin convertirlos en ?", async () => {
+  const entrada = datos();
+  entrada.snapshot.comparsas[0].comparsa.nombre = "“Los\u202fRebeldes”… ‘Goya’";
+  const pdf = await generarPdf(construirContenidoActa(entrada));
+  assert.ok(Buffer.isBuffer(pdf));
+  assert.equal(pdf.subarray(0, 5).toString("latin1"), "%PDF-");
+  const doc = await PDFDocument.load(pdf);
+  assert.ok(doc.getPageCount() >= 1);
 });

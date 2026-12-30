@@ -203,6 +203,52 @@ test("el orden de presentación solo se modifica con la noche en DRAFT", { skip 
   });
 });
 
+test("el orden de presentación de noches futuras en DRAFT sigue editable tras abrir la primera noche", { skip }, async () => {
+  await withIsolatedSchema(databaseUrl, async (pool) => {
+    await preparar(pool);
+    await pool.query(
+      `INSERT INTO orden_presentacion (id, edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, $4, 1)`,
+      [ordenUno, edicion, nocheUno, comparsaUno],
+    );
+
+    await pool.query(
+      `UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE id = $1`,
+      [nocheUno],
+    );
+
+    // La segunda noche sigue en DRAFT: insertar, editar y borrar su orden debe permitirse.
+    await pool.query(
+      `INSERT INTO orden_presentacion (id, edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, $4, 1)`,
+      [ordenDos, edicion, nocheDos, comparsaUno],
+    );
+    await pool.query(
+      `UPDATE orden_presentacion SET orden_presentacion = 2 WHERE id = $1`,
+      [ordenDos],
+    );
+    await pool.query(
+      `DELETE FROM orden_presentacion WHERE id = $1`,
+      [ordenDos],
+    );
+    await pool.query(
+      `INSERT INTO orden_presentacion (id, edicion_id, noche_id, comparsa_id, orden_presentacion)
+       VALUES ($1, $2, $3, $4, 1)`,
+      [ordenDos, edicion, nocheDos, comparsaDos],
+    );
+
+    // Al abrir la segunda noche, recién entonces se congela su orden.
+    await pool.query(
+      `UPDATE noche SET estado = 'OPEN', abierta_en = CURRENT_TIMESTAMP WHERE id = $1`,
+      [nocheDos],
+    );
+    await esperarCheckViolation(
+      pool.query("UPDATE orden_presentacion SET orden_presentacion = 2 WHERE id = $1", [ordenDos]),
+      "ORDEN_CONGELADO",
+    );
+  });
+});
+
 test("el padrón se congela al abrir la primera noche", { skip }, async () => {
   await withIsolatedSchema(databaseUrl, async (pool) => {
     await preparar(pool);

@@ -50,3 +50,22 @@ El cierre bloquea primero la noche y después comprueba que la edición siga
 operativa, dentro de la misma transacción. Así puede coincidir con un reintento
 de apertura sin invertir el orden de bloqueos. El reintento conserva su acuse
 original de apertura: no vuelve a abrir una noche cerrada.
+
+## Suspender una noche competitiva abierta
+
+`POST /api/escribano/ediciones/:edicionId/noches/:nocheId/suspender` (migración
+`0043`) es exclusivo de `ESCRIBANO` (`403 sin_permiso` para otros roles,
+incluido `ADMINISTRADOR`). Requiere `{ confirmar: true, motivo, referenciaActa }`;
+sin `confirmar: true` responde `400 confirmacion_requerida`, y si falta motivo
+o referencia responde `400 campos_invalidos`.
+
+- Solo transiciona una noche `COMPETENCIA` desde `OPEN` hacia `SUSPENDED` mientras
+  la edición está `OPEN` (`409 noche_cerrada`, `noche_no_abierta`,
+  `edicion_retirada` o `edicion_no_abierta`).
+- Responde `200` con `{ nocheId, estado: "SUSPENDED", suspendidaEn, motivoSuspension, referenciaActaSuspension }`.
+  Es idempotente si se repite con exactamente los mismos `motivo` y
+  `referenciaActa` (`409 noche_ya_suspendida` si difieren).
+- Es irreversible: bloquea nuevas recepciones de planillas y penalizaciones sobre
+  esa jornada, conserva intactas en solo lectura las planillas ya recibidas,
+  excluye sus puntajes y penalizaciones del cálculo oficial y audita
+  `noche_suspendida` en la misma transacción.

@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ThemeToggle } from "../../../../components/ThemeToggle/ThemeToggle.jsx";
+import { AppHeader } from "../../../../components/AppHeader/AppHeader.jsx";
+import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
+import { Comisarios } from "../../asignaciones/Comisarios.jsx";
 import { PanelEdiciones } from "../../ediciones/components/PanelEdiciones/PanelEdiciones.jsx";
 import { PanelInvitaciones } from "../../usuarios/components/PanelInvitaciones/PanelInvitaciones.jsx";
 import { PanelUsuarios } from "../../usuarios/components/PanelUsuarios/PanelUsuarios.jsx";
@@ -47,9 +49,15 @@ const VISTAS = {
   },
   asignaciones: {
     titulo: "Asignaciones",
-    subtitulo: "Asigná jurados por noche y especialidad, y gestioná suplencias y relevos.",
+    subtitulo: "Asigná jurados por especialidad y designá al Comisario de cada jornada.",
   },
 };
+
+const SECCIONES_NAV = [
+  { id: "votacion", etiqueta: "Panel de control", Icono: IconoEventos },
+  { id: "cuentas", etiqueta: "Personas y accesos", Icono: IconoUsuarios },
+  { id: "asignaciones", etiqueta: "Asignaciones", Icono: IconoAsignaciones },
+];
 
 const CLAVE_VISTA_ADMIN = "adminVistaActiva";
 
@@ -73,6 +81,7 @@ function guardarVista(vista, almacenamiento = globalThis.sessionStorage) {
 
 export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion }) {
   const [vista, setVista] = useState(leerVistaInicial);
+  const [verComisarios, setVerComisarios] = useState(false);
   const [cuentasVisitadas, setCuentasVisitadas] = useState(() => leerVistaInicial() === "cuentas");
   const [revisionCatalogos, setRevisionCatalogos] = useState(0);
 
@@ -90,74 +99,62 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
 
   return (
     <div className={`admin-contenido ${styles.shell}`}>
-      <aside className={styles.sidebar} aria-label="Menú de administración">
-        <div className={styles.sidebarBrand}>
-          <p className={styles.sidebarTitle}>Administración</p>
-          <p className={styles.sidebarUser}>{nombre} · Administrador</p>
-        </div>
+      <MenuLateral
+        modo="riel"
+        titulo="Administración"
+        descripcion={nombre ? `${nombre} · Administrador` : "Rol Administrador"}
+        footer={({ expandido }) => (
+          <AccionesCuentaMenu
+            expandido={expandido}
+            onCambiarRol={onCambiarRol}
+            onCerrarSesion={onCerrarSesion}
+          />
+        )}
+      >
+        {({ cerrar, expandido }) => (
+          <nav aria-label="Vistas de administración" className={styles.navGroup}>
+            {SECCIONES_NAV.map(({ id, etiqueta, Icono }) => (
+              <button
+                key={id}
+                type="button"
+                className={`${styles.navItem} ${vista === id ? styles.navItemActive : ""}`}
+                aria-current={vista === id ? "page" : undefined}
+                data-tooltip={!expandido ? etiqueta : undefined}
+                onClick={() => { cambiarVista(id); cerrar(); }}
+              >
+                <span className={styles.navIcon} aria-hidden="true">
+                  <Icono />
+                </span>
+                <span className={expandido ? styles.navLabel : styles.visualmenteOculto}>
+                  {etiqueta}
+                </span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </MenuLateral>
 
-        <nav aria-label="Vistas de administración" className={styles.navGroup}>
-          <p className={styles.navGroupTitle}>Inicio</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "votacion" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "votacion"}
-            onClick={() => cambiarVista("votacion")}
-          >
-            <IconoEventos />
-            <span>Panel de control</span>
-          </button>
-
-          <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Personas</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "cuentas" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "cuentas"}
-            onClick={() => cambiarVista("cuentas")}
-          >
-            <IconoUsuarios />
-            <span>Personas y accesos</span>
-          </button>
-
-          <p className={styles.navGroupTitle} style={{ marginTop: "0.75rem" }}>Operación</p>
-          <button
-            type="button"
-            className={`${styles.navItem} ${vista === "asignaciones" ? styles.navItemActive : ""}`}
-            aria-pressed={vista === "asignaciones"}
-            onClick={() => cambiarVista("asignaciones")}
-          >
-            <IconoAsignaciones />
-            <span>Asignaciones</span>
-          </button>
-        </nav>
-
-        <div className={styles.sidebarFooter}>
-          <ThemeToggle />
-          {onCambiarRol && <button type="button" onClick={onCambiarRol}>Cambiar rol</button>}
-          <button type="button" onClick={onCerrarSesion}>Cerrar sesión</button>
-        </div>
-      </aside>
-
-      <div className={styles.workspace}>
-        <header className={styles.topBar}>
-          <div>
-            <h2 className={styles.topBarTitle}>{VISTAS[vista].titulo}</h2>
-            <p className={styles.topBarSubtitle}>{VISTAS[vista].subtitulo}</p>
-          </div>
-        </header>
+      <div className={`admin-area-trabajo ${styles.workspace}`}>
+        <AppHeader titulo={VISTAS[vista].titulo} subtitulo={VISTAS[vista].subtitulo} />
 
         <div className="admin-paneles" hidden={vista !== "votacion"}>
-          <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} />
+          <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} activo={vista === "votacion"} />
         </div>
 
         <div className="admin-paneles" hidden={vista !== "asignaciones"}>
-          <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} />
+          <div className="admin-vistas" role="group" aria-label="Tipo de asignación">
+            <button type="button" aria-pressed={!verComisarios} onClick={() => setVerComisarios(false)}>Jurados</button>
+            <button type="button" aria-pressed={verComisarios} onClick={() => setVerComisarios(true)}>Comisarios</button>
+          </div>
+          {verComisarios
+            ? vista === "asignaciones" && <Comisarios api={api} />
+            : <PanelAsignaciones api={api} revisionCatalogos={revisionCatalogos} activo={vista === "asignaciones"} />}
         </div>
 
         {cuentasVisitadas && (
           <div className={`admin-paneles ${styles.cuentasPaneles}`} hidden={vista !== "cuentas"}>
-            <PanelUsuarios api={api} alCambiarJurados={actualizarCatalogos} />
-            <PanelInvitaciones api={api} />
+            <PanelUsuarios api={api} alCambiarJurados={actualizarCatalogos} activo={vista === "cuentas"} />
+            <PanelInvitaciones api={api} activo={vista === "cuentas"} />
           </div>
         )}
       </div>

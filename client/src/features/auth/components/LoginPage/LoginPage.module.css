@@ -1,45 +1,69 @@
 /*
- * Composición responsive de la pantalla de login.
- * La tarjeta magenta contiene a la tarjeta de acceso en su mitad derecha.
- * El fondo de plumas queda siempre detrás.
- * Depende de tokens.css.
+- Composición responsive de la pantalla de login.
+- La tarjeta magenta contiene a la tarjeta de acceso en su mitad derecha.
+- El fondo de plumas queda siempre detrás.
+- Depende de tokens.css.
  */
 .page {
   position: relative;
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: var(--page-gutter);
+  padding: clamp(76px, 9vw, 104px) clamp(16px, 2.5vw, 32px) clamp(16px, 2.5vw, 32px);
   overflow: hidden;
   background: var(--color-app-background);
 }
 
-/* Selector flotante de tema: no interfere con la tarjeta ni con las plumas. */
-.themeToggle {
+.topBar {
   position: fixed;
   z-index: 4;
-  top: clamp(16px, 3vw, 28px);
-  right: clamp(16px, 3vw, 28px);
+  top: clamp(14px, 2vw, 24px);
+  right: clamp(14px, 2vw, 24px);
+  left: clamp(14px, 2vw, 24px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.topBar > * {
+  pointer-events: auto;
+}
+
+.selloMunicipio {
+  display: inline-flex;
+  align-items: center;
+}
+
+.selloMunicipio img {
+  display: block;
+  width: auto;
+  height: 60px;
+  object-fit: contain;
+}
+
+.themeToggle {
+  position: static;
 }
 
 .content {
   position: relative;
   z-index: 1;
-  width: min(1000px, 100%);
+  width: min(860px, 100%);
 }
 
 @media (max-width: 1024px) {
   .content {
-    width: min(900px, 100%);
+    width: min(800px, 100%);
   }
 }
 
 @media (max-width: 860px) {
   .page {
-    padding: 24px 20px 40px;
+    padding: 76px 16px 32px;
   }
 
   .content {
-    width: min(560px, 100%);
+    width: min(460px, 100%);
   }
 }
