@@ -283,9 +283,14 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
         metodo: "GET", cache: "no-store", signal,
       }),
-    guardarOrdenDesfileComparsa: (edicionId, versionId, comparsaId, items) =>
+    guardarOrdenDesfileComparsa: (edicionId, versionId, comparsaId, carga) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/comparsas/${encodeURIComponent(comparsaId)}/orden-desfile`, {
-        metodo: "PUT", cuerpo: { items },
+        metodo: "PUT",
+        cuerpo: Array.isArray(carga) ? { items: carga } : carga,
+      }),
+    obtenerDiagnosticoReglamentario: (edicionId, signal) =>
+      llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/diagnostico-reglamentario`, {
+        metodo: "GET", cache: "no-store", signal,
       }),
     listarPlanillaVersion: (edicionId, versionId, signal) =>
       llamar(`/api/admin/ediciones/${encodeURIComponent(edicionId)}/versiones/${encodeURIComponent(versionId)}/planilla`, {
@@ -461,6 +466,12 @@ export function crearClienteApi(fetchImpl = globalThis.fetch) {
         { metodo: "GET", cache: "no-store" }),
     supervisarSustitucion: (edicionId, sustitucionId, cuerpo = {}) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/sustituciones/${encodeURIComponent(sustitucionId)}/supervisar`,
+        { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
+    listarIncidenciasAsistencia: (edicionId) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-asistencia`,
+        { metodo: "GET", cache: "no-store" }),
+    resolverIncidenciaAsistencia: (edicionId, incidenciaId, cuerpo) =>
+      llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/incidencias-asistencia/${encodeURIComponent(incidenciaId)}/resolver`,
         { cache: "no-store", cuerpo: { ...cuerpo, confirmar: true } }),
     listarResolucionesCoc: (edicionId) =>
       llamar(`/api/escribano/ediciones/${encodeURIComponent(edicionId)}/resoluciones-coc`,

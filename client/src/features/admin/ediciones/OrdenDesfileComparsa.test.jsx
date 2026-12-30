@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { ConfiguracionEdicion } from "./components/ConfiguracionEdicion/ConfiguracionEdicion.jsx";
 import { OrdenDesfileComparsa } from "./OrdenDesfileComparsa.jsx";
+import { diagnosticoOrdenComparsa } from "./sincronizar-planilla.js";
 
 test("prepara Batería antes de confirmar el orden sin tocar las selecciones nocturnas", async () => {
   const api = apiBase({ noches: [] });
@@ -619,4 +620,67 @@ test("regresión: Reina ya ordenada con 4 filas generales faltantes las agrega a
     { sujetoId: "s-tema", rubroId: "r-letra" },
     { sujetoId: "s-bat", rubroId: "r-vbat" },
   ]);
+});
+
+test("en GOYA_2027_V2_3 no marca Comisión de Frente ni Grupos reutilizados como pendientes y preserva V1", async () => {
+  const rubros = [
+    { id: "r-cf-nom", codigo: "comision_de_frente", nombre: "Comisión de Frente (Premio)", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", evaluable: true, especialidadIds: ["esp1", "esp2"] },
+    { id: "r-cf-gen", codigo: "coreografia_comision_de_frente", nombre: "Comisión de Frente", tipoSujeto: "COMPARSA", evaluable: true, especialidadIds: ["esp1", "esp2"] },
+    { id: "r-mg", codigo: "mejor_grupo", nombre: "Mejor Grupo de Pasistas", tipoSujeto: "GRUPO", tipoRubro: "ALEATORIO", evaluable: true, especialidadIds: ["esp1", "esp2"] },
+    { id: "r-gi", codigo: "grupo_infantil", nombre: "Mejor Grupo Infantil", tipoSujeto: "GRUPO", tipoRubro: "NOMINATIVO", evaluable: true, especialidadIds: ["esp1", "esp2"] },
+    { id: "r-ev", codigo: "evolucion_de_grupos", nombre: "Grupos", tipoSujeto: "COMPARSA", evaluable: true, especialidadIds: ["esp1", "esp2"] },
+  ];
+  const sujetos = [
+    { id: "s-comp", tipoSujeto: "COMPARSA", activo: true },
+    { id: "s-cf", tipoSujeto: "GRUPO", activo: true },
+    { id: "s-g1", tipoSujeto: "GRUPO", activo: true },
+    { id: "s-gi", tipoSujeto: "GRUPO", activo: true },
+  ];
+  const filasCubiertas = [
+    { id: "f1", comparsaId: "c1", sujetoId: "s-cf", rubroId: "r-cf-nom", especialidadId: "esp1", excluida: false },
+    { id: "f2", comparsaId: "c1", sujetoId: "s-cf", rubroId: "r-cf-nom", especialidadId: "esp2", excluida: false },
+    { id: "f3", comparsaId: "c1", sujetoId: "s-g1", rubroId: "r-mg", especialidadId: "esp1", excluida: false },
+    { id: "f4", comparsaId: "c1", sujetoId: "s-g1", rubroId: "r-mg", especialidadId: "esp2", excluida: false },
+    { id: "f5", comparsaId: "c1", sujetoId: "s-gi", rubroId: "r-gi", especialidadId: "esp1", excluida: false },
+    { id: "f6", comparsaId: "c1", sujetoId: "s-gi", rubroId: "r-gi", especialidadId: "esp2", excluida: false },
+  ];
+  const api = apiBase({ noches: [] });
+  api.listarRubros = async () => ({ ok: true, cuerpo: { items: rubros } });
+  api.listarSujetosComparsa = async () => ({ ok: true, cuerpo: { items: sujetos } });
+  api.listarPlanillaVersion = async () => ({ ok: true, cuerpo: { items: filasCubiertas } });
+  api.generarPlanillaVersion = vi.fn(async () => ({ ok: true, cuerpo: { insertadas: 0 } }));
+
+  const diagV23 = await diagnosticoOrdenComparsa(api, "e1", "v1", "c1", { versionMotor: "GOYA_2027_V2_3" });
+  expect(diagV23.pendientes).toEqual([]);
+
+  const diagSinMejorGrupo = await diagnosticoOrdenComparsa(
+    {
+      ...api,
+      listarPlanillaVersion: async () => ({
+        ok: true,
+        cuerpo: { items: filasCubiertas.filter((f) => f.rubroId !== "r-mg") },
+      }),
+    },
+    "e1",
+    "v1",
+    "c1",
+    { versionMotor: "GOYA_2027_V2_3" },
+  );
+  expect(diagSinMejorGrupo.pendientes).toContain("Grupos");
+
+  const diagV1 = await diagnosticoOrdenComparsa(api, "e1", "v1", "c1", { versionMotor: "GOYA_2027_V1" });
+  expect(diagV1.pendientes).toEqual(["Comisión de Frente", "Grupos"]);
+
+  render(
+    <OrdenDesfileComparsa
+      edicion={{ id: "e1", versionMotor: "GOYA_2027_V2_3" }}
+      versionActiva={{ id: "v1", numero: 1, estado: "BORRADOR" }}
+      comparsa={{ id: "c1", nombre: "Itá Verá" }}
+      api={api}
+      alCerrar={() => {}}
+    />,
+  );
+  const guardar = await screen.findByRole("button", { name: "Guardar orden de desfile" });
+  expect(guardar).toBeEnabled();
+  expect(screen.queryByText(/Falta preparar:/)).toBeNull();
 });

@@ -141,6 +141,128 @@ function SelectorSnapshot({ snapshots, activo, onChange }) {
   );
 }
 
+function BloqueIncidenciasAsistencia({ api, edicion, puedeOperar }) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState("");
+  const [activa, setActiva] = useState(null);
+  const [motivo, setMotivo] = useState("");
+  const [referenciaActa, setReferenciaActa] = useState("");
+  const [efecto, setEfecto] = useState("CONSERVAR_VOTOS_ORIGINALES");
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    if (!puedeOperar || typeof api.listarIncidenciasAsistencia !== "function") return undefined;
+    let vigente = true;
+    api.listarIncidenciasAsistencia(edicion.id).then((res) => {
+      if (!vigente) return;
+      if (!res?.ok) {
+        setError(res?.cuerpo?.mensaje ?? "");
+        return;
+      }
+      setError("");
+      setItems(res.cuerpo?.items ?? []);
+    }).catch(() => {});
+    return () => { vigente = false; };
+  }, [api, edicion.id, puedeOperar]);
+
+  if (!puedeOperar || typeof api.listarIncidenciasAsistencia !== "function") return null;
+  if (!items?.length && !error) return null;
+
+  async function confirmarResolucion() {
+    if (enviando || !activa) return;
+    if (!motivo.trim() || !referenciaActa.trim()) {
+      setError("Ingresá motivo y referencia al acta escrita.");
+      return;
+    }
+    setEnviando(true);
+    setError("");
+    try {
+      const res = await api.resolverIncidenciaAsistencia(edicion.id, activa.id, {
+        operationId: crypto.randomUUID(),
+        motivoResolucion: motivo.trim(),
+        referenciaActa: referenciaActa.trim(),
+        efectoAutorizado: efecto,
+      });
+      if (!res?.ok) {
+        setError(res?.cuerpo?.mensaje ?? "No se pudo resolver la incidencia.");
+        return;
+      }
+      setItems((prev) => (prev ?? []).map((it) => (it.id === res.cuerpo.id ? res.cuerpo : it)));
+      setActiva(null);
+      setMotivo("");
+      setReferenciaActa("");
+    } catch {
+      setError("No se pudo confirmar la resolución de la incidencia.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <section aria-label="Incidencias de asistencia" className={styles.bloque}>
+      <h4 className={styles.bloqueTitulo}>
+        Incidencias de asistencia contradictoria
+        {items?.some((i) => i.estado === "PENDIENTE") && (
+          <span className={`${styles.badge} ${styles.badgeAlerta}`}>Pendientes</span>
+        )}
+      </h4>
+      {error && <p role="alert">{error}</p>}
+      <ul className={styles.listaEmpates}>
+        {(items ?? []).map((inc) => (
+          <li key={inc.id} className={styles.empate}>
+            <div>
+              <p>
+                <strong>{inc.noche?.nombre ?? "Jornada"} · {inc.comparsa?.nombre}</strong> — {inc.rubro?.nombre} ({inc.sujeto?.nombre}) ·{" "}
+                Estado: {inc.estado === "RESUELTA" ? "Resuelta" : "Pendiente"}
+              </p>
+              <small>
+                {(inc.detalleEspecialidades ?? []).map((d) => `${d.especialidadNombre ?? d.especialidadCodigo}: ${d.noPresentado ? "Ausente" : "Presente"}`).join(" · ")}
+                {inc.referenciaActa ? ` — Acta: ${inc.referenciaActa}` : ""}
+              </small>
+            </div>
+            {inc.estado === "PENDIENTE" && typeof api.resolverIncidenciaAsistencia === "function" && (
+              <button
+                type="button"
+                onClick={() => { setError(""); setMotivo(""); setReferenciaActa(""); setEfecto("CONSERVAR_VOTOS_ORIGINALES"); setActiva(inc); }}
+              >
+                Registrar resolución COC
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {activa && (
+        <Modal title="Resolver incidencia de asistencia" onClose={() => { if (!enviando) setActiva(null); }}>
+          <div className={styles.modalCuerpo}>
+            <p>La resolución queda registrada como constancia de la COC sin modificar los votos originales.</p>
+            <label>
+              Efecto autorizado
+              <select name="efectoIncidencia" value={efecto} onChange={(e) => setEfecto(e.target.value)} disabled={enviando}>
+                <option value="CONSERVAR_VOTOS_ORIGINALES">Conservar votos originales</option>
+                <option value="ACREDITAR_ASISTENCIA_ACTA">Acreditar asistencia por acta</option>
+                <option value="CONFIRMAR_AUSENCIA_ACTA">Confirmar ausencia por acta</option>
+              </select>
+            </label>
+            <label>
+              Motivo de resolución
+              <input name="motivoIncidencia" value={motivo} onChange={(e) => setMotivo(e.target.value)} required disabled={enviando} />
+            </label>
+            <label>
+              Referencia de acta
+              <input name="referenciaActaIncidencia" value={referenciaActa} onChange={(e) => setReferenciaActa(e.target.value)} required disabled={enviando} />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <div className={styles.modalAcciones}>
+              <button type="button" disabled={enviando} onClick={() => setActiva(null)}>Cancelar</button>
+              <button type="button" disabled={enviando} onClick={() => void confirmarResolucion()}>Confirmar resolución</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
 function BloqueEmpates({ activo, puedeOperar, onResolver }) {
   if (!activo?.empates?.length) return null;
   return (
@@ -1094,7 +1216,7 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
 
   function abrirEmpate(emp) {
     setErrorModal("");
-    setGanadorId(emp.candidatos[0]?.id ?? "");
+    setGanadorId("");
     setMotivoResolucion("");
     setReferenciaActa("");
     setEmpateActivo(emp);
@@ -1174,6 +1296,8 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
 
           <BloqueEmpates activo={activo} puedeOperar={puedeOperar} onResolver={abrirEmpate} />
 
+          <BloqueIncidenciasAsistencia api={api} edicion={edicion} puedeOperar={puedeOperar} />
+
           {activo && (
             <>
               <Podio activo={activo} />
@@ -1235,7 +1359,8 @@ export function VistaResultadosEdicion({ api, edicion, puedeOperar = false, alVo
             <p>Registrá la resolución oficial del empate sin modificar los puntajes ni votos originales.</p>
             <label>
               Ganador oficial
-              <select name="ganadorEmpateId" value={ganadorId} onChange={(e) => setGanadorId(e.target.value)} disabled={enviando}>
+              <select name="ganadorEmpateId" value={ganadorId} onChange={(e) => setGanadorId(e.target.value)} required disabled={enviando}>
+                <option value="">Seleccione una candidatura…</option>
                 {empateActivo.candidatos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
               </select>
             </label>

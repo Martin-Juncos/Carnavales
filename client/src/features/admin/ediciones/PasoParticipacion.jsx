@@ -211,8 +211,9 @@ export function PasoParticipacion({ edicion, versionActiva, api, soloLectura, es
                     </label>
                     <p className={styles.rubroNombre}>{rubro.nombre}</p>
                     <p className={styles.meta}>
-                      {rubro.nominadosMaximosPorComparsa ? `${cantidad}/${rubro.nominadosMaximosPorComparsa} nominados` :
-                        `${propias.filter(f => !f.excluida).length} filas activas`}
+                      {(rubro.cupoColectivoPorComparsa ?? rubro.nominadosMaximosPorComparsa)
+                        ? `${cantidad}/${rubro.cupoColectivoPorComparsa ?? rubro.nominadosMaximosPorComparsa} ${rubro.cupoColectivoPorComparsa ? "colectivos" : "nominados"}`
+                        : `${propias.filter(f => !f.excluida).length} filas activas`}
                       {!propias.length && !manuales.length && " · Pendiente de generación"}
                     </p>
                     {hijos.length > 0 && <p className={styles.subrubros}>Subrubros (se suman al padre): {hijos.map(h => h.nombre).join(", ")}</p>}
@@ -535,7 +536,10 @@ function CargadorCandidaturas({
           {visibles.map(r => {
             const yaAsignado = modo === "existente" && (filasPorSujeto.get(sujetoExistente) ?? [])
               .some(f => f.rubroId === r.id);
-            const completo = cupoNominados({ filas, comparsaId, rubroId: r.id, maximo: r.nominadosMaximosPorComparsa }).excedido;
+            const cupoRubro = (r.tipoSujeto === "PAREJA" || r.tipoSujeto === "GRUPO")
+              ? (r.cupoColectivoPorComparsa ?? r.nominadosMaximosPorComparsa)
+              : r.nominadosMaximosPorComparsa;
+            const completo = cupoNominados({ filas, comparsaId, rubroId: r.id, maximo: cupoRubro }).excedido;
             const otra = trajes.has(r.id) && candidata && (modo !== "existente" || candidata.sujetoId !== sujetoExistente);
             const fijoUnico = !r.padreId && !trajes.has(r.id) && r.sumaAComparsa
               && r.tipoSujeto !== "CARRO" && r.modalidadCalculo === "FIJO_INDIVIDUAL";
@@ -550,7 +554,7 @@ function CargadorCandidaturas({
                 onChange={e => setSeleccion(e.target.checked ? [...seleccion, r.id] : seleccion.filter(id => id !== r.id))}
                 disabled={ocupado || yaAsignado || completo || otra || Boolean(titularFijo) || bloqueadaPorTopePersona || !r.especialidadIds?.length} />
               <span>{r.padreId ? `${porId.get(r.padreId)?.nombre} › ` : ""}{r.nombre}
-              <small>{r.nominadosMaximosPorComparsa ? `Cupo ${r.nominadosMaximosPorComparsa} · ` : ""}
+              <small>{cupoRubro ? `${r.cupoColectivoPorComparsa ? "Cupo colectivo" : "Cupo"} ${cupoRubro} · ` : ""}
               {r.especialidadIds?.length
                 ? r.especialidadIds.map(id => nombresEspecialidades.get(id) ?? "Especialidad").join(", ")
                 : "Falta asignar especialidad"}
