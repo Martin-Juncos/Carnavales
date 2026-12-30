@@ -292,3 +292,10 @@ completa). Errores: `400 descripcion_invalida`, `404 noche_inexistente` o
   cuando hay pendientes o no puede verificarse el almacenamiento—, evita
   solicitudes duplicadas y espera la limpieza de `carnavales-cache-offline`
   antes de revocar la sesión, sin borrar planillas locales pendientes.
+
+## Extensiones Fase 12 (P23–P24, P28)
+
+- `GET /api/jurado/asignaciones/:asignacionId/planilla` mantiene `filas` filtradas estrictamente por la especialidad autenticada y agrega `recorrido` común (`BLOQUE` y `PASADA`). Los criterios que no corresponden a la especialidad o pertenecen a pasadas informativas devuelven `corresponde: false` y `filaId: null`, sin exponer identificadores ni puntajes de terceros.
+- La PWA conserva localmente el recorrido y la posición de navegación (`comparsaActiva`, `pasadaActivaId`, `vistaModo`) aislados por cuenta y asignación. Los envíos de confirmación solo incluyen `filaId`s requeridas.
+- Al abrir una noche se congelan sus bloques, pasadas y criterios, incluso si el recorrido no tiene pasadas explícitas. Los cambios posteriores solo afectan a jornadas en `DRAFT`. Para aperturas anteriores, `0071` conserva la estructura disponible al migrar; no reconstruye identificadores ya perdidos.
+- La recepción compara las ausencias por noche de forma serializada. Una contradicción conserva la referencia a la pasada de esa noche sin modificar votos. El Escribano solo puede repetir una resolución con el mismo `operationId`, actor, incidencia, motivo, referencia de acta y efecto autorizado. Cambiar esos datos o reutilizar la operación para otra incidencia devuelve `409`.

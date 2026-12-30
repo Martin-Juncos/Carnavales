@@ -145,7 +145,8 @@ const rubro = {
   nombre: "rubro",
   noEncontrado: "rubro_inexistente",
   seleccion: `t.id, t.codigo, t.nombre, t.tipo_sujeto, t.evaluable, t.suma_a_comparsa, t.tipo_rubro,
-    t.nominados_maximos, t.nominados_maximos_por_comparsa, t.permite_no_presentado, t.orden, t.categoria_id,
+    t.nominados_maximos, t.nominados_maximos_por_comparsa, t.cupo_colectivo_por_comparsa,
+    t.permite_no_presentado, t.orden, t.categoria_id,
     t.padre_id, t.puestos_premiados, t.modalidad_calculo, t.reina_infantil,
     ARRAY(SELECT re.especialidad_id FROM rubro_especialidad re
            WHERE re.rubro_version_id = t.id ORDER BY re.especialidad_id) AS especialidad_ids`,
@@ -161,6 +162,7 @@ const rubro = {
     reinaInfantil: fila.reina_infantil,
     nominadosMaximos: fila.nominados_maximos,
     nominadosMaximosPorComparsa: fila.nominados_maximos_por_comparsa,
+    cupoColectivoPorComparsa: fila.cupo_colectivo_por_comparsa ?? null,
     permiteNoPresentado: fila.permite_no_presentado,
     orden: fila.orden,
     categoriaId: fila.categoria_id ?? null,
@@ -205,10 +207,22 @@ const rubro = {
       "nominados_invalidos",
       "Los nominados por comparsa deben ser un entero positivo.",
     );
-    if (tipoRubro === "ALEATORIO" && nominadosMaximos === null && nominadosMaximosPorComparsa === null) {
+    const cupoColectivoPorComparsa = enteroOpcional(
+      datos.cupoColectivoPorComparsa,
+      "nominados_invalidos",
+      "El cupo colectivo por comparsa debe ser un entero entre 1 y 200.",
+    );
+    if (cupoColectivoPorComparsa !== null && cupoColectivoPorComparsa > 200) {
+      throw new ErrorConfiguracion(
+        "nominados_invalidos",
+        "El cupo colectivo por comparsa debe ser un entero entre 1 y 200.",
+      );
+    }
+    if (tipoRubro === "ALEATORIO" && nominadosMaximos === null
+        && nominadosMaximosPorComparsa === null && cupoColectivoPorComparsa === null) {
       throw new ErrorConfiguracion(
         "nominados_requeridos",
-        "Un rubro aleatorio necesita un máximo de nominados por comparsa o por edición.",
+        "Un rubro aleatorio necesita un máximo de nominados por comparsa, cupo colectivo o por edición.",
       );
     }
     const puestosPremiados = datos.puestosPremiados === undefined || datos.puestosPremiados === null
@@ -235,6 +249,7 @@ const rubro = {
       tipo_rubro: tipoRubro,
       nominados_maximos: nominadosMaximos,
       nominados_maximos_por_comparsa: nominadosMaximosPorComparsa,
+      cupo_colectivo_por_comparsa: cupoColectivoPorComparsa,
       permite_no_presentado: booleanoOpcional(datos.permiteNoPresentado, true, "permite_no_presentado_invalido"),
       orden: entero(datos.orden, "orden_invalido", "El orden debe ser un entero positivo."),
       categoria_id: categoriaId,

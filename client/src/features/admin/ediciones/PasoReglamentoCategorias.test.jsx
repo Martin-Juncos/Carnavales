@@ -80,7 +80,7 @@ test("permite editar la configuración de un rubro desde su categoría", async (
   fireEvent.change(campoNombre, { target: { value: "Reina de Comparsa" } });
   fireEvent.change(dialogo.getByLabelText("Qué se puntúa"), { target: { value: "PAREJA" } });
   fireEvent.click(dialogo.getByRole("radio", { name: /Solo nominados/ }));
-  fireEvent.change(dialogo.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "2" } });
+  fireEvent.change(dialogo.getByLabelText("Cupo colectivo por comparsa"), { target: { value: "2" } });
   fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
 
   await waitFor(() => expect(actualizarRubro).toHaveBeenCalledWith(
@@ -90,7 +90,7 @@ test("permite editar la configuración de un rubro desde su categoría", async (
       tipoRubro: "ALEATORIO",
       modalidadCalculo: "ALEATORIO",
       sumaAComparsa: false,
-      nominadosMaximosPorComparsa: 2,
+      cupoColectivoPorComparsa: 2,
     }),
   ));
   expect(await reina.findByText("1. Reina de Comparsa")).toBeVisible();
@@ -141,6 +141,29 @@ test("la numeración de rubros se reinicia en cada categoría", async () => {
   const bateria = within(await screen.findByRole("region", { name: "Batería" }));
   expect(bateria.getByText("1. Mejor Batería")).toBeVisible();
   expect(bateria.queryByText("3. Mejor Batería")).toBeNull();
+});
+
+test.each([["GRUPO", 200], ["PAREJA", 1]])("P33: alta de %s con cupo colectivo independiente", async (tipoSujeto, cupo) => {
+  const api = renderPaso();
+  fireEvent.click(await screen.findByRole("button", { name: "Agregar rubro sin categoría" }));
+  const formulario = within(screen.getByRole("form", { name: "Nuevo rubro sin categoría" }));
+  fireEvent.change(formulario.getByLabelText("Nombre del rubro"), { target: { value: "Baile" } });
+  fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: "PERSONA" } });
+  fireEvent.click(formulario.getByRole("radio", { name: /Solo nominados/ }));
+  fireEvent.change(formulario.getByLabelText("Máximo de nominados por comparsa"), { target: { value: "4" } });
+  fireEvent.change(formulario.getByLabelText("Qué se puntúa"), { target: { value: tipoSujeto } });
+  const campo = formulario.getByLabelText("Cupo colectivo por comparsa");
+  const guardar = formulario.getByRole("button", { name: "Guardar rubro" });
+  for (const value of ["", "0", "1.5", "201"]) {
+    fireEvent.change(campo, { target: { value } });
+    fireEvent.click(guardar);
+    expect(api.crearRubro).not.toHaveBeenCalled();
+  }
+  fireEvent.change(campo, { target: { value: String(cupo) } });
+  fireEvent.click(guardar);
+  await screen.findByText(/Rubro «Baile» creado/);
+  expect(api.crearRubro.mock.calls[0][2]).toMatchObject({ tipoSujeto, cupoColectivoPorComparsa: cupo });
+  expect(api.crearRubro.mock.calls[0][2]).not.toHaveProperty("nominadosMaximosPorComparsa");
 });
 
 test("las especialidades elegidas en el alta se asignan al rubro recién creado", async () => {

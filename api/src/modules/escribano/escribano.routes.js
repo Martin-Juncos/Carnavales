@@ -15,12 +15,19 @@ import {
 } from "./penalizaciones.js";
 import { listarResolucionesCoc, registrarResolucionCoc } from "./resoluciones-coc.js";
 import {
+  listarIncidenciasAsistencia,
+  resolverIncidenciaAsistencia,
+} from "../votacion/incidencias-asistencia.js";
+import {
   abrirEscrutinio,
   calcularResultadosEdicion,
   publicarResultadoEdicion,
   resolverEmpateResultado,
 } from "../resultados/resultados.js";
 import { generarActa } from "../actas/actas.js";
+import { obtenerResumenNocturno } from "../actas/resumen-nocturno.js";
+import { abrirEdicion } from "../ediciones/apertura-edicion.js";
+import { abrirNoche } from "../ediciones/apertura-noche.js";
 import {
   listarSustitucionesParticipante,
   supervisarSustitucionParticipante,
@@ -81,6 +88,27 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     } catch (error) {
       next(error);
     }
+  });
+
+  router.post("/ediciones/:edicionId/apertura", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) return response.status(400).json({ error: "confirmacion_requerida" });
+    try {
+      response.json(await abrirEdicion(pool, {
+        edicionId: request.params.edicionId, claveOperacion: request.body.claveOperacion, actorId: request.usuario.id,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.post("/ediciones/:edicionId/noches/:nocheId/apertura", express.json({ limit: "1kb" }), async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    if (request.body?.confirmar !== true) return response.status(400).json({ error: "confirmacion_requerida" });
+    try {
+      response.json(await abrirNoche(pool, {
+        edicionId: request.params.edicionId, nocheId: request.params.nocheId,
+        claveOperacion: request.body.claveOperacion, actorId: request.usuario.id,
+      }));
+    } catch (error) { next(error); }
   });
 
   router.get("/ediciones/:edicionId/incidencias-desfile", async (request, response, next) => {
@@ -371,6 +399,23 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
     }
   });
 
+  router.get("/ediciones/:edicionId/noches/:nocheId/resumen/descargar", limiteDescargas, async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      const archivo = await obtenerResumenNocturno(pool, {
+        edicionId: request.params.edicionId,
+        nocheId: request.params.nocheId,
+        actorId: request.usuario.id,
+      });
+      response.set("Content-Type", "application/pdf")
+        .set("Content-Disposition", `attachment; filename="${archivo.filename}"`)
+        .set("X-Acta-SHA256", archivo.sha256)
+        .send(archivo.contenido);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post(
     "/ediciones/:edicionId/noches/:nocheId/planillas/:planillaId/actas",
     limitePesado,
@@ -557,6 +602,40 @@ export function crearRutasEscribano({ pool, obtenerSesion, limitarPeticiones = f
         if (error.code === "23514" && error.message === "EDICION_NO_ABIERTA") {
           return response.status(409).json({ error: "edicion_no_abierta", mensaje: "La edición no está abierta." });
         }
+        next(error);
+      }
+    },
+  );
+
+  router.get("/ediciones/:edicionId/incidencias-asistencia", async (request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      response.json(await listarIncidenciasAsistencia(pool, { edicionId: request.params.edicionId }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/ediciones/:edicionId/incidencias-asistencia/:incidenciaId/resolver",
+    express.json({ limit: "4kb" }),
+    async (request, response, next) => {
+      response.set("Cache-Control", "no-store");
+      if (!request.is("application/json") || request.body?.confirmar !== true) {
+        return response.status(400).json({
+          error: "confirmacion_requerida",
+          mensaje: "La resolución requiere confirmación explícita.",
+        });
+      }
+      try {
+        const resuelta = await resolverIncidenciaAsistencia(pool, {
+          edicionId: request.params.edicionId,
+          incidenciaId: request.params.incidenciaId,
+          actorId: request.usuario.id,
+          datos: request.body,
+        });
+        response.status(200).json(resuelta);
+      } catch (error) {
         next(error);
       }
     },

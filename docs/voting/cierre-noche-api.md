@@ -1,5 +1,16 @@
 # API de cierre de noche
 
+## Apertura por Escribano
+
+El Escribano puede abrir la edición con `POST
+/api/escribano/ediciones/:edicionId/apertura` y una jornada competitiva con
+`POST /api/escribano/ediciones/:edicionId/noches/:nocheId/apertura`.
+Ambas rutas requieren sesión `ESCRIBANO`, `{ "confirmar": true,
+"claveOperacion": "uuid" }` y devuelven el mismo resultado idempotente y
+aplican las mismas precondiciones transaccionales que las rutas administrativas
+de apertura. La apertura no configura el reglamento, los jurados ni las
+comparsas: estos requisitos se validan antes de abrir la noche.
+
 `GET /api/escribano/noches` lista las noches competitivas por edición y orden
 de noche. Devuelve solo su identificador, nombre, estado y edición.
 El panel **Cierre de noche** usa esa lista para consultar el estado y solicita

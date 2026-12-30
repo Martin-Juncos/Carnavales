@@ -132,8 +132,16 @@ test("the Escribano calculates, resolves a pending tie, and publishes official r
 
   fireEvent.click(within(seccion).getByRole("button", { name: "Resolver empate" }));
   const modalEmpate = screen.getByRole("dialog");
+  const selectGanador = within(modalEmpate).getByLabelText("Ganador oficial");
+  expect(selectGanador).toHaveValue("");
+  expect(within(selectGanador).getByRole("option", { name: "Seleccione una candidatura…" })).toBeVisible();
   fireEvent.change(within(modalEmpate).getByLabelText("Motivo de resolución"), { target: { value: "Desempate oficial" } });
   fireEvent.change(within(modalEmpate).getByLabelText("Referencia de acta"), { target: { value: "Acta 90" } });
+  fireEvent.click(within(modalEmpate).getByRole("button", { name: "Confirmar resolución" }));
+  expect(await within(modalEmpate).findByRole("alert")).toHaveTextContent(/Seleccioná el ganador/i);
+  expect(api.resolverEmpate).not.toHaveBeenCalled();
+
+  fireEvent.change(selectGanador, { target: { value: "c1" } });
   fireEvent.click(within(modalEmpate).getByRole("button", { name: "Confirmar resolución" }));
 
   await within(seccion).findByText(/Desempate oficial/);
