@@ -8,7 +8,7 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 - [Recuperación del Jurado al reconectar](votacion-offline/issues/03-recuperacion-al-reconectar.md): pendientes la conciliación de acuses, la validación de la cuenta antes del reenvío y el aviso de traspaso sin conexión.
 - [Orden de desfile antes de votar](orden-desfile/spec.md): preparación y validación implementadas; pendiente ensayo presencial con jurado.
 - [Comisario de Corsos](comisario/spec.md): fases 01–06 implementadas y verificadas; [07 Custodia y ensayo general](comisario/issues/07-ensayo.md) con verificación técnica completada y pasos presenciales pendientes. Pendientes el reloj oficial, la aprobación documental y el ensayo físico.
-- [Reglamento 2027: matriz V2.3](reglamento-2027/spec.md) · [plan pendiente](reglamento-2027/plan-adecuacion-2027.md).
+- [Reglamento 2027: matriz V2.3](reglamento-2027/spec.md) · [Fases 10 y 11](reglamento-2027/plan-adecuacion-2027.md) · [Fase 12: planillas por pasada e integridad del escrutinio](reglamento-2027/plan-fase-12.md).
   La [auditoría del texto terminado](reglamento-2027/auditoria-reglamento-terminado.md), la
   [auditoría parcial](reglamento-2027/auditoria-proyecto-2027.md), el
   [plan P0](reglamento-2027/plan-p0.md) y el [ensayo](reglamento-2027/ensayo-2027.md)
