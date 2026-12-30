@@ -143,15 +143,15 @@ test("renders Resumen KPIs, Jurados, Planillas breakdown, and Custodia SHA-256 v
 
   // Pestaña Custodia: verificación SHA-256 íntegra, discrepancia y fallo de red
   expect(screen.getByRole("tab", { name: /Custodia/ })).toHaveAttribute("aria-selected", "true");
-  const btnVerificar = screen.getByRole("button", { name: "Verificar SHA-256" });
+  const btnVerificar = screen.getByRole("button", { name: "Comprobar planilla" });
   fireEvent.click(btnVerificar);
-  expect(await screen.findByText(/Integridad SHA-256 verificada/)).toBeVisible();
+  expect(await screen.findByText(/La planilla coincide con la recibida/)).toBeVisible();
 
   fireEvent.click(btnVerificar);
-  expect(await screen.findByText(/Discrepancia detectada en la huella SHA-256/)).toBeVisible();
+  expect(await screen.findByText(/La comprobación detectó una diferencia/)).toBeVisible();
 
   fireEvent.click(btnVerificar);
-  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo verificar la integridad SHA-256/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/No se pudo comprobar la planilla/);
   expect(verificarCustodiaPlanilla).toHaveBeenCalledTimes(3);
 });
 
@@ -257,7 +257,7 @@ test("2027 oculta impresión individual y lote con la noche abierta", async () =
   render(<SupervisionJornada api={api} evento={evento} noches={noches} nocheSeleccionadaId="n-1" />);
   await screen.findByRole("tabpanel");
   fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
-  expect(screen.queryByRole("button", { name: /Imprimir lote|Emitir acta/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Imprimir todas las planillas|Emitir acta/ })).toBeNull();
   expect(screen.getByText(/PDF se habilitan al cerrar la jornada/)).toBeVisible();
 });
 
@@ -329,7 +329,7 @@ test("Custodia emite acta individual con confirmación, conserva operationId al 
   await screen.findByRole("tabpanel");
   fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
 
-  expect(screen.getByRole("button", { name: /Imprimir lote de actas \(PDF\)/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Imprimir todas las planillas/ })).toBeVisible();
   const btnEmitir = screen.getByRole("button", { name: /Emitir acta \(PDF\)/ });
   fireEvent.click(btnEmitir);
 
@@ -364,7 +364,7 @@ test("Custodia emite acta individual con confirmación, conserva operationId al 
   expect(await screen.findByText(/Discrepancia detectada en el PDF del acta/)).toBeVisible();
 
   // Lote en PDF con modal de confirmación.
-  fireEvent.click(screen.getByRole("button", { name: /Imprimir lote de actas \(PDF\)/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Imprimir todas las planillas/ }));
   const dialogLote = await screen.findByRole("dialog");
   expect(within(dialogLote).getByText(/Imprimir lote de actas de la jornada/)).toBeVisible();
   expect(descargarLoteActasJornada).not.toHaveBeenCalled();
@@ -412,7 +412,7 @@ test("descarta respuestas tardías de verificación SHA-256 al cambiar de jornad
 
   await screen.findByRole("tabpanel");
   fireEvent.click(screen.getByRole("tab", { name: /Custodia/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Verificar SHA-256" }));
+  fireEvent.click(screen.getByRole("button", { name: "Comprobar planilla" }));
   expect(verificarCustodiaPlanilla).toHaveBeenCalledTimes(1);
 
   rerender(
@@ -441,7 +441,7 @@ test("descarta respuestas tardías de verificación SHA-256 al cambiar de jornad
     });
   });
 
-  expect(screen.queryByText(/Integridad SHA-256 verificada/)).toBeNull();
+  expect(screen.queryByText(/La planilla coincide con la recibida/)).toBeNull();
 });
 
 test("carga actas emitidas si la jornada figura DRAFT localmente pero el servidor responde CLOSED", async () => {

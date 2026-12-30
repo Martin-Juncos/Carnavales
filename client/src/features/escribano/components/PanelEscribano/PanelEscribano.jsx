@@ -306,7 +306,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
       </MenuLateral>
 
       <div className={styles.workspace}>
-        <AppHeader titulo={cabecera.titulo} subtitulo={cabecera.subtitulo} />
+        <div className={styles.visualmenteOculto}><AppHeader titulo={cabecera.titulo} subtitulo={cabecera.subtitulo} /></div>
 
         {/* Contexto de trabajo: evento activo, su estado y la conexión. */}
         <div className={styles.contexto}>
@@ -455,7 +455,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
                     ) : (
                       <div className={styles.nocheDetalle}>
                         <p className={styles.stageDesc}>
-                          Ninguna noche está en votación. Elegí una noche para ver su estado.
+                          Elegí una noche para consultar su cierre y sus planillas.
                         </p>
                       </div>
                     )}

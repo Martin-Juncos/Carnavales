@@ -37,9 +37,9 @@ export function SimulacionResultados({ api, edicionId }) {
 
   return (
     <section className={styles.panel} aria-label="Simulación de resultados" aria-busy={cargando}>
-      <h4>Simulación de resultados</h4>
+      <h4>Comparar opciones de cálculo</h4>
       <p className={styles.aviso}><strong>Simulación: resultados no oficiales</strong></p>
-      <p>Compará las cuatro fórmulas pendientes de C1. Esto no aprueba ninguna regla ni habilita la publicación o las actas oficiales.</p>
+      <p>Estos valores sirven para comparar alternativas. La organización todavía debe aprobar la fórmula; no se pueden publicar ni usar como actas oficiales.</p>
       <div className={resultadosStyles.acciones}>
         <button type="button" disabled={cargando} onClick={() => void comparar()}>
           {cargando ? "Calculando simulación…" : "Comparar las cuatro fórmulas"}
@@ -49,7 +49,7 @@ export function SimulacionResultados({ api, edicionId }) {
       {resultado && <>
         <p role="status">Simulación calculada para {resultado.edicion.nombre}. No se adjudican posiciones ni premios.</p>
         <p>Generada: {new Date(resultado.generadoEn).toLocaleString("es-AR")}</p>
-        <ul>{resultado.escenarios.map((e) => <li key={e.codigo}><strong>{e.codigo}:</strong> {formula(e.formula)}</li>)}</ul>
+        <details className={styles.detalle}><summary>¿Qué significa cada opción?</summary><ul>{resultado.escenarios.map((e) => <li key={e.codigo}><strong>{e.codigo}:</strong> {formula(e.formula)}</li>)}</ul></details>
         <div className={styles.tabla} tabIndex={0} role="region" aria-label="Comparación de totales">
           <table>
             <caption>Totales simulados por comparsa</caption>
@@ -65,7 +65,7 @@ export function SimulacionResultados({ api, edicionId }) {
             {resultado.escenarios.map((e) => <option key={e.codigo} value={e.codigo}>{e.codigo}: {formula(e.formula)}</option>)}
           </select>
         </label>
-        <p>Los generales nocturnos son brutos. Los descuentos se aplican una sola vez al consolidado. Los parciales se muestran truncados; el total se calcula con precisión completa.</p>
+        <details className={styles.detalle}><summary>Cómo leer los importes</summary><p>Las notas de cada noche se muestran antes de los descuentos. Los descuentos se aplican una sola vez al total. Los parciales se muestran con dos decimales; el cálculo conserva la precisión completa.</p></details>
         {escenario.comparsas.map((c) => <details key={c.comparsaId} className={styles.detalle}>
           <summary>{c.nombre} — Total simulado: {numero(c.total)}</summary>
           <dl className={styles.totales}>
