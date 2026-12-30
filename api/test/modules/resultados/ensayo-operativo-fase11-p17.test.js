@@ -76,6 +76,7 @@ async function textoPdf(bytes) {
 }
 
 function crearServidor(pool, reglasOficiales) {
+  const envSimulacion = { NODE_ENV: "test", ENABLE_RESULT_SIMULATION: "true" };
   let actor = null;
   const obtenerSesion = () => (actor ? { user: { id: actor } } : null);
   const app = express();
@@ -96,12 +97,12 @@ function crearServidor(pool, reglasOficiales) {
   app.use(
     "/api/resultados",
     requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }),
-    crearRutasResultados({ pool, autenticar: false, reglasOficiales }),
+    crearRutasResultados({ pool, autenticar: false, reglasOficiales, env: envSimulacion }),
     crearRutasConsultaActas({ pool, autenticar: false }),
   );
   app.use(manejarErrores);
   return {
-    app,
+    app, envSimulacion,
     sesion: (id) => { actor = id; },
   };
 }
@@ -260,7 +261,7 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
 
     // Reglas oficiales vacías al inicio: se inyecta fixture solo en memoria tras probar el 409 real.
     const reglasOficiales = [];
-    const { app, sesion } = crearServidor(pool, reglasOficiales);
+    const { app, sesion, envSimulacion } = crearServidor(pool, reglasOficiales);
     const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -721,6 +722,7 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
         sesion(actor);
         assert.equal((await req("GET", `/api/resultados/ediciones/${edId}`)).status, 409);
         assert.equal((await req("GET", `/api/resultados/ediciones/${edId}/puntajes`)).status, 409);
+        await json("POST", `/api/resultados/ediciones/${edId}/simulaciones`, {}, 409);
       }
 
       // Apertura explícita del escrutinio
@@ -738,6 +740,36 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
       const { data: vistaBloq } = await json("GET", `/api/resultados/ediciones/${edId}`, undefined, 200);
       assert.ok(vistaBloq.impedimentosCalculo?.length > 0);
 
+      // La simulaci?n compara sin crear evidencia publicable ni modificar votos.
+      const votosIniciales = (await pool.query("SELECT count(*)::int AS cantidad, sum(valor)::int AS suma FROM puntaje_recibido")).rows;
+      const rutaSimulacion = `/api/resultados/ediciones/${edId}/simulaciones`;
+      for (const actor of [null, "jur1", "com"]) {
+        sesion(actor);
+        await json("POST", rutaSimulacion, {}, actor ? 403 : 401);
+      }
+      sesion("esc");
+      await json("POST", rutaSimulacion, { escenarioC1: {} }, 400);
+      envSimulacion.NODE_ENV = "production";
+      await json("POST", rutaSimulacion, {}, 404);
+      envSimulacion.NODE_ENV = "test";
+      envSimulacion.ENABLE_RESULT_SIMULATION = "false";
+      await json("POST", rutaSimulacion, {}, 404);
+      envSimulacion.ENABLE_RESULT_SIMULATION = "true";
+      assert.equal(vistaBloq.simulacionDisponible, true);
+      const { data: simulacion } = await json("POST", rutaSimulacion, {}, 200);
+      assert.equal(simulacion.oficial, false);
+      assert.equal(simulacion.escenarios.length, 4);
+      assert.equal(simulacion.escenarios[0].comparsas.length, 6);
+      assert.equal(simulacion.calculoId, undefined);
+      sesion("admin");
+      const { data: simulacionAdmin } = await json("POST", rutaSimulacion, {}, 200);
+      assert.deepEqual(simulacionAdmin.escenarios, simulacion.escenarios);
+      assert.deepEqual((await pool.query("SELECT count(*)::int AS cantidad, sum(valor)::int AS suma FROM puntaje_recibido")).rows, votosIniciales);
+      assert.equal((await pool.query("SELECT count(*)::int AS cantidad FROM calculo_resultado WHERE edicion_id=$1", [edId])).rows[0].cantidad, 0);
+      assert.equal((await pool.query("SELECT count(*)::int AS cantidad FROM auditoria WHERE edicion_id=$1 AND operacion='simulacion_resultados_consultada'", [edId])).rows[0].cantidad, 2);
+      sesion("esc");
+      await json("POST", `/api/escribano/ediciones/${edId}/resultados/calcular`, { confirmar: true }, 409);
+
       // Inyectar fixture solo en memoria del test (reglas-oficiales.js permanece vacío en producción)
       reglasOficiales.push({
         edicionId: edId,
@@ -754,6 +786,9 @@ test("P17-77..82: ensayo operativo integral Goya 2027 V2.3 configurado desde Adm
         201,
       );
       assert.equal(calc.algoritmo, "GOYA_2027_V2_3");
+      for (const c of calc.comparsas) {
+        assert.equal(simulacion.escenarios[0].comparsas.find((s) => s.comparsaId === c.comparsa.id).total, c.puntajeTotal);
+      }
 
       // Registrar resolución COC y publicar (resolviendo empates si los hay)
       await json("POST", `/api/escribano/ediciones/${edId}/resoluciones-coc`, {

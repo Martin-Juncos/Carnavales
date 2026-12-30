@@ -5,6 +5,8 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
 
 ## Pendiente
 
+- [Simulación de resultados](simulacion-resultados/spec.md): implementada para ensayos locales V2.3; compara cuatro escenarios C1 sin publicar ni emitir actas. No sustituye la ratificación oficial.
+
 - [Recuperación del Jurado al reconectar](votacion-offline/issues/03-recuperacion-al-reconectar.md): pendientes la conciliación de acuses, la validación de la cuenta antes del reenvío y el aviso de traspaso sin conexión.
 - [Orden de desfile antes de votar](orden-desfile/spec.md): preparación y validación implementadas; pendiente ensayo presencial con jurado.
 - [Comisario de Corsos](comisario/spec.md): fases 01–06 implementadas y verificadas; [07 Custodia y ensayo general](comisario/issues/07-ensayo.md) con verificación técnica completada y pasos presenciales pendientes. Pendientes el reloj oficial, la aprobación documental y el ensayo físico.
@@ -14,6 +16,8 @@ Para operar el sistema o consultar sus contratos, usa el [índice de documentaci
   [plan P0](reglamento-2027/plan-p0.md) y el [ensayo](reglamento-2027/ensayo-2027.md)
   documentan antecedentes, no sustituyen la [referencia V2.3](../voting/goya-2027-v2-3.md).
 - [Auditoría integral 2026 · Plan P3](auditoria-integral-2026/plan-p3.md): P3-A..P3-H y P4 ([verificacion-p4.md](auditoria-integral-2026/verificacion-p4.md)) completados en `fix/auditoria-integral-2026` (P3-B..P4 sin commit local aún): integridad offline del Comisario, noches puntuables configurables (`0060`), precondiciones compartidas, recuperación y reautenticación del Jurado, actualización manual de la PWA, flag `categoria_rubro.es_infantil` (`0061`), mejoras de paneles/lint 0/0, errores HTTP unificados, contratos actualizados y verificación de seguridad/PostgreSQL. Quedan pendientes la regla reglamentaria B2 (participación parcial entre noches) y el ensayo físico P5.
+- [Custodia nocturna del Escribano](escribano-custodia/spec.md): apertura de
+  evento/jornada y resumen firmado de las notas al cierre de cada noche.
 - [Decisiones funcionales](../voting/decision-questions.md): registro de decisiones;
   para el cumplimiento reglamentario 2027 consultar la matriz anterior.
 - La creación de una edición conserva un pendiente de verificación de extremo

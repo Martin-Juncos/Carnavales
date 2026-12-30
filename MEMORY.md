@@ -30,6 +30,8 @@ credenciales, URLs privadas, OTP, datos personales o volcados.
 
 ## Comandos y seguridad
 
+- Simulación V2.3: `ENABLE_RESULT_SIMULATION=true` únicamente fuera de producción. Panel de resultados compara cuatro escenarios sin guardar resultados oficiales; exige tres noches cerradas y escrutinio abierto. Ver [contrato y pruebas](docs/tasks/simulacion-resultados/spec.md).
+
 - API: `npm run lint` y `npm test` en `api/` (carga `api/.env`); integración PostgreSQL solo con
   `TEST_DATABASE_URL` apuntando a una base descartable.
 - Cliente: `npm run lint` y `npm test` en `client/`. No ejecutar builds locales salvo que la tarea

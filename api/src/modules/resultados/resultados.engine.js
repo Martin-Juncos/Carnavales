@@ -769,6 +769,7 @@ export function calcularResultados2027V23({
     }
 
     // Individuales contribuyentes (11 fijos + 11 aleatorios).
+    const trazabilidadIndividuales = [];
     let individualesBruto = ratZero;
     const nochesIndividuales = noches.map((nocheId) => ({ nocheId, total: 0 }));
 
@@ -776,6 +777,24 @@ export function calcularResultados2027V23({
       const sIds = [...(sujetosPorRaiz.get(rubro.id) ?? [])]
         .filter((sId) => sujetoPorId.get(sId)?.comparsaId === comparsa.id);
       if (!sIds.length) continue;
+
+      if (parametros.trazarSimulacion) {
+        trazabilidadIndividuales.push({
+          rubroId: rubro.id,
+          sujetos: sIds.map((sujetoId) => {
+            let suma = ratZero;
+            const detalleNoches = noches.map((nocheId, i) => {
+              const acc = sumaNotasSujetoRaizNoche(rubro.id, sujetoId, i);
+              const promedio = acc.cant > 0n ? rat(acc.suma, acc.cant) : ratZero;
+              suma = ratAdd(suma, promedio);
+              return { nocheId, promedio: truncarRacional2(promedio).numero, exacto: ratJson(promedio) };
+            });
+            const promedioFinal = ratDivInt(suma, cantidad);
+            return { sujetoId, noches: detalleNoches, promedioFinal: truncarRacional2(promedioFinal).numero,
+              exactoFinal: ratJson(promedioFinal) };
+          }),
+        });
+      }
 
       let aporteRubro = ratZero;
       if (seleccionNominado === "MEJOR_POR_NOCHE") {
@@ -845,6 +864,7 @@ export function calcularResultados2027V23({
       descalificadaComparsa: descalificadaPorComparsa.has(comparsa.id),
       claveOrden: comparsa.id,
       detalle: {
+        ...(parametros.trazarSimulacion && { trazabilidadIndividuales }),
         generalesBruto: truncarRacional2(generalesBruto).numero,
         generalesNeto: truncarRacional2(generalesNeto).numero,
         individualesBruto: truncarRacional2(individualesBruto).numero,

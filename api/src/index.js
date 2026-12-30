@@ -65,6 +65,7 @@ export async function startServer({ env = process.env, logger = console } = {}) 
         baseUrl: authConfig.baseUrl,
         clienteDir: existsSync(join(clienteCompilado, "index.html")) ? clienteCompilado : undefined,
         trustProxy: config.trustProxy,
+        env,
         limitarPeticiones: habilitarRateLimit,
       }),
     );

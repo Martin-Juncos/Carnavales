@@ -34,6 +34,7 @@ export function createApp({
   baseUrl,
   clienteDir,
   trustProxy = false,
+  env = process.env,
   limitarPeticiones = process.env.NODE_ENV === "production",
 }) {
   const app = express();
@@ -199,7 +200,7 @@ export function createApp({
     app.use(
       "/api/resultados",
       requerirAlgunRol({ pool, obtenerSesion, codigos: ["ESCRIBANO", "ADMINISTRADOR"] }),
-      crearRutasResultados({ pool, autenticar: false }),
+      crearRutasResultados({ pool, autenticar: false, env }),
       crearRutasConsultaActas({ pool, autenticar: false, limitarPeticiones }),
     );
 
