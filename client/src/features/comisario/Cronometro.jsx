@@ -158,10 +158,10 @@ export function Cronometro({
           <p className={styles.timerSub}>
             Desde el ingreso de la comparsa hasta la salida del último integrante.
           </p>
-          <div className={styles.timerActions}>
-            {boton("INGRESO", "Iniciar desfile", puedeIniciarDesfile, "play")}
-            {boton("SALIDA", "Detener desfile", puedeDetenerDesfile, "stop")}
-          </div>
+          {!soloLectura && <div className={styles.timerActions}>
+            {puedeIniciarDesfile && boton("INGRESO", "Iniciar desfile", true, "play")}
+            {puedeDetenerDesfile && boton("SALIDA", "Detener desfile", true, "stop")}
+          </div>}
         </article>
 
         <article className={`${styles.card} ${styles.timerCard} ${showRunning ? styles.timerCardRunning : ""}`}>
@@ -178,10 +178,10 @@ export function Cronometro({
             {tiempoShow}
           </div>
           <p className={styles.timerSub}>Desde el primer pitazo hasta el fin de batería.</p>
-          <div className={styles.timerActions}>
-            {boton("INICIO_BATERIA", "Iniciar show de batería", puedeIniciarShow, "play")}
-            {boton("FIN_BATERIA", "Finalizar show de batería", puedeFinalizarShow, "stop")}
-          </div>
+          {!soloLectura && <div className={styles.timerActions}>
+            {puedeIniciarShow && boton("INICIO_BATERIA", "Iniciar show de batería", true, "play")}
+            {puedeFinalizarShow && boton("FIN_BATERIA", "Finalizar show de batería", true, "stop")}
+          </div>}
         </article>
       </div>
 
@@ -202,11 +202,11 @@ export function Cronometro({
         <p className={styles.hint}>Jornada o edición cerrada o suspendida. Solo consulta.</p>
       )}
 
-      <div className={styles.extraActions}>
+      {!soloLectura && <div className={styles.extraActions}>
         {puedePresencia && boton("PRESENCIA", "Registrar presencia", true, "usuario")}
         {puedeInterrumpir && boton("INTERRUPCION", "Registrar interrupción", true, "incidentes")}
         {puedeReanudar && boton("REANUDACION", "Registrar reanudación", true, "play")}
-      </div>
+      </div>}
       <span className={styles.srOnly}>{jornada.nombre}</span>
     </div>
   );
