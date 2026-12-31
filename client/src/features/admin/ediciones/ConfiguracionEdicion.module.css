@@ -361,7 +361,7 @@
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
   background: var(--color-jurado-danger-bg);
-  color: var(--color-jurado-danger);
+  color: var(--color-danger);
   border: 1px solid var(--color-jurado-danger-border);
   font-size: 0.75rem;
   font-weight: 700;
@@ -455,7 +455,7 @@
   border: 1px solid var(--color-danger-border);
   border-radius: var(--radius-field);
   background: var(--color-danger-soft);
-  color: var(--color-ink);
+  color: var(--color-danger);
   font-size: var(--font-size-sm);
   font-weight: 600;
   line-height: 1.45;
