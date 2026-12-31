@@ -22,6 +22,7 @@ async function abrirComparsa() {
   render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
   fireEvent.click(await screen.findByRole("button", { name: /Primera/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Comparsa en curso" }));
+  fireEvent.click(await screen.findByText("Medidas de carros y carrozas"));
   return api;
 }
 
