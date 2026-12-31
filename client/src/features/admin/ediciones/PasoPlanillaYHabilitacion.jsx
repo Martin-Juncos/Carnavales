@@ -31,6 +31,7 @@ export function PasoPlanillaYHabilitacion({
   const [sincronizando, setSincronizando] = useState(false);
   const [confirmarSincronizacion, setConfirmarSincronizacion] = useState(false);
   const [mostrarExcepciones, setMostrarExcepciones] = useState(false);
+  const [mostrarDiagnostico, setMostrarDiagnostico] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [avisosSincronizacion, setAvisosSincronizacion] = useState([]);
@@ -202,41 +203,57 @@ export function PasoPlanillaYHabilitacion({
 
       {diagnostico && !diagnostico.esHistorica && (
         <article className={styles.itemCard} aria-label="Diagnóstico reglamentario" style={{ marginBottom: "1rem" }}>
-          <h4 className={styles.itemTitle}>Diagnóstico reglamentario (Goya 2027 V2.3)</h4>
-          <p className={styles.itemMeta}>
-            Cálculo oficial:{" "}
-            <strong>{diagnostico.calculoOficialHabilitado ? "Habilitado" : "Bloqueado hasta ratificación"}</strong>
-          </p>
-          {diagnostico.reglasVigentes?.length > 0 && (
-            <>
-              <strong>Reglas vigentes</strong>
-              <ul>{diagnostico.reglasVigentes.map((r, i) => <li key={i}>{r}</li>)}</ul>
-            </>
-          )}
-          {diagnostico.acuerdosOperativos?.length > 0 && (
-            <>
-              <strong>Acuerdos operativos</strong>
-              <ul>{diagnostico.acuerdosOperativos.map((r, i) => <li key={i}>{r}</li>)}</ul>
-            </>
-          )}
-          {diagnostico.escenariosProvisionales?.length > 0 && (
-            <>
-              <strong>Escenarios provisionales</strong>
-              <ul>{diagnostico.escenariosProvisionales.map((r, i) => <li key={i}>{r}</li>)}</ul>
-            </>
-          )}
-          {diagnostico.decisionesPendientes?.length > 0 && (
-            <>
-              <strong>Decisiones C1–C6</strong>
-              <ul>
-                {diagnostico.decisionesPendientes.map((d) => (
-                  <li key={d.id}>
-                    <strong>{d.id} ({d.estado === "RATIFICADA" ? "Ratificada" : "Pendiente"}):</strong>{" "}
-                    {d.titulo}. <em>{d.consecuencia}</em>
-                  </li>
-                ))}
-              </ul>
-            </>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
+            <div>
+              <h4 className={styles.itemTitle}>Diagnóstico reglamentario (Goya 2027 V2.3)</h4>
+              <p className={styles.itemMeta} style={{ margin: 0 }}>
+                Cálculo oficial:{" "}
+                <strong>{diagnostico.calculoOficialHabilitado ? "Habilitado" : "Bloqueado hasta ratificación"}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              aria-expanded={mostrarDiagnostico}
+              onClick={() => setMostrarDiagnostico((prev) => !prev)}
+            >
+              {mostrarDiagnostico ? "Ocultar detalle" : "Ver detalle C1–C6"}
+            </button>
+          </div>
+          {mostrarDiagnostico && (
+            <div style={{ marginTop: "0.75rem" }}>
+              {diagnostico.reglasVigentes?.length > 0 && (
+                <>
+                  <strong>Reglas vigentes</strong>
+                  <ul>{diagnostico.reglasVigentes.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </>
+              )}
+              {diagnostico.acuerdosOperativos?.length > 0 && (
+                <>
+                  <strong>Acuerdos operativos</strong>
+                  <ul>{diagnostico.acuerdosOperativos.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </>
+              )}
+              {diagnostico.escenariosProvisionales?.length > 0 && (
+                <>
+                  <strong>Escenarios provisionales</strong>
+                  <ul>{diagnostico.escenariosProvisionales.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </>
+              )}
+              {diagnostico.decisionesPendientes?.length > 0 && (
+                <>
+                  <strong>Decisiones C1–C6</strong>
+                  <ul>
+                    {diagnostico.decisionesPendientes.map((d) => (
+                      <li key={d.id}>
+                        <strong>{d.id} ({d.estado === "RATIFICADA" ? "Ratificada" : "Pendiente"}):</strong>{" "}
+                        {d.titulo}. <em>{d.consecuencia}</em>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
           )}
         </article>
       )}

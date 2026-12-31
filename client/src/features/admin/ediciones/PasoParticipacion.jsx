@@ -390,13 +390,6 @@ function CargadorCandidaturas({
   return (
     <section className={styles.carga} aria-label={`Carga de participantes de ${comparsaNombre}`}>
       {!tipos.length && <p>Los rubros de comparsa se generan en Planilla y apertura. Configurá los demás tipos en Categorías y rubros.</p>}
-      {v23 && (
-        <p className={styles.avisoUnico}>
-          Solo se registran participantes evaluados (sin DNI ni fecha de nacimiento).
-          La lista de buena fe, las edades (infantiles 4–11, Reina mayor de 18) y las incompatibilidades de Mejor Pareja se verifican externamente.
-          Primera y Segunda Princesa son puestos derivados de Reina del Carnaval y no llevan filas propias.
-        </p>
-      )}
       {editable && tipo && <form key={`${tipo}:${modo}`} className={styles.formularioCandidatura} onSubmit={enviar} aria-busy={ocupado}>
         <h4><span>1</span>Datos básicos</h4>
         <div className={styles.formCabecera}>

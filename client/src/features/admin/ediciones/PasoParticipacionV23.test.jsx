@@ -90,7 +90,7 @@ test("sustitución de una persona nominada: solo borradores, confirmación e his
   });
 });
 
-test("V2.3 muestra aviso de premios derivados y controles externos, sin DNI ni fecha de nacimiento, y limita 3 nominaciones por persona", async () => {
+test("V2.3 no solicita DNI ni fecha de nacimiento, omite el aviso fijo y limita 3 nominaciones por persona", async () => {
   const { registrarCandidatura } = montarParticipacion();
   const form = within(await screen.findByRole("region", { name: "Carga de participantes de Aramí" }));
 
@@ -98,9 +98,8 @@ test("V2.3 muestra aviso de premios derivados y controles externos, sin DNI ni f
   expect(form.queryByLabelText(/DNI/i)).toBeNull();
   expect(form.queryByLabelText(/nacimiento/i)).toBeNull();
 
-  // Separa premios derivados (Princesas) y controles externos
-  expect(form.getByText(/Primera y Segunda Princesa/)).toBeVisible();
-  expect(form.getByText(/lista de buena fe/i)).toBeVisible();
+  // No muestra el recuadro fijo informativo
+  expect(form.queryByText(/Solo se registran participantes evaluados/i)).toBeNull();
 
   // Los 4 trajes se cargan bajo PERSONA (no aparece tipo TRAJE si no hay rubros TRAJE)
   expect(form.getByRole("checkbox", { name: /Mejor Traje Femenino/ })).toBeVisible();

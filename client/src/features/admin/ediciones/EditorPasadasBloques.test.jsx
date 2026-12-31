@@ -191,6 +191,13 @@ test("P27-130: PasoPlanillaYHabilitacion muestra reglas vigentes, acuerdos, prov
 
   const region = await screen.findByRole("article", { name: "Diagnóstico reglamentario" });
   expect(within(region).getByText("Bloqueado hasta ratificación")).toBeVisible();
+  const botonDetalle = within(region).getByRole("button", { name: "Ver detalle C1–C6" });
+  expect(botonDetalle).toHaveAttribute("aria-expanded", "false");
+  expect(within(region).queryByText(/Escala 1–5/)).toBeNull();
+  expect(within(region).queryByText(/C1 \(Pendiente\)/)).toBeNull();
+
+  fireEvent.click(botonDetalle);
+  expect(within(region).getByRole("button", { name: "Ocultar detalle" })).toHaveAttribute("aria-expanded", "true");
   expect(within(region).getByText(/Escala 1–5/)).toBeVisible();
   expect(within(region).getByText(/Minutos completos/)).toBeVisible();
   expect(within(region).getByText(/Escenario de trabajo 650/)).toBeVisible();
