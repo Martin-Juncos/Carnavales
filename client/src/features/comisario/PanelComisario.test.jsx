@@ -47,6 +47,7 @@ test("recupera batería tras reiniciar sin red y reenvía en orden tras perder e
   await waitFor(() => expect(api.registrarMarca).toHaveBeenCalledTimes(3));
   expect(api.registrarMarca.mock.calls[1]).toEqual(api.registrarMarca.mock.calls[0]);
   expect(marcas.map(m => m.tipo)).toEqual(["INGRESO", "INICIO_BATERIA", "FIN_BATERIA"]);
+  fireEvent.click(screen.getByText("Historial de horarios registrados"));
   expect(await screen.findByText("Marcas recibidas")).toBeVisible();
 });
 
