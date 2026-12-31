@@ -2650,6 +2650,7 @@
 }
 
 .supportDetails {
+  overflow: hidden;
   margin-top: 1rem;
   border: 1px solid var(--comisario-border-strong);
   border-radius: var(--comisario-radius-card);
@@ -2658,13 +2659,16 @@
 }
 
 .supportDetails > summary {
+  display: list-item;
+  box-sizing: border-box;
+  width: 100%;
   min-height: 48px;
   padding: .85rem 1rem;
   cursor: pointer;
   font-weight: 600;
   color: var(--comisario-text);
   background: var(--comisario-surface-2);
-  border-radius: inherit;
+  border-radius: 0;
   list-style-position: inside;
 }
 
@@ -2675,7 +2679,6 @@
 
 .supportDetails[open] > summary {
   border-bottom: 1px solid var(--comisario-border-strong);
-  border-radius: var(--comisario-radius-card) var(--comisario-radius-card) 0 0;
 }
 
 .supportDetails > :not(summary) {
