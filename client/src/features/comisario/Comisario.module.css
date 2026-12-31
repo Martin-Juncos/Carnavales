@@ -2651,9 +2651,10 @@
 
 .supportDetails {
   margin-top: 1rem;
-  border: 1px solid var(--color-admin-border);
-  border-radius: 12px;
-  background: var(--color-surface);
+  border: 1px solid var(--comisario-border-strong);
+  border-radius: var(--comisario-radius-card);
+  background: var(--comisario-surface);
+  color: var(--comisario-text);
 }
 
 .supportDetails > summary {
@@ -2661,12 +2662,33 @@
   padding: .85rem 1rem;
   cursor: pointer;
   font-weight: 600;
+  color: var(--comisario-text);
+  background: var(--comisario-surface-2);
+  border-radius: inherit;
+  list-style-position: inside;
+}
+
+.supportDetails > summary:hover {
+  background: var(--comisario-magenta-soft);
+  color: var(--comisario-magenta-pale);
 }
 
 .supportDetails[open] > summary {
-  border-bottom: 1px solid var(--color-admin-border);
+  border-bottom: 1px solid var(--comisario-border-strong);
+  border-radius: var(--comisario-radius-card) var(--comisario-radius-card) 0 0;
 }
 
 .supportDetails > :not(summary) {
   margin: 1rem;
+}
+
+.timerActions .btnPrimary {
+  background: var(--comisario-magenta);
+  color: var(--comisario-white);
+  box-shadow: 0 var(--comisario-echo-y) 0 var(--comisario-magenta-border);
+}
+
+.timerActions .btnPrimary:hover:not(:disabled) {
+  background: var(--comisario-magenta-hover);
+  color: var(--comisario-dark-ink);
 }
