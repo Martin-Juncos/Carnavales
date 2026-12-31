@@ -15,7 +15,7 @@ import controles from "./ControlesEdicion.module.css";
 
 const CATEGORIAS_COMPARSA = { PRIMERA: "Primera", AGRUPACION: "Agrupación" };
 const TIPOS_LOGO = new Set(["image/png", "image/jpeg", "image/webp"]);
-const MAX_LOGO_BYTES = 300 * 1024;
+const MAX_LOGO_BYTES = 1024 * 1024;
 const SIN_CATEGORIA = "sin-categoria";
 
 function leerLogoComoDataUrl(archivo) {
@@ -1182,7 +1182,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
       return;
     }
     if (archivo.size > MAX_LOGO_BYTES) {
-      setError("El logo no puede superar los 300 KB.");
+      setError("El logo no puede superar 1 MB.");
       evento.target.value = "";
       return;
     }
@@ -1299,7 +1299,7 @@ function EditarComparsaModal({ comparsa, guardando, alGuardar, alCerrar }) {
               />
             </label>
             <div className={styles.edicionLogoPie}>
-              <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+              <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 1 MB.</span>
               {logo && (
                 <button
                   type="button"
@@ -1367,7 +1367,7 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
       return;
     }
     if (archivo.size > MAX_LOGO_BYTES) {
-      alError("El logo no puede superar los 300 KB.");
+      alError("El logo no puede superar 1 MB.");
       limpiarLogo();
       return;
     }
@@ -1459,7 +1459,7 @@ function FormularioComparsa({ guardando, alEnviar, alCerrar, alError }) {
             />
           </label>
           <div className={styles.edicionLogoPie}>
-            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 300 KB.</span>
+            <span id={idAyudaLogo} className={styles.campoAyuda}>PNG, JPG o WebP de hasta 1 MB.</span>
             {logo && (
               <button type="button" className={styles.edicionQuitarLogo} disabled={guardando} onClick={limpiarLogo}>
                 Quitar imagen

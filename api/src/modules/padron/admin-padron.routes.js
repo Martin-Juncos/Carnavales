@@ -43,7 +43,7 @@ export function crearRutasAdminPadron({ pool, obtenerSesion, autenticar = true }
   }
   validarIdentificadores(router, codigosDeIdentificador);
   const json = express.json();
-  const jsonConLogo = express.json({ limit: "512kb" });
+  const jsonConLogo = express.json({ limit: "2mb" });
 
   const actor = (request) => request.usuario.id;
 
