@@ -6,7 +6,7 @@ import { VistaResultadosEdicion } from "../../../../resultados/components/Result
 import { cargarResumenEdicion, estadosDePasos, progresoDeEdicion } from "../../resumen-edicion.js";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
-import { esGoyaV23 } from "../../../../../shared/version-reglas.js";
+import { VERSION_MOTOR_2027_V2_3, esGoyaV23 } from "../../../../../shared/version-reglas.js";
 import styles from "./PanelEdiciones.module.css";
 
 // Mensaje de la API (campo mensaje) para errores de negocio; si no llega ninguno, uno genérico.
@@ -223,7 +223,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
     setCreando(true);
     setErrorCreacion("");
     try {
-      const resultado = await api.crearEdicion(nombre.trim());
+      const resultado = await api.crearEdicion(nombre.trim(), { versionMotor: VERSION_MOTOR_2027_V2_3 });
       if (resultado.ok) {
         setNombre("");
         setErrorCreacion("");

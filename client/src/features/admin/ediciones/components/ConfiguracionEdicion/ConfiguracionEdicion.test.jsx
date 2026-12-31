@@ -462,11 +462,15 @@ test("en GOYA_2027_V2_3 muestra versión de reglas, progreso de 3 jornadas y ocu
       listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
       listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
       listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+      actualizarEdicion: vi.fn(),
     }}
   />);
 
   const seccionVersion = within(await screen.findByRole("region", { name: "Versión de reglas y motor" }));
   expect(seccionVersion.getByText("Goya 2027 V2.3")).toBeVisible();
+  expect(seccionVersion.queryByLabelText("Versión de motor y reglas")).toBeNull();
+  expect(seccionVersion.queryByRole("button", { name: "Guardar versión de reglas" })).toBeNull();
+  expect(seccionVersion.queryByRole("button", { name: "Actualizar a Goya 2027 V2.3" })).toBeNull();
   expect(await screen.findByText(/3 de 3 jornadas competitivas/i)).toBeVisible();
   expect(screen.getByText(/No se requiere jornada de premiación/i)).toBeVisible();
   expect(screen.queryByRole("option", { name: "Premiación" })).toBeNull();
@@ -505,9 +509,10 @@ test("permite cambiar la versión de reglas en CONFIGURING con confirmación y l
     }}
   />);
 
-  const selector = await screen.findByLabelText("Versión de motor y reglas");
-  fireEvent.change(selector, { target: { value: "GOYA_2027_V2_3" } });
-  fireEvent.click(screen.getByRole("button", { name: "Guardar versión de reglas" }));
+  expect(screen.queryByLabelText("Versión de motor y reglas")).toBeNull();
+  const botonActualizar = await screen.findByRole("button", { name: "Actualizar a Goya 2027 V2.3" });
+  expect(botonActualizar).toBeEnabled();
+  fireEvent.click(botonActualizar);
 
   const modal = within(screen.getByRole("dialog", { name: "Cambiar versión de reglas" }));
   expect(actualizarEdicion).not.toHaveBeenCalled();
@@ -517,6 +522,7 @@ test("permite cambiar la versión de reglas en CONFIGURING con confirmación y l
     versionMotor: "GOYA_2027_V2_3",
   }));
   await screen.findByText("Versión de reglas actualizada.");
+  expect(screen.queryByRole("button", { name: "Actualizar a Goya 2027 V2.3" })).toBeNull();
 
   rerender(<ConfiguracionEdicion
     edicion={{
@@ -524,8 +530,8 @@ test("permite cambiar la versión de reglas en CONFIGURING con confirmación y l
       nombre: "Carnaval Abierto",
       anio: 2027,
       estado: "OPEN",
-      versionMotor: "GOYA_2027_V2_3",
-      versionPlantilla: "GOYA_2027_V2_3",
+      versionMotor: "GOYA_2027_V1",
+      versionPlantilla: "GOYA_PROYECTO_2027_V1",
     }}
     alVolver={() => {}}
     api={{
@@ -537,7 +543,8 @@ test("permite cambiar la versión de reglas en CONFIGURING con confirmación y l
     }}
   />);
   expect(await screen.findByText(/Versión congelada/i)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Guardar versión de reglas" })).toBeNull();
+  expect(screen.queryByLabelText("Versión de motor y reglas")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actualizar a Goya 2027 V2.3" })).toBeNull();
 });
 
 test("una edición 2027 con motor GOYA_2026_V1 no exige modalidad de cálculo", async () => {
