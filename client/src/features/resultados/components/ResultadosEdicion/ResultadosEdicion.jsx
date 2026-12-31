@@ -94,7 +94,7 @@ export function SeccionResultadosEscribano({ api, edicion, onEscrutinioAbierto }
     <section aria-labelledby="titulo-resultados-escribano" className={panelStyles.stageCard}>
       <div className={panelStyles.stageHeader}>
         <div>
-          <h2 id="titulo-resultados-escribano" className={panelStyles.stageTitle}>Resultados y publicación</h2>
+          <h3 id="titulo-resultados-escribano" className={panelStyles.stageTitle}>Resultados y publicación</h3>
           <p className={panelStyles.stageDesc}>
             Escrutinio versionado, resolución manual de empates y publicación oficial de la edición cerrada.
           </p>

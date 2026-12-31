@@ -402,7 +402,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               <section aria-labelledby="titulo-cierre-noches" className={styles.stageCard}>
                 <div className={styles.stageHeader}>
                   <div>
-                    <h2 id="titulo-cierre-noches" className={styles.stageTitle}>Cierre de noche</h2>
+                    <h3 id="titulo-cierre-noches" className={styles.stageTitle}>Cierre de noche</h3>
                     <p className={styles.stageDesc}>
                       Solo se cierra una jornada cuando el servidor recibió oficialmente todas las planillas esperadas.
                     </p>
@@ -458,7 +458,7 @@ export function PanelEscribano({ api, nombre, onCambiarRol, onCerrarSesion }) {
               <section aria-labelledby="titulo-cierre-total" className={styles.stageCard}>
                 <div className={styles.stageHeader}>
                   <div>
-                    <h2 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h2>
+                    <h3 id="titulo-cierre-total" className={styles.stageTitle}>Cierre total de la votación</h3>
                     <p className={styles.stageDesc}>
                       Una vez cerradas todas las jornadas puntuables, cerrá la votación completa. {esReglamentoModerno(evento) && "Luego abrí el escrutinio en Resultados y publicación."}
                     </p>
@@ -559,7 +559,7 @@ function ResumenEvento({ evento, noches, tieneCierreTotal, tienePenalizaciones, 
     <section aria-labelledby="titulo-resumen" className={styles.stageCard}>
       <div className={styles.stageHeader}>
         <div>
-          <h2 id="titulo-resumen" className={styles.stageTitle}>Resumen del evento</h2>
+          <h3 id="titulo-resumen" className={styles.stageTitle}>Resumen del evento</h3>
           <p className={styles.stageDesc}>Lo que falta hacer, en el orden en que se hace.</p>
         </div>
       </div>

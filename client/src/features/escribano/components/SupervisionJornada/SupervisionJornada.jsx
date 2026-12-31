@@ -460,7 +460,7 @@ export function SupervisionJornada({
       <section aria-labelledby="titulo-supervision" className={styles.stageCard}>
         <div className={styles.stageHeader}>
           <div>
-            <h2 id="titulo-supervision" className={styles.stageTitle}>Supervisión de la jornada</h2>
+            <h3 id="titulo-supervision" className={styles.stageTitle}>Supervisión de la jornada</h3>
             <p className={styles.stageDesc}>
               Monitoreo en tiempo real del progreso de votación y custodia de planillas, sin puntajes.
             </p>
@@ -511,7 +511,7 @@ export function SupervisionJornada({
     <section aria-labelledby="titulo-supervision" className={styles.stageCard}>
       <div className={styles.stageHeader}>
         <div>
-          <h2 id="titulo-supervision" className={styles.stageTitle}>Supervisión de la jornada</h2>
+          <h3 id="titulo-supervision" className={styles.stageTitle}>Supervisión de la jornada</h3>
           <p className={styles.stageDesc}>
             Monitoreo en tiempo real del progreso de votación por jornada, sin exponer puntajes.
           </p>

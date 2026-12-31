@@ -4,6 +4,28 @@ import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEscribano } from "../PanelEscribano/PanelEscribano.jsx";
 import { PenalizacionesEscribano } from "./PenalizacionesEscribano.jsx";
 
+async function abrirMenu() {
+  const candidatos = await screen.findAllByRole("button", {
+    name: /Abrir menú de navegación|Expandir menú lateral|Cerrar menú/,
+  });
+  const toggles = candidatos.filter((boton) => boton.hasAttribute("aria-expanded"));
+  if (toggles.length !== 1) {
+    throw new Error(`Se esperaba un único control de menú lateral con aria-expanded; encontrados: ${toggles.length}`);
+  }
+  const toggle = toggles[0];
+  const nombre = toggle.getAttribute("aria-label") ?? "";
+  const expanded = toggle.getAttribute("aria-expanded");
+  if (expanded === "false") {
+    if (!/Abrir menú de navegación|Expandir menú lateral/.test(nombre)) {
+      throw new Error(`Control de apertura inválido: nombre="${nombre}" aria-expanded="${expanded}"`);
+    }
+    fireEvent.click(toggle);
+    return;
+  }
+  if (expanded === "true") return;
+  throw new Error(`Estado inesperado de aria-expanded en menú lateral: "${String(expanded)}"`);
+}
+
 async function abrirRegistro(estado = "OPEN") {
   const edicion = { id: "e", estado };
   const noche = { id: "n2", nombre: "Segunda noche" };
@@ -192,7 +214,7 @@ test("the Escribano previews D14 discount, registers after confirmation, and voi
   };
 
   render(<PanelEscribano api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccionPenalizaciones = await screen.findByRole("region", { name: "Penalizaciones" });
 
@@ -265,7 +287,7 @@ test("penalizaciones switches to read-only when the edition is CLOSED", async ()
   };
 
   render(<PanelEscribano api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Las penalizaciones quedaron congeladas por el cierre total.");
@@ -301,7 +323,7 @@ test("failed penalty confirmation renders a single alert inside the modal and cl
   };
 
   render(<PanelEscribano api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Penalizaciones/ }));
   const seccion = await screen.findByRole("region", { name: "Penalizaciones" });
   await within(seccion).findByText("Todavía no hay penalizaciones registradas.");
