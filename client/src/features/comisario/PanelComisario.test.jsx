@@ -47,6 +47,7 @@ test("recupera batería tras reiniciar sin red y reenvía en orden tras perder e
   await waitFor(() => expect(api.registrarMarca).toHaveBeenCalledTimes(3));
   expect(api.registrarMarca.mock.calls[1]).toEqual(api.registrarMarca.mock.calls[0]);
   expect(marcas.map(m => m.tipo)).toEqual(["INGRESO", "INICIO_BATERIA", "FIN_BATERIA"]);
+  fireEvent.click(screen.getByText("Historial de horarios registrados"));
   expect(await screen.findByText("Marcas recibidas")).toBeVisible();
 });
 
@@ -110,7 +111,9 @@ test("navega por secciones y deja la jornada cerrada en solo consulta con avisos
   expect(screen.getByText(/Jornada cerrada · solo consulta/)).toBeVisible();
   expect(screen.getByText("Programa · Segunda")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Comparsa en curso" }));
-  expect(await screen.findByRole("button", { name: "Iniciar desfile" })).toBeDisabled();
+  expect(await screen.findByText(/Jornada o edición cerrada o suspendida/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Iniciar desfile" })).toBeNull();
+  fireEvent.click(screen.getByText("Conteo de integrantes y observaciones"));
   expect(screen.getByRole("button", { name: "Registrar conteo" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Sonido" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Incidentes" })).toBeEnabled();

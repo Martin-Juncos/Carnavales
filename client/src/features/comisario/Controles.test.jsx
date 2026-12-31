@@ -22,6 +22,9 @@ async function abrir(seccion) {
   render(<PanelComisario api={api} nombre="Ana" usuarioId="c" />);
   fireEvent.click(await screen.findByRole("button", { name: /Primera/ }));
   fireEvent.click(await screen.findByRole("button", { name: seccion }));
+  if (seccion === "Comparsa en curso") {
+    fireEvent.click(await screen.findByText("Conteo de integrantes y observaciones"));
+  }
   return api;
 }
 

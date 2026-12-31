@@ -176,39 +176,16 @@ function VistaComparsa({
       <div className={styles.secHead}>
         <div>
           <h1 className={styles.secTitle}>Comparsa en curso · {jornada.nombre}</h1>
-          <p className={styles.secSub}>Marcas de desfile, show de batería, conteo e incidentes de la comparsa.</p>
+          <p className={styles.secSub}>Elegí una comparsa y registrá lo que ocurre.</p>
         </div>
       </div>
 
-      <div className={styles.split}>
-        <aside className={`${styles.card} ${styles.compList}`} aria-label="Comparsas de la jornada">
-          <div className={styles.compListTitle}>
-            <span>Comparsas</span>
-            <span>{pasadas.length}</span>
-          </div>
-          <div className={styles.compListItems}>
-            {pasadas.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`${styles.compItem} ${item.id === pasada.id ? styles.compItemActive : ""}`}
-                onClick={() => onElegir(item.id)}
-              >
-                <span className={styles.compOrd}>{item.orden}</span>
-                <span className={styles.compName}>{item.comparsa}</span>
-                <span className={styles.compState}>
-                  {item.id === pasada.id ? "En foco" : "Ver"}
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
-
+      <div className={styles.simpleWorkspace}>
         <div className={styles.compDetail}>
           <div className={styles.compSelect}>
             <div className={styles.compSelectRow}>
               <div className={styles.compSelectLabel}>
-                <span className={styles.eyebrow}>Comparsa en foco</span>
+                <span className={styles.eyebrow}>Comparsa</span>
                 <strong>{pasada.comparsa}</strong>
               </div>
               <span className={`${styles.selectWrap} ${styles.grow}`}>
@@ -239,7 +216,9 @@ function VistaComparsa({
             registrar={(registro) => registrarMarca(pasada.id, registro)}
           />
 
-          <div className={styles.bottomGrid}>
+          <details className={styles.supportDetails}>
+            <summary>Conteo de integrantes y observaciones</summary>
+            <div className={styles.bottomGrid}>
             <Conteo
               pasada={pasada}
               datos={datosItems}
@@ -256,17 +235,24 @@ function VistaComparsa({
               soloLectura={soloLectura}
               registrar={registrarControl}
             />
-          </div>
+            </div>
+          </details>
 
-          <ControlDimensiones
+          <details className={styles.supportDetails}>
+            <summary>Medidas de carros y carrozas</summary>
+            <ControlDimensiones
             pasada={pasada}
             datos={datosItems}
             conflicto={conflicto}
             soloLectura={soloLectura}
             registrar={(tipo, datos, observadaEn) => registrarControl(tipo, datos, observadaEn, pasada.id)}
-          />
+            />
+          </details>
 
-          <Marcas datos={datosMarcas} sinConexion={sinRed} />
+          <details className={styles.supportDetails}>
+            <summary>Historial de horarios registrados</summary>
+            <Marcas datos={datosMarcas} sinConexion={sinRed} />
+          </details>
         </div>
       </div>
     </>
