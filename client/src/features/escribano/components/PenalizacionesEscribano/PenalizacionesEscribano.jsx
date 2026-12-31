@@ -91,7 +91,7 @@ export function PenalizacionesEscribano({ api, edicion, revisionEdiciones = 0 })
     <section aria-labelledby="titulo-penalizaciones" className={styles.stageCard}>
       <div className={styles.stageHeader}>
         <div>
-          <h2 id="titulo-penalizaciones" className={styles.stageTitle}>Penalizaciones</h2>
+          <h3 id="titulo-penalizaciones" className={styles.stageTitle}>Penalizaciones</h3>
           <p className={styles.stageDesc}>
             Descuentos reglamentarios independientes de la evaluación artística, con constancia de acta.
           </p>

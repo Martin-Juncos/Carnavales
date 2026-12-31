@@ -78,6 +78,28 @@ export function ThemeToggle({ className = "", compacto = false, variante = "pild
       </button>
     );
   }
+
+  if (variante === "menu") {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={esOscuro}
+        aria-label={etiqueta}
+        title={etiqueta}
+        data-tooltip={compacto ? etiqueta : undefined}
+        className={`${styles.menuItem} ${className}`.trim()}
+        onClick={alternarTema}
+      >
+        <span className={styles.menuIcon} aria-hidden="true">
+          {esOscuro ? <IconoLuna /> : <IconoSol />}
+        </span>
+        <span className={compacto ? styles.srOnly : styles.menuLabel}>
+          {esOscuro ? "Tema oscuro" : "Tema claro"}
+        </span>
+      </button>
+    );
+  }
   if (variante === "soloPildora") {
     return (
       <button

@@ -3,12 +3,58 @@
  * Los colores salen de tokens.css, por lo que sigue el modo claro y oscuro.
  * Los tamaños replican la barra histórica de Administración.
  */
+.isoti {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+/* El isotopo se muestra como imagen decorativa; su color se hereda del tema. */
+.isoti[aria-hidden="true"] {
+  opacity: 0.8;
+}
+
+.logotipo {
+  display: block;
+  width: auto;
+  height: clamp(2.5rem, 4.8vw, 3.75rem);
+  max-width: min(100%, 18rem);
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.logotipoCompacto {
+  height: clamp(2.95rem, 4.8vw, 4.15rem);
+  max-width: min(100%, 16rem);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.identidad {
+  margin: 0 0 0.15rem;
+  color: var(--color-ink);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.75rem 1.25rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--color-jurado-border);
   border-radius: 16px;
@@ -25,6 +71,48 @@
 }
 
 .copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.usuario {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.usuarioNombre {
+  font-weight: 700;
+}
+
+.usuarioRol {
+  color: var(--color-admin-muted);
+}
+
+.contexto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
   min-width: 0;
 }
 
@@ -52,8 +140,186 @@
   min-width: 0;
 }
 
+.actions:empty {
+  display: none;
+}
+
+.actionsLead {
+  flex: none;
+  gap: 0;
+}
+
+.estadoConexion {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.themeToggle {
+  flex: none;
+  align-self: center;
+}
+
+.header.global {
+  position: relative;
+  gap: 0.75rem 1.5rem;
+  width: 100%;
+  padding: 0.75rem clamp(1rem, 2.5vw, 2rem);
+  border: 0;
+  border-radius: 0;
+  background: var(--color-jurado-surface);
+}
+
+.header.global.globalCompacto {
+  gap: 0.5rem 1rem;
+  padding: 0 clamp(0.85rem, 2vw, 1.5rem);
+  align-items: stretch;
+}
+
+.header.global.globalCompacto .lead {
+  align-items: center;
+  padding-block: 0.45rem;
+}
+
+.header.global.globalCompacto .right {
+  align-items: stretch;
+}
+
+.header.global.globalCompacto .usuario {
+  justify-content: center;
+  align-self: stretch;
+  padding-block: 0.45rem;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.header.global::after {
+  content: "";
+  position: absolute;
+  left: clamp(1rem, 2.5vw, 1cm);
+  right: clamp(1rem, 2.5vw, 1cm);
+  bottom: 0;
+  height: 1px;
+  background: var(--color-jurado-border);
+}
+
+.header.global .title {
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.header.global .right {
+  gap: 0.75rem 1.25rem;
+}
+
+.header.global .usuario {
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--color-jurado-border);
+}
+
 @media (max-width: 54rem) {
   .header {
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 40rem) {
+  .header {
+    padding: 0.75rem 1rem;
+  }
+
+  .header.global {
+    padding: 0.65rem 1rem;
+  }
+
+  .header.global.globalCompacto {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.85rem;
+  }
+
+  .header.global.globalCompacto .lead {
+    display: contents;
+  }
+
+  .header.global.globalCompacto .actionsLead {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .header.global.globalCompacto .logotipoCompacto {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    max-width: 100%;
+  }
+
+  .header.global.globalCompacto .estadoConexion {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
+    align-self: center;
+    margin: 0;
+  }
+
+  .header.global.globalCompacto .copy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .header.global.globalCompacto .right {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto;
+    min-width: 0;
+    margin-left: 0;
+    align-items: center;
+    justify-self: end;
+  }
+
+  .header.global.globalCompacto .usuario {
+    display: none;
+  }
+
+  .lead {
+    gap: 0.65rem;
+  }
+
+  .isoti {
+    width: 20px;
+    height: 20px;
+  }
+
+  .logotipo {
+    height: 2.5rem;
+    max-width: min(100%, 13.5rem);
+  }
+
+  .logotipoCompacto {
+    height: 2.95rem;
+    max-width: min(100%, 12.5rem);
+  }
+
+  .header.global .right {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .header.global .usuario {
+    align-items: flex-start;
+    padding-left: 0;
+    border-left: 0;
+    text-align: left;
   }
 }

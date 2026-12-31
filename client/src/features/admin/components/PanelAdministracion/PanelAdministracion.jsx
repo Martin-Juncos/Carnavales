@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AppHeader } from "../../../../components/AppHeader/AppHeader.jsx";
 import { AccionesCuentaMenu, MenuLateral } from "../../../../components/MenuLateral/MenuLateral.jsx";
 import { PanelAsignaciones } from "../../asignaciones/components/PanelAsignaciones/PanelAsignaciones.jsx";
 import { Comisarios } from "../../asignaciones/Comisarios.jsx";
@@ -101,11 +100,16 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
     <div className={`admin-contenido ${styles.shell}`}>
       <MenuLateral
         modo="riel"
+        variante="admin"
         titulo="Administración"
         descripcion={nombre ? `${nombre} · Administrador` : "Rol Administrador"}
+        perfilNombre={nombre ?? ""}
+        perfilRol="Administrador"
         footer={({ expandido }) => (
           <AccionesCuentaMenu
             expandido={expandido}
+            mostrarTema
+            varianteTema="menu"
             onCambiarRol={onCambiarRol}
             onCerrarSesion={onCerrarSesion}
           />
@@ -135,7 +139,14 @@ export function PanelAdministracion({ api, nombre, onCambiarRol, onCerrarSesion 
       </MenuLateral>
 
       <div className={`admin-area-trabajo ${styles.workspace}`}>
-        <AppHeader titulo={VISTAS[vista].titulo} subtitulo={VISTAS[vista].subtitulo} />
+        <header className={styles.vista}>
+          <h2 id="titulo-vista" className={styles.vistaTitulo}>
+            {VISTAS[vista].titulo}
+          </h2>
+          <p className={styles.vistaSubtitulo}>
+            {VISTAS[vista].subtitulo}
+          </p>
+        </header>
 
         <div className="admin-paneles" hidden={vista !== "votacion"}>
           <PanelEdiciones api={api} alAgregarConfiguracion={actualizarCatalogos} activo={vista === "votacion"} />

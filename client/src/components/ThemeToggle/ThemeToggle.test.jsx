@@ -104,4 +104,34 @@ describe("ThemeToggle", () => {
     expect(expandido).not.toHaveAttribute("data-tooltip");
     expect(expandido).toHaveTextContent("Tema oscuro");
   });
+
+  it("en variante menu muestra icono único y alterna entre compacto y expandido", async () => {
+    const usuario = userEvent.setup();
+    const { rerender } = render(
+      <ThemeProvider temaInicial={TEMA_CLARO}>
+        <ThemeToggle variante="menu" compacto />
+      </ThemeProvider>,
+    );
+
+    const control = screen.getByRole("switch", { name: "Cambiar a modo oscuro" });
+    expect(control).toHaveAttribute("data-tooltip", "Cambiar a modo oscuro");
+    const etiquetaCompacta = screen.getByText("Tema claro");
+    expect(control).toContainElement(etiquetaCompacta);
+    expect(etiquetaCompacta.className).toMatch(/srOnly/);
+
+    await usuario.click(control);
+    expect(control).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement).toHaveAttribute("data-theme", TEMA_OSCURO);
+
+    rerender(
+      <ThemeProvider temaInicial={TEMA_OSCURO}>
+        <ThemeToggle variante="menu" compacto={false} />
+      </ThemeProvider>,
+    );
+    const expandido = screen.getByRole("switch", { name: "Cambiar a modo claro" });
+    expect(expandido).not.toHaveAttribute("data-tooltip");
+    const etiquetaExpandida = screen.getByText("Tema oscuro");
+    expect(expandido).toContainElement(etiquetaExpandida);
+    expect(etiquetaExpandida.className).not.toMatch(/srOnly/);
+  });
 });

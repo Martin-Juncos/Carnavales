@@ -5,6 +5,28 @@ import { PanelEdiciones } from "../../../admin/ediciones/components/PanelEdicion
 import { PanelEscribano } from "../../../escribano/components/PanelEscribano/PanelEscribano.jsx";
 import { VistaResultadosEdicion } from "./ResultadosEdicion.jsx";
 
+async function abrirMenu() {
+  const candidatos = await screen.findAllByRole("button", {
+    name: /Abrir menú de navegación|Expandir menú lateral|Cerrar menú/,
+  });
+  const toggles = candidatos.filter((boton) => boton.hasAttribute("aria-expanded"));
+  if (toggles.length !== 1) {
+    throw new Error(`Se esperaba un único control de menú lateral con aria-expanded; encontrados: ${toggles.length}`);
+  }
+  const toggle = toggles[0];
+  const nombre = toggle.getAttribute("aria-label") ?? "";
+  const expanded = toggle.getAttribute("aria-expanded");
+  if (expanded === "false") {
+    if (!/Abrir menú de navegación|Expandir menú lateral/.test(nombre)) {
+      throw new Error(`Control de apertura inválido: nombre="${nombre}" aria-expanded="${expanded}"`);
+    }
+    fireEvent.click(toggle);
+    return;
+  }
+  if (expanded === "true") return;
+  throw new Error(`Estado inesperado de aria-expanded en menú lateral: "${String(expanded)}"`);
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -118,7 +140,7 @@ test("the Escribano calculates, resolves a pending tie, and publishes official r
   };
 
   render(<PanelEscribano api={api} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+  await abrirMenu();
   fireEvent.click(await screen.findByRole("button", { name: /^Resultados y publicación/ }));
   const seccion = await screen.findByRole("region", { name: "Resultados y publicación" });
   await within(seccion).findByText("Todavía no se calcularon resultados para esta edición.");

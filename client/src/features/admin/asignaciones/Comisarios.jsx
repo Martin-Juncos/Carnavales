@@ -143,7 +143,7 @@ export function Comisarios({ api }) {
 
   return (
     <section className={styles.panel}>
-      <div className={styles.encabezado}><h2>Comisario de Corsos</h2></div>
+      <div className={styles.encabezado}><h3>Comisario de Corsos</h3></div>
       {aviso && <p role="status">{aviso}</p>}
       {contexto === null && <p role="status">Cargando jornadas…</p>}
       {contexto === false && <p role="alert">No se pudieron consultar las jornadas.</p>}

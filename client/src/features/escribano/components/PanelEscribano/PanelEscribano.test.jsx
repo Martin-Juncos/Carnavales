@@ -5,7 +5,25 @@ import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 import { PanelEscribano } from "./PanelEscribano.jsx";
 
 async function abrirMenu() {
-  fireEvent.click(await screen.findByRole("button", { name: "Abrir menú de navegación" }));
+  const candidatos = await screen.findAllByRole("button", {
+    name: /Abrir menú de navegación|Expandir menú lateral|Cerrar menú/,
+  });
+  const toggles = candidatos.filter((boton) => boton.hasAttribute("aria-expanded"));
+  if (toggles.length !== 1) {
+    throw new Error(`Se esperaba un único control de menú lateral con aria-expanded; encontrados: ${toggles.length}`);
+  }
+  const toggle = toggles[0];
+  const nombre = toggle.getAttribute("aria-label") ?? "";
+  const expanded = toggle.getAttribute("aria-expanded");
+  if (expanded === "false") {
+    if (!/Abrir menú de navegación|Expandir menú lateral/.test(nombre)) {
+      throw new Error(`Control de apertura inválido: nombre="${nombre}" aria-expanded="${expanded}"`);
+    }
+    fireEvent.click(toggle);
+    return;
+  }
+  if (expanded === "true") return;
+  throw new Error(`Estado inesperado de aria-expanded en menú lateral: "${String(expanded)}"`);
 }
 
 test("the closure client posts an explicit JSON confirmation", async () => {

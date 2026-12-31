@@ -278,4 +278,115 @@ describe("MenuLateral modo riel", () => {
       document.body.style.overflow = "";
     }
   });
+
+  it("en la variante admin de escritorio usa el control de expansión personalizado y conserva foco/escape", () => {
+    const contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    const { unmount } = render(
+      <ProveedorAccionesHeader contenedor={contenedor}>
+        <MenuLateral modo="riel" variante="admin" titulo="Administración" perfilNombre="Ana Pérez" perfilRol="Administrador">
+          {({ expandido }) => <button type="button">{expandido ? "Vista expandida" : "Vista compacta"}</button>}
+        </MenuLateral>
+      </ProveedorAccionesHeader>,
+    );
+
+    const aside = screen.getByLabelText("Administración");
+    const control = screen.getByRole("button", { name: "Expandir menú lateral" });
+    expect(screen.queryByRole("button", { name: "Abrir menú de navegación" })).toBeNull();
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    expect(control).toHaveAttribute("aria-controls", aside.id);
+    expect(screen.getByText("Vista compacta")).toBeVisible();
+
+    control.focus();
+    fireEvent.click(control);
+
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    expect(screen.getByText("Vista expandida")).toBeVisible();
+    const cerrar = within(aside).getByRole("button", { name: "Cerrar menú", expanded: true });
+    expect(cerrar).toHaveAttribute("aria-controls", aside.id);
+
+    fireEvent.click(cerrar);
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(screen.getByRole("button", { name: "Expandir menú lateral" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir menú lateral" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(screen.getByRole("button", { name: "Expandir menú lateral" })).toHaveFocus();
+
+    unmount();
+    contenedor.remove();
+  });
+
+  it("en la variante admin móvil abre el drawer con cabecera, perfil y cierre por X", async () => {
+    const matchOriginal = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === "(max-width: 900px)",
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    const contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    try {
+      const { unmount } = render(
+        <ProveedorAccionesHeader contenedor={contenedor}>
+          <MenuLateral modo="riel" variante="admin" titulo="Administración" perfilNombre="Ana Pérez" perfilRol="Administrador">
+            {() => <button type="button">Inicio</button>}
+          </MenuLateral>
+        </ProveedorAccionesHeader>,
+      );
+
+      const mobileTrigger = within(contenedor).getByLabelText("Abrir menú móvil");
+      mobileTrigger.style.display = "grid";
+      mobileTrigger.focus();
+      fireEvent.click(mobileTrigger);
+
+      const aside = screen.getByLabelText("Administración");
+      expect(aside).toHaveAttribute("data-expandido", "true");
+      const menus = within(aside).getAllByText("Menú");
+      expect(menus).toHaveLength(2); // railTituloMovil (<=40rem) + railTitle brand (tablet/desktop), alternados por CSS
+      expect(within(aside).queryByText("AP")).toBeNull();
+      expect(within(aside).queryByText("Ana Pérez")).toBeNull();
+      expect(within(aside).queryByText("Administrador")).toBeNull();
+
+      const cerrarX = within(aside).getAllByLabelText("Cerrar menú").find((btn) => !btn.hasAttribute("aria-expanded"));
+      expect(cerrarX).toBeTruthy();
+      fireEvent.click(cerrarX);
+
+      await waitFor(() => expect(aside).toHaveAttribute("data-colapsado", "true"));
+      expect(mobileTrigger).toHaveFocus();
+      unmount();
+    } finally {
+      window.matchMedia = matchOriginal;
+      document.body.style.overflow = "";
+      contenedor.remove();
+    }
+  });
+
+  it("en la variante escribano usa el control de expansión sin isotipo y conserva título/descripción", () => {
+    render(
+      <MenuLateral modo="riel" variante="escribano" titulo="Escribanía" descripcion="Ana · Escribano">
+        {({ expandido }) => <span>{expandido ? "Abierto" : "Cerrado"}</span>}
+      </MenuLateral>,
+    );
+
+    const aside = screen.getByLabelText("Escribanía");
+    const control = screen.getByRole("button", { name: "Expandir menú lateral" });
+    expect(screen.queryByRole("button", { name: "Abrir menú de navegación" })).toBeNull();
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    expect(control).toHaveAttribute("aria-controls", aside.id);
+    expect(screen.getByText("Cerrado")).toBeVisible();
+
+    control.focus();
+    fireEvent.click(control);
+    expect(aside).toHaveAttribute("data-expandido", "true");
+    expect(screen.getByText("Escribanía")).toBeVisible();
+    expect(screen.getByText("Ana · Escribano")).toBeVisible();
+    expect(screen.getByText("Abierto")).toBeVisible();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(aside).toHaveAttribute("data-colapsado", "true");
+    expect(screen.getByRole("button", { name: "Expandir menú lateral" })).toHaveFocus();
+  });
 });
