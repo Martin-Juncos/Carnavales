@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { etiquetaDeRol, rolesDisponibles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
-import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import styles from "../../PersonasYAccesos.module.css";
 
@@ -32,7 +31,7 @@ export function PanelUsuarios({ api, alCambiarJurados, activo = true }) {
   // Rol elegido para asignar, por usuario.
   const [rolElegido, setRolElegido] = useState({});
   // El listado se vuelve a pedir solo cuando el panel está visible y sin confirmaciones ni envíos activos.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
+  const { pulso } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Cada cambio de página, búsqueda, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
@@ -121,13 +120,12 @@ export function PanelUsuarios({ api, alCambiarJurados, activo = true }) {
     <section>
       <div className={styles.cabecera}>
         <div className={styles.cabeceraTexto}>
-          <h2 className={styles.titulo}>Usuarios</h2>
+          <h3 className={styles.titulo}>Usuarios</h3>
           <p className={styles.subtitulo}>
             Cuentas activas en el sistema. Asigná o quitá roles según la función que cumpla cada persona.
           </p>
         </div>
         <div className={styles.cabeceraEstado}>
-          <IndicadorEnVivo enLinea={enLinea} />
           {datos && (
             <span className={styles.contador}>
               {datos.total} {datos.total === 1 ? "registrado" : "registrados"}

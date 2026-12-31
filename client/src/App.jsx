@@ -37,6 +37,8 @@ import {
 } from "./features/auth/utils/ruta-invitacion.js";
 import { LoginPage } from "./features/auth/components/LoginPage/LoginPage.jsx";
 import { ProveedorAccionesHeader } from "./shared/layout/acciones-header.jsx";
+import { AppHeader } from "./components/AppHeader/AppHeader.jsx";
+import { useConectividadDispositivo } from "./shared/hooks/use-conectividad-dispositivo.js";
 
 const PanelComisario = lazy(() => import("./features/comisario/PanelComisario.jsx"));
 const PanelAdministracion = lazy(() =>
@@ -60,15 +62,34 @@ const apiPorDefecto = crearClienteApi();
 
 // Envoltorio común de las pantallas que no son el acceso: encabezado y landmark principal.
 // El panel activo monta su menú en el espacio de acciones del encabezado.
-function Pantalla({ children }) {
+function Pantalla({ children, nombre, rol, compactoHeader = false, estadoConexion }) {
   const [acciones, setAcciones] = useState(null);
+  const [accionesIzquierda, setAccionesIzquierda] = useState(null);
+  const institucional = Boolean(nombre || rol);
   return (
-    <ProveedorAccionesHeader contenedor={acciones}>
+    <ProveedorAccionesHeader contenedor={acciones} contenedorIzquierda={accionesIzquierda}>
       <main>
-        <div className="app-header">
-          <div ref={setAcciones} className="app-header-actions" />
-          <h1 className="app-header-title">Carnavales · Votación</h1>
-        </div>
+        {institucional ? (
+          <div className="app-header app-header--institucional">
+            <AppHeader
+              variante="global"
+              titulo="Carnavales Goyanos 2027"
+              identidad={null}
+              tituloComoH1
+              nombre={nombre}
+              rol={rol}
+              compacto={compactoHeader}
+              contenedorAcciones={setAcciones}
+              contenedorAccionesIzquierda={setAccionesIzquierda}
+              estadoConexion={estadoConexion}
+            />
+          </div>
+        ) : (
+          <div className="app-header">
+            <div ref={setAcciones} className="app-header-actions" />
+            <h1 className="app-header-title">Carnavales · Votación</h1>
+          </div>
+        )}
         {children}
       </main>
     </ProveedorAccionesHeader>
@@ -84,6 +105,7 @@ export function App({
   verificarPlanillasPendientes = tienePlanillasPendientes,
   actualizacionSw = coordinadorSwPorDefecto,
 }) {
+  const { enLinea: enLineaDispositivo } = useConectividadDispositivo();
   // cargando: true mientras se consulta la sesión inicial.
   const [cargando, setCargando] = useState(true);
   // usuario: datos de la persona con sesión, o null si no hay sesión.
@@ -562,7 +584,12 @@ export function App({
     }
     return (
       <>
-        <Pantalla>
+        <Pantalla
+          nombre={rolActivo === "ADMINISTRADOR" ? usuario.name || usuario.email : undefined}
+          rol={rolActivo === "ADMINISTRADOR" ? etiquetaDeRol(rolActivo) : undefined}
+          compactoHeader={rolActivo === "ADMINISTRADOR"}
+          estadoConexion={rolActivo === "ADMINISTRADOR" ? enLineaDispositivo : undefined}
+        >
           <Panel
             usuario={usuario}
             roles={roles}

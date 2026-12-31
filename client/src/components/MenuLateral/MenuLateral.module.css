@@ -10,14 +10,25 @@
   width: 48px;
   height: 48px;
   padding: 7px;
-  border: 1px solid var(--color-jurado-border);
-  border-radius: 14px;
+  border: 2px solid var(--color-jurado-border);
+  border-radius: 50%;
   background: var(--color-jurado-surface);
   box-shadow: 0 2px 8px var(--color-jurado-shadow);
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
+}
+
+.trigger.triggerSoloMovil {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink);
 }
 
 .trigger img {
@@ -31,6 +42,12 @@
   background: var(--color-jurado-surface-subtle);
 }
 
+.trigger.triggerSoloMovil:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-jurado-accent);
+}
+
 .trigger:focus-visible {
   outline: 3px solid var(--color-focus-outline);
   outline-offset: 2px;
@@ -41,12 +58,22 @@
     width: 52px;
     height: 52px;
   }
+
+  .trigger.triggerSoloMovil {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (pointer: coarse) {
   .trigger {
     width: 52px;
     height: 52px;
+  }
+
+  .trigger.triggerSoloMovil {
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -217,6 +244,7 @@
   z-index: 30;
   width: 4rem;
   flex: none;
+  align-self: flex-start;
   overflow: visible;
   transition: width 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -250,6 +278,19 @@
   overflow: visible;
 }
 
+.railConFlecha .rail {
+  min-height: 0;
+  max-height: calc(100dvh - 2.5rem);
+  border: 0;
+  border-right: 1px solid var(--color-jurado-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.railConFlecha .railExpandido {
+  overflow: hidden;
+}
+
 .railHeader {
   display: flex;
   align-items: center;
@@ -266,9 +307,9 @@
   width: 44px;
   height: 44px;
   padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: transparent;
+  border: 2px solid var(--color-jurado-border);
+  border-radius: 50%;
+  background: var(--color-jurado-surface);
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out);
@@ -347,10 +388,98 @@
   outline-offset: 2px;
 }
 
+.railAdmin.railSlotExpandido {
+  width: 13.5rem;
+}
+
+.railAdmin .railBrandBtn {
+  border-width: 1px;
+}
+
+.railAdmin .railFooter {
+  border-top: 0;
+}
+
+.railConFlecha .railHeader {
+  min-height: 56px;
+  padding: 8px 9px;
+}
+
+.railConFlecha.railColapsado .railHeader {
+  justify-content: center;
+}
+
+.railConFlecha .railToggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.railToggleLeft,
+.railToggleRight {
+  height: 18px;
+  border-top: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  box-sizing: border-box;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.railToggleLeft {
+  flex: 0 0 9px;
+  border-left: 1.8px solid currentColor;
+  border-right: 1.8px solid currentColor;
+  border-radius: 5px 0 0 5px;
+}
+
+.railToggleRight {
+  flex: 0 0 17px;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border-right: 1.8px solid currentColor;
+  border-radius: 0 5px 5px 0;
+}
+
+.railToggleRight svg {
+  width: 12px;
+  height: 12px;
+}
+
+.railConFlecha .railToggle:hover {
+  color: var(--color-jurado-accent);
+}
+
+.railConFlecha .railToggle:focus-visible {
+  outline: 3px solid var(--color-focus-outline);
+  outline-offset: 2px;
+}
+
+.railConFlecha .railExpandido {
+  box-shadow: none;
+}
+
 .railBody {
   flex: 1 1 auto;
+  min-height: 0;
   padding: 9px;
   overflow: visible;
+}
+
+.railExpandido .railBody {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .railFooter {
@@ -410,6 +539,70 @@
   :global(.app-header-actions:has(> [data-solo-movil="true"])) {
     display: none;
   }
+
+  /* Solo Administración: menú pegado al layout (debajo del header), sin offsets fijos. */
+  .railAdmin.railSlot {
+    position: relative;
+    top: auto;
+    align-self: stretch;
+    width: 4rem;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    transition: width 250ms ease-out;
+  }
+
+  .railAdmin.railSlotExpandido {
+    width: 16rem;
+    transition: width 250ms ease-out;
+  }
+
+  .railAdmin .rail {
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-right: 1px solid var(--color-jurado-border);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .railAdmin .railHeader {
+    margin: 0;
+    width: 100%;
+    padding: clamp(8px, 1.4dvh, 16px) 8px clamp(6px, 1dvh, 10px);
+    border-bottom: 1px solid var(--color-jurado-border);
+  }
+
+  .railAdmin .railBody {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    padding: clamp(4px, 1dvh, 9px);
+  }
+
+  .railAdmin .railFooter {
+    margin-top: auto;
+    padding: clamp(4px, 1dvh, 9px);
+    gap: clamp(0.125rem, 0.8dvh, 0.4rem);
+  }
+
+  .railAdmin.railExpandido .rail {
+    overflow: hidden;
+  }
+
+  .railAdmin.railExpandido .railBody {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .railAdmin.railColapsado .rail,
+  .railAdmin.railColapsado .railBody {
+    overflow: visible;
+  }
 }
 
 @media (max-width: 900px) {
@@ -437,6 +630,16 @@
     animation: overlay-in var(--duration-fast) cubic-bezier(0.23, 1, 0.32, 1) both;
   }
 
+  .railAdmin .railScrimMovil {
+    transition: opacity 250ms ease-out;
+  }
+
+  .railAdmin .railScrimMovil.railScrimSaliendo {
+    opacity: 0;
+    animation: none;
+    pointer-events: none;
+  }
+
   .railExpandido {
     position: fixed;
     inset: 0 auto 0 0;
@@ -451,6 +654,39 @@
     overflow-y: auto;
     animation: drawer-in 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
+
+  .railAdmin .railExpandido {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .railAdmin .rail.railExpandido.railCerrando {
+    animation: drawer-out 250ms ease-out both;
+    pointer-events: none;
+  }
+
+  .railAdmin .railHeader,
+  .railAdmin .railFooter {
+    flex: none;
+  }
+
+  .railAdmin .railFooter {
+    margin-top: auto;
+  }
+
+  .railAdmin .railBody {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .railAdmin .rail.railExpandido {
+    background: var(--color-surface);
+    max-height: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -463,8 +699,16 @@
   .railSlotExpandido,
   .railBrandBtn,
   .railClose,
+  .railConFlecha .railToggle,
   .railColapsado [data-tooltip]::after,
   .footerBtn {
+    transition: none;
+  }
+
+  .railAdmin .railScrimMovil,
+  .railAdmin .rail.railExpandido.railCerrando,
+  .railAdmin .railScrimMovil.railScrimSaliendo {
+    animation: none;
     transition: none;
   }
 }
@@ -521,6 +765,206 @@
 .footerBtn:focus-visible {
   outline: 3px solid var(--color-focus-outline);
   outline-offset: 2px;
+}
+
+.adminDrawerClose {
+  display: none;
+}
+
+.soloTabletAdmin {
+  display: none;
+}
+
+.soloMovilAdmin {
+  display: inline-flex;
+}
+
+.adminTriggerIcono {
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 18px;
+}
+
+.railPerfil {
+  display: none;
+}
+
+.railTituloMovil {
+  display: none;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .trigger.triggerSoloMovil.triggerAdmin {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--color-jurado-border);
+    border-radius: 8px;
+    background: var(--color-jurado-surface);
+    color: var(--color-ink);
+    box-shadow: none;
+  }
+
+  .trigger.triggerSoloMovil.triggerAdmin:hover {
+    border-color: var(--color-jurado-border);
+    background: var(--color-jurado-surface-subtle);
+    color: var(--color-jurado-accent);
+  }
+
+  .trigger.triggerSoloMovil.triggerAdmin.triggerAdminOculto {
+    display: none;
+  }
+
+  .railAdmin .adminDesktopToggle {
+    display: none;
+  }
+
+  .railAdmin .adminDrawerClose {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--color-jurado-border);
+    border-radius: 8px;
+    background: var(--color-jurado-surface);
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+
+  .railAdmin .adminDrawerClose:hover {
+    border-color: var(--color-jurado-border);
+    background: var(--color-jurado-surface-subtle);
+    color: var(--color-jurado-accent);
+  }
+
+  .railAdmin .adminDrawerClose:focus-visible {
+    outline: 3px solid var(--color-focus-outline);
+    outline-offset: 2px;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 900px) {
+  .triggerAdmin .soloMovilAdmin {
+    display: none;
+  }
+
+  .triggerAdmin .soloTabletAdmin {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 40rem) {
+  .railAdmin .railBrand {
+    display: none;
+  }
+
+  .railAdmin .railHeader {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .railAdmin .railTituloMovil {
+    display: block;
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .railAdmin .adminDrawerClose {
+    margin-left: auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+  }
+
+  .railAdmin .adminDrawerClose:hover {
+    border: 0;
+    background: transparent;
+    color: var(--color-jurado-accent);
+  }
+
+  .railAdmin .adminDrawerClose:focus-visible {
+    outline: 3px solid var(--color-focus-outline);
+    outline-offset: 2px;
+  }
+
+  .trigger.triggerSoloMovil.triggerAdmin {
+    color: var(--color-rose);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    padding: 10px;
+  }
+
+  .trigger.triggerSoloMovil.triggerAdmin:hover {
+    color: var(--color-rose);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .triggerAdmin .soloMovilAdmin {
+    display: inline-flex;
+  }
+
+  .triggerAdmin .soloTabletAdmin {
+    display: none;
+  }
+
+  .railAdmin .railPerfil {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--color-jurado-border);
+  }
+
+  .railAdmin .railAvatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    background: var(--color-jurado-surface-subtle);
+    border: 1px solid var(--color-jurado-border);
+    color: var(--color-rose);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .railAdmin .railPerfilTexto {
+    min-width: 0;
+  }
+
+  .railAdmin .railPerfilNombre {
+    margin: 0;
+    color: var(--color-ink);
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .railAdmin .railPerfilRol {
+    margin: 0.15rem 0 0;
+    color: var(--color-admin-muted);
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
 }
 
 .srOnly {

@@ -61,3 +61,42 @@
     animation: none;
   }
 }
+
+/* Variante "conexion" (Administración): mismo formato original, solo cambia el color al desconectar. */
+.conexionSinConexion {
+  border-color: color-mix(in srgb, var(--color-coral) 70%, var(--color-yellow));
+  background: var(--color-jurado-danger-bg);
+  color: color-mix(in srgb, var(--color-coral) 58%, var(--color-black));
+}
+
+:global(:root[data-theme="oscuro"]) .conexionSinConexion {
+  border-color: color-mix(in srgb, var(--color-coral) 65%, var(--color-yellow));
+  color: color-mix(in srgb, var(--color-coral) 60%, var(--color-yellow));
+}
+
+@media (max-width: 40rem) {
+  .conexion {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .conexion.conexionSinConexion {
+    border: 0;
+    background: transparent;
+  }
+
+  .conexion .conexionTexto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}

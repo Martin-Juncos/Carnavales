@@ -3,7 +3,6 @@ import { etiquetaDeRol, roles } from "../../../../../shared/utils/roles.js";
 import { paginasTotales } from "../../../../../shared/utils/paginacion.js";
 import styles from "../../PersonasYAccesos.module.css";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
-import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 
 // Tamaño de página del listado. Debe respetar el máximo de la API (100).
@@ -46,7 +45,7 @@ export function PanelInvitaciones({ api, activo = true }) {
   const [enviando, setEnviando] = useState(false);
   const cancelarRef = useRef(null);
   // El listado se vuelve a pedir solo mientras está activo y sin confirmaciones ni envíos en curso.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
+  const { pulso } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Cada cambio de página, filtro, acción o pulso en vivo vuelve a pedir el listado a la API.
   useEffect(() => {
@@ -152,13 +151,12 @@ export function PanelInvitaciones({ api, activo = true }) {
     <section>
       <div className={styles.cabecera}>
         <div className={styles.cabeceraTexto}>
-          <h2 className={styles.titulo}>Invitaciones</h2>
+          <h3 className={styles.titulo}>Invitaciones</h3>
           <p className={styles.subtitulo}>
             Enviá enlaces de alta por correo y revisá el estado de las invitaciones emitidas.
           </p>
         </div>
         <div className={styles.cabeceraEstado}>
-          <IndicadorEnVivo enLinea={enLinea} />
           {datos && (
             <span className={styles.contador}>
               {datos.total} {datos.total === 1 ? "invitación" : "invitaciones"}

@@ -30,7 +30,6 @@ test("una sesión abierta y una cuenta nueva de otro dispositivo aparecen sin re
 
   const filaAna = (await screen.findByText("Ana Gómez")).closest("tr");
   expect(within(filaAna).getByText("No")).toBeVisible();
-  expect(screen.getByText("En vivo")).toBeVisible();
 
   await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
 

@@ -4,7 +4,6 @@ import { Button } from "../../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
 import { VistaResultadosEdicion } from "../../../../resultados/components/ResultadosEdicion/ResultadosEdicion.jsx";
 import { cargarResumenEdicion, estadosDePasos, progresoDeEdicion } from "../../resumen-edicion.js";
-import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import { esGoyaV23 } from "../../../../../shared/version-reglas.js";
 import styles from "./PanelEdiciones.module.css";
@@ -139,7 +138,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
   const encabezado = useRef(null);
   // El listado se relee solo mientras está a la vista y sin modales abiertos, para mostrar
   // eventos y avances cargados por otros administradores.
-  const { pulso, enLinea } = useActualizacionEnVivo({
+  const { pulso } = useActualizacionEnVivo({
     intervaloMs: 30_000,
     pausado: !activo || edicionActiva !== null || edicionResultados !== null || nuevoAbierto
       || edicionAEliminar !== null || edicionARetirar !== null,
@@ -311,8 +310,7 @@ export function PanelEdiciones({ api, alAgregarConfiguracion, activo = true }) {
       <section hidden={edicionActiva !== null || edicionResultados !== null}>
         <div className={styles.encabezado}>
           <div className={styles.tituloGrupo}>
-            <h2 ref={encabezado} tabIndex={-1} className={styles.tituloSeccion}>Mis eventos</h2>
-            <IndicadorEnVivo enLinea={enLinea} />
+            <h3 ref={encabezado} tabIndex={-1} className={styles.tituloSeccion}>Mis eventos</h3>
           </div>
           <Button variant="primary" onClick={() => { setErrorCreacion(""); setNuevoAbierto(true); }}>
             Nuevo evento

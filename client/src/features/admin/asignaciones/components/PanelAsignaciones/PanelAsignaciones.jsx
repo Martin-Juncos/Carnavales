@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../../../../components/Button/Button.jsx";
 import { Modal } from "../../../../../components/Modal/Modal.jsx";
-import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import styles from "./PanelAsignaciones.module.css";
 
@@ -175,7 +174,7 @@ export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
   const [recargar, setRecargar] = useState(0);
   // Se vuelve a consultar solo, para ver cambios hechos desde otro dispositivo; se pausa
   // mientras hay una confirmación abierta o un envío en curso.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
+  const { pulso } = useActualizacionEnVivo({ pausado: !activo || confirmacion !== null || enviando });
 
   // Las cuatro consultas son independientes, así que van en paralelo.
   useEffect(() => {
@@ -358,8 +357,7 @@ export function PanelAsignaciones({ api, revisionCatalogos, activo = true }) {
   return (
     <section className={styles.panel}>
       <div className={styles.encabezado}>
-        <h2>Asignaciones de jurado</h2>
-        <IndicadorEnVivo enLinea={enLinea} />
+        <h3>Asignaciones de jurado</h3>
       </div>
 
       {datosPanel === null && !errorCarga && <p role="status">Cargando asignaciones…</p>}

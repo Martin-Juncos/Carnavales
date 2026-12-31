@@ -14,7 +14,6 @@ import {
   progresoDeEdicion,
 } from "../../resumen-edicion.js";
 import styles from "../../ConfiguracionEdicion.module.css";
-import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import {
   OPCIONES_VERSION_MOTOR,
@@ -112,7 +111,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
 
   // El progreso y el estado del reglamento se releen solos, para reflejar lo que cargan otros
   // administradores. Cada paso refresca además sus propias listas.
-  const { pulso, enLinea } = useActualizacionEnVivo({ pausado: confirmarNuevaVersion || creandoVersion });
+  const { pulso } = useActualizacionEnVivo({ pausado: confirmarNuevaVersion || creandoVersion });
 
   // Relee los conteos al cambiar de etapa, para reflejar lo que se cargó en otra etapa (p. ej. comparsas).
   useEffect(() => {
@@ -224,9 +223,9 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           <button type="button" className={styles.backBtn} onClick={alVolver}>
             ← Volver a mis eventos
           </button>
-          <h2 id={titulo} ref={encabezado} tabIndex={-1} className={styles.title}>
+          <h3 id={titulo} ref={encabezado} tabIndex={-1} className={styles.title}>
             {etiquetaEdicion(edicion)}
-          </h2>
+          </h3>
           <p className={styles.subtitle}>
             <strong>{estadoEdicion[estadoActual] ?? estadoActual}.</strong>{" "}
             {soloLectura
@@ -238,7 +237,6 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
                   : "Completá los pasos en orden. Cuando estén todos, podrás abrir la votación."}
           </p>
         </div>
-        <IndicadorEnVivo enLinea={enLinea} />
       </div>
 
       {errorVersion && (

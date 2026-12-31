@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import isotipo from "../../assets/icons/isotipo.webp";
-import { useAccionesHeader } from "../../shared/layout/acciones-header.jsx";
+import { useAccionesHeader, useAccionesHeaderIzquierda } from "../../shared/layout/acciones-header.jsx";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle.jsx";
 import styles from "./MenuLateral.module.css";
 
@@ -21,10 +21,21 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 const DURACION_CIERRE = 180;
+const DURACION_CIERRE_RIEL_ADMIN = 250;
 
 function getFocusable(contenedor) {
   if (!contenedor) return [];
   return Array.from(contenedor.querySelectorAll(FOCUSABLE_SELECTOR));
+}
+
+function esViewportMovil() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 900px)").matches;
+}
+
+function prefiereMovimientoReducido() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function IconoCerrar() {
@@ -47,7 +58,7 @@ function IconoContraer() {
       <path
         d="M15 6l-6 6 6 6"
         stroke="currentColor"
-        strokeWidth="1.9"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -55,37 +66,81 @@ function IconoContraer() {
   );
 }
 
+function IconoExpandir() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M9 6l6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconoMenu() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true" focusable="false">
+      <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+
+
 export function MenuLateral({
   titulo = "Menú",
   descripcion,
   children,
   footer,
   modo = "cajon",
+  variante,
   disparadorEnLinea = false,
   etiquetaAbrir = "Abrir menú de navegación",
   etiquetaCerrar = "Cerrar menú",
   etiquetaExpandir = "Expandir menú lateral",
+  perfilNombre: _perfilNombre,
+  perfilRol: _perfilRol,
 }) {
   const esRiel = modo === "riel";
+  const usaFlecha = esRiel && (variante === "admin" || variante === "escribano");
+  const esAdmin = variante === "admin";
   const [presente, setPresente] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const [expandido, setExpandido] = useState(false);
+  const [railSaliendo, setRailSaliendo] = useState(false);
   const contenedorAcciones = useAccionesHeader();
+  const contenedorAccionesIzquierda = useAccionesHeaderIzquierda();
   const triggerRef = useRef(null);
   const mobileTriggerRef = useRef(null);
+  const toggleRef = useRef(null);
+  const adminCloseRef = useRef(null);
   const drawerRef = useRef(null);
   const origenFocoRef = useRef(null);
+  const origenOverflowRef = useRef("");
   const timeoutRef = useRef(null);
+  const railTimeoutRef = useRef(null);
   const presenteRef = useRef(false);
   const saliendoRef = useRef(false);
+  const railSaliendoRef = useRef(false);
   const titleId = useId();
   const panelId = useId();
   presenteRef.current = presente;
   saliendoRef.current = saliendo;
+  railSaliendoRef.current = railSaliendo;
+  const railVisible = expandido || railSaliendo;
 
   function abrir() {
     origenFocoRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (esRiel) {
+      if (railTimeoutRef.current) {
+        clearTimeout(railTimeoutRef.current);
+        railTimeoutRef.current = null;
+      }
+      railSaliendoRef.current = false;
+      setRailSaliendo(false);
       setExpandido(true);
       return;
     }
@@ -110,8 +165,54 @@ export function MenuLateral({
     }
   }, []);
 
+  const finalizarCierreRielAdmin = useCallback(() => {
+    railTimeoutRef.current = null;
+    if (!railSaliendoRef.current) return;
+    railSaliendoRef.current = false;
+    setRailSaliendo(false);
+    const esMovil = esViewportMovil();
+    if (esMovil) {
+      const drawer = drawerRef.current;
+      const otroModalActivo = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
+        .find((el) => el !== drawer);
+      if (!otroModalActivo) {
+        document.body.style.overflow = origenOverflowRef.current;
+      }
+    }
+    const destino = origenFocoRef.current;
+    origenFocoRef.current = null;
+    const mobileTrigger = mobileTriggerRef.current;
+    if (destino && destino.isConnected && destino !== document.body) {
+      destino.focus();
+    } else if (mobileTrigger?.isConnected) {
+      mobileTrigger.focus();
+    }
+  }, []);
+
   const cerrar = useCallback(() => {
     if (esRiel) {
+      if (esAdmin && esViewportMovil()) {
+        if (!expandido || railSaliendoRef.current) return;
+        if (railTimeoutRef.current) {
+          clearTimeout(railTimeoutRef.current);
+          railTimeoutRef.current = null;
+        }
+        if (!origenFocoRef.current) {
+          origenFocoRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }
+        railSaliendoRef.current = true;
+        setRailSaliendo(true);
+        setExpandido(false);
+        const duracion = prefiereMovimientoReducido() ? 0 : DURACION_CIERRE_RIEL_ADMIN;
+        railTimeoutRef.current = setTimeout(finalizarCierreRielAdmin, duracion);
+        return;
+      }
+      if (railTimeoutRef.current) {
+        clearTimeout(railTimeoutRef.current);
+        railTimeoutRef.current = null;
+      }
+      railSaliendoRef.current = false;
+      setRailSaliendo(false);
       setExpandido(false);
       return;
     }
@@ -125,10 +226,11 @@ export function MenuLateral({
       setPresente(false);
       setSaliendo(false);
     }, DURACION_CIERRE);
-  }, [esRiel, restaurarFocoCajon]);
+  }, [esRiel, esAdmin, expandido, finalizarCierreRielAdmin, restaurarFocoCajon]);
 
   useEffect(() => () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (railTimeoutRef.current) clearTimeout(railTimeoutRef.current);
   }, []);
 
   // Modo cajón: modal con bloqueo de scroll, trampa de foco y restauración al cerrar.
@@ -195,13 +297,15 @@ export function MenuLateral({
 
     const drawer = drawerRef.current;
     const mobileTrigger = mobileTriggerRef.current;
-    const esMovil = typeof window !== "undefined" && typeof window.matchMedia === "function"
-      && window.matchMedia("(max-width: 900px)").matches;
+    const esMovil = esViewportMovil();
     const previousOverflow = esMovil ? document.body.style.overflow : "";
+    if (esMovil) origenOverflowRef.current = previousOverflow;
 
     if (esMovil && drawer) {
       document.body.style.overflow = "hidden";
-      const focusTarget = getFocusable(drawer)[0] ?? drawer;
+      const focusTarget = esAdmin
+        ? (adminCloseRef.current ?? getFocusable(drawer).find((el) => el !== toggleRef.current) ?? drawer)
+        : (getFocusable(drawer)[0] ?? drawer);
       focusTarget.focus();
     }
 
@@ -209,7 +313,7 @@ export function MenuLateral({
       if (event.key === "Escape") {
         event.preventDefault();
         cerrar();
-        if (!esMovil) triggerRef.current?.focus();
+        if (!esMovil) (toggleRef.current ?? triggerRef.current)?.focus();
         return;
       }
 
@@ -251,6 +355,7 @@ export function MenuLateral({
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);
       if (esMovil) {
+        if (esAdmin && railSaliendoRef.current) return;
         const otroModalActivo = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
           .find((el) => el !== drawer);
         if (!otroModalActivo) {
@@ -266,7 +371,7 @@ export function MenuLateral({
         }
       }
     };
-  }, [esRiel, expandido, cerrar]);
+  }, [esRiel, esAdmin, expandido, cerrar]);
 
   const estadoSlot = {
     cerrar,
@@ -281,27 +386,40 @@ export function MenuLateral({
         ref={mobileTriggerRef}
         type="button"
         data-solo-movil="true"
-        className={`${styles.trigger} ${styles.triggerSoloMovil}`}
+        className={`${styles.trigger} ${styles.triggerSoloMovil}${esAdmin ? ` ${styles.triggerAdmin}` : ""}${esAdmin && railVisible ? ` ${styles.triggerAdminOculto}` : ""}`.trim()}
         aria-label="Abrir menú móvil"
         aria-expanded={expandido}
         aria-controls={panelId}
+        aria-hidden={esAdmin && railVisible ? "true" : undefined}
+        tabIndex={esAdmin && railVisible ? -1 : undefined}
         onClick={() => (expandido ? cerrar() : abrir())}
       >
-        <img src={isotipo} alt="" aria-hidden="true" />
+        {esAdmin ? (
+          <span className={styles.adminTriggerIcono} aria-hidden="true">
+            <span className={styles.soloMovilAdmin}>
+              <IconoMenu />
+            </span>
+            <span className={styles.soloTabletAdmin}>
+              <IconoExpandir />
+            </span>
+          </span>
+        ) : (
+          <img src={isotipo} alt="" aria-hidden="true" />
+        )}
       </button>
     );
 
     return (
       <>
-        {contenedorAcciones ? createPortal(mobileTrigger, contenedorAcciones) : null}
+        {contenedorAcciones ? createPortal(mobileTrigger, esAdmin ? (contenedorAccionesIzquierda ?? contenedorAcciones) : contenedorAcciones) : null}
 
         <div
-          className={`${styles.railSlot} ${expandido ? styles.railSlotExpandido : ""}`.trim()}
+          className={`${styles.railSlot} ${esAdmin ? styles.railAdmin : ""} ${railVisible ? styles.railSlotExpandido : ""} ${usaFlecha ? styles.railConFlecha : ""}`.trim()}
           data-menu-lateral="true"
         >
-          {expandido && (
+          {railVisible && (
             <div
-              className={styles.railScrimMovil}
+              className={`${styles.railScrimMovil}${railSaliendo ? ` ${styles.railScrimSaliendo}` : ""}`}
               aria-hidden="true"
               onClick={cerrar}
             />
@@ -310,46 +428,104 @@ export function MenuLateral({
           <aside
             ref={drawerRef}
             id={panelId}
-            className={`${styles.rail} ${expandido ? styles.railExpandido : styles.railColapsado}`}
-            data-colapsado={!expandido ? "true" : undefined}
-            data-expandido={expandido ? "true" : undefined}
+            className={`${styles.rail} ${railVisible ? styles.railExpandido : styles.railColapsado}${railSaliendo ? ` ${styles.railCerrando}` : ""}`}
+            data-colapsado={!railVisible ? "true" : undefined}
+            data-expandido={railVisible ? "true" : undefined}
             aria-label={titulo}
+            aria-hidden={railSaliendo ? "true" : undefined}
+            inert={railSaliendo ? true : undefined}
             tabIndex={-1}
           >
             <header className={styles.railHeader}>
-              <button
-                ref={triggerRef}
-                type="button"
-                className={styles.railBrandBtn}
-                aria-label={etiquetaAbrir}
-                aria-expanded={expandido}
-                aria-controls={panelId}
-                data-tooltip={!expandido ? etiquetaExpandir : undefined}
-                onClick={() => (expandido ? cerrar() : abrir())}
-              >
-                <img src={isotipo} alt="" aria-hidden="true" />
-              </button>
-
-              {expandido && (
+              {usaFlecha ? (
                 <>
-                  <div className={styles.railBrand}>
-                    <p id={titleId} className={styles.railTitle}>{titulo}</p>
-                    {descripcion && <p className={styles.railDesc}>{descripcion}</p>}
-                  </div>
                   <button
+                    ref={toggleRef}
                     type="button"
-                    className={styles.railClose}
-                    aria-label={etiquetaCerrar}
+                    className={`${styles.railToggle}${esAdmin ? ` ${styles.adminDesktopToggle}` : ""}`}
+                    aria-label={expandido ? etiquetaCerrar : etiquetaExpandir}
+                    aria-expanded={expandido}
+                    aria-controls={panelId}
+                    data-tooltip={!expandido ? etiquetaExpandir : undefined}
                     onClick={() => {
-                      cerrar();
-                      triggerRef.current?.focus();
+                      if (expandido) {
+                        cerrar();
+                        toggleRef.current?.focus();
+                      } else {
+                        abrir();
+                      }
                     }}
                   >
-                    <IconoContraer />
+                    <span className={styles.railToggleLeft} aria-hidden="true" />
+                    <span className={styles.railToggleRight} aria-hidden="true">
+                      {expandido ? <IconoContraer /> : <IconoExpandir />}
+                    </span>
                   </button>
+                  {esAdmin && expandido && (
+                    <p className={styles.railTituloMovil}>Menú</p>
+                  )}
+                  {esAdmin && expandido && (
+                    <button
+                      ref={adminCloseRef}
+                      type="button"
+                      className={styles.adminDrawerClose}
+                      aria-label={etiquetaCerrar}
+                      onClick={() => cerrar()}
+                    >
+                      <IconoCerrar />
+                    </button>
+                  )}
+                  {expandido && esAdmin && (
+                    <div className={styles.railBrand}>
+                      <p id={titleId} className={styles.railTitle}>Menú</p>
+                    </div>
+                  )}
+                  {expandido && !esAdmin && (
+                    <div className={styles.railBrand}>
+                      <p id={titleId} className={styles.railTitle}>{titulo}</p>
+                      {descripcion && <p className={styles.railDesc}>{descripcion}</p>}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    ref={triggerRef}
+                    type="button"
+                    className={styles.railBrandBtn}
+                    aria-label={etiquetaAbrir}
+                    aria-expanded={expandido}
+                    aria-controls={panelId}
+                    data-tooltip={!expandido ? etiquetaExpandir : undefined}
+                    onClick={() => (expandido ? cerrar() : abrir())}
+                  >
+                    <img src={isotipo} alt="" aria-hidden="true" />
+                  </button>
+
+                  {expandido && (
+                    <>
+                      <div className={styles.railBrand}>
+                        <p id={titleId} className={styles.railTitle}>{titulo}</p>
+                        {descripcion && <p className={styles.railDesc}>{descripcion}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.railClose}
+                        aria-label={etiquetaCerrar}
+                        onClick={() => {
+                          cerrar();
+                          triggerRef.current?.focus();
+                        }}
+                      >
+                        <IconoContraer />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </header>
+
+
 
             <div className={styles.railBody}>{contenidoBody}</div>
             {contenidoFooter && <footer className={styles.railFooter}>{contenidoFooter}</footer>}

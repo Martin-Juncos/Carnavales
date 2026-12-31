@@ -196,9 +196,15 @@ for (const route of [
 
 // Sección administrativa identificada por su encabezado.
 function seccionDe(container, titulo) {
-  const seccion = [...container.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === titulo);
-  assert.ok(seccion, `falta la sección ${titulo}`);
-  return seccion;
+  const coincidencias = [...container.querySelectorAll("section")].filter((seccion) => {
+    const encabezados = [...seccion.querySelectorAll("h2, h3")].filter(
+      (encabezado) => encabezado.textContent === titulo,
+    );
+    assert.ok(encabezados.length <= 1, `hay más de un encabezado "${titulo}" en la misma sección`);
+    return encabezados.length === 1;
+  });
+  assert.equal(coincidencias.length, 1, `falta o es ambigua la sección ${titulo}`);
+  return coincidencias[0];
 }
 
 // Escribe en un campo de formulario por su etiqueta, como lo haría la persona.
@@ -351,9 +357,21 @@ function catalogoAsignaciones({ asignaciones = [], jurados = [], noches = [], es
 const juradoUno = { id: "j1", nombre: "Jurado uno" };
 
 async function abrirAsignaciones(container) {
-  await act(async () => {
-    container.querySelector('[aria-label="Abrir menú de navegación"]').click();
+  const candidatos = [...container.querySelectorAll("button")].filter((boton) => {
+    const nombre = boton.getAttribute("aria-label") ?? "";
+    return ["Abrir menú de navegación", "Expandir menú lateral", "Cerrar menú"].includes(nombre)
+      && boton.hasAttribute("aria-expanded");
   });
+  assert.equal(candidatos.length, 1, `falta o es ambiguo el control del menú lateral (${candidatos.length})`);
+  const toggle = candidatos[0];
+  const expanded = toggle.getAttribute("aria-expanded");
+  if (expanded === "false") {
+    await act(async () => {
+      toggle.click();
+    });
+  } else if (expanded !== "true") {
+    assert.fail(`estado inválido de aria-expanded en el control del menú lateral: ${String(expanded)}`);
+  }
   await clicarBoton(container, "Asignaciones");
   return seccionDe(container, "Asignaciones de jurado");
 }

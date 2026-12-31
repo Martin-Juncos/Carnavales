@@ -326,6 +326,88 @@ test("cierre de sesión de Comisario con cola offline pendiente exige confirmaci
   expect(cerrarSesion).toHaveBeenCalledTimes(1);
 });
 
+test("Jurado conserva el encabezado operativo actual", async () => {
+  const api = {
+    obtenerSesion: async () => ({ ok: true, cuerpo: { user: { id: "j1", name: "Jurado Uno" } } }),
+    obtenerMisRoles: async () => ({ ok: true, cuerpo: { roles: ["JURADO"] } }),
+    listarContextosJurado: async () => ({ ok: true, cuerpo: { items: [] } }),
+    cerrarSesion: vi.fn(),
+  };
+
+  render(<App api={api} verificarPlanillasPendientes={async () => false} />);
+  await screen.findByText(/No tenés asignaciones activas/);
+
+  expect(screen.getByRole("heading", { level: 1, name: "Carnavales · Votación" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Carnavales Goyanos 2027" })).toBeNull();
+  expect(document.querySelector("main > .app-header > header")).toBeNull();
+});
+
+test("Administrador recibe el encabezado institucional compacto y conserva el panel", async () => {
+  const respuesta = (cuerpo) => ({ ok: true, cuerpo });
+  const listar = async () => respuesta({ items: [], total: 0 });
+  render(<App api={{
+    obtenerSesion: async () => respuesta({ user: { id: "admin", name: "Ana" } }),
+    obtenerMisRoles: async () => respuesta({ roles: ["ADMINISTRADOR"] }),
+    cerrarSesion: vi.fn().mockResolvedValue(respuesta({})),
+    listarEdiciones: listar, listarJurados: listar, listarNoches: listar,
+    listarEspecialidades: listar, listarAsignaciones: listar,
+    listarUsuarios: listar, listarInvitaciones: listar,
+  }} />);
+
+  expect(await screen.findByRole("heading", { name: "Mis eventos" }, { timeout: 3000 })).toBeVisible();
+  const global = document.querySelector("main > .app-header > header");
+  expect(global).toBeTruthy();
+  expect(global.className).toMatch(/globalCompacto/);
+  expect(within(global).getByRole("heading", { level: 1, name: "Carnavales Goyanos 2027" })).toBeVisible();
+  expect(within(global).getByText("Ana")).toBeVisible();
+  expect(within(global).getByText("Administrador")).toBeVisible();
+  const slotIzq = global.querySelector(".app-header-actions-left");
+  expect(slotIzq).toBeTruthy();
+  expect(slotIzq.querySelector("button")).toBeTruthy();
+  expect(screen.queryByRole("heading", { level: 1, name: "Carnavales · Votación" })).toBeNull();
+});
+
+test("Escribano conserva el encabezado operativo actual", async () => {
+  const respuesta = (cuerpo) => ({ ok: true, cuerpo });
+  const listar = async () => respuesta({ items: [], total: 0 });
+  render(<App api={{
+    obtenerSesion: async () => respuesta({ user: { id: "e1", name: "Marta" } }),
+    obtenerMisRoles: async () => respuesta({ roles: ["ESCRIBANO"] }),
+    cerrarSesion: vi.fn().mockResolvedValue(respuesta({})),
+    listarNochesEscribano: listar,
+    listarEdicionesEscribano: listar,
+  }} />);
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Carnavales · Votación" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Carnavales Goyanos 2027" })).toBeNull();
+  expect(document.querySelector("main > .app-header > header")).toBeNull();
+});
+
+test("Comisario conserva el encabezado operativo actual", async () => {
+  const respuesta = (cuerpo) => ({ ok: true, cuerpo });
+  render(<App api={{
+    obtenerSesion: async () => respuesta({ user: { id: "c1", name: "Comi" } }),
+    obtenerMisRoles: async () => respuesta({ roles: ["COMISARIO"] }),
+    cerrarSesion: vi.fn().mockResolvedValue(respuesta({})),
+    listarNochesComisario: async () => respuesta({ items: [] }),
+  }} />);
+
+  expect(
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Carnavales · Votación",
+      hidden: true
+    })
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", {
+      name: "Mis jornadas"
+    })
+  ).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Carnavales Goyanos 2027" })).toBeNull();
+  expect(document.querySelector("main > .app-header > header")).toBeNull();
+});
+
 test("A04: arranque offline multirol en jurado:activa:v1 recupera usuario y roles al reconectar sin desmontar la planilla", async () => {
   window.localStorage.setItem("jurado:activa:v1", JSON.stringify({ usuarioId: "j-multi", nombre: "Jurado Multi" }));
   let offline = true;

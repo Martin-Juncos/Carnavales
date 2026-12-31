@@ -4,7 +4,21 @@ import { App } from "../../../../App.jsx";
 import { crearClienteApi } from "../../../../shared/api/cliente-api.js";
 
 function abrirMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "Abrir menú de navegación" }));
+  const expandir = screen.queryByRole("button", {
+    name: "Expandir menú lateral"
+  });
+
+  if (expandir) {
+    fireEvent.click(expandir);
+    return;
+  }
+
+  expect(
+    screen.getByRole("button", {
+      name: "Cerrar menú",
+      expanded: true
+    })
+  ).toBeInTheDocument();
 }
 
 function irAVista(nombre) {
@@ -245,8 +259,9 @@ test("el riel lateral permite cambiar de vista directo por icono y expandirse en
   expect(aside).toHaveAttribute("data-expandido", "true");
   expect(screen.queryByRole("dialog", { name: "Administración" })).toBeNull();
   expect(document.body.style.overflow).toBe("");
-  expect(within(aside).getByText("Ana · Administrador")).toBeVisible();
+  expect(within(aside).getAllByText("Menú")).toHaveLength(2);
+  expect(within(aside).queryByText("Ana · Administrador")).toBeNull();
 
-  fireEvent.click(within(aside).getByRole("button", { name: "Cerrar menú" }));
+  fireEvent.click(within(aside).getByRole("button", { name: "Cerrar menú", expanded: true }));
   expect(aside).toHaveAttribute("data-colapsado", "true");
 });
