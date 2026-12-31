@@ -285,7 +285,7 @@ lineal en 4 etapas:
    El espaldar fijo del carro no se califica como vestuario.
 3. **Comparsas y participantes:** primero administrá
     comparsas (`PRIMERA` / `AGRUPACION`, con logo visual opcional PNG/JPEG/WebP
-    de hasta 300 KB que se muestra en la planilla del Jurado). Abrí **Participantes**
+    de hasta 1 MB que se muestra en la planilla del Jurado). Abrí **Participantes**
     en una comparsa. En el panel lateral, cargá cada persona, pareja, grupo o elemento:
     escribí o seleccioná una persona del padrón, completá el nombre conjunto de
     la pareja o el nombre del sujeto, y agregá integrantes si es un grupo.

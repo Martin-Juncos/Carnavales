@@ -232,9 +232,10 @@ test("createApp usa el middleware global para los errores de sus rutas", async (
   });
 });
 
-test("createApp permite crear una comparsa con un logo base64 de hasta 300 KB en /api/admin/ediciones/:edicionId/comparsas", async () => {
+test("createApp permite crear una comparsa con un logo base64 de hasta 1 MB en /api/admin/ediciones/:edicionId/comparsas", async () => {
   const edicionId = "10000000-0000-0000-0000-000000000027";
-  const logoDataUrl = `data:image/png;base64,${"A".repeat(200_000)}`;
+  const logoDataUrl = `data:image/png;base64,${"A".repeat(1_398_104)}`;
+  const logoDemasiadoGrande = `data:image/png;base64,${"A".repeat(1_400_000)}`;
   const client = {
     query: async (sql, params = []) => {
       const texto = String(sql);
@@ -285,6 +286,20 @@ test("createApp permite crear una comparsa con un logo base64 de hasta 300 KB en
     const creada = await respuesta.json();
     assert.equal(creada.nombre, "Comparsa Con Logo Grande");
     assert.equal(creada.logoDataUrl, logoDataUrl);
+
+    const respuestaInvalida = await fetch(`${base}/api/admin/ediciones/${edicionId}/comparsas`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        nombre: "Comparsa Con Logo Excedido",
+        categoria: "PRIMERA",
+        activa: true,
+        logoDataUrl: logoDemasiadoGrande,
+      }),
+    });
+    assert.equal(respuestaInvalida.status, 400);
+    const errorLogo = await respuestaInvalida.json();
+    assert.equal(errorLogo.error, "logo_invalido");
 
     const participanteDemasiadoGrande = await fetch(`${base}/api/admin/ediciones/${edicionId}/participantes`, {
       method: "POST",

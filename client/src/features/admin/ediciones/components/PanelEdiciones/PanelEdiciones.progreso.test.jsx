@@ -75,7 +75,7 @@ test("Nuevo evento solo solicita el nombre", async () => {
 
   fireEvent.change(dialogo.getByLabelText("Nombre"), { target: { value: "  Carnaval de prueba  " } });
   fireEvent.click(dialogo.getByRole("button", { name: "Crear evento" }));
-  expect(crearEdicion).toHaveBeenCalledWith("Carnaval de prueba");
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval de prueba", { versionMotor: "GOYA_2027_V2_3" });
 });
 
 test("si falla listarEdiciones muestra alerta con botón Reintentar y bloquea doble envío y Escape en Nuevo evento", async () => {
@@ -98,7 +98,7 @@ test("si falla listarEdiciones muestra alerta con botón Reintentar y bloquea do
   fireEvent.click(botonCrear);
   fireEvent.click(botonCrear);
   expect(crearEdicion).toHaveBeenCalledTimes(1);
-  expect(crearEdicion).toHaveBeenCalledWith("Carnaval");
+  expect(crearEdicion).toHaveBeenCalledWith("Carnaval", { versionMotor: "GOYA_2027_V2_3" });
 
   // Con closeDisabled activo, Escape no cierra el modal mientras se crea el evento.
   fireEvent.keyDown(document, { key: "Escape" });

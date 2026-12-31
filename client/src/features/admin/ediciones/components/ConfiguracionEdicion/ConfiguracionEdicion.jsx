@@ -17,7 +17,7 @@ import styles from "../../ConfiguracionEdicion.module.css";
 import { IndicadorEnVivo } from "../../../../../components/IndicadorEnVivo/IndicadorEnVivo.jsx";
 import { useActualizacionEnVivo } from "../../../../../shared/hooks/use-actualizacion-en-vivo.js";
 import {
-  OPCIONES_VERSION_MOTOR,
+  VERSION_MOTOR_2027_V2_3,
   esGoyaV23,
   esReglamentoModerno,
   etiquetaVersionMotor,
@@ -64,7 +64,6 @@ function codigoDeEspecialidad(nombre, especialidades) {
 
 export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planillas = planillasPorDefecto }) {
   const titulo = useId();
-  const idVersionMotor = useId();
   const encabezado = useRef(null);
   const [pasoActivo, setPasoActivo] = useState("jornadas");
   const [edicionActual, setEdicionActual] = useState(edicion);
@@ -81,7 +80,6 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const [confirmarNuevaVersion, setConfirmarNuevaVersion] = useState(false);
   const [creandoVersion, setCreandoVersion] = useState(false);
   const [avisoVersion, setAvisoVersion] = useState("");
-  const [motorSeleccionado, setMotorSeleccionado] = useState(edicion.versionMotor ?? "");
   const [confirmarCambioMotor, setConfirmarCambioMotor] = useState(false);
   const [guardandoMotor, setGuardandoMotor] = useState(false);
   const [errorMotor, setErrorMotor] = useState("");
@@ -90,7 +88,6 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   useEffect(() => {
     setEdicionActual(edicion);
     setEstadoActual(edicion.estado);
-    setMotorSeleccionado(edicion.versionMotor ?? "");
   }, [edicion]);
 
   // Los listados de noches y especialidades también alimentan el conteo del progreso.
@@ -175,15 +172,14 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   }
 
   async function confirmarCambioVersionMotor() {
-    if (guardandoMotor || !motorSeleccionado || typeof api.actualizarEdicion !== "function") return;
+    if (guardandoMotor || typeof api.actualizarEdicion !== "function") return;
     setGuardandoMotor(true);
     setErrorMotor("");
     setAvisoMotor("");
     try {
-      const res = await api.actualizarEdicion(edicionActual.id, { versionMotor: motorSeleccionado });
+      const res = await api.actualizarEdicion(edicionActual.id, { versionMotor: VERSION_MOTOR_2027_V2_3 });
       if (res.ok && res.cuerpo) {
         setEdicionActual((prev) => ({ ...prev, ...res.cuerpo }));
-        setMotorSeleccionado(res.cuerpo.versionMotor ?? motorSeleccionado);
         setAvisoMotor("Versión de reglas actualizada.");
         alAgregar?.();
       } else {
@@ -208,7 +204,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
   const puedeCrearVersion = !soloLectura && !congelado && versionActiva?.id
     && versionActiva.estado !== "BORRADOR"
     && typeof api.crearVersionDesdePublicada === "function";
-  const puedeEditarMotor = !versionCongelada && typeof api.actualizarEdicion === "function";
+  const puedeActualizarAV23 = !versionCongelada && !esV23 && typeof api.actualizarEdicion === "function";
   const pasos = estadosDePasos({
     estado: estadoActual, ...resumen,
     requiereTresJornadas: esV23,
@@ -321,28 +317,14 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
               {edicionActual.versionPlantilla && ` · ${etiquetaVersionPlantilla(edicionActual.versionPlantilla)}`}
               {versionCongelada && " · Versión congelada"}
             </p>
-            {puedeEditarMotor && (
+            {puedeActualizarAV23 && (
               <div className={styles.formularioEdicion}>
-                <label htmlFor={idVersionMotor}>
-                  Versión de motor y reglas
-                  <select
-                    id={idVersionMotor}
-                    name="versionMotor"
-                    value={motorSeleccionado || edicionActual.versionMotor || "GOYA_2027_V1"}
-                    disabled={guardandoMotor}
-                    onChange={(e) => setMotorSeleccionado(e.target.value)}
-                  >
-                    {OPCIONES_VERSION_MOTOR.map((op) => (
-                      <option key={op.valor} value={op.valor}>{op.etiqueta}</option>
-                    ))}
-                  </select>
-                </label>
                 <button
                   type="button"
-                  disabled={guardandoMotor || !motorSeleccionado || motorSeleccionado === edicionActual.versionMotor}
+                  disabled={guardandoMotor}
                   onClick={() => { setErrorMotor(""); setConfirmarCambioMotor(true); }}
                 >
-                  Guardar versión de reglas
+                  Actualizar a Goya 2027 V2.3
                 </button>
               </div>
             )}
@@ -467,7 +449,7 @@ export function ConfiguracionEdicion({ edicion, api, alVolver, alAgregar, planil
           onClose={() => { if (!guardandoMotor) setConfirmarCambioMotor(false); }}
         >
           <p>
-            Vas a cambiar la edición a <strong>{etiquetaVersionMotor(motorSeleccionado, edicionActual.anio)}</strong>.
+            Vas a cambiar la edición a <strong>{etiquetaVersionMotor(VERSION_MOTOR_2027_V2_3, edicionActual.anio)}</strong>.
             Esta versión quedará congelada cuando se abra la edición.
           </p>
           <button type="button" disabled={guardandoMotor} onClick={() => setConfirmarCambioMotor(false)}>

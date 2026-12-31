@@ -6,8 +6,6 @@ export const VERSION_MOTOR_2027_V2_3 = "GOYA_2027_V2_3";
 
 export const OPCIONES_VERSION_MOTOR = Object.freeze([
   { valor: VERSION_MOTOR_2027_V2_3, etiqueta: "Goya 2027 V2.3 (3 jornadas competitivas)" },
-  { valor: VERSION_MOTOR_2027_V1, etiqueta: "Goya 2027 V1 (proyecto anterior)" },
-  { valor: VERSION_MOTOR_2026, etiqueta: "Goya 2026 V1 (histórico)" },
 ]);
 
 const ETIQUETA_MOTOR = {

@@ -314,6 +314,34 @@ test("Etapa 3 allows attaching an optional PNG logo when creating a comparsa and
   }));
 });
 
+test("Etapa 3 acepta logo PNG de 900 KB y rechaza uno mayor a 1 MB", async () => {
+  render(<ConfiguracionEdicion
+    edicion={edicionBase}
+    alVolver={() => {}}
+    api={{
+      listarNochesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarEspecialidadesEdicion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarComparsas: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarRubros: async () => ({ ok: true, cuerpo: { items: [] } }),
+      listarPlanillaVersion: async () => ({ ok: true, cuerpo: { items: [] } }),
+      crearComparsa: vi.fn(),
+    }}
+  />);
+
+  fireEvent.click(screen.getByRole("button", { name: /Comparsas y participantes/ }));
+  const secComparsas = within(await screen.findByRole("region", { name: "Comparsas" }));
+  fireEvent.click(secComparsas.getByRole("button", { name: "Nueva comparsa" }));
+
+  const inputLogo = secComparsas.getByLabelText("Logo de la comparsa (opcional)");
+  const archivoValido = new File([new Uint8Array(900 * 1024)], "logo-900kb.png", { type: "image/png" });
+  fireEvent.change(inputLogo, { target: { files: [archivoValido] } });
+  expect(await secComparsas.findByAltText("Vista previa del logo")).toBeVisible();
+
+  const archivoExcedido = new File([new Uint8Array(1024 * 1024 + 1)], "logo-excedido.png", { type: "image/png" });
+  fireEvent.change(inputLogo, { target: { files: [archivoExcedido] } });
+  expect(await secComparsas.findByRole("alert")).toHaveTextContent("El logo no puede superar 1 MB.");
+});
+
 test("Etapa 3 explains that person rubros are chosen in step 2 when none exist", async () => {
   const actualizarRubro = vi.fn();
   render(<ConfiguracionEdicion

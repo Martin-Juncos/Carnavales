@@ -79,7 +79,7 @@ export function normalizarCantidadIntegrantes(tipoSujeto, valor, { obligatorio =
 }
 
 const PATRON_LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAX_LOGO_DATA_URL = 400000;
+const MAX_LOGO_DATA_URL = 1400000;
 const PATRON_COLOR_PRIMARIO = /^#[0-9a-fA-F]{6}$/;
 const PATRON_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -93,7 +93,7 @@ function uuidEnCuerpo(valor, codigo, mensaje) {
 function normalizarLogoDataUrl(valor) {
   if (valor === undefined || valor === null || valor === "") return null;
   if (typeof valor !== "string" || valor.length > MAX_LOGO_DATA_URL || !PATRON_LOGO_DATA_URL.test(valor)) {
-    throw new ErrorConfiguracion("logo_invalido", "El logo debe ser una imagen PNG, JPG o WebP de hasta 300 KB.");
+    throw new ErrorConfiguracion("logo_invalido", "El logo debe ser una imagen PNG, JPG o WebP de hasta 1 MB.");
   }
   return valor;
 }
